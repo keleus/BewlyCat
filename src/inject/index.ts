@@ -343,6 +343,7 @@ if (isElectronEnv) {
   }
 
   interface CommentReplyTreeState {
+    metaIdentity?: string
     collapsedNodeKeys: Set<string>
     /** 收起某条评论之后的全部同级评论（及子树） */
     collapsedTailKeys: Set<string>
@@ -1352,35 +1353,37 @@ if (isElectronEnv) {
 
   function rememberCommentReplyPages(renderer: any, cache: CommentReplyPageCache) {
     const state = commentReplyPaginationStates.get(renderer)
-    state?.pages.forEach((replies, page) => cache.pages.set(page, replies))
     const invisibleIds = getCommentReplyInvisibleIds(renderer)
     if (invisibleIds.size) {
-      cache.pages.forEach((replies, page) => {
-        cache.pages.set(
-          page,
-          replies.filter((reply) => !invisibleIds.has(getReplyRpid(reply) ?? '')),
-        )
-      })
+      cache.updateReplies((replies) =>
+        replies.filter((reply) => !invisibleIds.has(getReplyRpid(reply) ?? '')),
+      )
     }
     if (renderer.showPagination !== true || renderer.showSpinner || state?.loading) return
     const page = Number(renderer.currentPage) || 1
     // 累计列表并非完整单页，不能当作当前页写进缓存。
     const replies = state?.mergedList === renderer.list ? state?.pages.get(page) : renderer.list
-    if (Array.isArray(replies))
-      cache.pages.set(
-        page,
-        replies.filter((reply) => !invisibleIds.has(getReplyRpid(reply) ?? '')),
-      )
+    if (Array.isArray(replies)) {
+      // 原生组件可能原地修改 list，缓存保留独立的单页数组。
+      const visible = replies.filter((reply) => !invisibleIds.has(getReplyRpid(reply) ?? ''))
+      cache.remember(page, visible)
+      rememberCommentReplyRelations(renderer, visible)
+    }
   }
 
-  function prefetchOtherCommentReplyPages(renderer: any) {
+  function prefetchAdjacentCommentReplyPages(renderer: any) {
     const cache = getCommentReplyPageCache(renderer)
     if (!cache || getCommentReplyTreeMode() === null) return
     rememberCommentReplyPages(renderer, cache)
     const identity = getCommentReplyPaginationIdentity(renderer)
     const [oid, type, root] = identity.split('|')
+    const currentPage = Number(renderer.currentPage) || 1
     const isActive = () =>
       renderer.isConnected &&
+      !document.hidden &&
+      !renderer.showSpinner &&
+      !commentReplyPaginationStates.get(renderer)?.expandAllLoading &&
+      (Number(renderer.currentPage) || 1) === currentPage &&
       renderer.showPagination === true &&
       getCommentReplyTreeMode() !== null &&
       identity === getCommentReplyPaginationIdentity(renderer)
@@ -1407,9 +1410,12 @@ if (isElectronEnv) {
     }
     void cache
       .prefetch(
-        { oid, type, root, totalPage: getCommentReplyTotalPage(renderer) },
+        { oid, type, root, currentPage, totalPage: getCommentReplyTotalPage(renderer) },
         isActive,
-        refreshParents,
+        (replies) => {
+          rememberCommentReplyRelations(renderer, replies)
+          refreshParents(replies)
+        },
       )
       .catch((error) => console.warn('[BewlyCat] Failed to cache other reply pages.', error))
       .finally(() => refreshParents())
@@ -1525,14 +1531,14 @@ if (isElectronEnv) {
     }
     if (page === previousPage && !state?.mergedList) {
       updateCommentReplyPaginationHead(renderer)
-      prefetchOtherCommentReplyPages(renderer)
+      prefetchAdjacentCommentReplyPages(renderer)
       return
     }
     const scrollSnapshot = captureCommentReplyScrollSnapshot(renderer)
     // 已访问过的页直接从缓存恢复，避免再次请求时 B 站暂时只返回当前页，
     // 也避免切页过程中旧回复短暂消失导致树关系被判定为「不在本页」。
     {
-      const cachedPage = cache?.pages.get(page) ?? state?.pages.get(page)
+      const cachedPage = cache?.get(page) ?? state?.pages.get(page)
       if (cachedPage) {
         const invisibleIds = getCommentReplyInvisibleIds(renderer)
         const visiblePage = cachedPage.filter(
@@ -1542,6 +1548,8 @@ if (isElectronEnv) {
           ? restoreCommentReplyInteractionState(state, visiblePage)
           : visiblePage
         if (state) {
+          // 选页后只展示目标页。累计列表单独持有的旧页也可以释放。
+          state.pages.clear()
           state.pages.set(page, restoredPage)
           state.currentPage = page
           state.mergedList = restoredPage
@@ -1553,7 +1561,7 @@ if (isElectronEnv) {
         scheduleCommentReplyPaginationTreeUpdate(renderer)
         restoreCommentReplyScrollSnapshot(scrollSnapshot)
         updateCommentReplyPaginationHead(renderer)
-        prefetchOtherCommentReplyPages(renderer)
+        prefetchAdjacentCommentReplyPages(renderer)
         return
       }
     }
@@ -1591,7 +1599,7 @@ if (isElectronEnv) {
         Number(renderer.currentPage) === page &&
         !renderer.showSpinner
       ) {
-        prefetchOtherCommentReplyPages(renderer)
+        prefetchAdjacentCommentReplyPages(renderer)
       }
     }
   }
@@ -1782,10 +1790,9 @@ if (isElectronEnv) {
     const nextList = applyCommentReplyInteractionToList(repliesRenderer.list, rpid, interaction)
     if (nextList !== repliesRenderer.list) repliesRenderer.list = nextList
 
-    getCommentReplyPageCache(repliesRenderer)?.pages.forEach((page, pageNumber, pages) => {
-      const nextPage = applyCommentReplyInteractionToList(page, rpid, interaction)
-      if (nextPage && nextPage !== page) pages.set(pageNumber, nextPage)
-    })
+    getCommentReplyPageCache(repliesRenderer)?.updateReplies(
+      (page) => applyCommentReplyInteractionToList(page, rpid, interaction) ?? page,
+    )
     const state = commentReplyPaginationStates.get(repliesRenderer)
     if (!state) return
     const interactionByRpid = state.interactionByRpid ?? new Map()
@@ -1942,6 +1949,7 @@ if (isElectronEnv) {
     const state = getCommentReplyPaginationState(renderer)
     if (state.expandAllLoading) return state.expandAllLoading
 
+    getCommentReplyPageCache(renderer)?.stop()
     state.allRepliesExpanded = false
     state.frozenTreeIndentStep = undefined
     state.expandAllLayoutKey = undefined
@@ -2301,6 +2309,7 @@ if (isElectronEnv) {
         configurable: true,
         writable: true,
         value(this: any, ...args: any[]) {
+          getCommentReplyPageCache(this)?.stop()
           if (!isCommentReplyLoadMoreEnabled()) {
             clearCommentReplyPaginationState(this, true)
             return Reflect.apply(originalGetList, this, args)
@@ -2399,6 +2408,7 @@ if (isElectronEnv) {
                     ),
                   )
                   const page = getNewCommentReplyPage(retainedBeforeList, loadedList)
+                  if (pageJump) state.pages.clear()
                   state.pages.forEach((cachedPage, pageNumber) => {
                     state.pages.set(
                       pageNumber,
@@ -2624,6 +2634,18 @@ if (isElectronEnv) {
       if (!state.collapsedTailKeys) state.collapsedTailKeys = new Set()
       if (!state.replyMetaByRpid) state.replyMetaByRpid = new Map()
     }
+    const identity = getCommentReplyPaginationIdentity(component)
+    const shared = getCommentReplyCrossPageMeta(identity)
+    if (shared && state.replyMetaByRpid !== shared) {
+      // 身份补齐或楼层缓存被淘汰后重建时，保留此实例已见的关系。
+      if (!state.metaIdentity || state.metaIdentity === identity) {
+        for (const [rpid, meta] of state.replyMetaByRpid) {
+          if (!shared.has(rpid)) shared.set(rpid, meta)
+        }
+      }
+      state.replyMetaByRpid = shared
+      state.metaIdentity = identity
+    }
     return state
   }
 
@@ -2640,14 +2662,14 @@ if (isElectronEnv) {
 
   /** 写入/合并当前页见到的回复关系，供跨页挂载回溯 */
   function cacheCommentReplyTreeMeta(
-    state: CommentReplyTreeState,
+    metaByRpid: Map<string, CommentReplyTreeCachedMeta>,
     replyItem: any,
     extras?: { messageText?: string | null },
   ): CommentReplyTreeCachedMeta | null {
     const rpid = getReplyRpid(replyItem)
     if (!rpid) return null
 
-    const previous = state.replyMetaByRpid.get(rpid)
+    const previous = metaByRpid.get(rpid)
     const fromData = getReplyMessageText(replyItem)
     const messageText = pickRicherReplyMessageText(
       pickRicherReplyMessageText(previous?.messageText, fromData),
@@ -2661,17 +2683,17 @@ if (isElectronEnv) {
       parentRpid: getReplyParentRpid(replyItem) ?? previous?.parentRpid ?? null,
       rootRpid: getReplyRootRpid(replyItem) ?? previous?.rootRpid ?? null,
     }
-    state.replyMetaByRpid.set(rpid, next)
+    metaByRpid.set(rpid, next)
     return next
   }
 
   /** 把已访问页的回复关系同步到树缓存；切到另一页时父评仍可被解析。 */
   function cacheCommentReplyTreeMetaList(state: CommentReplyTreeState, replies: any[] | undefined) {
     if (!Array.isArray(replies)) return
-    replies.forEach((reply) => cacheCommentReplyTreeMeta(state, reply))
+    replies.forEach((reply) => cacheCommentReplyTreeMeta(state.replyMetaByRpid, reply))
   }
 
-  function syncCommentReplyCrossPageMeta(identity: string, state: CommentReplyTreeState) {
+  function getCommentReplyCrossPageMeta(identity: string) {
     if (!identity.split('|').every(Boolean)) return
     let cached = commentReplyCrossPageMetaCaches.get(identity)
     if (!cached) {
@@ -2683,10 +2705,13 @@ if (isElectronEnv) {
         commentReplyCrossPageMetaCaches.delete(oldest)
       }
     }
-    cached.forEach((meta, rpid) => {
-      if (!state.replyMetaByRpid.has(rpid)) state.replyMetaByRpid.set(rpid, meta)
-    })
-    state.replyMetaByRpid.forEach((meta, rpid) => cached!.set(rpid, meta))
+    return cached
+  }
+
+  function rememberCommentReplyRelations(renderer: any, replies: any[]) {
+    if (getCommentReplyTreeMode() === null) return
+    const meta = getCommentReplyCrossPageMeta(getCommentReplyPaginationIdentity(renderer))
+    if (meta) replies.forEach((reply) => cacheCommentReplyTreeMeta(meta, reply))
   }
 
   interface CommentReplyTreeParentResolve {
@@ -4615,12 +4640,10 @@ if (isElectronEnv) {
     updateCommentReplyExpandAllControl(component)
 
     const replyRenderers = Array.from(replyContainer.children).filter(isCommentReplyRenderer)
-    const state = existingState ?? getCommentReplyTreeState(component)
-    syncCommentReplyCrossPageMeta(getCommentReplyPaginationIdentity(component), state)
+    const state = getCommentReplyTreeState(component)
     // 分页缓存中的其他页不会出现在当前 DOM，但其中的 parent/root 关系
     // 仍应参与树解析，避免切页后出现「评论不在本页或已丢失」的空占位。
     paginationState?.pages.forEach((page) => cacheCommentReplyTreeMetaList(state, page))
-    pageCache?.pages.forEach((page) => cacheCommentReplyTreeMetaList(state, page))
     getCommentReplyInvisibleIds(component).forEach((rpid) => state.replyMetaByRpid.delete(rpid))
     replyRenderers.forEach((renderer) => getCommentReplyOriginalOrder(state, renderer))
 
@@ -4705,7 +4728,7 @@ if (isElectronEnv) {
       const replyItem = getCommentReplyData(replyRenderer)
       // 同步 data + DOM 正文进缓存，翻页后仍可引用父评摘要
       const fromDomMessage = getCommentRendererMessageText(replyRenderer)
-      const cachedMeta = cacheCommentReplyTreeMeta(state, replyItem, {
+      const cachedMeta = cacheCommentReplyTreeMeta(state.replyMetaByRpid, replyItem, {
         messageText: fromDomMessage,
       })
       const rpid = getReplyRpid(replyItem) ?? null
@@ -4727,9 +4750,7 @@ if (isElectronEnv) {
       }
     })
 
-    syncCommentReplyCrossPageMeta(getCommentReplyPaginationIdentity(component), state)
-
-    // 第二次同步会合并其他 renderer 的缓存，再移除本地已删除/隐藏的回复。
+    // DOM 兜底数据也可能来自已隐藏的回复。
     getCommentReplyInvisibleIds(component).forEach((rpid) => state.replyMetaByRpid.delete(rpid))
     addMissingCommentReplyTreeParents(nodes, state.replyMetaByRpid, replyContainer)
     const orderedNodes = buildCommentReplyTreeOrder(nodes, state.replyMetaByRpid)
@@ -5195,7 +5216,10 @@ if (isElectronEnv) {
             // 楼中楼 user-info 先于/并行于 replies 树更新时也写入关系缓存，避免跨页丢 parent
             const repliesRenderer = findCommentRepliesRendererHost(component)
             if (repliesRenderer && component.data && getCommentReplyTreeMode() !== null)
-              cacheCommentReplyTreeMeta(getCommentReplyTreeState(repliesRenderer), component.data)
+              cacheCommentReplyTreeMeta(
+                getCommentReplyTreeState(repliesRenderer).replyMetaByRpid,
+                component.data,
+              )
 
             // 显示性别
             const sexString = getSexString(component.data)
