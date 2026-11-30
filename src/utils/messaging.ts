@@ -19,8 +19,8 @@ export type MessageHandler<T = any, R = any> = (
 ) => R | Promise<R>
 
 // 扩展更新、Firefox 后台页重载或慢机器冷启动 service worker 时，接收端可能数秒内都不可用；
-// 退避总计约 2.7 秒，避免把启动慢误报为后台不可达。
-const BACKGROUND_RETRY_DELAYS_MS = [100, 200, 400, 800, 1200]
+// 退避总计约 7.7 秒：2.7 秒在多标签页冷启动、后台初始化较重的机器上仍会误报为后台不可达。
+const BACKGROUND_RETRY_DELAYS_MS = [100, 200, 400, 800, 1200, 2000, 3000]
 const TRANSIENT_BACKGROUND_MESSAGE_ATTEMPTS = BACKGROUND_RETRY_DELAYS_MS.length + 1
 
 function getErrorMessage(error: unknown): string {

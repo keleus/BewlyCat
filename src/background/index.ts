@@ -227,20 +227,33 @@ if (isFirefoxBuild) {
   )
 }
 
-// Setup all message listeners
-setupSettingsPage()
-setupSettingsStorageCoordinator()
-setupSettingsCloudSync()
-setupApiMsgListeners()
-setupCommentAiFilter()
-setupAppClient()
-setupTabMsgListeners()
-setupTopBarStateBroker()
-setupWatchLaterStateBroker()
-setupContentScriptRefreshPrompt()
-setupHostPermissionsDiagnostics()
-setupLoginStateWatcher()
+// 消息接收端必须早于其余初始化：模块求值期间一旦抛错，后面所有注册都不会执行，
+// content script 就会把所有消息都当成「没有接收端」，误判后台已停用。
 onMessage(GET_BROWSER_INFO_MESSAGE, getExtensionBrowserInfo)
+
+// 单个 setup 抛错不应连坐其余监听器，也不应让模块求值中断。
+function runBackgroundSetup(name: string, setup: () => void) {
+  try {
+    setup()
+  } catch (error) {
+    console.error(`[BewlyCat] background setup failed: ${name}`, error)
+  }
+}
+
+console.log('[BewlyCat] boot:start')
+runBackgroundSetup('settingsPage', setupSettingsPage)
+runBackgroundSetup('settingsStorageCoordinator', setupSettingsStorageCoordinator)
+runBackgroundSetup('settingsCloudSync', setupSettingsCloudSync)
+runBackgroundSetup('apiMsgListeners', setupApiMsgListeners)
+runBackgroundSetup('commentAiFilter', setupCommentAiFilter)
+runBackgroundSetup('appClient', setupAppClient)
+runBackgroundSetup('tabMsgListeners', setupTabMsgListeners)
+runBackgroundSetup('topBarStateBroker', setupTopBarStateBroker)
+runBackgroundSetup('watchLaterStateBroker', setupWatchLaterStateBroker)
+runBackgroundSetup('contentScriptRefreshPrompt', setupContentScriptRefreshPrompt)
+runBackgroundSetup('hostPermissionsDiagnostics', setupHostPermissionsDiagnostics)
+runBackgroundSetup('loginStateWatcher', setupLoginStateWatcher)
+console.log('[BewlyCat] boot:ready')
 
 // 动态列表缓存已随「想看」移除，清理旧版本留在 IndexedDB 中的缓存。
 indexedDB.deleteDatabase('bewlycat-cache').onerror = () => {}
