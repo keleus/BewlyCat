@@ -488,8 +488,8 @@ settings:
     dialog: Dialog
     new_tab: New tab
     background: Background tab
-  moments_video_card_open_mode: Video post dynamic card click behavior
-  moments_video_card_open_mode_desc: Controls where video post dynamic cards open independently. Choose "Follow dynamic cards" to use the setting above.
+  moments_video_card_open_mode: Video dynamic card click behavior
+  moments_video_card_open_mode_desc: Controls where video, collection, anime/PGC, and reposted video dynamic cards open independently. Choose "Follow dynamic cards" to use the setting above.
   moments_video_card_open_mode_opt:
     inherit: Follow dynamic cards
   group_moments_pinned_users: Pinned uploaders

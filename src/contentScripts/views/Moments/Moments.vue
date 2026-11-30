@@ -1063,7 +1063,7 @@ type ResolvedMomentOpenMode = 'dialog' | 'currentTab' | 'newTab' | 'background'
 
 function resolveMomentOpenMode(moment: DisplayMoment): ResolvedMomentOpenMode {
   const videoCardOpenMode = settings.value.momentsVideoCardOpenMode
-  if (moment.isVideo && !moment.isPgc && videoCardOpenMode !== 'inherit') return videoCardOpenMode
+  if (moment.isVideo && videoCardOpenMode !== 'inherit') return videoCardOpenMode
 
   return settings.value.momentsCardOpenMode
 }
