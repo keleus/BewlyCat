@@ -258,6 +258,7 @@ onBeforeUnmount(() => {
             >
               <div
                 v-show="menuItem.value !== activatedMenuItem"
+                class="settings-primary-navigation__icon"
                 text="xl center"
                 w-40px
                 h-20px
@@ -267,6 +268,7 @@ onBeforeUnmount(() => {
               />
               <div
                 v-show="menuItem.value === activatedMenuItem"
+                class="settings-primary-navigation__icon"
                 text="xl center"
                 w-40px
                 h-20px
@@ -501,7 +503,13 @@ onBeforeUnmount(() => {
 
 <style lang="scss" scoped>
 .menu-item-activated {
-  --uno: 'text-$bew-text-auto bg-$bew-theme-color-auto';
+  color: var(--bew-text-1);
+  background: var(--bew-theme-color-20);
+  font-weight: var(--bew-font-weight-semibold);
+
+  .settings-primary-navigation__icon {
+    color: var(--bew-theme-color);
+  }
 }
 
 // Animate from the capsule's real geometric radius instead of `radius-full`.
@@ -557,7 +565,7 @@ onBeforeUnmount(() => {
     background-color var(--bew-duration-normal) var(--bew-ease-standard);
 
   &:hover:not(.menu-item-activated) {
-    background: var(--bew-fill-2);
+    background: var(--bew-theme-color-10);
   }
 
   &:focus-visible {
