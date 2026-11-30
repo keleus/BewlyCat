@@ -19,13 +19,19 @@ export class CommentReplyPageCache {
   constructor(readonly pageSize: number) {}
 
   get(page: number) {
-    return this.pages.get(page)
+    const replies = this.pages.get(page)
+    if (replies !== undefined) {
+      this.pages.delete(page)
+      this.pages.set(page, replies)
+    }
+    return replies
   }
 
   remember(page: number, replies: any[]) {
     this.pages.delete(page)
     this.pages.set(page, replies)
-    if (this.pages.size > MAX_CACHED_REPLY_PAGES) this.pages.delete(this.pages.keys().next().value!)
+    while (this.pages.size > MAX_CACHED_REPLY_PAGES)
+      this.pages.delete(this.pages.keys().next().value!)
   }
 
   updateReplies(update: (replies: any[]) => any[]) {

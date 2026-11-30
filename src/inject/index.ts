@@ -738,7 +738,8 @@ if (isElectronEnv) {
           bottom: 0;
           z-index: 1;
           box-sizing: border-box;
-          padding-block: var(--bew-space-1, 4px);
+          /* 为分页触发器的 2px outline + 2px offset 焦点环预留上下空间，避免紧贴或被滚动容器边缘裁切 */
+          padding-block: calc(var(--bew-space-1, 4px) + var(--bew-space-0-5, 2px));
           border-radius: var(--bew-comment-sticky-footer-radius, 0);
           transition:
             background-color var(--bew-duration-fast, 150ms) var(--bew-ease-standard, ease),
@@ -746,13 +747,14 @@ if (isElectronEnv) {
         }
 
         :host([${COMMENT_REPLY_CONTAINER_ATTRIBUTE}]) #expander-contents > #expander-footer:has(#pagination) {
-          padding-inline: var(--bew-comment-sticky-footer-padding-x, 0);
+          /* 与毛玻璃/环境光模式一致，默认保留横向留白，避免左侧焦点框被 overflow-x: hidden 裁切 */
+          padding-inline: var(--bew-comment-sticky-footer-padding-x, var(--bew-space-2, 8px));
         }
 
         /* 仅在容器溢出且未滚到底部（底栏压在下方回复上）时铺底防叠字，避免未展开的「共 x 条回复」出现实色横条 */
         :host([${COMMENT_REPLY_CONTAINER_ATTRIBUTE}][${COMMENT_REPLY_FOOTER_STUCK_ATTRIBUTE}]) #expander-contents > #expander-footer {
           /* 宽屏侧栏和原生评论区可有独立底色，不能优先取全局页面背景。 */
-          padding-inline: var(--bew-comment-sticky-footer-padding-x, 0);
+          padding-inline: var(--bew-comment-sticky-footer-padding-x, var(--bew-space-2, 8px));
           background-color: var(--bew-comment-sticky-footer-bg, var(--bewly-widescreen-sidebar-bg, var(--bg1, var(--bew-bg, #fff))));
           box-shadow: var(--bew-comment-sticky-footer-shadow, none);
           -webkit-backdrop-filter: var(--bew-comment-sticky-footer-filter, none);
@@ -1371,6 +1373,29 @@ if (isElectronEnv) {
     }
   }
 
+  function preserveAdjacentCommentReplyPages(
+    renderer: any,
+    state: CommentReplyPaginationState,
+    cache: CommentReplyPageCache | undefined,
+    targetPage: number,
+    invisibleIds: Set<string>,
+  ) {
+    if (!cache) return
+    for (const neighborPage of [targetPage - 1, targetPage + 1]) {
+      if (cache.get(neighborPage)) continue
+      const neighbor = state.pages.get(neighborPage)
+      if (!Array.isArray(neighbor)) continue
+      const visible = restoreCommentReplyInteractionState(
+        state,
+        invisibleIds.size
+          ? neighbor.filter((reply) => !invisibleIds.has(getReplyRpid(reply) ?? ''))
+          : neighbor.slice(),
+      )
+      cache.remember(neighborPage, visible)
+      rememberCommentReplyRelations(renderer, visible)
+    }
+  }
+
   function prefetchAdjacentCommentReplyPages(renderer: any) {
     const cache = getCommentReplyPageCache(renderer)
     if (!cache || getCommentReplyTreeMode() === null) return
@@ -1548,7 +1573,8 @@ if (isElectronEnv) {
           ? restoreCommentReplyInteractionState(state, visiblePage)
           : visiblePage
         if (state) {
-          // 选页后只展示目标页。累计列表单独持有的旧页也可以释放。
+          // 选页后只展示目标页；释放累计旧页前保留相邻页进单页缓存，避免随后空闲预取重复请求。
+          preserveAdjacentCommentReplyPages(renderer, state, cache, page, invisibleIds)
           state.pages.clear()
           state.pages.set(page, restoredPage)
           state.currentPage = page
@@ -2408,7 +2434,16 @@ if (isElectronEnv) {
                     ),
                   )
                   const page = getNewCommentReplyPage(retainedBeforeList, loadedList)
-                  if (pageJump) state.pages.clear()
+                  if (pageJump) {
+                    preserveAdjacentCommentReplyPages(
+                      this,
+                      state,
+                      getCommentReplyPageCache(this),
+                      pending.page,
+                      latestInvisibleIds,
+                    )
+                    state.pages.clear()
+                  }
                   state.pages.forEach((cachedPage, pageNumber) => {
                     state.pages.set(
                       pageNumber,
@@ -2698,12 +2733,14 @@ if (isElectronEnv) {
     let cached = commentReplyCrossPageMetaCaches.get(identity)
     if (!cached) {
       cached = new Map()
-      commentReplyCrossPageMetaCaches.set(identity, cached)
-      while (commentReplyCrossPageMetaCaches.size > MAX_COMMENT_REPLY_CROSS_PAGE_CACHE_THREADS) {
-        const oldest = commentReplyCrossPageMetaCaches.keys().next().value
-        if (oldest === undefined) break
-        commentReplyCrossPageMetaCaches.delete(oldest)
-      }
+    } else {
+      commentReplyCrossPageMetaCaches.delete(identity)
+    }
+    commentReplyCrossPageMetaCaches.set(identity, cached)
+    while (commentReplyCrossPageMetaCaches.size > MAX_COMMENT_REPLY_CROSS_PAGE_CACHE_THREADS) {
+      const oldest = commentReplyCrossPageMetaCaches.keys().next().value
+      if (oldest === undefined) break
+      commentReplyCrossPageMetaCaches.delete(oldest)
     }
     return cached
   }

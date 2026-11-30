@@ -103,8 +103,8 @@ export function useDelayedHover({
   }
 
   function handleMouseLeave(event: MouseEvent) {
-    const nextTarget = event.relatedTarget as Node | null
-    if (nextTarget && el.value?.contains(nextTarget)) return
+    const nextTarget = event.relatedTarget
+    if (nextTarget instanceof Node && el.value?.contains(nextTarget)) return
 
     mouseWithin = false
     scheduleLeave()
@@ -129,8 +129,8 @@ export function useDelayedHover({
   }
 
   function handleFocusOut(event: FocusEvent) {
-    const nextTarget = event.relatedTarget as Node | null
-    if (nextTarget && el.value?.contains(nextTarget)) return
+    const nextTarget = event.relatedTarget
+    if (nextTarget instanceof Node && el.value?.contains(nextTarget)) return
 
     focusWithin = false
     scheduleLeave()
