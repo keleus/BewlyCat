@@ -6,7 +6,9 @@ import { useI18n } from 'vue-i18n'
 import Empty from '~/components/Empty.vue'
 import Loading from '~/components/Loading.vue'
 import Progress from '~/components/Progress.vue'
+import { getTopBarPopViewAllHref } from '~/components/TopBar/composables/useTopBarInteraction'
 import { useOptimizedScroll } from '~/composables/useOptimizedScroll'
+import { settings } from '~/logic'
 import type { HistoryResult, List as HistoryItem } from '~/models/history/history'
 import { Business } from '~/models/history/history'
 import api from '~/utils/api'
@@ -16,6 +18,8 @@ import { getCSRF, removeHttpFromUrl, scrollToTop } from '~/utils/main'
 
 import PopCoverIconButton from './PopCoverIconButton.vue'
 import PopMediaCard from './PopMediaCard.vue'
+
+const emit = defineEmits<{ viewAllClick: [event: MouseEvent] }>()
 
 const { t } = useI18n()
 const historys = reactive<Array<HistoryItem>>([])
@@ -234,10 +238,14 @@ defineExpose({
         </div>
       </div>
       <ALink
-        href="https://www.bilibili.com/history"
+        :href="getTopBarPopViewAllHref('history', 'https://www.bilibili.com/history')"
         type="topBar"
+        :custom-click-event="
+          settings.openTopBarItemsInBewly && !settings.useOriginalBilibiliHomepage
+        "
         class="bew-top-bar-pop-action"
         flex="~ items-center"
+        @click="(event: MouseEvent) => emit('viewAllClick', event)"
       >
         <span text="sm">{{ $t('common.view_all') }}</span>
       </ALink>

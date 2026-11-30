@@ -3,6 +3,7 @@ import { useI18n } from 'vue-i18n'
 
 import Empty from '~/components/Empty.vue'
 import Loading from '~/components/Loading.vue'
+import { getTopBarPopViewAllHref } from '~/components/TopBar/composables/useTopBarInteraction'
 import WatchLaterCoverButton from '~/components/WatchLaterCoverButton.vue'
 import { useOptimizedScroll } from '~/composables/useOptimizedScroll'
 import { settings } from '~/logic'
@@ -11,6 +12,8 @@ import { useTopBarStore } from '~/stores/topBarStore'
 import { scrollToTop } from '~/utils/main'
 
 import PopMediaCard from './PopMediaCard.vue'
+
+const emit = defineEmits<{ viewAllClick: [event: MouseEvent] }>()
 
 type MomentType = 'video' | 'live' | 'article'
 interface MomentTab {
@@ -174,10 +177,14 @@ defineExpose({
           <span text="sm">{{ $t('topbar.moments_dropdown.jump_to_last_seen') }}</span>
         </button>
         <ALink
-          href="https://t.bilibili.com/"
+          :href="getTopBarPopViewAllHref('moments', 'https://t.bilibili.com/')"
           type="topBar"
+          :custom-click-event="
+            settings.openTopBarItemsInBewly && !settings.useOriginalBilibiliHomepage
+          "
           class="bew-top-bar-pop-action"
           flex="~ items-center"
+          @click="(event: MouseEvent) => emit('viewAllClick', event)"
         >
           <span text="sm">{{ $t('common.view_all') }}</span>
         </ALink>

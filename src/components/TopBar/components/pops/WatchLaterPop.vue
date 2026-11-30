@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 import Empty from '~/components/Empty.vue'
 import Loading from '~/components/Loading.vue'
 import Progress from '~/components/Progress.vue'
+import { getTopBarPopViewAllHref } from '~/components/TopBar/composables/useTopBarInteraction'
 import { getAuthorJumpUrl } from '~/components/VideoCard/utils'
 import WatchLaterRemovedMask from '~/components/WatchLaterRemovedMask.vue'
 import { useOptimizedScroll } from '~/composables/useOptimizedScroll'
@@ -19,13 +20,13 @@ import { getWatchLaterAuthor } from '~/utils/watchLater'
 import PopCoverIconButton from './PopCoverIconButton.vue'
 import PopMediaCard from './PopMediaCard.vue'
 
-const emit = defineEmits<{ addOpenTabs: [] }>()
+const emit = defineEmits<{ addOpenTabs: []; viewAllClick: [event: MouseEvent] }>()
 
 const topBarStore = useTopBarStore()
 const { watchLaterList, isLoadingWatchLater, watchLaterCount, isAddingOpenTabsToWatchLater } =
   storeToRefs(topBarStore)
 const viewAllUrl = computed((): string => {
-  return 'https://www.bilibili.com/watchlater/list'
+  return getTopBarPopViewAllHref('watchLater', 'https://www.bilibili.com/watchlater/list')
 })
 const playAllUrl = computed((): string => {
   return localizeBilibiliUrl('https://www.bilibili.com/list/watchlater')
@@ -244,7 +245,11 @@ async function handleOpenVideoPageAndRemove(index: number, aid: number, bvid: st
         <ALink
           :href="viewAllUrl"
           type="topBar"
+          :custom-click-event="
+            settings.openTopBarItemsInBewly && !settings.useOriginalBilibiliHomepage
+          "
           class="watch-later-header-action bew-top-bar-pop-action"
+          @click="(event: MouseEvent) => emit('viewAllClick', event)"
         >
           {{ $t('common.view_all') }}
         </ALink>

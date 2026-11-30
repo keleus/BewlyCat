@@ -4,8 +4,10 @@ import type { ComponentPublicInstance, Ref } from 'vue'
 
 import Empty from '~/components/Empty.vue'
 import Loading from '~/components/Loading.vue'
+import { getTopBarPopViewAllHref } from '~/components/TopBar/composables/useTopBarInteraction'
 import WatchLaterCoverButton from '~/components/WatchLaterCoverButton.vue'
 import { useOptimizedScroll } from '~/composables/useOptimizedScroll'
+import { settings } from '~/logic'
 import { useTopBarStore } from '~/stores/topBarStore'
 import api from '~/utils/api'
 import { localizeBilibiliUrl } from '~/utils/bilibiliLocale'
@@ -14,6 +16,8 @@ import { getUserID, removeHttpFromUrl, scrollToTop } from '~/utils/main'
 
 import type { FavoriteCategory, FavoriteResource } from '../../types'
 import PopMediaCard from './PopMediaCard.vue'
+
+const emit = defineEmits<{ viewAllClick: [event: MouseEvent] }>()
 
 const favoriteCategories = reactive<Array<FavoriteCategory>>([])
 const favoriteResources = reactive<Array<FavoriteResource>>([])
@@ -42,7 +46,10 @@ let favoriteResourcesRequestVersion = 0
 let categoryLabelResizeObserver: ResizeObserver | undefined
 
 const viewAllUrl = computed((): string => {
-  return `//space.bilibili.com/${getUserID()}/favlist?fid=${activatedMediaId.value}&ftype=create`
+  return getTopBarPopViewAllHref(
+    'favorites',
+    `//space.bilibili.com/${getUserID()}/favlist?fid=${activatedMediaId.value}&ftype=create`,
+  )
 })
 
 const playAllUrl = computed((): string => {
@@ -309,9 +316,13 @@ defineExpose({
         <ALink
           :href="viewAllUrl"
           type="topBar"
+          :custom-click-event="
+            settings.openTopBarItemsInBewly && !settings.useOriginalBilibiliHomepage
+          "
           class="bew-top-bar-pop-action"
           flex="~"
           items="center"
+          @click="(event: MouseEvent) => emit('viewAllClick', event)"
         >
           <span text="sm">{{ $t('common.view_all') }}</span>
         </ALink>

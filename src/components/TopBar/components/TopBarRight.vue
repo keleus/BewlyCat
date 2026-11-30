@@ -67,6 +67,7 @@ const avatarShadow = ref<HTMLElement | null>(null)
 
 const {
   handleClickTopBarItem,
+  handleClickTopBarPopViewAll,
   setupTopBarItemHoverEvent,
   setupTopBarItemTransformer,
   getTopBarItemHref,
@@ -337,6 +338,9 @@ const shouldShowDivider = computed(() => {
                   v-show="popupVisible?.moments"
                   ref="momentsPopRef"
                   class="bew-popover"
+                  @view-all-click="
+                    (event: MouseEvent) => handleClickTopBarPopViewAll(event, 'moments')
+                  "
                   @click.stop="() => {}"
                 />
               </Transition>
@@ -374,6 +378,9 @@ const shouldShowDivider = computed(() => {
                     v-if="!isLayoutEditing && popupVisible?.favorites"
                     ref="favoritesPopRef"
                     class="bew-popover"
+                    @view-all-click="
+                      (event: MouseEvent) => handleClickTopBarPopViewAll(event, 'favorites')
+                    "
                     @click.stop="() => {}"
                   />
                 </KeepAlive>
@@ -411,6 +418,9 @@ const shouldShowDivider = computed(() => {
                   v-if="!isLayoutEditing && popupVisible?.history"
                   ref="historyPopRef"
                   class="bew-popover"
+                  @view-all-click="
+                    (event: MouseEvent) => handleClickTopBarPopViewAll(event, 'history')
+                  "
                   @click.stop="() => {}"
                 />
               </Transition>
@@ -454,6 +464,9 @@ const shouldShowDivider = computed(() => {
                   ref="watchLaterPopRef"
                   class="bew-popover"
                   @add-open-tabs="openAddOpenTabsDialog"
+                  @view-all-click="
+                    (event: MouseEvent) => handleClickTopBarPopViewAll(event, 'watchLater')
+                  "
                   @click.stop="() => {}"
                 />
               </Transition>

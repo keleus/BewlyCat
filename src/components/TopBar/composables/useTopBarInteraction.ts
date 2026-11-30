@@ -43,6 +43,14 @@ function getConfiguredPageUrl(page: AppPage): string {
   return `https://www.bilibili.com/?page=${page}`
 }
 
+export function getTopBarPopViewAllHref(key: string, originalHref: string): string {
+  if (!settings.value.openTopBarItemsInBewly || settings.value.useOriginalBilibiliHomepage)
+    return originalHref
+
+  const page = bewlyPageByTopBarItem[key]
+  return page ? getConfiguredPageUrl(page) : originalHref
+}
+
 export function useTopBarInteraction() {
   const topBarStore = useTopBarStore()
   const { closeAllPopups } = topBarStore
@@ -311,6 +319,31 @@ export function useTopBarInteraction() {
     openConfiguredPageFromTopBar(page)
   }
 
+  function handleClickTopBarPopViewAll(event: MouseEvent, key: string) {
+    if (handledClickEvents.has(event)) return
+
+    if (
+      !settings.value.openTopBarItemsInBewly ||
+      settings.value.useOriginalBilibiliHomepage ||
+      event.button !== 0 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      event.shiftKey
+    )
+      return
+
+    const page = bewlyPageByTopBarItem[key]
+    if (!page) return
+
+    handledClickEvents.add(event)
+    event.preventDefault()
+    event.stopPropagation()
+    if (isTopBarPopupKey(key, topBarStore.popupVisible)) topBarItemElements[key]?.reset?.()
+    closeAllPopups()
+    openConfiguredPageFromTopBar(page)
+  }
+
   function handleClickTopBarLogo(event: MouseEvent) {
     if (!settings.value.touchScreenOptimization) return
 
@@ -338,6 +371,7 @@ export function useTopBarInteraction() {
     setupTopBarItemHoverEvent,
     setupTopBarItemTransformer,
     handleClickTopBarItem,
+    handleClickTopBarPopViewAll,
     handleClickTopBarLogo,
     handleNotificationsItemClick,
     getTopBarItemHref,
