@@ -735,10 +735,53 @@ export function setLoopState(enable: boolean) {
   }).start()
 }
 
-// 用户手动修改自动播放状态的标志
+// 用户手动修改自动播放状态的标志与上下文（同一分 P/合集/播放列表内切集时沿用）
 let userManuallyChangedAutoPlay = false
+let userManualAutoPlayEnabled: boolean | null = null
+let userManualAutoPlayContextKey: string | null = null
+let pendingManualAutoPlayContextCheck = false
 // 标记是否为程序自动修改
 let isProgrammaticChange = false
+
+function getAutoPlayManualContextKey(): string | null {
+  if (isWatchLaterVideo()) return 'watchLater'
+
+  const pathname = getBilibiliPathname()
+  if (
+    pathname.startsWith('/list/') ||
+    pathname === '/medialist/play' ||
+    pathname.startsWith('/medialist/play/')
+  ) {
+    return `playlist:${pathname}`
+  }
+
+  const pageInfo = getCachedCurrentVideoPageInfo()
+  if (pageInfo) {
+    if (pageInfo.inSeason && pageInfo.seasonId !== null) return `season:${pageInfo.seasonId}`
+    return `video:${pageInfo.videoId}`
+  }
+
+  if (pathname.startsWith('/video/')) {
+    const collectionTitle = document
+      .querySelector<HTMLElement>(
+        '.video-pod__header .title-txt, .video-sections-head .first-line-title, .base-video-sections-v1 .first-line-title',
+      )
+      ?.textContent?.trim()
+    if (collectionTitle && (isCollectionVideo() || isMultipartVideoInCollection()))
+      return `season-title:${collectionTitle}`
+
+    return `video:${pathname}`
+  }
+
+  return pathname || null
+}
+
+function clearAutoPlayUserManualOverride() {
+  userManuallyChangedAutoPlay = false
+  userManualAutoPlayEnabled = null
+  userManualAutoPlayContextKey = null
+  pendingManualAutoPlayContextCheck = false
+}
 
 // 监听用户手动修改自动播放状态
 export function startAutoPlayUserChangeMonitoring() {
@@ -755,16 +798,38 @@ export function startAutoPlayUserChangeMonitoring() {
       // 检查是否点击了自动播放开关
       const switchBtn = target.closest('.auto-play .switch-btn, .continuous-btn .switch-btn')
       if (switchBtn) {
+        const expectedNextState = !switchBtn.classList.contains('on')
         userManuallyChangedAutoPlay = true
+        userManualAutoPlayEnabled = expectedNextState
+        userManualAutoPlayContextKey = getAutoPlayManualContextKey()
+        pendingManualAutoPlayContextCheck = false
+
+        // 等待 B 站自身点击事件更新开关后，同步播放器内部 handoff 与单集循环状态，
+        // 使默认“播完暂停”时在页面手动开启连播能立即按顺序生效。
+        setTimeout(() => {
+          if (!userManuallyChangedAutoPlay) return
+
+          const actualState = findAutoPlaySwitchButton()?.isOn ?? expectedNextState
+          userManualAutoPlayEnabled = actualState
+          if (settings.value.useBilibiliDefaultAutoPlay) return
+
+          if (actualState) setLoopState(false)
+
+          const videoType = detectEndBehaviorVideoType()
+          if (usesPlaylistHandoff(videoType)) setPlaylistHandoffMode(actualState)
+        }, 50)
       }
     },
     true,
   )
 }
 
-// 重置用户手动修改标志(在页面导航时调用)
+// 在页面导航时标记需要重新校验手动覆盖上下文；同一分 P / 合集 / 播放列表切集保留手动开关，
+// 切到其他无关视频时在 applyAutoPlayByVideoType 中自动恢复默认设置。
 export function resetAutoPlayUserChangeFlag() {
-  userManuallyChangedAutoPlay = false
+  if (!userManuallyChangedAutoPlay) return
+
+  pendingManualAutoPlayContextCheck = true
 }
 
 // 设置自动播放状态
@@ -860,9 +925,11 @@ interface NativeEndPlaybackSnapshot {
 
 let nativeEndPlaybackSnapshot: NativeEndPlaybackSnapshot | null = null
 let customEndPlaybackHandlerActive = false
+let customEndPlaybackManualOverride = false
 
-export function setCustomEndPlaybackHandlerActive(active: boolean): void {
+export function setCustomEndPlaybackHandlerActive(active: boolean, manualOverride = false): void {
   customEndPlaybackHandlerActive = active
+  customEndPlaybackManualOverride = active && manualOverride
 }
 
 function captureNativeEndPlaybackBehavior(videoType: VideoType): void {
@@ -924,10 +991,11 @@ function doesEndBehaviorAllowCustomAdvance(videoType: VideoType): boolean {
  * 自定义播放是否接管当前视频的结束。合集内多 P 稿件未到最后一 P 时，
  * 由分 P 设置在稿件内切 P；最后一 P 再按自定义顺序切到合集下一条目。
  */
-export function canCustomPlayHandleCurrentEnd(): boolean {
+export function canCustomPlayHandleCurrentEnd(allowManualOverride = false): boolean {
   const videoType = detectVideoType()
   const endBehaviorVideoType = detectEndBehaviorVideoType(videoType)
   if (endBehaviorVideoType !== detectCustomPlayListVideoType(videoType)) return false
+  if (allowManualOverride) return true
   return doesEndBehaviorAllowCustomAdvance(endBehaviorVideoType)
 }
 
@@ -993,8 +1061,12 @@ export function applyAutoPlayByVideoType() {
   const videoType = detectEndBehaviorVideoType()
 
   // 自定义顺序/逆序/随机播放独占 ended 事件；播放器重建后继续关闭原生续播，
-  // 避免官方逻辑与扩展同时抢着切下一集。播完暂停/单集循环仍交给默认播放模式。
-  if (customEndPlaybackHandlerActive && canCustomPlayHandleCurrentEnd()) {
+  // 避免官方逻辑与扩展同时抢着切下一集。播完暂停/单集循环仍交给默认播放模式，
+  // 但用户在页面手动开启自定义播放开关时应尊重当前页面的临时覆盖。
+  if (
+    customEndPlaybackHandlerActive &&
+    canCustomPlayHandleCurrentEnd(customEndPlaybackManualOverride)
+  ) {
     disableNativeEndPlaybackBehavior(videoType)
     return
   }
@@ -1009,17 +1081,40 @@ export function applyAutoPlayByVideoType() {
 
   nativeEndPlaybackSnapshot = null
 
-  // 如果用户手动修改过自动播放状态,跳过自动应用
+  // 如果用户手动修改过自动播放状态，在同一分 P / 合集 / 播放列表内保留该临时覆盖，
+  // 并在切集后重新同步播放器 handoff 与开关状态；切换到无关视频则恢复设置默认值。
   if (userManuallyChangedAutoPlay) {
-    return
+    if (pendingManualAutoPlayContextCheck) {
+      pendingManualAutoPlayContextCheck = false
+      const currentContextKey = getAutoPlayManualContextKey()
+      if (
+        !userManualAutoPlayContextKey ||
+        !currentContextKey ||
+        userManualAutoPlayContextKey !== currentContextKey
+      ) {
+        clearAutoPlayUserManualOverride()
+      }
+    }
+
+    if (userManuallyChangedAutoPlay) {
+      userManualAutoPlayContextKey = getAutoPlayManualContextKey() ?? userManualAutoPlayContextKey
+      if (userManualAutoPlayEnabled !== null) {
+        if (userManualAutoPlayEnabled) setLoopState(false)
+        if (usesPlaylistHandoff(videoType)) setPlaylistHandoffMode(userManualAutoPlayEnabled)
+        setAutoPlayState(userManualAutoPlayEnabled)
+      }
+      return
+    }
   }
 
-  // 分 P、合集、收藏列表和稍后再看优先使用播放器官方“自动切集”。
+  // 分 P、合集、收藏列表和稍后再看优先使用播放器官方“自动切集”，
+  // 同时同步页面可见的自动连播开关状态以保持设置与界面一致。
   if (usesPlaylistHandoff(videoType)) {
     switch (mode) {
       case 'autoPlay':
-        // 开启自动切集
+        // 开启自动切集并同步页面开关；播完合集/分 P 后的推荐视频仍由结束面板检查取消。
         setPlaylistHandoffMode(true)
+        setAutoPlayState(true)
         break
       case 'autoPlayWithRecommend':
         // 官方自动切集负责列表内续播，侧栏自动连播负责列表结束后的推荐。

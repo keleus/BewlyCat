@@ -123,7 +123,7 @@ function getEffectiveCustomPlayOrder(): RandomPlayOrder | null {
 }
 
 function shouldCustomPlayHandleEnd(): boolean {
-  return isRandomPlayEnabled && canCustomPlayHandleCurrentEnd()
+  return isRandomPlayEnabled && canCustomPlayHandleCurrentEnd(userManuallySetRandomPlay)
 }
 
 function isGenuineCustomPlayEnd(
@@ -944,10 +944,10 @@ export function createRandomPlayUI(): HTMLElement | null {
 
   switchBtn.addEventListener('click', () => {
     const newEnabled = !isRandomPlayEnabled
+    // 先标记为用户手动设置，确保在默认“播完暂停”下手动开启时能立刻接管当前列表连播。
+    userManuallySetRandomPlay = true
     setRandomPlayEnabled(newEnabled)
     updateSwitchState(newEnabled)
-    // 标记为用户手动设置
-    userManuallySetRandomPlay = true
     saveManualPlayState()
   })
   editButton.addEventListener('click', () => toggleNativePlaylistEditing(editButton))
@@ -1083,7 +1083,7 @@ export function disableRandomPlay(): void {
 export function setRandomPlayEnabled(enabled: boolean): void {
   isRandomPlayEnabled = enabled
   const shouldHandle = shouldCustomPlayHandleEnd()
-  setCustomEndPlaybackHandlerActive(shouldHandle)
+  setCustomEndPlaybackHandlerActive(shouldHandle, userManuallySetRandomPlay)
   if (shouldHandle) {
     disableNativeEndPlaybackBehavior()
     enableRandomPlay()

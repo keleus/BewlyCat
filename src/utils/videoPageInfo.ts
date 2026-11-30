@@ -6,6 +6,7 @@ export interface VideoPageInfo {
   videoId: string
   pageCount: number
   inSeason: boolean
+  seasonId: number | null
 }
 
 const VIDEO_ID_PATTERN = /^\/video\/(bv[0-9a-z]{10}|av\d+)\/?$/i
@@ -51,10 +52,12 @@ async function fetchVideoPageInfo(videoId: string): Promise<VideoPageInfo | null
       (Array.isArray(result.data.pages) ? result.data.pages.length : 0) ||
       Number(result.data.videos) ||
       1
+    const rawSeasonId = Number(result.data.ugc_season?.id)
     return {
       videoId,
       pageCount,
       inSeason: !!result.data.ugc_season,
+      seasonId: Number.isFinite(rawSeasonId) && rawSeasonId > 0 ? rawSeasonId : null,
     }
   } catch {
     return null
