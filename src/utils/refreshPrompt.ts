@@ -31,6 +31,17 @@ export interface PageInjectionDiagnostic {
   startupAutoReloadAttempted?: boolean
 }
 
+export const BACKGROUND_BOOT_STATE_KEY = 'backgroundBootState'
+
+export interface BackgroundBootState {
+  state: 'starting' | 'ready' | 'failed'
+  startedAt: number
+  readyAt?: number
+  version: string
+  commit?: string
+  failedSetups?: string[]
+}
+
 export interface RefreshPromptDiagnostic {
   reason: RefreshPromptReason
   source: 'background' | 'content-script'
@@ -43,6 +54,8 @@ export interface RefreshPromptDiagnostic {
   pageScript?: RunningPageScriptIdentity
   /** 页面侧隔离环境注入痕迹，用于区分冷启动漏注入与脚本中途异常。 */
   pageInjection?: PageInjectionDiagnostic
+  /** 后台通过 storage.session 留存的启动状态，用于区分 SW 未拉起、启动卡住与部分 setup 失败。 */
+  backgroundBoot?: BackgroundBootState
 }
 
 export interface RefreshPromptCopy {
@@ -1012,6 +1025,7 @@ export function showRefreshPrompt(...args: unknown[]): void {
         received: copy.diagnostic.received,
         pageScript: copy.diagnostic.pageScript,
         pageInjection,
+        backgroundBoot: copy.diagnostic.backgroundBoot,
         runningVersion,
         runningCommit,
         promptVersion: copy.currentVersion,
@@ -1170,12 +1184,25 @@ export function promptPageRefreshFromContentScript(
       } catch {
         // Identity APIs may already be unavailable for an invalidated context.
       }
+      let backgroundBoot: BackgroundBootState | undefined
+      if (request.reason === 'background-unreachable') {
+        try {
+          const stored = await browser.storage.session?.get(BACKGROUND_BOOT_STATE_KEY)
+          const raw = stored?.[BACKGROUND_BOOT_STATE_KEY] as BackgroundBootState | undefined
+          if (raw && typeof raw === 'object' && typeof raw.state === 'string') {
+            backgroundBoot = raw
+          }
+        } catch {
+          // 部分浏览器或未开放 session storage 访问级别时忽略。
+        }
+      }
       const copy = getRefreshPromptCopy(locale, extensionVersion, {
         reason: request.reason,
         source: 'content-script',
         attempts: request.attempts,
         expected,
         pageScript: request.pageScript,
+        backgroundBoot,
       })
       showRefreshPrompt(copy)
     } catch (error) {

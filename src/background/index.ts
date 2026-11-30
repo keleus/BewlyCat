@@ -1,6 +1,10 @@
 import browser from 'webextension-polyfill'
 
-import { isContentScriptTargetUrl } from '~/constants/contentScript'
+import {
+  CONTENT_SCRIPT_COMMIT,
+  isContentScriptTargetUrl,
+  REFRESH_ALL_CONTENT_SCRIPT_TABS,
+} from '~/constants/contentScript'
 import {
   BILIBILI_DESKTOP_USER_AGENT,
   getBilibiliDesktopNavigatorValues,
@@ -8,8 +12,11 @@ import {
   isPreventMobileRedirectEnabled,
 } from '~/utils/bilibiliDesktopNavigation'
 import { GET_BROWSER_INFO_MESSAGE, getExtensionBrowserInfo } from '~/utils/browserInfo'
-import { onMessage } from '~/utils/messaging'
+import { onMessage, setUnhandledMessageHandler } from '~/utils/messaging'
+import type { BackgroundBootState } from '~/utils/refreshPrompt'
+import { BACKGROUND_BOOT_STATE_KEY } from '~/utils/refreshPrompt'
 
+import { version as extensionVersion } from '../../package.json'
 import { isAppClientRequestUrl, setupAppClient } from './appClient'
 import { setupCommentAiFilter } from './commentAiFilter'
 import { setupContentScriptRefreshPrompt } from './contentScriptRefreshPrompt'
@@ -23,6 +30,43 @@ import { setupSettingsStorageCoordinator } from './settingsStorageCoordinator'
 import { setupTopBarStateBroker } from './topBarStateBroker'
 import { setupWatchLaterStateBroker } from './watchLaterStateBroker'
 import { initWbiKeys } from './wbiSign'
+
+const backgroundBootStartedAt = Date.now()
+let backgroundBootPersistQueue: Promise<void> = Promise.resolve()
+
+function persistBackgroundBootState(state: BackgroundBootState): void {
+  backgroundBootPersistQueue = backgroundBootPersistQueue
+    .then(async () => {
+      const sessionStorage = browser.storage?.session as
+        | (typeof browser.storage.session & {
+            setAccessLevel?: (options: {
+              accessLevel: 'TRUSTED_CONTEXTS' | 'TRUSTED_AND_UNTRUSTED_CONTEXTS'
+            }) => Promise<void>
+          })
+        | undefined
+      if (!sessionStorage) return
+      if (typeof sessionStorage.setAccessLevel === 'function') {
+        try {
+          await sessionStorage.setAccessLevel({
+            accessLevel: 'TRUSTED_AND_UNTRUSTED_CONTEXTS',
+          })
+        } catch {
+          // 仅 Chromium MV3 支持该 API，其余浏览器忽略即可。
+        }
+      }
+      await sessionStorage.set({ [BACKGROUND_BOOT_STATE_KEY]: state })
+    })
+    .catch(() => {
+      // 部分旧浏览器或受限环境可能不支持 storage.session。
+    })
+}
+
+persistBackgroundBootState({
+  state: 'starting',
+  startedAt: backgroundBootStartedAt,
+  version: extensionVersion,
+  commit: CONTENT_SCRIPT_COMMIT,
+})
 
 // Initialize extension and set up message handlers
 browser.runtime.onInstalled.addListener(async () => {
@@ -88,10 +132,15 @@ function applyPreventMobileRedirectSetting(storedSettings: unknown) {
   return syncPreventMobileRedirectRule(enabled)
 }
 
-const preventMobileRedirectReady = browser.storage.local.get('settings').then((result) => {
-  // 启动读取期间已收到变更时，变更值更新，不能被启动快照覆盖。
-  if (!preventMobileRedirectApplied) return applyPreventMobileRedirectSetting(result.settings)
-})
+const preventMobileRedirectReady = browser.storage.local
+  .get('settings')
+  .then((result) => {
+    // 启动读取期间已收到变更时，变更值更新，不能被启动快照覆盖。
+    if (!preventMobileRedirectApplied) return applyPreventMobileRedirectSetting(result.settings)
+  })
+  .catch((error) => {
+    console.error('[BewlyCat] Failed to read mobile redirect setting:', error)
+  })
 
 browser.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local' || !changes.settings) return
@@ -227,20 +276,21 @@ if (isFirefoxBuild) {
   )
 }
 
-// 消息接收端必须早于其余初始化：模块求值期间一旦抛错，后面所有注册都不会执行，
-// content script 就会把所有消息都当成「没有接收端」，误判后台已停用。
-onMessage(GET_BROWSER_INFO_MESSAGE, getExtensionBrowserInfo)
+const failedSetups: string[] = []
 
-// 单个 setup 抛错不应连坐其余监听器，也不应让模块求值中断。
 function runBackgroundSetup(name: string, setup: () => void) {
   try {
     setup()
   } catch (error) {
+    failedSetups.push(name)
     console.error(`[BewlyCat] background setup failed: ${name}`, error)
   }
 }
 
-console.log('[BewlyCat] boot:start')
+// 提前注册核心消息接收端，并隔离各 setup，避免单个初始化异常阻断其余监听器注册。
+runBackgroundSetup('browserInfo', () => {
+  onMessage(GET_BROWSER_INFO_MESSAGE, getExtensionBrowserInfo)
+})
 runBackgroundSetup('settingsPage', setupSettingsPage)
 runBackgroundSetup('settingsStorageCoordinator', setupSettingsStorageCoordinator)
 runBackgroundSetup('settingsCloudSync', setupSettingsCloudSync)
@@ -253,7 +303,34 @@ runBackgroundSetup('watchLaterStateBroker', setupWatchLaterStateBroker)
 runBackgroundSetup('contentScriptRefreshPrompt', setupContentScriptRefreshPrompt)
 runBackgroundSetup('hostPermissionsDiagnostics', setupHostPermissionsDiagnostics)
 runBackgroundSetup('loginStateWatcher', setupLoginStateWatcher)
-console.log('[BewlyCat] boot:ready')
+
+if (failedSetups.length > 0) {
+  const failedSetupSummary = failedSetups.join(', ')
+  // 存在失败的 setup 时，对未注册的业务消息显式报错，防止静默返回 undefined 掩盖故障。
+  setUnhandledMessageHandler((type) => {
+    if (type === REFRESH_ALL_CONTENT_SCRIPT_TABS) return false
+    return Promise.reject(
+      new Error(
+        `Background message handler unavailable for "${type}" (failed setups: ${failedSetupSummary})`,
+      ),
+    )
+  })
+}
+
+persistBackgroundBootState({
+  state: failedSetups.length > 0 ? 'failed' : 'ready',
+  startedAt: backgroundBootStartedAt,
+  readyAt: Date.now(),
+  version: extensionVersion,
+  commit: CONTENT_SCRIPT_COMMIT,
+  ...(failedSetups.length > 0 ? { failedSetups } : {}),
+})
 
 // 动态列表缓存已随「想看」移除，清理旧版本留在 IndexedDB 中的缓存。
-indexedDB.deleteDatabase('bewlycat-cache').onerror = () => {}
+if (typeof indexedDB !== 'undefined') {
+  try {
+    indexedDB.deleteDatabase('bewlycat-cache').onerror = () => {}
+  } catch {
+    // 受限隐私模式下 IndexedDB 可能不可用。
+  }
+}
