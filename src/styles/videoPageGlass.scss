@@ -17,6 +17,16 @@ html.bewly-video-glass.bewly-design {
   // 叠加全页底衬后局部模糊仅保留纯模糊，避免二次叠乘饱和度。
   --bew-video-glass-sticky-bg: color-mix(in oklab, var(--bew-bg) 72%, transparent);
   --bew-video-glass-sticky-filter: var(--bew-filter-glass-1);
+  // 关注/充电等关键操作按钮与选集面板需要更高的背景模糊与底衬对比度，避免与复杂壁纸混成一片。
+  --bew-video-glass-control-bg: color-mix(in oklab, var(--bew-content-solid) 48%, transparent);
+  --bew-video-glass-control-bg-hover: color-mix(
+    in oklab,
+    var(--bew-content-solid) 62%,
+    transparent
+  );
+  --bew-video-glass-control-filter: var(--bew-filter-glass-2);
+  --bew-video-glass-panel-bg: color-mix(in oklab, var(--bew-content-solid) 44%, transparent);
+  --bew-video-glass-panel-filter: var(--bew-filter-glass-2);
   // 评论回复加载遮罩与吸底展开栏位于页面内容流内，使用轻量半透明毛玻璃替代近实色暗块，避免玻璃页出现突兀黑框
   --bew-video-glass-replies-mask-bg: color-mix(in oklab, var(--bew-content-solid) 38%, transparent);
   --bew-video-glass-sticky-footer-bg: color-mix(
@@ -80,6 +90,13 @@ html.bewly-video-glass.bewly-design {
 
   &.dark {
     --bew-video-glass-sticky-bg: color-mix(in oklab, var(--bew-bg) 76%, transparent);
+    --bew-video-glass-control-bg: color-mix(in oklab, var(--bew-content-solid) 42%, transparent);
+    --bew-video-glass-control-bg-hover: color-mix(
+      in oklab,
+      var(--bew-content-solid) 56%,
+      transparent
+    );
+    --bew-video-glass-panel-bg: color-mix(in oklab, var(--bew-content-solid) 38%, transparent);
     --bew-video-glass-replies-mask-bg: color-mix(
       in oklab,
       var(--bew-content-solid) 30%,
@@ -95,12 +112,19 @@ html.bewly-video-glass.bewly-design {
 
   &.bewly-video-glass-overlay {
     --bew-video-glass-sticky-filter: var(--bew-filter-glass-blur-1);
+    --bew-video-glass-control-filter: var(--bew-filter-glass-blur-2);
+    --bew-video-glass-panel-filter: var(--bew-filter-glass-blur-2);
     --bew-video-glass-drawer-bg: var(--bew-content);
   }
 
   &.disable-frosted-glass {
     --bew-video-glass-sticky-bg: var(--bew-content-solid);
     --bew-video-glass-sticky-filter: none;
+    --bew-video-glass-control-bg: var(--bew-content-solid);
+    --bew-video-glass-control-bg-hover: var(--bew-content-solid-hover);
+    --bew-video-glass-control-filter: none;
+    --bew-video-glass-panel-bg: color-mix(in oklab, var(--bew-content-solid) 88%, transparent);
+    --bew-video-glass-panel-filter: none;
     --bew-video-glass-replies-mask-bg: color-mix(
       in oklab,
       var(--bew-content-solid) 88%,
@@ -203,27 +227,35 @@ html.bewly-video-glass.bewly-design {
       box-shadow: var(--bew-comment-box-shadow) !important;
     }
 
-    // UP 主操作按钮：描边「充电」按钮去白底融入玻璃，「已关注/已追番」改为同色系半透明胶囊，「+ 关注」保留主题色实底
+    // UP 主操作按钮：使用更清晰的毛玻璃底衬与边框，避免在复杂壁纸上文字发虚；「+ 关注」保留主题色实底
     .upinfo-btn-panel :is(.charge-btn-icon, .follow-btn-inner) {
       background-color: transparent !important;
       box-shadow: none !important;
     }
 
     .upinfo-btn-panel > :is(.not-follow-charge-btn, .new-charge-btn) {
-      background: transparent !important;
+      background: var(--bew-video-glass-control-bg) !important;
       box-shadow: none !important;
+      -webkit-backdrop-filter: var(--bew-video-glass-control-filter);
+      backdrop-filter: var(--bew-video-glass-control-filter);
 
       &:hover {
-        background: color-mix(in oklab, currentColor 10%, transparent) !important;
+        background: color-mix(
+          in oklab,
+          currentColor 12%,
+          var(--bew-video-glass-control-bg)
+        ) !important;
       }
     }
 
     .upinfo-btn-panel > :is(.follow-btn, .btn-follow-up):not(.not-follow) {
-      background: var(--bew-fill-1) !important;
-      box-shadow: none !important;
+      background: var(--bew-video-glass-control-bg) !important;
+      box-shadow: inset 0 0 0 1px var(--bew-border-color) !important;
+      -webkit-backdrop-filter: var(--bew-video-glass-control-filter);
+      backdrop-filter: var(--bew-video-glass-control-filter);
 
       &:hover {
-        background: var(--bew-fill-2) !important;
+        background: var(--bew-video-glass-control-bg-hover) !important;
       }
     }
 
@@ -261,6 +293,19 @@ html.bewly-video-glass.bewly-design {
       background: var(--bew-fill-2) !important;
     }
 
+    // 选集与播放列表外层容器提供独立毛玻璃底衬与边界，提升列表文字与背景壁纸的区分度；
+    // 内部子容器仍保持透明，避免出现多层嵌套暗块。
+    .video-pod,
+    .multi-page-v1,
+    .video-sections-v1,
+    :is(.playlist-app, #bewly-widescreen-root) .action-list-container {
+      background: var(--bew-video-glass-panel-bg) !important;
+      border-radius: var(--bew-panel-radius) !important;
+      box-shadow: inset 0 0 0 1px var(--bew-border-color) !important;
+      -webkit-backdrop-filter: var(--bew-video-glass-panel-filter);
+      backdrop-filter: var(--bew-video-glass-panel-filter);
+    }
+
     // 选集与播放列表条目覆盖原站/第三方适配的实色 hover 底色，改为半透明反馈
     :is(.video-pod, .video-pod .video-pod__list)
       :is(.simple-base-item, .normal-base-item, .pod-item):is(:hover, .normal:hover),
@@ -268,7 +313,7 @@ html.bewly-video-glass.bewly-design {
     .video-sections-v1 .video-episode-card:hover,
     :is(.playlist-app, #bewly-widescreen-root)
       :is(.singlep-list-item-inner, .multip-list-item-inner):hover {
-      background-color: var(--bew-fill-1) !important;
+      background-color: var(--bew-fill-2) !important;
     }
 
     :is(.video-pod, .video-pod .video-pod__list)
@@ -337,12 +382,24 @@ html.bewly-video-glass.bewly-design {
     }
 
     [class*='follow_btnFollow'][class*='follow_followed'] {
-      background: var(--bew-fill-1) !important;
-      box-shadow: none !important;
+      background: var(--bew-video-glass-control-bg) !important;
+      box-shadow: inset 0 0 0 1px var(--bew-border-color) !important;
+      -webkit-backdrop-filter: var(--bew-video-glass-control-filter);
+      backdrop-filter: var(--bew-video-glass-control-filter);
 
       &:hover {
-        background: var(--bew-fill-2) !important;
+        background: var(--bew-video-glass-control-bg-hover) !important;
       }
+    }
+
+    [class*='eplist_ep_list_wrapper'],
+    [class*='PaginatedEpList_root'],
+    :is(.main-container, #bewly-widescreen-root) .ep-list-wrapper {
+      background: var(--bew-video-glass-panel-bg) !important;
+      border-radius: var(--bew-panel-radius) !important;
+      box-shadow: inset 0 0 0 1px var(--bew-border-color) !important;
+      -webkit-backdrop-filter: var(--bew-video-glass-panel-filter);
+      backdrop-filter: var(--bew-video-glass-panel-filter);
     }
 
     // 番剧数字选集格子（选中态保留主题色底）
