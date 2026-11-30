@@ -1101,7 +1101,7 @@ onUnmounted(() => {
               :shadow="
                 !settings.enableDockGlowingEffect
                   ? 'none'
-                  : 'group-hover:[-8px_4px_160px_20px_hsla(226deg,85%,77%,1),-8px_4px_100px_12px_hsla(226deg,85%,77%,0.8),-8px_4px_60px_10px_hsla(226deg,85%,77%,0.6),-8px_4px_20px_4px_hsla(226deg,85%,77%,0.4),-4px_2px_8px_0_hsla(226deg,85%,77%,0.8)]'
+                  : 'group-hover:[-4px_2px_28px_4px_hsla(226deg,85%,77%,0.55),-4px_2px_14px_2px_hsla(226deg,85%,77%,0.45),-2px_1px_6px_0_hsla(226deg,85%,77%,0.65)]'
               "
               opacity-0
               group-hover:opacity-100
@@ -1563,9 +1563,9 @@ onUnmounted(() => {
 }
 
 .dock-item {
-  --shadow-dark: 0 4px 30px 4px rgba(255, 255, 255, 0.6);
+  --shadow-dark: 0 4px 18px 0 rgba(255, 255, 255, 0.35);
   --shadow-active: 0 4px 30px var(--bew-theme-color-60);
-  --shadow-dark-active: 0 4px 20px rgba(255, 255, 255, 0.8);
+  --shadow-dark-active: 0 4px 14px 0 rgba(255, 255, 255, 0.45);
   --shadow-active-active: 0 4px 20px var(--bew-theme-color-80);
 
   --uno: 'relative transform active:important-scale-90 hover:scale-110';
