@@ -1,3 +1,4 @@
+import { settings } from '~/logic'
 import { i18n } from '~/utils/i18n'
 import { showState } from '~/utils/player'
 
@@ -78,6 +79,25 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   })
 }
 
+function downloadScreenshotBlob(blob: Blob, capturedTime: number) {
+  const objectUrl = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = objectUrl
+  link.download = `${getVideoTitle()}_${formatFrameTime(capturedTime)}.png`
+  link.style.display = 'none'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+}
+
+async function copyScreenshotBlob(blob: Blob) {
+  if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined')
+    throw new Error('Clipboard image write API is unavailable')
+
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+}
+
 export async function captureVideoScreenshot(trigger?: HTMLElement) {
   if (isCapturing) return
 
@@ -104,17 +124,40 @@ export async function captureVideoScreenshot(trigger?: HTMLElement) {
 
     context.drawImage(video, 0, 0, canvas.width, canvas.height)
     const blob = await canvasToBlob(canvas)
-    const objectUrl = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = objectUrl
-    link.download = `${getVideoTitle()}_${formatFrameTime(capturedTime)}.png`
-    link.style.display = 'none'
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+    const action = settings.value.videoScreenshotAction
 
-    showState(translate('player_screenshot.saved'))
+    if (action === 'download') {
+      downloadScreenshotBlob(blob, capturedTime)
+      showState(translate('player_screenshot.saved'))
+      return
+    }
+
+    if (action === 'copy') {
+      try {
+        await copyScreenshotBlob(blob)
+        showState(translate('player_screenshot.copied'))
+      } catch (error) {
+        console.error('[BewlyCat] 视频帧复制到剪贴板失败', error)
+        showState(translate('player_screenshot.copy_failed'))
+      }
+      return
+    }
+
+    // 默认复制并下载：先写入剪贴板以保留点击/按键的用户手势激活，再触发文件下载。
+    let copied = false
+    try {
+      await copyScreenshotBlob(blob)
+      copied = true
+    } catch (error) {
+      console.error('[BewlyCat] 视频帧复制到剪贴板失败', error)
+    }
+
+    downloadScreenshotBlob(blob, capturedTime)
+    showState(
+      translate(
+        copied ? 'player_screenshot.saved_and_copied' : 'player_screenshot.saved_copy_failed',
+      ),
+    )
   } catch (error) {
     console.error('[BewlyCat] 视频帧截图失败', error)
     showState(translate('player_screenshot.failed'))

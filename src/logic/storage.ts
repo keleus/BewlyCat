@@ -18,6 +18,7 @@ import {
 } from '~/utils/commentAiFilter'
 import { MOBILE_LIST_LAYOUT_BREAKPOINT, normalizeListLayoutBreakpoint } from '~/utils/gridLayout'
 import { normalizeKeyboardVolumeStep } from '~/utils/keyboardVolume'
+import { isWallpaperDataUrl, storeLocalWallpaperDataUrl } from '~/utils/localWallpaper'
 import { normalizePlaybackRate, normalizePlaybackRateStep } from '~/utils/playbackRate'
 import { normalizeWheelVolumeStep } from '~/utils/wheelVolume'
 
@@ -209,6 +210,7 @@ export type CommentReplyTreeMode = 'lineCollapseMain' | 'lineKeepMain' | 'indent
 export type CommentReplyPaginationMode = 'loadMore' | 'pagination'
 export type MomentsCardOpenMode = 'dialog' | 'newTab' | 'background'
 export type MomentsVideoCardOpenMode = MomentsCardOpenMode | 'inherit' | 'currentTab'
+export type VideoScreenshotAction = 'both' | 'copy' | 'download'
 
 // 本地存储配置接口（不同步到云端的配置）
 export interface LocalSettings {
@@ -404,6 +406,7 @@ export interface Settings {
     | 'currentTab'
     | 'currentTabIfNotHomepage'
     | 'currentTabIfHomepage'
+    | 'currentTabIfNotVideoPage'
     | 'newTab'
     | 'background'
   closeDrawerWithoutPressingEscAgain: boolean
@@ -559,7 +562,7 @@ export interface Settings {
   enableWallpaperMasking: boolean
   wallpaperMaskOpacity: number
   wallpaperBlurIntensity: number
-  wallpaperCacheTime: number // URL壁纸缓存时间(小时), 0表示不缓存
+  wallpaperCacheTime: number // URL壁纸缓存时间(小时), 0表示不缓存, -1表示永久缓存
 
   searchPageDarkenOnSearchFocus: boolean
   searchPageBlurredOnSearchFocus: boolean
@@ -576,7 +579,7 @@ export interface Settings {
   searchPageEnableWallpaperMasking: boolean
   searchPageWallpaperMaskOpacity: number
   searchPageWallpaperBlurIntensity: number
-  searchPageWallpaperCacheTime: number // URL壁纸缓存时间(小时), 0表示不缓存
+  searchPageWallpaperCacheTime: number // URL壁纸缓存时间(小时), 0表示不缓存, -1表示永久缓存
 
   // 热搜功能设置（统一在搜索框聚焦时显示）
   showHotSearchInTopBar: boolean
@@ -684,6 +687,7 @@ export interface Settings {
   showVerticalVideoZoomButton: boolean // 显示竖屏视频放大按钮
   showBewlyWidescreenButton: boolean // 显示播放器 Bewly 宽屏按钮
   showVideoScreenshotButton: boolean // 显示播放器截图按钮
+  videoScreenshotAction: VideoScreenshotAction // 截图后行为：复制并下载 / 仅复制 / 仅下载
   showVideoPipButton: boolean // 显示播放器画中画按钮
 
   // 自动连播总开关
@@ -1080,6 +1084,7 @@ export const originalSettings: Settings = {
   showVerticalVideoZoomButton: true, // 默认显示竖屏视频放大按钮
   showBewlyWidescreenButton: true, // 默认显示播放器 Bewly 宽屏按钮
   showVideoScreenshotButton: true, // 默认显示播放器截图按钮
+  videoScreenshotAction: 'both', // 默认复制并下载
   showVideoPipButton: true, // 默认显示播放器画中画按钮
 
   // 自动连播总开关
@@ -1819,6 +1824,25 @@ export const settings = useSettingsStorage(originalSettings, {
       if (typeof record[nextKey] !== 'boolean') record[nextKey] = originalSettings[nextKey]
     }
 
+    if (
+      record.videoScreenshotAction !== 'both' &&
+      record.videoScreenshotAction !== 'copy' &&
+      record.videoScreenshotAction !== 'download'
+    ) {
+      record.videoScreenshotAction = originalSettings.videoScreenshotAction
+    }
+
+    if (
+      record.searchBarLinkOpenMode !== 'currentTab' &&
+      record.searchBarLinkOpenMode !== 'currentTabIfNotHomepage' &&
+      record.searchBarLinkOpenMode !== 'currentTabIfHomepage' &&
+      record.searchBarLinkOpenMode !== 'currentTabIfNotVideoPage' &&
+      record.searchBarLinkOpenMode !== 'newTab' &&
+      record.searchBarLinkOpenMode !== 'background'
+    ) {
+      record.searchBarLinkOpenMode = originalSettings.searchBarLinkOpenMode
+    }
+
     if (typeof record.individuallySetDarkModeWallpaper !== 'boolean')
       record.individuallySetDarkModeWallpaper = originalSettings.individuallySetDarkModeWallpaper
     if (record.darkModeWallpaperMode !== 'buildIn' && record.darkModeWallpaperMode !== 'byUrl')
@@ -1836,6 +1860,36 @@ export const settings = useSettingsStorage(originalSettings, {
       record.searchPageDarkModeWallpaperMode = originalSettings.searchPageDarkModeWallpaperMode
     if (typeof record.searchPageDarkModeWallpaper !== 'string')
       record.searchPageDarkModeWallpaper = originalSettings.searchPageDarkModeWallpaper
+
+    for (const cacheKey of ['wallpaperCacheTime', 'searchPageWallpaperCacheTime'] as const) {
+      const value = Number(record[cacheKey])
+      if (!Number.isFinite(value) || value < -1) record[cacheKey] = 0
+      else if (value < 0) record[cacheKey] = -1
+      else record[cacheKey] = value
+    }
+
+    // 迁移残留在 settings 中的 data URL 壁纸到独立 localWallpapers 存储，
+    // 保持 settings 轻量，避免大体积 base64 拖慢设置序列化与跨页同步。
+    const inlineWallpaperKeys = [
+      'wallpaper',
+      'darkModeWallpaper',
+      'searchPageWallpaper',
+      'searchPageDarkModeWallpaper',
+    ] as const
+    const dataUrlFields = inlineWallpaperKeys.filter(
+      (key) => typeof record[key] === 'string' && isWallpaperDataUrl(record[key]),
+    )
+    if (dataUrlFields.length > 0) {
+      const snapshots = dataUrlFields.map((key) => [key, record[key] as string] as const)
+      void (async () => {
+        for (const [key, dataUrl] of snapshots) {
+          const storedRef = await storeLocalWallpaperDataUrl(dataUrl, key)
+          if (storedRef && settings.value[key] === dataUrl) {
+            settings.value[key] = `local-wallpaper:${storedRef.id}`
+          }
+        }
+      })()
+    }
 
     // 迁移旧的 locallyUploadedWallpaper/customizeCSS/customizeCSSContent 到 localSettings
     if (

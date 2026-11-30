@@ -118,6 +118,10 @@ video_dialog:
 player_screenshot:
   capture: Capture current video frame
   saved: Screenshot saved
+  copied: Screenshot copied to clipboard
+  saved_and_copied: Screenshot saved and copied to clipboard
+  copy_failed: Failed to copy screenshot to clipboard
+  saved_copy_failed: Screenshot saved, but copying to clipboard failed
   failed: Failed to capture screenshot
   video_unavailable: The current video frame is unavailable
 settings:
@@ -560,6 +564,7 @@ settings:
     current_tab: Current tab
     current_tab_if_not_homepage: Current outside home
     current_tab_if_homepage: Current on home
+    current_tab_if_not_video_page: Current outside video
     background: Background tab
     new_tab: New tab
     drawer: Open in drawer
@@ -822,7 +827,11 @@ settings:
     https://cdn.jsdelivr.net/gh/BewlyBewly/Imgs/wallpapers/green-white-mountains.jpg
   enable_wallpaper_masking: Enable wallpaper masking
   wallpaper_cache_time: Wallpaper cache time
-  wallpaper_cache_time_desc: Set the cache time (hours) for URL wallpapers. 0 means no caching, reload every time. Locally uploaded images are not affected by this setting.
+  wallpaper_cache_time_desc: Choose the local caching strategy for URL wallpapers (off, permanent, or timed by hours). Locally uploaded images are not affected.
+  wallpaper_cache_mode_opt:
+    off: Do not cache
+    permanent: Permanent cache
+    custom: Timed cache
   no_cache: No cache
   wallpaper_mask_opacity: Wallpaper masking opacity
   wallpaper_blur_intensity: Wallpaper blur intensity
@@ -1404,6 +1413,12 @@ settings:
   show_bewly_widescreen_button_desc: Show the Bewly Widescreen button in the video player controls.
   show_video_screenshot_button: Show player screenshot button
   show_video_screenshot_button_desc: Show a screenshot button in the player controls. The shortcut still works when the button is hidden.
+  video_screenshot_action: Screenshot action
+  video_screenshot_action_desc: Choose what happens after clicking the screenshot button or pressing the screenshot shortcut.
+  video_screenshot_action_opt:
+    both: Copy and download
+    copy: Copy to clipboard only
+    download: Download to device only
   show_video_pip_button: Show player picture-in-picture button
   show_video_pip_button_desc: Show the picture-in-picture button in the player controls. The shortcut still works when the button is hidden.
   show_video_loudness_button: Show player volume balance button

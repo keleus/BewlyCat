@@ -10,6 +10,7 @@ import type {
   PlayerDefaultState,
   VideoPlayerModeContext,
   VideoPlayerScrollMode,
+  VideoScreenshotAction,
 } from '~/logic/storage'
 import { normalizeKeyboardVolumeStep } from '~/utils/keyboardVolume'
 import { normalizeWheelVolumeStep } from '~/utils/wheelVolume'
@@ -82,6 +83,22 @@ const bewlyWidescreenVideoAlignment = computed({
   get: () => (settings.value.bewlyWidescreenCenterVerticalVideo ? 'viewport' : 'sidebar'),
   set: (value) => (settings.value.bewlyWidescreenCenterVerticalVideo = value === 'viewport'),
 })
+
+// 截图后行为选项
+const videoScreenshotActionOptions = computed(() => [
+  {
+    label: t('settings.video_screenshot_action_opt.both'),
+    value: 'both' satisfies VideoScreenshotAction,
+  },
+  {
+    label: t('settings.video_screenshot_action_opt.copy'),
+    value: 'copy' satisfies VideoScreenshotAction,
+  },
+  {
+    label: t('settings.video_screenshot_action_opt.download'),
+    value: 'download' satisfies VideoScreenshotAction,
+  },
+])
 
 // 视频播放器模式选项
 const videoPlayerModeOptions = computed(() => {
@@ -471,6 +488,18 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
         right-width="auto"
       >
         <Radio v-model="settings.showVideoScreenshotButton" />
+      </SettingsItem>
+
+      <SettingsItem
+        :title="t('settings.video_screenshot_action')"
+        :desc="t('settings.video_screenshot_action_desc')"
+        right-width="auto"
+      >
+        <Select
+          v-model="settings.videoScreenshotAction"
+          :options="videoScreenshotActionOptions"
+          w="160px"
+        />
       </SettingsItem>
 
       <SettingsItem

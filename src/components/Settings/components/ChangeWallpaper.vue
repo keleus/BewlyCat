@@ -9,14 +9,25 @@ import {
   extractWallpaperId,
   hasLocalWallpaper,
   isLocalWallpaperUrl,
+  isWallpaperDataUrl,
   localWallpapersLoaded,
   removeLocalWallpaper,
   resolveWallpaperUrl,
   storeLocalWallpaper,
+  storeLocalWallpaperDataUrl,
 } from '~/utils/localWallpaper'
 import { compressAndResizeImage } from '~/utils/main'
 import type { LocalWallpaperSlotKey, WallpaperSettingKey } from '~/utils/wallpaper'
-import { LOCAL_WALLPAPER_SLOT_KEYS, WALLPAPER_SETTING_KEYS } from '~/utils/wallpaper'
+import {
+  LOCAL_WALLPAPER_SLOT_KEYS,
+  resolveWallpaperSource,
+  WALLPAPER_SETTING_KEYS,
+} from '~/utils/wallpaper'
+import {
+  DEFAULT_WALLPAPER_CACHE_HOURS,
+  isPermanentWallpaperCache,
+  WALLPAPER_CACHE_PERMANENT,
+} from '~/utils/wallpaperCache'
 
 import SettingsItem from './SettingsItem.vue'
 import SettingsItemGroup from './SettingsItemGroup.vue'
@@ -28,6 +39,7 @@ interface Props {
 }
 type WallpaperMode = 'buildIn' | 'byUrl'
 type EditingTheme = 'light' | 'dark'
+type WallpaperCacheMode = 'off' | 'permanent' | 'custom'
 
 const { t } = useI18n()
 const { isDark } = useDark()
@@ -137,6 +149,88 @@ const wallpaperModeOptions = computed<{ label: string; value: WallpaperMode }[]>
   { label: t('settings.wallpaper_mode_opt.by_url'), value: 'byUrl' },
 ])
 
+const currentCacheTime = computed<number>({
+  get: () =>
+    isGlobal.value
+      ? settings.value.wallpaperCacheTime
+      : settings.value.searchPageWallpaperCacheTime,
+  set: (value) => {
+    if (isGlobal.value) settings.value.wallpaperCacheTime = value
+    else settings.value.searchPageWallpaperCacheTime = value
+  },
+})
+
+const lastCustomCacheHours = ref(
+  currentCacheTime.value > 0 ? currentCacheTime.value : DEFAULT_WALLPAPER_CACHE_HOURS,
+)
+
+watch(currentCacheTime, (value) => {
+  if (value > 0) lastCustomCacheHours.value = value
+})
+
+const wallpaperCacheMode = computed<WallpaperCacheMode>({
+  get: () => {
+    if (isPermanentWallpaperCache(currentCacheTime.value)) return 'permanent'
+    return currentCacheTime.value > 0 ? 'custom' : 'off'
+  },
+  set: (mode) => {
+    if (mode === 'off') {
+      currentCacheTime.value = 0
+      return
+    }
+    if (mode === 'permanent') {
+      currentCacheTime.value = WALLPAPER_CACHE_PERMANENT
+      return
+    }
+    currentCacheTime.value = Math.min(
+      168,
+      Math.max(1, Math.round(lastCustomCacheHours.value || DEFAULT_WALLPAPER_CACHE_HOURS)),
+    )
+  },
+})
+
+const wallpaperCacheHours = computed<number>({
+  get: () => (currentCacheTime.value > 0 ? currentCacheTime.value : lastCustomCacheHours.value),
+  set: (value) => {
+    const parsed = Number(value)
+    if (!Number.isFinite(parsed)) return
+    const clamped = Math.min(168, Math.max(1, Math.round(parsed)))
+    lastCustomCacheHours.value = clamped
+    currentCacheTime.value = clamped
+  },
+})
+
+const wallpaperCacheModeOptions = computed<{ label: string; value: WallpaperCacheMode }[]>(() => [
+  { label: t('settings.wallpaper_cache_mode_opt.off'), value: 'off' },
+  { label: t('settings.wallpaper_cache_mode_opt.permanent'), value: 'permanent' },
+  { label: t('settings.wallpaper_cache_mode_opt.custom'), value: 'custom' },
+])
+
+const resolvedUrlWallpaperPreview = ref('')
+watch(
+  [currentWallpaper, currentCacheTime, isBuildInWallpaper],
+  ([url, cacheTime, isBuildIn], _oldValue, onCleanup) => {
+    let aborted = false
+    onCleanup(() => {
+      aborted = true
+    })
+
+    if (isBuildIn || !url) {
+      resolvedUrlWallpaperPreview.value = ''
+      return
+    }
+
+    void resolveWallpaperSource(url, cacheTime)
+      .then((resolvedUrl) => {
+        if (!aborted) resolvedUrlWallpaperPreview.value = resolvedUrl || url
+      })
+      .catch(() => {
+        if (!aborted) resolvedUrlWallpaperPreview.value = url
+      })
+  },
+  { immediate: true },
+)
+
 // 计算本地壁纸的实际显示URL
 const localWallpaperDisplayUrl = computed(() => {
   const localWallpaper = activeLocalWallpaper.value
@@ -200,7 +294,14 @@ function changeWallpaperType(type: WallpaperMode) {
 }
 
 function changeWallpaper(url: string) {
-  setWallpaperForKey(activeWallpaperKey.value, url)
+  const targetSettingKey = activeWallpaperKey.value
+  if (isWallpaperDataUrl(url)) {
+    void storeLocalWallpaperDataUrl(url, targetSettingKey).then((storedRef) => {
+      if (storedRef) setWallpaperForKey(targetSettingKey, `local-wallpaper:${storedRef.id}`)
+    })
+    return
+  }
+  setWallpaperForKey(targetSettingKey, url)
 }
 
 function fileToBase64(inputFile: File) {
@@ -530,9 +631,9 @@ onMounted(() => {
               w="xl:1/5 lg:1/4 md:1/3"
             >
               <img
-                v-if="currentWallpaper"
-                :key="currentWallpaper"
-                :src="currentWallpaper"
+                v-if="resolvedUrlWallpaperPreview || currentWallpaper"
+                :key="resolvedUrlWallpaperPreview || currentWallpaper"
+                :src="resolvedUrlWallpaperPreview || currentWallpaper"
                 alt=""
                 loading="lazy"
                 w-full
@@ -559,32 +660,22 @@ onMounted(() => {
         <template #desc>
           {{ $t('settings.wallpaper_cache_time_desc') }}
         </template>
-        <Input
-          v-if="isGlobal"
-          v-model="settings.wallpaperCacheTime"
-          type="number"
-          :min="0"
-          :max="168"
-          placeholder="0"
-          w-100px
-        >
-          <template #suffix>
-            <span text="sm $bew-text-2">h</span>
-          </template>
-        </Input>
-        <Input
-          v-else
-          v-model="settings.searchPageWallpaperCacheTime"
-          type="number"
-          :min="0"
-          :max="168"
-          placeholder="0"
-          w-100px
-        >
-          <template #suffix>
-            <span text="sm $bew-text-2">h</span>
-          </template>
-        </Input>
+        <div flex items-center gap-2>
+          <Select v-model="wallpaperCacheMode" :options="wallpaperCacheModeOptions" w="140px" />
+          <Input
+            v-if="wallpaperCacheMode === 'custom'"
+            v-model="wallpaperCacheHours"
+            type="number"
+            :min="1"
+            :max="168"
+            placeholder="24"
+            w-100px
+          >
+            <template #suffix>
+              <span text="sm $bew-text-2">h</span>
+            </template>
+          </Input>
+        </div>
       </SettingsItem>
 
       <SettingsItem :title="$t('settings.enable_wallpaper_masking')" right-width="auto">

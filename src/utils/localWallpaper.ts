@@ -16,6 +16,10 @@ export const LOCAL_DARK_WALLPAPER_BACKUP_KEY = 'localDarkWallpaperBackup'
 
 const WALLPAPER_DATA_URL_PATTERN = /^data:image\/[\w.+-]+;base64,[A-Z0-9+/]+=*$/i
 
+export function isWallpaperDataUrl(url: string): boolean {
+  return WALLPAPER_DATA_URL_PATTERN.test(url)
+}
+
 // 本地壁纸数据接口
 export interface LocalWallpaperData {
   id: string
@@ -91,13 +95,54 @@ export async function storeLocalWallpaper(file: File, base64: string): Promise<L
 
   // 存储到本地storage
   const currentWallpapers = localWallpapers.value || {}
-  currentWallpapers[id] = wallpaperData
-  localWallpapers.value = currentWallpapers
+  localWallpapers.value = {
+    ...currentWallpapers,
+    [id]: wallpaperData,
+  }
 
   // 返回引用对象
   return {
     id,
     name: file.name,
+    isLocal: true,
+  }
+}
+
+/**
+ * 将 data:image/...;base64,... 字符串拆分存入独立的 localWallpapers 存储，
+ * 避免大容量壁纸 base64 留在 settings 对象中拖慢设置读写。
+ */
+export async function storeLocalWallpaperDataUrl(
+  dataUrl: string,
+  fileName = 'wallpaper',
+): Promise<LocalWallpaperRef | null> {
+  if (!isWallpaperDataUrl(dataUrl)) return null
+  if (!(await localWallpapersLoaded)) return null
+
+  const timestamp = Date.now()
+  const type = dataUrl.slice('data:'.length, dataUrl.indexOf(';'))
+  const ext = type.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'png'
+  const normalizedName = fileName.includes('.') ? fileName : `${fileName}.${ext}`
+  const id = generateWallpaperId(normalizedName)
+  const wallpaperData: LocalWallpaperData = {
+    id,
+    name: normalizedName,
+    base64: dataUrl,
+    size: Math.floor(((dataUrl.length - dataUrl.indexOf(',') - 1) * 3) / 4),
+    type,
+    lastModified: timestamp,
+    timestamp,
+  }
+
+  const currentWallpapers = localWallpapers.value || {}
+  localWallpapers.value = {
+    ...currentWallpapers,
+    [id]: wallpaperData,
+  }
+
+  return {
+    id,
+    name: normalizedName,
     isLocal: true,
   }
 }

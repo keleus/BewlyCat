@@ -118,6 +118,10 @@ video_dialog:
 player_screenshot:
   capture: 擷取而家嘅影片畫面
   saved: 截圖已儲存
+  copied: 截圖已複製到剪貼簿
+  saved_and_copied: 截圖已儲存並複製到剪貼簿
+  copy_failed: 複製到剪貼簿失敗
+  saved_copy_failed: 截圖已儲存，但複製到剪貼簿失敗
   failed: 截圖失敗
   video_unavailable: 而家嘅影片畫面用唔到
 settings:
@@ -576,6 +580,7 @@ settings:
     current_tab: 目前分頁
     current_tab_if_not_homepage: 主頁外目前分頁
     current_tab_if_homepage: 主頁內目前分頁
+    current_tab_if_not_video_page: 影片頁外目前分頁
     new_tab: 新開分頁
     drawer: 喺櫃桶度開啓
     dialog: 喺彈窗度開啓
@@ -783,7 +788,11 @@ settings:
     https://cdn.jsdelivr.net/gh/BewlyBewly/Imgs/wallpapers/green-white-mountains.jpg
   enable_wallpaper_masking: 使用背景遮蔽效果
   wallpaper_cache_time: 背景圖片快取時間
-  wallpaper_cache_time_desc: 設定 URL 桌布嘅快取時間（鐘頭），0 表示唔快取；本機上傳嘅圖片唔受影響。
+  wallpaper_cache_time_desc: 設定 URL 桌布嘅本機快取策略，可以揀唔快取、永久快取或者按鐘頭定時快取；本機上傳嘅圖片唔受影響。
+  wallpaper_cache_mode_opt:
+    off: 唔快取
+    permanent: 永久快取
+    custom: 定時快取
   no_cache: 唔快取
   wallpaper_mask_opacity: 背景遮蔽透明度調節
   wallpaper_blur_intensity: 背景模糊強度調節
@@ -1345,6 +1354,12 @@ settings:
   show_bewly_widescreen_button_desc: 啓用後，喺影片播放器控制欄顯示 Bewly 闊螢幕按鈕。
   show_video_screenshot_button: 顯示播放器截圖按鈕
   show_video_screenshot_button_desc: 喺播放器控制欄顯示截圖按鈕。閂咗之後仍然可以用快捷鍵截圖。
+  video_screenshot_action: 截圖後行為
+  video_screenshot_action_desc: 揀撳截圖按鈕或者用快捷鍵擷取影片畫面之後嘅動作。
+  video_screenshot_action_opt:
+    both: 複製並下載
+    copy: 淨係複製到剪貼簿
+    download: 淨係下載到本機
   show_video_pip_button: 顯示播放器子母畫面按鈕
   show_video_pip_button_desc: 喺播放器控制欄顯示子母畫面按鈕。閂咗之後仍然可以用快捷鍵切換。
   show_video_loudness_button: 顯示播放器音量均衡按鈕

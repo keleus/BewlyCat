@@ -1,6 +1,12 @@
 import { IFRAME_SEARCH_NAVIGATION } from '~/constants/globalEvents'
 import { settings } from '~/logic'
-import { isActualHomepage, isHomePage, isInIframe } from '~/utils/main'
+import {
+  isActualHomepage,
+  isHomePage,
+  isInIframe,
+  isVideoOrBangumiPage,
+  isVideoPlaybackPage,
+} from '~/utils/main'
 import { openLinkInBackground } from '~/utils/tabs'
 
 const NATIVE_SEARCH_CATEGORY_BY_PATH: Record<string, string> = {
@@ -90,6 +96,10 @@ export function navigateToPluginSearchResults(keyword: string): boolean {
   return true
 }
 
+function isCurrentVideoPage(): boolean {
+  return isVideoOrBangumiPage() || isVideoPlaybackPage()
+}
+
 /**
  * 按「搜索栏链接打开行为」打开搜索结果：
  * 链接经 buildKeywordSearchUrl 构建（开启插件搜索页时指向插件搜索结果页），
@@ -107,6 +117,7 @@ export function openSearchResults(keyword: string): void {
   let target = '_blank'
   if (mode === 'currentTabIfNotHomepage') target = isActualHomepage() ? '_blank' : '_self'
   else if (mode === 'currentTabIfHomepage') target = isActualHomepage() ? '_self' : '_blank'
+  else if (mode === 'currentTabIfNotVideoPage') target = isCurrentVideoPage() ? '_blank' : '_self'
   else if (mode === 'currentTab') target = '_self'
 
   window.open(searchUrl, target)
@@ -123,7 +134,8 @@ export function navigateToPluginSearchResultsInPlace(keyword: string): boolean {
     mode === 'newTab' ||
     mode === 'background' ||
     (mode === 'currentTabIfNotHomepage' && isActualHomepage()) ||
-    (mode === 'currentTabIfHomepage' && !isActualHomepage())
+    (mode === 'currentTabIfHomepage' && !isActualHomepage()) ||
+    (mode === 'currentTabIfNotVideoPage' && isCurrentVideoPage())
   ) {
     return false
   }

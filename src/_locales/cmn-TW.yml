@@ -118,6 +118,10 @@ video_dialog:
 player_screenshot:
   capture: 擷取目前影片畫面
   saved: 截圖已儲存
+  copied: 截圖已複製到剪貼簿
+  saved_and_copied: 截圖已儲存並複製到剪貼簿
+  copy_failed: 複製到剪貼簿失敗
+  saved_copy_failed: 截圖已儲存，但複製到剪貼簿失敗
   failed: 截圖失敗
   video_unavailable: 目前影片畫面無法使用
 settings:
@@ -547,6 +551,7 @@ settings:
     current_tab: 目前索引標籤
     current_tab_if_not_homepage: 首頁外目前分頁
     current_tab_if_homepage: 首頁內目前分頁
+    current_tab_if_not_video_page: 影片頁外目前分頁
     background: 背景打開
     new_tab: 新索引標籤
     drawer: 抽屜開啟
@@ -758,7 +763,11 @@ settings:
     https://cdn.jsdelivr.net/gh/BewlyBewly/Imgs/wallpapers/green-white-mountains.jpg
   enable_wallpaper_masking: 啟用背景遮蔽效果
   wallpaper_cache_time: 背景圖片快取時間
-  wallpaper_cache_time_desc: 設定 URL 桌布的快取時間（小時），0 表示不快取；本機上傳的圖片不受影響。
+  wallpaper_cache_time_desc: 設定 URL 桌布的本機快取策略，可選擇不快取、永久快取或按小時定時快取；本機上傳的圖片不受影響。
+  wallpaper_cache_mode_opt:
+    off: 不快取
+    permanent: 永久快取
+    custom: 定時快取
   no_cache: 不快取
   wallpaper_mask_opacity: 背景遮蔽透明度調節
   wallpaper_blur_intensity: 背景模糊強度調節
@@ -1295,6 +1304,12 @@ settings:
   show_bewly_widescreen_button_desc: 啟用後，在影片播放器控制列中顯示 Bewly 寬螢幕按鈕。
   show_video_screenshot_button: 顯示播放器截圖按鈕
   show_video_screenshot_button_desc: 在播放器控制列顯示截圖按鈕。關閉後仍可使用快捷鍵截圖。
+  video_screenshot_action: 截圖後行為
+  video_screenshot_action_desc: 選擇點擊截圖按鈕或使用快捷鍵擷取影片畫面後的操作。
+  video_screenshot_action_opt:
+    both: 複製並下載
+    copy: 僅複製到剪貼簿
+    download: 僅下載至本機
   show_video_pip_button: 顯示播放器子母畫面按鈕
   show_video_pip_button_desc: 在播放器控制列顯示子母畫面按鈕。關閉後仍可使用快捷鍵切換。
   show_video_loudness_button: 顯示播放器音量均衡按鈕

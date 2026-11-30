@@ -1,7 +1,13 @@
 <script lang="ts" setup>
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { settings } from '~/logic'
-import { isActualHomepage, isHomePage, isInIframe } from '~/utils/main'
+import {
+  isActualHomepage,
+  isHomePage,
+  isInIframe,
+  isVideoOrBangumiPage,
+  isVideoPlaybackPage,
+} from '~/utils/main'
 import { openLinkInBackground } from '~/utils/tabs'
 
 const props = defineProps<{
@@ -53,6 +59,9 @@ function getTarget() {
   }
   if (openMode.value === 'currentTabIfHomepage') {
     return isActualHomepage() ? '_top' : '_blank'
+  }
+  if (openMode.value === 'currentTabIfNotVideoPage') {
+    return isVideoOrBangumiPage() || isVideoPlaybackPage() ? '_blank' : '_top'
   }
   if (openMode.value === 'currentTab') {
     return '_top'

@@ -118,6 +118,10 @@ video_dialog:
 player_screenshot:
   capture: 截取当前视频帧
   saved: 截图已保存
+  copied: 截图已复制到剪贴板
+  saved_and_copied: 截图已保存并复制到剪贴板
+  copy_failed: 复制到剪贴板失败
+  saved_copy_failed: 截图已保存，但复制到剪贴板失败
   failed: 截图失败
   video_unavailable: 当前视频画面不可用
 settings:
@@ -549,6 +553,7 @@ settings:
     current_tab: 当前标签页
     current_tab_if_not_homepage: 首页外当前页
     current_tab_if_homepage: 首页内当前页
+    current_tab_if_not_video_page: 视频页外当前页
     background: 后台打开
     new_tab: 新标签页
     drawer: 抽屉打开
@@ -624,6 +629,12 @@ settings:
   show_bewly_widescreen_button_desc: 启用后，在视频播放器控制栏中显示 Bewly 宽屏按钮。
   show_video_screenshot_button: 显示播放器截图按钮
   show_video_screenshot_button_desc: 在播放器控制栏显示截图按钮。关闭后仍可使用快捷键截图。
+  video_screenshot_action: 截图后行为
+  video_screenshot_action_desc: 选择点击截图按钮或使用快捷键截取视频画面后的操作。
+  video_screenshot_action_opt:
+    both: 复制并下载
+    copy: 仅复制到剪贴板
+    download: 仅下载到本地
   show_video_pip_button: 显示播放器画中画按钮
   show_video_pip_button_desc: 在播放器控制栏显示画中画按钮。关闭后仍可使用快捷键切换。
   show_video_loudness_button: 显示播放器音量均衡按钮
@@ -916,7 +927,11 @@ settings:
     https://cdn.jsdelivr.net/gh/BewlyBewly/Imgs/wallpapers/green-white-mountains.jpg
   enable_wallpaper_masking: 启用背景遮罩效果
   wallpaper_cache_time: 背景图片缓存时间
-  wallpaper_cache_time_desc: 设置 URL 壁纸的缓存时间（小时），0 表示不缓存；本地上传的图片不受影响。
+  wallpaper_cache_time_desc: 设置 URL 壁纸的本地缓存策略，可选择不缓存、永久缓存或按小时定时缓存；本地上传的图片不受影响。
+  wallpaper_cache_mode_opt:
+    off: 不缓存
+    permanent: 永久缓存
+    custom: 定时缓存
   no_cache: 不缓存
   wallpaper_mask_opacity: 背景遮罩透明度调整
   wallpaper_blur_intensity: 背景模糊强度调整

@@ -15,7 +15,7 @@ const { isDark } = useDark()
 
 // 组件挂载时清理过期缓存
 onMounted(() => {
-  cleanupExpiredCache()
+  void cleanupExpiredCache()
 })
 
 function waitForWallpaperDecode(url: string, signal: AbortSignal): Promise<void> {
@@ -88,9 +88,9 @@ function useResolvedWallpaper(sourceUrl: ComputedRef<string>, cacheTime: Compute
     ([originalUrl, newCacheTime], oldValue, onCleanup) => {
       const controller = new AbortController()
       onCleanup(() => controller.abort())
-      // 如果缓存时间改变,用新的缓存时间清理可能已过期的缓存
+      // 如果缓存时间改变,仅按新的缓存时间清理当前壁纸对应的缓存条目
       if (oldValue && newCacheTime !== oldValue[1]) {
-        cleanupExpiredCache(newCacheTime)
+        void cleanupExpiredCache(newCacheTime, originalUrl || undefined)
       }
 
       void (async () => {
