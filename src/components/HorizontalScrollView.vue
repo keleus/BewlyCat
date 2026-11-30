@@ -3,40 +3,106 @@ import type { Ref } from 'vue'
 
 import { settings } from '~/logic'
 
-const scrollListWrap = ref<HTMLElement>() as Ref<HTMLElement>
+const scrollListWrap = ref<HTMLElement>() as Ref<HTMLElement | undefined>
 // const showLeftMask = ref<boolean>(false)
 // const showRightMask = ref<boolean>(false)
 const showScrollMask = ref<boolean>(true)
+let targetScrollLeft = 0
+let scrollAnimationFrame: number | null = null
+let lastFrameTime = 0
+
+function cancelSmoothScroll() {
+  if (scrollAnimationFrame !== null) {
+    cancelAnimationFrame(scrollAnimationFrame)
+    scrollAnimationFrame = null
+  }
+  lastFrameTime = 0
+}
+
+function stepSmoothScroll(now: number) {
+  const container = scrollListWrap.value
+  if (!container) {
+    cancelSmoothScroll()
+    return
+  }
+
+  const dt = lastFrameTime > 0 ? Math.min((now - lastFrameTime) / 1000, 0.05) : 1 / 60
+  lastFrameTime = now
+
+  const remaining = targetScrollLeft - container.scrollLeft
+  if (Math.abs(remaining) <= 0.5) {
+    container.scrollLeft = targetScrollLeft
+    cancelSmoothScroll()
+    return
+  }
+
+  // 与刷新率无关的指数缓动，避免滚轮步进直接跳变带来的顿挫感
+  const factor = 1 - Math.exp(-dt * 16)
+  container.scrollLeft += remaining * factor
+  scrollAnimationFrame = requestAnimationFrame(stepSmoothScroll)
+}
+
+function normalizeWheelDeltaY(event: WheelEvent, container: HTMLElement): number {
+  if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) return event.deltaY * 40
+  if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) return event.deltaY * container.clientWidth
+  return event.deltaY
+}
 
 watch(
   [() => settings.value.enableHorizontalScrolling, scrollListWrap],
-  ([enableHorizontalScrolling, scrollListWrap]) => {
-    if (!scrollListWrap) return
+  ([enableHorizontalScrolling, container], _, onCleanup) => {
+    if (!container || !enableHorizontalScrolling) {
+      cancelSmoothScroll()
+      return
+    }
 
-    if (enableHorizontalScrolling) scrollListWrap.addEventListener('wheel', handleMouseScroll)
-    else scrollListWrap.removeEventListener('wheel', handleMouseScroll)
+    container.addEventListener('wheel', handleMouseScroll, { passive: false })
+    onCleanup(() => {
+      container.removeEventListener('wheel', handleMouseScroll)
+      cancelSmoothScroll()
+    })
   },
+  { immediate: true },
 )
 
-onMounted(() => {
-  // scrollListWrap.value.addEventListener('scroll', () => {
-  //   if (scrollListWrap.value.scrollLeft > 0)
-  //     showScrollMask.value = true
-
-  //   else
-  //     showScrollMask.value = false
-
-  //   if (
-  //     scrollListWrap.value.scrollLeft + scrollListWrap.value.clientWidth
-  //     >= scrollListWrap.value.scrollWidth - 20
-  //   )
-  //     showScrollMask.value = false
-  // })
+onBeforeUnmount(() => {
+  cancelSmoothScroll()
 })
 
 function handleMouseScroll(event: WheelEvent) {
+  const container = scrollListWrap.value
+  if (!container) return
+
+  // 触控板原生横向滑动与 Shift+滚轮直接交由浏览器原生合成滚动
+  if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+    cancelSmoothScroll()
+    return
+  }
+
+  const maxScrollLeft = container.scrollWidth - container.clientWidth
+  if (maxScrollLeft <= 0) return
+
+  const delta = normalizeWheelDeltaY(event, container)
+  if (delta === 0) return
+
+  const baseScrollLeft = scrollAnimationFrame !== null ? targetScrollLeft : container.scrollLeft
+  const nextTarget = Math.min(maxScrollLeft, Math.max(0, baseScrollLeft + delta))
+  // 到达首尾边界且继续向外滚时放行，避免吞掉外层页面纵向滚动
+  if (nextTarget === baseScrollLeft) return
+
   event.preventDefault()
-  scrollListWrap.value.scrollLeft += event.deltaY
+
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    cancelSmoothScroll()
+    container.scrollLeft = nextTarget
+    return
+  }
+
+  targetScrollLeft = nextTarget
+  if (scrollAnimationFrame === null) {
+    lastFrameTime = 0
+    scrollAnimationFrame = requestAnimationFrame(stepSmoothScroll)
+  }
 }
 </script>
 
