@@ -883,6 +883,10 @@ settings:
   filter_by_publish_time_unit: 日
   filter_item_already_exist: 呢個篩選條件已經有咗喇！
   favorite_organizer:
+    quick_favorite: 快速收藏快捷鍵
+    quick_favorite_desc: 喺影片頁按快捷鍵（而家：{key}）一鍵將影片加入預設收藏夾同符合規則嘅收藏夾。可以喺「快捷鍵」設定入面改按鍵。
+    auto_check_dialog: 原生收藏彈窗自動剔選
+    auto_check_dialog_desc: 打開未收藏影片嘅 B 站原生收藏彈窗嗰陣，自動剔選符合規則嘅收藏夾；已經收藏過嘅影片會保留原本嘅剔選狀態。
     sync_after_triple: 三連之後自動同步
     sync_after_triple_desc: 喺影片頁一鍵三連之後，按下面嘅規則將影片同時加入符合嘅收藏夾，預設收藏夾入面嘅影片會保留。
     batch_title: 批量整理預設收藏夾
@@ -934,6 +938,11 @@ settings:
     title_keyword_placeholder: 輸入關鍵字之後按 Enter，唔分大細階
     triple_synced: 已經同步去收藏夾：{folders}
     triple_sync_failed: 三連之後同步收藏夾失敗
+    quick_favorite_success: 已經快速收藏去：{folders}
+    quick_favorite_already: 已經喺收藏夾入面：{folders}
+    quick_favorite_video_unavailable: 呢頁搵唔到可以收藏嘅影片
+    quick_favorite_failed: 快速收藏失敗
+    quick_favorite_failed_detail: 快速收藏失敗：{message}
   up_picker:
     no_results: 搵唔到相關 UP 主，試下其他暱稱
     search_failed: 搜尋 UP 主失敗，請遲啲再試
@@ -1204,6 +1213,8 @@ settings:
     home_refresh_desc: 重新整理主頁內容
     toggle_follow: 關注/取消關注
     toggle_follow_desc: 喺影片頁切換關注 UP 主狀態。
+    quick_favorite: 快速收藏
+    quick_favorite_desc: 喺影片頁按收藏夾整理規則一鍵收藏，同時加入預設收藏夾。
     reset_all_button: 重設所有快捷鍵
     reset_all_ext_shortcuts: 重設所有延伸功能快捷鍵
     reset_playback_rate: 重設播放速度

@@ -27,6 +27,7 @@ import {
   webFullscreenClick,
   widescreenClick,
 } from '~/utils/player'
+import { triggerQuickFavoriteCurrentVideo } from '~/utils/quickFavorite'
 import {
   getShortcutKeyCandidates,
   normalizeShortcutKey,
@@ -148,12 +149,17 @@ function findShortcutId(e: KeyboardEvent): string | null {
   for (const candidate of getShortcutKeyCandidates(e)) {
     const id = cachedShortcutIds.get(candidate.toLowerCase())
     if (!id || !shortcutHandlers[id]) continue
-    // 截图只在视频播放页响应，避免拦截其他页面或输入法的按键。
+    // 截图与快速收藏只在视频播放页响应，避免拦截其他页面或输入法的按键。
     if (
-      id === 'videoScreenshot' &&
+      (id === 'videoScreenshot' || id === 'quickFavorite') &&
       (e.isComposing || !(isVideoPlaybackPage() || isVideoOrBangumiPage()))
     ) {
       continue
+    }
+    // 原生收藏弹窗已打开时不触发快速收藏，避免与弹窗内操作冲突。
+    if (id === 'quickFavorite') {
+      const openDialog = document.querySelector<HTMLElement>('.collection-m-exp')
+      if (openDialog && openDialog.offsetParent !== null) continue
     }
     // 视频尺寸属于全屏模式快捷键，非全屏时不占用按键，避免抢走其他扩展（如倍速插件）的同名按键。
     if (fullscreenOnlyShortcutIds.has(id) && !isPlayerFullscreen()) continue
@@ -198,12 +204,7 @@ function handleShortcutKeydown(e: KeyboardEvent) {
   // macOS 按住 Cmd 时松开其他键不会触发 keyup，重新按下时清理残留的拦截标记。
   if (e.code) interceptedKeyCodes.delete(e.code)
 
-  if (
-    settings.value.keyboard === false ||
-    !settings.value.enablePlayerEnhancements ||
-    shouldIgnoreShortcutEvent(e)
-  )
-    return
+  if (settings.value.keyboard === false || shouldIgnoreShortcutEvent(e)) return
 
   updateShortcutsCache()
   const id = findShortcutId(e)
@@ -260,17 +261,26 @@ export function setupShortcutHandlers() {
     delete shortcutHandlers[id]
   })
 
-  // 快捷键总开关或播放器增强总开关关闭时，不注册插件提供的播放器快捷键处理器
-  if (settings.value.keyboard === false || !settings.value.enablePlayerEnhancements) {
+  // 快捷键总开关关闭时不注册任何处理器；关闭播放器增强时仍保留非播放器快捷键（如快速收藏）。
+  if (settings.value.keyboard === false) {
     cachedShortcutIds = null
     return
   }
 
-  // 注册默认快捷键处理器
-  registerDefaultHandlers()
+  if (settings.value.enablePlayerEnhancements) registerDefaultHandlers()
+  registerSiteShortcutHandlers()
 
   // 更新快捷键配置缓存
   updateShortcutsCache(true)
+}
+
+function registerSiteShortcutHandlers(): void {
+  // 快速收藏独立于播放器增强模块，长按时只触发一次。
+  registerShortcutHandler('quickFavorite', (event) => {
+    if (event.repeat) return
+
+    void triggerQuickFavoriteCurrentVideo()
+  })
 }
 
 /**

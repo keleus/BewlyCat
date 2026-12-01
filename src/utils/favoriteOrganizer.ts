@@ -36,6 +36,18 @@ export interface FavoriteOrganizerResult {
   folders: FavoriteOrganizerFolderResult[]
 }
 
+export interface QuickFavoriteResult {
+  addedTitles: string[]
+  targetTitles: string[]
+  wasAlreadyFavorited: boolean
+}
+
+export interface FavoriteDialogAutoCheckPlan {
+  folders: FavoriteFolder[]
+  matchedFolderIds: Set<number>
+  isAlreadyFavorited: boolean
+}
+
 export class FavoriteOrganizerError extends Error {
   constructor(
     readonly reason:
@@ -143,6 +155,68 @@ function getActiveFolderConfigs(): FavoriteOrganizerFolder[] {
   )
 }
 
+export function hasActiveFavoriteOrganizerRules(): boolean {
+  return getActiveFolderConfigs().length > 0
+}
+
+const MAX_VIDEO_CACHE_SIZE = 20
+const videoOrganizerCache = new Map<string, FavoriteOrganizerVideo>()
+
+function getVideoCacheKey(target: { aid?: number; bvid?: string }): string {
+  if (target.aid) return `aid:${target.aid}`
+  if (target.bvid) return `bvid:${target.bvid}`
+  return ''
+}
+
+function setCachedOrganizerVideo(video: FavoriteOrganizerVideo, bvid?: string) {
+  const keys = [`aid:${video.aid}`]
+  if (bvid) keys.push(`bvid:${bvid}`)
+  for (const key of keys) {
+    videoOrganizerCache.delete(key)
+    videoOrganizerCache.set(key, video)
+  }
+  while (videoOrganizerCache.size > MAX_VIDEO_CACHE_SIZE) {
+    const oldestKey = videoOrganizerCache.keys().next().value
+    if (oldestKey === undefined) break
+    videoOrganizerCache.delete(oldestKey)
+  }
+}
+
+async function loadVideoForOrganizer(target: {
+  aid?: number
+  bvid?: string
+}): Promise<FavoriteOrganizerVideo> {
+  const cacheKey = getVideoCacheKey(target)
+  const cached = cacheKey ? videoOrganizerCache.get(cacheKey) : undefined
+  if (cached) return cached
+
+  const info: VideoInfo = await api.video.getVideoInfo({
+    aid: target.aid ? String(target.aid) : undefined,
+    bvid: target.aid ? undefined : target.bvid,
+  })
+  assertSuccess(info)
+  const video: FavoriteOrganizerVideo = {
+    aid: Number(info.data.aid),
+    mid: String(info.data.owner?.mid ?? ''),
+    tid: Number(info.data.tid),
+    title: getBilibiliOriginalTitle(info.data) ?? '',
+  }
+  if (!Number.isSafeInteger(video.aid) || video.aid <= 0)
+    throw new FavoriteOrganizerError('request_failed')
+
+  setCachedOrganizerVideo(video, info.data.bvid || target.bvid)
+  return video
+}
+
+function getMatchedFolderIds(
+  configs: FavoriteOrganizerFolder[],
+  video: FavoriteOrganizerVideo,
+): Set<number> {
+  return new Set(
+    configs.filter((config) => matchesFolder(config, video)).map((config) => config.mediaId),
+  )
+}
+
 function delay(ms: number, signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     if (signal?.aborted) {
@@ -204,23 +278,8 @@ export async function syncVideoToMatchedFolders(target: {
   const configs = getActiveFolderConfigs()
   if (!configs.length) return []
 
-  const info: VideoInfo = await api.video.getVideoInfo({
-    aid: target.aid ? String(target.aid) : undefined,
-    bvid: target.aid ? undefined : target.bvid,
-  })
-  assertSuccess(info)
-  const video: FavoriteOrganizerVideo = {
-    aid: Number(info.data.aid),
-    mid: String(info.data.owner?.mid ?? ''),
-    tid: Number(info.data.tid),
-    title: getBilibiliOriginalTitle(info.data) ?? '',
-  }
-  if (!Number.isSafeInteger(video.aid) || video.aid <= 0)
-    throw new FavoriteOrganizerError('request_failed')
-
-  const matchedIds = new Set(
-    configs.filter((config) => matchesFolder(config, video)).map((config) => config.mediaId),
-  )
+  const video = await loadVideoForOrganizer(target)
+  const matchedIds = getMatchedFolderIds(configs, video)
   if (!matchedIds.size) return []
 
   assertSameAccount(accountId)
@@ -240,6 +299,84 @@ export async function syncVideoToMatchedFolders(target: {
   })
   assertSuccess(result)
   return targets.map((folder) => folder.title)
+}
+
+/**
+ * 快速收藏：把视频加入默认收藏夹及所有规则命中的收藏夹，只新增不移除。
+ */
+export async function quickFavoriteVideo(target: {
+  aid?: number
+  bvid?: string
+}): Promise<QuickFavoriteResult> {
+  const { accountId, csrf } = requireAccount()
+  const configs = getActiveFolderConfigs()
+  const video = await loadVideoForOrganizer(target)
+  const matchedIds = configs.length ? getMatchedFolderIds(configs, video) : new Set<number>()
+
+  assertSameAccount(accountId)
+  const folders = await loadOwnFavoriteFolders(accountId, video.aid)
+  const defaultFolder = folders.find(isDefaultFavoriteFolder)
+  if (!defaultFolder) throw new FavoriteOrganizerError('no_default_folder')
+
+  const wasAlreadyFavorited = folders.some((folder) => folder.fav_state === 1)
+  const targetFolders = folders.filter(
+    (folder) => folder.id === defaultFolder.id || matchedIds.has(folder.id),
+  )
+  const pendingFolders = targetFolders.filter((folder) => folder.fav_state !== 1)
+  const targetTitles = targetFolders.map((folder) => folder.title)
+  if (!pendingFolders.length) {
+    return {
+      addedTitles: [],
+      targetTitles,
+      wasAlreadyFavorited,
+    }
+  }
+
+  assertSameAccount(accountId)
+  const result = await api.favorite.updateVideoFavorites({
+    rid: video.aid,
+    add_media_ids: pendingFolders.map((folder) => folder.id).join(','),
+    del_media_ids: '',
+    csrf,
+  })
+  assertSuccess(result)
+  return {
+    addedTitles: pendingFolders.map((folder) => folder.title),
+    targetTitles,
+    wasAlreadyFavorited,
+  }
+}
+
+/**
+ * 为原生收藏弹窗计算自动预勾选方案：仅当存在命中规则时才查询收藏状态。
+ */
+export async function getFavoriteDialogAutoCheckPlan(target: {
+  aid?: number
+  bvid?: string
+}): Promise<FavoriteDialogAutoCheckPlan | null> {
+  const configs = getActiveFolderConfigs()
+  if (!configs.length) return null
+
+  const accountId = getUserID()
+  if (!accountId) return null
+
+  const video = await loadVideoForOrganizer(target)
+  const matchedIds = getMatchedFolderIds(configs, video)
+  if (!matchedIds.size) return null
+
+  assertSameAccount(accountId)
+  const folders = await loadOwnFavoriteFolders(accountId, video.aid)
+  const isAlreadyFavorited = folders.some((folder) => folder.fav_state === 1)
+  const matchedFolderIds = new Set(
+    folders
+      .filter((folder) => matchedIds.has(folder.id) && !isDefaultFavoriteFolder(folder))
+      .map((folder) => folder.id),
+  )
+  return {
+    folders,
+    matchedFolderIds,
+    isAlreadyFavorited,
+  }
 }
 
 async function scanFavoriteFolder(

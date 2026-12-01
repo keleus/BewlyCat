@@ -120,6 +120,7 @@ export interface ShortcutsSettings {
 
   // 视频页快捷键
   toggleFollow?: BaseShortcutSetting // Shift+F (默认禁用)
+  quickFavorite?: BaseShortcutSetting // Shift+E (默认禁用)
 }
 
 export type VideoCardFontSizeSetting = 'xs' | 'sm' | 'base' | 'lg'
@@ -373,6 +374,7 @@ export interface Settings {
   externalWatchLaterButton: boolean // 稍后再看按钮外置
   favoriteOrganizerFolders: FavoriteOrganizerFolder[] // 收藏夹整理：各目标收藏夹的规则组
   favoriteOrganizerSyncAfterTriple: boolean // 一键三连后按规则把视频同步到目标收藏夹
+  favoriteOrganizerAutoCheckDialog: boolean // 打开原生收藏弹窗时按规则自动勾选收藏夹
 
   // Grid 相关设置
   gridColumns: GridColumnsConfig
@@ -797,6 +799,7 @@ export const originalSettings: Settings = {
   externalWatchLaterButton: true, // 默认开启稍后再看按钮外置
   favoriteOrganizerFolders: [],
   favoriteOrganizerSyncAfterTriple: false,
+  favoriteOrganizerAutoCheckDialog: false,
 
   // Grid 相关默认设置
   gridColumns: { ...defaultGridColumns },
@@ -1135,6 +1138,7 @@ export const originalSettings: Settings = {
     clockTime: { key: 'H', enabled: true },
     homeRefresh: { key: 'R', enabled: true },
     toggleFollow: { key: 'Shift+F', enabled: false },
+    quickFavorite: { key: 'Shift+E', enabled: false },
   },
 
   // 倍速记忆设置
@@ -1869,6 +1873,16 @@ export const settings = useSettingsStorage(originalSettings, {
         videoScreenshot: { ...originalSettings.shortcuts.videoScreenshot },
       }
     }
+
+    if (!record.shortcuts?.quickFavorite) {
+      record.shortcuts = {
+        ...record.shortcuts,
+        quickFavorite: { ...originalSettings.shortcuts.quickFavorite },
+      }
+    }
+
+    if (typeof record.favoriteOrganizerAutoCheckDialog !== 'boolean')
+      record.favoriteOrganizerAutoCheckDialog = originalSettings.favoriteOrganizerAutoCheckDialog
 
     // 紧凑布局已由卡片元素显示设置替代
     if (record.videoCardLayout === 'compact') record.videoCardLayout = 'modern'

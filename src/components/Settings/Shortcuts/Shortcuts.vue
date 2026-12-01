@@ -35,6 +35,7 @@ interface ConfigurableShortcutDefinition {
   name: string
   description: string
   defaultKey: string
+  playerOnly?: boolean
 }
 
 interface ShortcutGroup {
@@ -200,6 +201,13 @@ const configurableShortcutsGroups: ShortcutGroup[] = [
         description: t('settings.shortcuts.toggle_follow_desc'),
         defaultKey: 'Shift+F',
       },
+      {
+        id: 'quickFavorite',
+        name: t('settings.shortcuts.quick_favorite'),
+        description: t('settings.shortcuts.quick_favorite_desc'),
+        defaultKey: 'Shift+E',
+        playerOnly: false,
+      },
     ],
   },
   {
@@ -247,9 +255,15 @@ const configurableShortcutsGroups: ShortcutGroup[] = [
 ]
 
 const visibleConfigurableShortcutsGroups = computed(() =>
-  configurableShortcutsGroups.filter(
-    (group) => !group.playerOnly || settings.value.enablePlayerEnhancements,
-  ),
+  configurableShortcutsGroups
+    .map((group) => ({
+      ...group,
+      shortcuts: group.shortcuts.filter(
+        (shortcut) =>
+          !(shortcut.playerOnly ?? group.playerOnly) || settings.value.enablePlayerEnhancements,
+      ),
+    }))
+    .filter((group) => group.shortcuts.length > 0),
 )
 
 // --- Reactive State ---

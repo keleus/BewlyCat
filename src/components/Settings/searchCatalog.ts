@@ -491,6 +491,8 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     [
       'settings.bilibili_features.favorite_organizer',
       'settings.group_favorite_organizer',
+      'settings.favorite_organizer.quick_favorite',
+      'settings.favorite_organizer.auto_check_dialog',
       'settings.favorite_organizer.sync_after_triple',
       'settings.favorite_organizer.batch_title',
       'settings.favorite_organizer.rules_title',
@@ -982,6 +984,7 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     'settings.shortcuts.next_frame',
     'settings.shortcuts.replay',
     'settings.shortcuts.toggle_follow',
+    'settings.shortcuts.quick_favorite',
     'settings.shortcuts.group.fullscreen_mode',
     'settings.shortcuts.increase_video_size',
     'settings.shortcuts.decrease_video_size',

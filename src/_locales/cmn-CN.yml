@@ -1024,6 +1024,10 @@ settings:
   filter_by_publish_time_unit: 天
   filter_item_already_exist: 这个筛选项目已经存在！
   favorite_organizer:
+    quick_favorite: 快速收藏快捷键
+    quick_favorite_desc: 在视频页按快捷键（当前：{key}）一键将视频加入默认收藏夹及规则命中的收藏夹。可在「快捷键」设置中修改按键。
+    auto_check_dialog: 原生收藏弹窗自动勾选
+    auto_check_dialog_desc: 点开未收藏视频的 B 站原生收藏弹窗时，自动勾选规则命中的收藏夹；已收藏过的视频保留原有勾选状态。
     sync_after_triple: 三连后自动同步
     sync_after_triple_desc: 在视频页一键三连后，按下方规则把视频同时加入匹配的收藏夹，默认收藏夹中的视频保留。
     batch_title: 批量整理默认收藏夹
@@ -1075,6 +1079,11 @@ settings:
     title_keyword_placeholder: 输入关键词后按回车，不区分大小写
     triple_synced: 已同步到收藏夹：{folders}
     triple_sync_failed: 三连后同步收藏夹失败
+    quick_favorite_success: 已快速收藏到：{folders}
+    quick_favorite_already: 已在收藏夹中：{folders}
+    quick_favorite_video_unavailable: 当前页面找不到可收藏的视频
+    quick_favorite_failed: 快速收藏失败
+    quick_favorite_failed_detail: 快速收藏失败：{message}
   up_picker:
     no_results: 没有找到相关 UP 主，请尝试其他昵称
     search_failed: 搜索 UP 主失败，请稍后重试
@@ -1271,6 +1280,8 @@ settings:
     home_refresh_desc: 刷新首页内容
     toggle_follow: 关注/取消关注
     toggle_follow_desc: 在视频页切换关注UP主状态
+    quick_favorite: 快速收藏
+    quick_favorite_desc: 在视频页按收藏夹整理规则一键收藏，并加入默认收藏夹
   clean_url_argument: 清理URL追踪参数
   clean_url_argument_desc: 自动清理URL中的追踪参数，使链接更加简洁
 

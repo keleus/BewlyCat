@@ -98,6 +98,7 @@ import {
   webFullscreen,
   widescreen,
 } from '~/utils/player'
+import { resetNativeFavoriteButtonSync } from '~/utils/quickFavorite'
 import {
   applyPreservedOrDefaultCustomPlay,
   applyRandomPlayActivationSettings,
@@ -1281,6 +1282,7 @@ if (isElectronEnv) {
         clearPendingWidescreenReloadNavigation()
         exitBewlyWidescreen()
         resetVerticalVideoZoom()
+        resetNativeFavoriteButtonSync()
         autoContinuationNavigationKey = undefined
         lastAppliedPlayerModeNavigationKey = undefined
       }
@@ -1324,6 +1326,7 @@ if (isElectronEnv) {
         // 视为当前导航已完成的播放器模式，只重新应用伴随设置。
         if (!videoCommentIdentifier || !refreshBewlyWidescreenForNavigation()) exitBewlyWidescreen()
         resetVerticalVideoZoom()
+        resetNativeFavoriteButtonSync()
         resetPlayerModeReadinessForNavigation()
         document.querySelector('.bewly-watch-later-btn')?.remove()
         watchLaterButtonAdded = false // URL变化时重置稍后再看按钮标志

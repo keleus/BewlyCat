@@ -930,6 +930,10 @@ settings:
   filter_by_publish_time_unit: days
   filter_item_already_exist: This filter item already exists!
   favorite_organizer:
+    quick_favorite: Quick favorite shortcut
+    quick_favorite_desc: 'Press the shortcut ({key}) on a video page to favorite the video into the default folder and every folder matching your rules. You can customize the key in Shortcuts settings.'
+    auto_check_dialog: Auto-check folders in native favorite dialog
+    auto_check_dialog_desc: When opening Bilibili's native favorite dialog for an unfavorited video, automatically check folders matching your rules. Already-favorited videos keep their current selection.
     sync_after_triple: Sync after triple action
     sync_after_triple_desc: After liking, coining and favoriting a video in one click on the video page, also add it to every folder whose rules it matches. It stays in the default folder.
     batch_title: Organize default folder
@@ -981,6 +985,11 @@ settings:
     title_keyword_placeholder: Enter a keyword and press Enter (case-insensitive)
     triple_synced: 'Synced to folders: {folders}'
     triple_sync_failed: Failed to sync favorites after triple action
+    quick_favorite_success: 'Quick favorited to: {folders}'
+    quick_favorite_already: 'Already in folders: {folders}'
+    quick_favorite_video_unavailable: No video found to favorite on this page
+    quick_favorite_failed: Quick favorite failed
+    quick_favorite_failed_detail: 'Quick favorite failed: {message}'
   up_picker:
     no_results: No uploader found. Try another name.
     search_failed: Failed to search uploaders. Please try again later.
@@ -1317,6 +1326,8 @@ settings:
     home_refresh_desc: Refresh homepage content
     toggle_follow: Toggle Follow/Unfollow
     toggle_follow_desc: Toggle follow status of the uploader on video page
+    quick_favorite: Quick Favorite
+    quick_favorite_desc: Favorite the current video into the default folder and all rule-matched folders
   clean_url_argument: Clean URL Tracking Parameters
   clean_url_argument_desc: Automatically clean tracking parameters from URLs to make links cleaner
 

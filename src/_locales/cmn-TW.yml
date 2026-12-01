@@ -857,6 +857,10 @@ settings:
   filter_by_publish_time_unit: 天
   filter_item_already_exist: 這個篩選項目已經存在！
   favorite_organizer:
+    quick_favorite: 快速收藏快捷鍵
+    quick_favorite_desc: 在影片頁按快捷鍵（目前：{key}）一鍵將影片加入預設收藏夾及符合規則的收藏夾。可在「快捷鍵」設定中修改按鍵。
+    auto_check_dialog: 原生收藏彈窗自動勾選
+    auto_check_dialog_desc: 點開未收藏影片的 B 站原生收藏彈窗時，自動勾選符合規則的收藏夾；已收藏過的影片保留原有勾選狀態。
     sync_after_triple: 三連後自動同步
     sync_after_triple_desc: 在影片頁一鍵三連後，依下方規則把影片同時加入符合的收藏夾，預設收藏夾中的影片保留。
     batch_title: 批次整理預設收藏夾
@@ -908,6 +912,11 @@ settings:
     title_keyword_placeholder: 輸入關鍵字後按 Enter，不區分大小寫
     triple_synced: 已同步到收藏夾：{folders}
     triple_sync_failed: 三連後同步收藏夾失敗
+    quick_favorite_success: 已快速收藏到：{folders}
+    quick_favorite_already: 已在收藏夾中：{folders}
+    quick_favorite_video_unavailable: 目前頁面找不到可收藏的影片
+    quick_favorite_failed: 快速收藏失敗
+    quick_favorite_failed_detail: 快速收藏失敗：{message}
   up_picker:
     no_results: 找不到相關 UP 主，請嘗試其他暱稱
     search_failed: 搜尋 UP 主失敗，請稍後再試
@@ -1208,6 +1217,8 @@ settings:
     home_refresh_desc: 重新整理首頁內容
     toggle_follow: 關注/取消關注
     toggle_follow_desc: 在影片頁切換關注 UP 主狀態
+    quick_favorite: 快速收藏
+    quick_favorite_desc: 在影片頁依收藏夾整理規則一鍵收藏，並加入預設收藏夾
   clean_url_argument: 清理 URL 追蹤參數
   clean_url_argument_desc: 自動清理 URL 中的追蹤參數，使連結更加簡潔
 

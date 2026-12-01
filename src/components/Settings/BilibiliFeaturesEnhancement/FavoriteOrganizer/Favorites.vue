@@ -2,15 +2,42 @@
 import { useI18n } from 'vue-i18n'
 
 import Radio from '~/components/Radio.vue'
-import { settings } from '~/logic'
+import { originalSettings, settings } from '~/logic'
 import type { FavoriteOrganizerProgress, FavoriteOrganizerResult } from '~/utils/favoriteOrganizer'
 import { FavoriteOrganizerError, organizeDefaultFavoriteFolder } from '~/utils/favoriteOrganizer'
+import { formatShortcutKey, resolveEffectiveShortcutSetting } from '~/utils/shortcutKeys'
 
 import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
 import FavoriteOrganizerRules from './FavoriteOrganizerRules.vue'
 
 const { t } = useI18n()
+const defaultQuickFavoriteKey = originalSettings.shortcuts.quickFavorite?.key || 'Shift+E'
+
+const quickFavoriteKey = computed(
+  () =>
+    formatShortcutKey(
+      resolveEffectiveShortcutSetting('quickFavorite', settings.value.shortcuts)?.key ||
+        defaultQuickFavoriteKey,
+    ) || t('settings.shortcuts.not_set'),
+)
+
+const quickFavoriteEnabled = computed({
+  get: () =>
+    resolveEffectiveShortcutSetting('quickFavorite', settings.value.shortcuts)?.enabled ?? false,
+  set: (enabled: boolean) => {
+    if (!settings.value.shortcuts) settings.value.shortcuts = {}
+    const current = settings.value.shortcuts.quickFavorite
+    if (!current) {
+      settings.value.shortcuts.quickFavorite = {
+        key: defaultQuickFavoriteKey,
+        enabled,
+      }
+    } else {
+      current.enabled = enabled
+    }
+  },
+})
 const running = ref(false)
 const progress = ref<FavoriteOrganizerProgress | null>(null)
 const result = ref<FavoriteOrganizerResult | null>(null)
@@ -75,6 +102,20 @@ function stopOrganize() {
 <template>
   <div>
     <SettingsItemGroup :title="t('settings.group_favorite_organizer')">
+      <SettingsItem
+        :title="t('settings.favorite_organizer.quick_favorite')"
+        :desc="t('settings.favorite_organizer.quick_favorite_desc', { key: quickFavoriteKey })"
+        right-width="auto"
+      >
+        <Radio v-model="quickFavoriteEnabled" />
+      </SettingsItem>
+      <SettingsItem
+        :title="t('settings.favorite_organizer.auto_check_dialog')"
+        :desc="t('settings.favorite_organizer.auto_check_dialog_desc')"
+        right-width="auto"
+      >
+        <Radio v-model="settings.favoriteOrganizerAutoCheckDialog" />
+      </SettingsItem>
       <SettingsItem
         :title="t('settings.favorite_organizer.sync_after_triple')"
         :desc="t('settings.favorite_organizer.sync_after_triple_desc')"
