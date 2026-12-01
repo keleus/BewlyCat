@@ -227,15 +227,18 @@ function focusIframe(retryCount = 3) {
 }
 
 function injectStyleClass() {
-  if (headerShow.value) {
-    try {
-      iframeRef.value?.contentDocument?.documentElement.classList.add(
-        'remove-top-bar-without-placeholder',
-      )
+  try {
+    const iframeRoot = iframeRef.value?.contentDocument?.documentElement
+    if (!iframeRoot) return
+
+    // 阻止 iframe 内滚到顶/底时将滚轮事件链穿到宿主页面滚动容器（#1495）
+    iframeRoot.style.overscrollBehavior = 'contain'
+    if (headerShow.value) {
+      iframeRoot.classList.add('remove-top-bar-without-placeholder')
       removeTopBarClassInjected.value = true
-    } catch (error) {
-      console.warn('Failed to inject style class:', error)
     }
+  } catch (error) {
+    console.warn('Failed to inject style class:', error)
   }
 }
 
@@ -512,7 +515,14 @@ if (!isInIframe()) {
 </script>
 
 <template>
-  <div pos="absolute top-0 left-0" of-hidden w-full h-full z-999999>
+  <div
+    pos="absolute top-0 left-0"
+    of-hidden
+    w-full
+    h-full
+    z-999999
+    style="overscroll-behavior: contain"
+  >
     <!-- Mask (only show in drawer mode, not in fullscreen) -->
     <Transition name="fade">
       <div
@@ -522,6 +532,7 @@ if (!isInIframe()) {
         h-full
         bg="black opacity-60"
         @click="handleClose"
+        @wheel.stop.prevent
       />
     </Transition>
 
