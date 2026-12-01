@@ -14,7 +14,7 @@ function t(key: string, params: Record<string, unknown> = {}) {
 }
 
 type BewlyWidescreenTab = 'comment' | 'danmaku' | 'playlist'
-type BewlyWidescreenSidebarMode = 'fit' | 'narrow'
+type BewlyWidescreenSidebarMode = 'fit' | 'narrow' | 'hidden'
 
 interface MovedNode {
   node: HTMLElement
@@ -562,6 +562,19 @@ function setActiveTab(nextTab: BewlyWidescreenTab) {
   syncSidebarScrollState(state)
 }
 
+function getCollapsedSidebarMode(): BewlyWidescreenSidebarMode {
+  return settings.value.bewlyWidescreenSidebarPriority === 'hidden' ? 'hidden' : 'fit'
+}
+
+function resolveSidebarModeFromSettings(): BewlyWidescreenSidebarMode {
+  if (
+    settings.value.enableBewlyWidescreenSidebarResize ||
+    settings.value.bewlyWidescreenSidebarPriority === 'sidebar'
+  )
+    return 'narrow'
+  return getCollapsedSidebarMode()
+}
+
 function setSidebarMode(nextMode: BewlyWidescreenSidebarMode, deferLayout = false) {
   if (!state) return
 
@@ -570,10 +583,16 @@ function setSidebarMode(nextMode: BewlyWidescreenSidebarMode, deferLayout = fals
   delete state.root.dataset.sidebarExpanded
   state.sidebarMode = nextMode
   state.root.dataset.sidebarMode = nextMode
-  const isFit = nextMode === 'fit'
+  const isCollapsedMode = nextMode !== 'narrow'
   const isRight = state.sidebarPosition === 'right'
-  state.sidebarToggleButton.textContent = isRight ? (isFit ? '‹' : '›') : isFit ? '›' : '‹'
-  state.sidebarToggleButton.title = isFit
+  state.sidebarToggleButton.textContent = isRight
+    ? isCollapsedMode
+      ? '‹'
+      : '›'
+    : isCollapsedMode
+      ? '›'
+      : '‹'
+  state.sidebarToggleButton.title = isCollapsedMode
     ? isRight
       ? t('widescreen.show_narrow_right')
       : t('widescreen.show_narrow_left')
@@ -686,7 +705,7 @@ function createSidebarToggleButton() {
   button.className = 'bewly-widescreen-sidebar-toggle'
   button.addEventListener('click', () => {
     resetCustomSidebarWidth()
-    setSidebarMode(state?.sidebarMode === 'fit' ? 'narrow' : 'fit')
+    setSidebarMode(state?.sidebarMode === 'narrow' ? getCollapsedSidebarMode() : 'narrow')
   })
   return button
 }
@@ -1053,11 +1072,11 @@ function installSettingsWatchers() {
         settings.value.bewlyWidescreenSidebarPriority,
         settings.value.enableBewlyWidescreenSidebarResize,
       ] as const,
-    ([priority, enabled]) => {
+    ([, enabled]) => {
       if (!state) return
 
       state.root.dataset.sidebarResizable = String(enabled)
-      setSidebarMode(priority === 'sidebar' ? 'narrow' : 'fit')
+      setSidebarMode(resolveSidebarModeFromSettings())
       applyCustomSidebarWidth(enabled ? localSettings.value.bewlyWidescreenSidebarWidth : 0)
     },
   )
@@ -1272,6 +1291,12 @@ function injectLayoutStyle() {
       --bewly-widescreen-sidebar-offset: calc(
         var(--bewly-widescreen-sidebar-panel-width) - var(--bewly-widescreen-sidebar-column-width)
       );
+    }
+
+    #${ROOT_ID}[data-sidebar-mode="hidden"] {
+      --bewly-widescreen-sidebar-column-width: 0px;
+      --bewly-widescreen-sidebar-panel-width: var(--bewly-widescreen-sidebar-expanded-width);
+      --bewly-widescreen-sidebar-offset: var(--bewly-widescreen-sidebar-panel-width);
     }
 
     #${ROOT_ID}[data-sidebar-custom-width="true"] {
@@ -1827,7 +1852,11 @@ function injectLayoutStyle() {
       box-shadow: none;
     }
 
-    #${ROOT_ID}[data-sidebar-mode="fit"][data-sidebar-expanded="true"] .bewly-widescreen-sidebar {
+    #${ROOT_ID}[data-sidebar-mode="hidden"]:not([data-sidebar-expanded="true"]) .bewly-widescreen-sidebar {
+      box-shadow: none;
+    }
+
+    #${ROOT_ID}:is([data-sidebar-mode="fit"], [data-sidebar-mode="hidden"])[data-sidebar-expanded="true"] .bewly-widescreen-sidebar {
       transform: translateX(0);
     }
 
@@ -1852,7 +1881,11 @@ function injectLayoutStyle() {
       box-shadow: none;
     }
 
-    #${ROOT_ID}[data-sidebar-position="left"][data-sidebar-mode="fit"] {
+    #${ROOT_ID}[data-sidebar-position="left"][data-sidebar-mode="hidden"]:not([data-sidebar-expanded="true"]) .bewly-widescreen-sidebar {
+      box-shadow: none;
+    }
+
+    #${ROOT_ID}[data-sidebar-position="left"]:is([data-sidebar-mode="fit"], [data-sidebar-mode="hidden"]) {
       --bewly-widescreen-sidebar-offset: calc(
         var(--bewly-widescreen-sidebar-column-width) - var(--bewly-widescreen-sidebar-panel-width)
       );
@@ -3312,7 +3345,8 @@ function updateSidebarLayoutState(measuredAvailableHeight?: number) {
   const gapWidth = availableWidth / 2
   const hasCustomWidth = state.customSidebarWidth > 0
   const autoFit = !hasCustomWidth && state.sidebarMode === 'fit'
-  // 剩余空间达到侧栏的最小宽度时，直接完整显示侧栏。
+  const alwaysHidden = !hasCustomWidth && state.sidebarMode === 'hidden'
+  // 剩余空间达到侧栏的最小宽度时，直接完整显示侧栏（仅自动收起模式）。
   const canShowFullSidebar = availableWidth >= SIDEBAR_NARROW_MIN_WIDTH - 0.5
   const showFullSidebar = autoFit && canShowFullSidebar
   // 只根据窗口能否同时容纳 16:9 全高视频与正常侧栏判断超宽余量，避免把
@@ -3328,12 +3362,15 @@ function updateSidebarLayoutState(measuredAvailableHeight?: number) {
   setDatasetIfChanged(
     state.root,
     'sidebarEdgeReveal',
-    String(!settings.value.enableBewlyWidescreenSidebarResize && autoFit && fitWidth <= 1),
+    String(
+      !settings.value.enableBewlyWidescreenSidebarResize &&
+        (alwaysHidden || (autoFit && fitWidth <= 1)),
+    ),
   )
 
   const { minWidth, maxWidth } = getSidebarResizeBounds()
   const customWidth = Math.min(Math.max(state.customSidebarWidth, minWidth), maxWidth)
-  let visibleSidebarWidth = fitWidth
+  let visibleSidebarWidth = alwaysHidden ? 0 : fitWidth
   if (hasCustomWidth) {
     visibleSidebarWidth = customWidth
   } else if (state.sidebarMode === 'narrow') {
@@ -3355,12 +3392,12 @@ function updateSidebarLayoutState(measuredAvailableHeight?: number) {
     gapWidth >= visibleSidebarWidth
   setDatasetIfChanged(state.root, 'centerLayout', String(centerLayout))
 
-  // 仅在空间不足且自动布局确实存在收起态时提供切换入口，视频居中方式不再改变侧栏状态。
+  // 仅在始终隐藏模式或空间不足且自动布局确实存在收起态时提供切换入口，视频居中方式不再改变侧栏状态。
   const showToggle =
     !settings.value.enableBewlyWidescreenSidebarResize &&
     !hasCustomWidth &&
-    !canShowFullSidebar &&
-    (canUltrawideCollapse || narrowWidth - fitWidth > 1)
+    (settings.value.bewlyWidescreenSidebarPriority === 'hidden' ||
+      (!canShowFullSidebar && (canUltrawideCollapse || narrowWidth - fitWidth > 1)))
   setDatasetIfChanged(state.root, 'sidebarToggleVisible', String(showToggle))
 
   // 自动布局也要提供可访问的当前值，双击恢复后仍可继续用键盘调宽；
@@ -3567,22 +3604,32 @@ function setupSidebarInteractionTracking(currentState: BewlyWidescreenState) {
   // 离开侧栏时若正在输入或按住按键，先记下待收起，等条件解除且指针仍在侧栏外时再收起。
   let collapsePending = false
   let focusOutTimer: number | undefined
-  let cachedSidebarRect: DOMRect | null = null
+  let cachedExpandedSidebarWidth: number | null = null
 
-  function invalidateSidebarRect() {
-    cachedSidebarRect = null
+  function invalidateSidebarWidth() {
+    cachedExpandedSidebarWidth = null
   }
 
-  function isPointInRect({ clientX, clientY }: PointerEvent, rect: DOMRect) {
-    return (
-      clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom
-    )
+  function getExpandedSidebarWidth() {
+    if (cachedExpandedSidebarWidth === null) {
+      cachedExpandedSidebarWidth = sidebar.offsetWidth || sidebar.getBoundingClientRect().width
+    }
+    return cachedExpandedSidebarWidth
   }
 
+  // 展开过渡期间侧栏仍在平移，不能缓存瞬时 getBoundingClientRect() 判定出界；
+  // 展开后的侧栏始终贴紧视口左/右边缘铺满高度，直接按布局宽度判定目标区域。
   function isPointInSidebar(event: PointerEvent) {
     if (event.target instanceof Node && sidebar.contains(event.target)) return true
-    cachedSidebarRect ??= sidebar.getBoundingClientRect()
-    return isPointInRect(event, cachedSidebarRect)
+
+    const width = getExpandedSidebarWidth()
+    const viewportWidth = window.innerWidth
+    const viewportHeight = window.innerHeight
+    if (width <= 0 || event.clientY < -1 || event.clientY > viewportHeight + 1) return false
+
+    return currentState.sidebarPosition === 'left'
+      ? event.clientX >= -1 && event.clientX <= width
+      : event.clientX >= viewportWidth - width && event.clientX <= viewportWidth + 1
   }
 
   // 评论框位于多层 Shadow DOM 内，需沿 shadowRoot 的焦点元素向下查找。
@@ -3597,22 +3644,28 @@ function setupSidebarInteractionTracking(currentState: BewlyWidescreenState) {
   }
 
   // 右键菜单、原生下拉框和系统对话框也会让页面收到无 relatedTarget 的 pointerout，
-  // 仅当指针位于视口边缘附近或之外时才视为移出窗口（如移到标签栏或任务栏）。
+  // 仅当指针从非侧栏停靠侧的视口边缘移出时才视为离开窗口（如移到标签栏、任务栏或对侧）。
+  // 快速贴边呼出侧栏时指针容易撞到侧栏一侧的窗口边框，不应因此立即收回侧栏。
   function isLeavingWindow(event: PointerEvent) {
     if (event.relatedTarget || event.pointerType !== 'mouse') return false
     const tolerance = 8
-    return (
-      event.clientX <= tolerance ||
-      event.clientY <= tolerance ||
-      event.clientX >= window.innerWidth - tolerance ||
-      event.clientY >= window.innerHeight - tolerance
-    )
+    const nearTop = event.clientY <= tolerance
+    const nearBottom = event.clientY >= window.innerHeight - tolerance
+    const nearOppositeSide =
+      currentState.sidebarPosition === 'left'
+        ? event.clientX >= window.innerWidth - tolerance
+        : event.clientX <= tolerance
+    return nearTop || nearBottom || nearOppositeSide
+  }
+
+  function isHoverExpandableMode() {
+    return currentState.sidebarMode === 'fit' || currentState.sidebarMode === 'hidden'
   }
 
   function canAutoCollapse() {
     return (
       !settings.value.enableBewlyWidescreenSidebarResize &&
-      currentState.sidebarMode === 'fit' &&
+      isHoverExpandableMode() &&
       root.dataset.sidebarExpanded === 'true'
     )
   }
@@ -3623,16 +3676,20 @@ function setupSidebarInteractionTracking(currentState: BewlyWidescreenState) {
     // 根节点固定铺满视口（position: fixed; inset: 0），直接用视口尺寸判定，避免每次 pointermove 触发同步布局。
     const width = window.innerWidth
     const height = window.innerHeight
-    if (event.clientX < 0 || event.clientX > width || event.clientY < 0 || event.clientY > height)
+    if (
+      event.clientX < -1 ||
+      event.clientX > width + 1 ||
+      event.clientY < -1 ||
+      event.clientY > height + 1
+    )
       return false
 
-    // 给窗口边缘保留 2px 的命中容差，不额外占用视频或侧栏空间。
-    return currentState.sidebarPosition === 'left' ? event.clientX <= 2 : event.clientX >= width - 2
+    // 给窗口边缘保留 4px 的命中容差并兼容高分屏亚像素坐标，不额外占用视频或侧栏空间。
+    return currentState.sidebarPosition === 'left' ? event.clientX <= 4 : event.clientX >= width - 4
   }
 
   function expandSidebar(event?: PointerEvent) {
-    if (settings.value.enableBewlyWidescreenSidebarResize || currentState.sidebarMode !== 'fit')
-      return
+    if (settings.value.enableBewlyWidescreenSidebarResize || !isHoverExpandableMode()) return
     // 侧栏已按可用宽度完整显示时没有可展开的抽屉，无需悬停或点击展开。
     if (currentState.root.dataset.sidebarFull === 'true') return
     if (currentState.root.dataset.sidebarExpanded === 'true') return
@@ -3641,7 +3698,7 @@ function setupSidebarInteractionTracking(currentState: BewlyWidescreenState) {
     // 用 DOM 包含判定替代 getBoundingClientRect()，避免每次 pointermove 触发同步布局。
     if (event && tablist && event.target instanceof Node && tablist.contains(event.target)) return
     collapsePending = false
-    invalidateSidebarRect()
+    invalidateSidebarWidth()
     currentState.root.dataset.sidebarExpanded = 'true'
     updateSidebarLayoutState()
     schedulePlayerResizeSync(currentState)
@@ -3649,7 +3706,7 @@ function setupSidebarInteractionTracking(currentState: BewlyWidescreenState) {
 
   function collapseSidebar() {
     collapsePending = false
-    invalidateSidebarRect()
+    invalidateSidebarWidth()
     root.dataset.sidebarExpanded = 'false'
     updateSidebarLayoutState()
     schedulePlayerResizeSync(currentState)
@@ -3704,31 +3761,35 @@ function setupSidebarInteractionTracking(currentState: BewlyWidescreenState) {
     })
   }
 
+  function onSidebarTransitionEnd(event: TransitionEvent) {
+    if (event.target === sidebar) invalidateSidebarWidth()
+  }
+
   const expandAfterTabClick = () => expandSidebar()
   sidebar.addEventListener('pointerenter', expandSidebar)
   sidebar.addEventListener('pointermove', expandSidebar)
   sidebar.addEventListener('focusout', onSidebarFocusOut)
-  sidebar.addEventListener('transitionend', invalidateSidebarRect)
+  sidebar.addEventListener('transitionend', onSidebarTransitionEnd)
   tablist?.addEventListener('click', expandAfterTabClick)
   root.addEventListener('pointerover', onRootPointerMove)
   root.addEventListener('pointermove', onRootPointerMove)
   document.addEventListener('pointerout', onDocumentPointerOut)
   document.addEventListener('pointerup', retryPendingCollapse, true)
-  window.addEventListener('resize', invalidateSidebarRect, { passive: true })
+  window.addEventListener('resize', invalidateSidebarWidth, { passive: true })
 
   currentState.sidebarInteractionCleanup = () => {
     sidebar.removeEventListener('pointerenter', expandSidebar)
     sidebar.removeEventListener('pointermove', expandSidebar)
     sidebar.removeEventListener('focusout', onSidebarFocusOut)
-    sidebar.removeEventListener('transitionend', invalidateSidebarRect)
+    sidebar.removeEventListener('transitionend', onSidebarTransitionEnd)
     tablist?.removeEventListener('click', expandAfterTabClick)
     root.removeEventListener('pointerover', onRootPointerMove)
     root.removeEventListener('pointermove', onRootPointerMove)
     document.removeEventListener('pointerout', onDocumentPointerOut)
     document.removeEventListener('pointerup', retryPendingCollapse, true)
-    window.removeEventListener('resize', invalidateSidebarRect)
+    window.removeEventListener('resize', invalidateSidebarWidth)
     window.clearTimeout(focusOutTimer)
-    cachedSidebarRect = null
+    cachedExpandedSidebarWidth = null
     delete root.dataset.sidebarExpanded
   }
 }
@@ -4625,10 +4686,7 @@ function applyNow(sidebarPosition: 'left' | 'right' = 'right') {
     false,
     true,
   )
-  setSidebarMode(
-    settings.value.bewlyWidescreenSidebarPriority === 'sidebar' ? 'narrow' : 'fit',
-    true,
-  )
+  setSidebarMode(resolveSidebarModeFromSettings(), true)
 
   moveNode(player, playerFrame, movedNodes)
   fillSidebar(nextState, true)

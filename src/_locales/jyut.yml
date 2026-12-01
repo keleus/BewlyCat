@@ -1262,14 +1262,17 @@ settings:
     bewly_widescreen_sidebar_position_desc: 選擇 Bewly 闊螢幕模式下側邊欄嘅顯示位置
     bewly_widescreen_sidebar_position_left: 左側
     bewly_widescreen_sidebar_position_right: 右側
-    bewly_widescreen_auto_collapse_sidebar: 自動收起 Bewly 闊螢幕側欄
-    bewly_widescreen_auto_collapse_sidebar_desc: 空間夠就顯示側欄，唔夠就自動收起（懸停展開），以保持影片完整高度；閂咗就一直顯示側欄。同手動調整闊度互斥。
+    bewly_widescreen_sidebar_display_mode: Bewly闊螢幕側邊欄顯示模式
+    bewly_widescreen_sidebar_display_mode_desc: 選擇側欄嘅顯示方式：自動收起會喺空間唔夠嗰陣收起並支援懸停展開，一直隱藏就淨係喺滑鼠移到側邊嗰陣顯示。只有一直顯示模式支援手動調整闊度。
+    bewly_widescreen_sidebar_display_mode_auto: 自動收起（預設）
+    bewly_widescreen_sidebar_display_mode_always: 一直顯示
+    bewly_widescreen_sidebar_display_mode_hidden: 一直隱藏（懸停顯示）
     bewly_widescreen_video_alignment: 影片置中基準
     bewly_widescreen_video_alignment_desc: 揀影片喺側欄以外嘅區域置中，或者空間容許時相對成個視窗置中。
     bewly_widescreen_video_alignment_sidebar: 側欄外區域（預設）
     bewly_widescreen_video_alignment_viewport: 成個瀏覽器視窗（空間容許時）
     enable_bewly_widescreen_sidebar_resize: 允許手動調整 Bewly 闊螢幕側欄闊度
-    enable_bewly_widescreen_sidebar_resize_desc: 拖動影片同側欄之間嘅分隔線調整闊度，撳兩下恢復預設。開咗之後會關閉自動收起。
+    enable_bewly_widescreen_sidebar_resize_desc: 拖動影片同側欄之間嘅分隔線調整闊度，撳兩下恢復預設。開咗之後會將側欄切換做一直顯示。
   show_ip_location: 顯示 IP 歸屬地
   show_ip_location_desc: 喺影片/動向頁留言區顯示 IP 歸屬地。
   show_sex: 顯示用戶性別

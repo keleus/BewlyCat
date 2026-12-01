@@ -181,7 +181,7 @@ export type CollectedSeasonPlayAllMode = 'beginning' | 'latest' | 'lastWatched'
 export type DefaultVideoPlayerMode = 'default' | 'webFullscreen' | 'widescreen' | 'bewlyWidescreen'
 export type VideoPlayerScrollMode = 'sendingBar' | 'playerCenter'
 export type BewlyWidescreenSidebarPosition = 'left' | 'right'
-export type BewlyWidescreenSidebarPriority = 'video' | 'sidebar'
+export type BewlyWidescreenSidebarPriority = 'video' | 'sidebar' | 'hidden'
 export type PlayerDefaultState = 'system' | 'remember' | 'on' | 'off'
 export type VideoAspectRatio = '0:0' | '4:3' | '16:9'
 export type VideoPlayerModeOverride = DefaultVideoPlayerMode | 'inherit'
@@ -679,7 +679,7 @@ export interface Settings {
   // Video Player
   defaultVideoPlayerMode: DefaultVideoPlayerMode
   bewlyWidescreenSidebarPosition: BewlyWidescreenSidebarPosition
-  bewlyWidescreenSidebarPriority: BewlyWidescreenSidebarPriority // 兼容字段：video 自动收起侧栏，sidebar 完整显示侧栏
+  bewlyWidescreenSidebarPriority: BewlyWidescreenSidebarPriority // 兼容字段：video 自动收起侧栏，sidebar 始终显示侧栏，hidden 始终隐藏（悬停显示）
   bewlyWidescreenCenterVerticalVideo: boolean // 视频居中基准：false 侧栏外区域，true 整个浏览器窗口
   enableBewlyWidescreenSidebarResize: boolean // 允许手动调整 Bewly 宽屏侧栏宽度
   defaultDanmakuState: PlayerDefaultState
@@ -1891,6 +1891,14 @@ export const settings = useSettingsStorage(originalSettings, {
     // 旧开关与新的按场景覆盖语义不同，直接清理并让用户重新设置。
     Reflect.deleteProperty(record, 'keepCollectionVideoDefaultMode')
     Reflect.deleteProperty(record, 'keepWatchLaterVideoDefaultMode')
+
+    const validBewlyWidescreenSidebarPriorities: BewlyWidescreenSidebarPriority[] = [
+      'video',
+      'sidebar',
+      'hidden',
+    ]
+    if (!validBewlyWidescreenSidebarPriorities.includes(record.bewlyWidescreenSidebarPriority))
+      record.bewlyWidescreenSidebarPriority = originalSettings.bewlyWidescreenSidebarPriority
 
     // 兼容旧配置和导入设置：手动调宽时侧栏必须保持展开，避免悬停布局与拖动冲突。
     if (record.enableBewlyWidescreenSidebarResize === true)

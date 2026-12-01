@@ -618,14 +618,17 @@ settings:
     bewly_widescreen_sidebar_position_desc: Choose the sidebar position in Bewly Widescreen mode
     bewly_widescreen_sidebar_position_left: Left
     bewly_widescreen_sidebar_position_right: Right
-    bewly_widescreen_auto_collapse_sidebar: Auto-collapse Bewly Widescreen sidebar
-    bewly_widescreen_auto_collapse_sidebar_desc: Keep the video at full height by collapsing the sidebar when space is tight (hover to expand); when off, the sidebar stays visible. Mutually exclusive with manual resizing.
+    bewly_widescreen_sidebar_display_mode: Bewly Widescreen sidebar display mode
+    bewly_widescreen_sidebar_display_mode_desc: Choose how the sidebar is shown. Auto-collapse hides it when space is tight (hover to expand); Always hidden reveals it only when hovering the side edge. Manual resizing is only available in Always visible mode.
+    bewly_widescreen_sidebar_display_mode_auto: Auto-collapse (default)
+    bewly_widescreen_sidebar_display_mode_always: Always visible
+    bewly_widescreen_sidebar_display_mode_hidden: Always hidden (hover to show)
     bewly_widescreen_video_alignment: Video centering reference
     bewly_widescreen_video_alignment_desc: Center the video within the area outside the sidebar, or relative to the whole window when space permits.
     bewly_widescreen_video_alignment_sidebar: Area outside sidebar (default)
     bewly_widescreen_video_alignment_viewport: Whole browser viewport (when space permits)
     enable_bewly_widescreen_sidebar_resize: Allow manual Bewly Widescreen sidebar resizing
-    enable_bewly_widescreen_sidebar_resize_desc: Drag the divider between the video and sidebar to resize it; double-click to restore the default. Enabling this turns off auto-collapse.
+    enable_bewly_widescreen_sidebar_resize_desc: Drag the divider between the video and sidebar to resize it; double-click to restore the default. Enabling this switches the sidebar to always visible.
   enable_video_preview: Enable video preview feature (if possible)
   enable_video_ctrl_bar_on_video_card: Display the video control bar on the video card
   video_preview_swipe_seek: Swipe to seek nearby

@@ -723,7 +723,6 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     'settings.group_bewly_widescreen',
     'settings.show_bewly_widescreen_button',
     'settings.video_player_mode.bewly_widescreen_sidebar_position',
-    'settings.video_player_mode.bewly_widescreen_auto_collapse_sidebar',
     'settings.video_player_mode.bewly_widescreen_video_alignment',
     'settings.video_player_mode.enable_bewly_widescreen_sidebar_resize',
     'settings.group_danmaku_and_captions',
@@ -750,6 +749,17 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     'settings.show_video_pip_button',
     'settings.show_video_loudness_button',
   ]),
+  ...createEntries(
+    playerRoute,
+    ['settings.video_player_mode.bewly_widescreen_sidebar_display_mode'],
+    {
+      keywordKeys: [
+        'settings.video_player_mode.bewly_widescreen_sidebar_display_mode_auto',
+        'settings.video_player_mode.bewly_widescreen_sidebar_display_mode_always',
+        'settings.video_player_mode.bewly_widescreen_sidebar_display_mode_hidden',
+      ],
+    },
+  ),
   ...createEntries(playerRoute, ['settings.video_screenshot_action'], {
     keywordKeys: [
       'settings.video_screenshot_action_opt.both',

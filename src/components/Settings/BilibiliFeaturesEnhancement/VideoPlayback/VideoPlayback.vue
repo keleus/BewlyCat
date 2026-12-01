@@ -7,6 +7,7 @@ import Radio from '~/components/Radio.vue'
 import Select from '~/components/Select.vue'
 import { settings } from '~/logic'
 import type {
+  BewlyWidescreenSidebarPriority,
   PlayerDefaultState,
   VideoPlayerModeContext,
   VideoPlayerScrollMode,
@@ -51,16 +52,32 @@ const bewlyWidescreenVideoAlignmentOptions = computed(() => {
   ]
 })
 
-// 沿用原设置值以兼容已有配置：video 表示启用自动收起，sidebar 表示始终完整显示。
-const bewlyWidescreenAutoCollapseSidebar = computed({
-  get: () => settings.value.bewlyWidescreenSidebarPriority === 'video',
-  set: (enabled: boolean) => {
+const bewlyWidescreenSidebarDisplayModeOptions = computed<
+  { label: string; value: BewlyWidescreenSidebarPriority }[]
+>(() => [
+  {
+    label: t('settings.video_player_mode.bewly_widescreen_sidebar_display_mode_auto'),
+    value: 'video',
+  },
+  {
+    label: t('settings.video_player_mode.bewly_widescreen_sidebar_display_mode_always'),
+    value: 'sidebar',
+  },
+  {
+    label: t('settings.video_player_mode.bewly_widescreen_sidebar_display_mode_hidden'),
+    value: 'hidden',
+  },
+])
+
+// 沿用原设置值以兼容已有配置：video 表示自动收起，sidebar 表示始终显示，hidden 表示始终隐藏（悬停显示）。
+const bewlyWidescreenSidebarDisplayMode = computed<BewlyWidescreenSidebarPriority>({
+  get: () => settings.value.bewlyWidescreenSidebarPriority,
+  set: (mode) => {
     settings.value = {
       ...settings.value,
-      bewlyWidescreenSidebarPriority: enabled ? 'video' : 'sidebar',
-      enableBewlyWidescreenSidebarResize: enabled
-        ? false
-        : settings.value.enableBewlyWidescreenSidebarResize,
+      bewlyWidescreenSidebarPriority: mode,
+      enableBewlyWidescreenSidebarResize:
+        mode === 'sidebar' ? settings.value.enableBewlyWidescreenSidebarResize : false,
     }
   },
 })
@@ -309,11 +326,15 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
       </SettingsItem>
 
       <SettingsItem
-        :title="t('settings.video_player_mode.bewly_widescreen_auto_collapse_sidebar')"
-        :desc="t('settings.video_player_mode.bewly_widescreen_auto_collapse_sidebar_desc')"
+        :title="t('settings.video_player_mode.bewly_widescreen_sidebar_display_mode')"
+        :desc="t('settings.video_player_mode.bewly_widescreen_sidebar_display_mode_desc')"
         right-width="auto"
       >
-        <Radio v-model="bewlyWidescreenAutoCollapseSidebar" />
+        <Select
+          v-model="bewlyWidescreenSidebarDisplayMode"
+          :options="bewlyWidescreenSidebarDisplayModeOptions"
+          w="200px"
+        />
       </SettingsItem>
 
       <SettingsItem

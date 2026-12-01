@@ -640,14 +640,17 @@ settings:
     bewly_widescreen_sidebar_position_desc: 選擇 Bewly 寬螢幕模式下側邊欄的顯示位置
     bewly_widescreen_sidebar_position_left: 左側
     bewly_widescreen_sidebar_position_right: 右側
-    bewly_widescreen_auto_collapse_sidebar: 自動收合 Bewly 寬螢幕側欄
-    bewly_widescreen_auto_collapse_sidebar_desc: 空間足夠時顯示側欄，不足時自動收合（懸停展開），以保持影片完整高度；關閉則始終顯示側欄。與手動調整寬度互斥。
+    bewly_widescreen_sidebar_display_mode: Bewly寬螢幕側邊欄顯示模式
+    bewly_widescreen_sidebar_display_mode_desc: 選擇側欄的顯示方式：自動收合會在空間不足時收合並支援懸停展開，始終隱藏則僅在滑鼠移至側邊時顯示。僅始終顯示模式支援手動調整寬度。
+    bewly_widescreen_sidebar_display_mode_auto: 自動收合（預設）
+    bewly_widescreen_sidebar_display_mode_always: 始終顯示
+    bewly_widescreen_sidebar_display_mode_hidden: 始終隱藏（懸停顯示）
     bewly_widescreen_video_alignment: 影片置中基準
     bewly_widescreen_video_alignment_desc: 選擇影片在側欄以外的區域置中，或在空間允許時相對整個視窗置中。
     bewly_widescreen_video_alignment_sidebar: 側欄外區域（預設）
     bewly_widescreen_video_alignment_viewport: 整個瀏覽器視窗（空間允許時）
     enable_bewly_widescreen_sidebar_resize: 允許手動調整 Bewly 寬螢幕側欄寬度
-    enable_bewly_widescreen_sidebar_resize_desc: 拖曳影片與側欄間的分隔線調整寬度，按兩下恢復預設。開啟後會關閉自動收合。
+    enable_bewly_widescreen_sidebar_resize_desc: 拖曳影片與側欄間的分隔線調整寬度，按兩下恢復預設。開啟後會將側欄切換為始終顯示。
   enable_video_preview: 啟用影片預覽功能（如果可以的話）
   enable_video_ctrl_bar_on_video_card: 在影片卡片上顯示影片控制欄
   video_preview_swipe_seek: 滑動小範圍跳轉

@@ -605,14 +605,17 @@ settings:
     bewly_widescreen_sidebar_position_desc: 选择 Bewly 宽屏模式下侧边栏的显示位置
     bewly_widescreen_sidebar_position_left: 左侧
     bewly_widescreen_sidebar_position_right: 右侧
-    bewly_widescreen_auto_collapse_sidebar: 自动收起 Bewly 宽屏侧栏
-    bewly_widescreen_auto_collapse_sidebar_desc: 空间足够时显示侧栏，不足时自动收起（悬停展开），以保持视频完整高度；关闭则始终显示侧栏。与手动调整宽度互斥。
+    bewly_widescreen_sidebar_display_mode: Bewly宽屏侧边栏显示模式
+    bewly_widescreen_sidebar_display_mode_desc: 选择侧栏的显示方式：自动收起会在空间不足时收起并支持悬停展开，始终隐藏则仅在鼠标移至侧边时显示。仅始终显示模式支持手动调整宽度。
+    bewly_widescreen_sidebar_display_mode_auto: 自动收起（默认）
+    bewly_widescreen_sidebar_display_mode_always: 始终显示
+    bewly_widescreen_sidebar_display_mode_hidden: 始终隐藏（悬停显示）
     bewly_widescreen_video_alignment: 视频居中基准
     bewly_widescreen_video_alignment_desc: 选择视频在侧栏以外的区域居中，或在空间允许时相对整个窗口居中。
     bewly_widescreen_video_alignment_sidebar: 侧栏外区域（默认）
     bewly_widescreen_video_alignment_viewport: 整个浏览器窗口（空间允许时）
     enable_bewly_widescreen_sidebar_resize: 允许手动调整 Bewly 宽屏侧栏宽度
-    enable_bewly_widescreen_sidebar_resize_desc: 拖动视频与侧栏间的分隔线调整宽度，双击恢复默认。开启后会关闭自动收起。
+    enable_bewly_widescreen_sidebar_resize_desc: 拖动视频与侧栏间的分隔线调整宽度，双击恢复默认。开启后会将侧栏切换为始终显示。
   video_player_scroll: 调整显示模式后滚动
   video_player_scroll_desc: 启用后，调整显示模式时会自动滚动到所选位置。
   video_player_scroll_mode:
