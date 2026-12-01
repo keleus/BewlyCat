@@ -349,8 +349,20 @@ let headTrimTimer: ReturnType<typeof setTimeout> | null = null
 /** 分页后正在等待恢复滚动位置，此时回收会被恢复覆盖 */
 let pendingPaginationScrollRestores = 0
 const { handlePageRefresh, handleReachBottom, mainAppRef, scrollViewportRef } = useBewlyApp()
-// Shadow DOM 内的滚动不会传播到 window，直接监听页面实际的滚动容器。
-useEventListener(scrollViewportRef, 'scroll', updateSidebarBounds, { passive: true })
+function isDocumentScrollViewport(viewport: HTMLElement | null | undefined): boolean {
+  if (!viewport || typeof document === 'undefined') return false
+  return (
+    viewport === document.scrollingElement ||
+    viewport === document.documentElement ||
+    viewport === document.body
+  )
+}
+const scrollEventTarget = computed<EventTarget | null>(() => {
+  const viewport = scrollViewportRef.value
+  if (!viewport) return null
+  return isDocumentScrollViewport(viewport) ? window : viewport
+})
+useEventListener(scrollEventTarget, 'scroll', updateSidebarBounds, { passive: true })
 
 function resetMomentsScroll() {
   if (scrollViewportRef.value) scrollViewportRef.value.scrollTop = 0
@@ -377,7 +389,7 @@ const MOMENTS_LAST_SEEN_CONTEXT = 2
 const MOMENTS_LAST_SEEN_STEP = 10
 /** 虚拟瀑布流需要在全局哨兵进入视口前主动预取，避免高度修正后漏掉相交事件 */
 const LOAD_MORE_AHEAD_PX = 640
-let attachedScrollViewport: HTMLElement | null = null
+let attachedScrollTarget: EventTarget | null = null
 let cardMeasureObserver: ResizeObserver | undefined
 let visibilityObserver: IntersectionObserver | undefined
 /** 最近滚动时间，用于避免滚动中重排导致抖动 */
@@ -2169,8 +2181,8 @@ function getGridOffsetTop() {
   if (!grid || !viewport) return 0
 
   const gridRect = grid.getBoundingClientRect()
-  const viewportRect = viewport.getBoundingClientRect()
-  return gridRect.top - viewportRect.top + viewport.scrollTop
+  const viewportTop = isDocumentScrollViewport(viewport) ? 0 : viewport.getBoundingClientRect().top
+  return gridRect.top - viewportTop + viewport.scrollTop
 }
 
 function rebuildColumnMetrics() {
@@ -2491,7 +2503,7 @@ function setupVirtualObservers() {
         clearMomentPreview()
     },
     {
-      root: scrollViewportRef.value,
+      root: isDocumentScrollViewport(scrollViewportRef.value) ? null : scrollViewportRef.value,
     },
   )
 
@@ -2511,15 +2523,20 @@ function handleViewportScroll() {
 
 function attachViewportScroll() {
   const viewport = scrollViewportRef.value
-  if (!viewport || attachedScrollViewport === viewport) return
+  const target: EventTarget | null = !viewport
+    ? null
+    : isDocumentScrollViewport(viewport)
+      ? window
+      : viewport
+  if (!target || attachedScrollTarget === target) return
   detachViewportScroll()
-  viewport.addEventListener('scroll', handleViewportScroll, { passive: true })
-  attachedScrollViewport = viewport
+  target.addEventListener('scroll', handleViewportScroll, { passive: true })
+  attachedScrollTarget = target
 }
 
 function detachViewportScroll() {
-  attachedScrollViewport?.removeEventListener('scroll', handleViewportScroll)
-  attachedScrollViewport = null
+  attachedScrollTarget?.removeEventListener('scroll', handleViewportScroll)
+  attachedScrollTarget = null
 }
 
 function handleCoverLoad(event: Event, momentId: string) {

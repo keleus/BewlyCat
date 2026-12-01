@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T = any">
-import { useDebounceFn } from '@vueuse/core'
+import { useDebounceFn, useThrottleFn } from '@vueuse/core'
 
 import type { Video, VideoCardRemovedState, VideoCardState } from '~/components/VideoCard/types'
 import { createVideoCardState } from '~/components/VideoCard/types'
@@ -437,6 +437,7 @@ function setupCardExposureObserver() {
   cleanupCardExposureObserver()
   if (!supportsIntersectionObserver || !isGridActive || !props.cardExposureHandler) return
 
+  const scrollElement = findScrollElement()
   cardExposureObserver = new IntersectionObserver(
     (entries) => {
       if (!isGridActive || !isDocumentVisible()) return
@@ -455,7 +456,7 @@ function setupCardExposureObserver() {
       })
     },
     {
-      root: findScrollElement(),
+      root: scrollElement && isDocumentScrollElement(scrollElement) ? null : scrollElement,
       threshold: 0,
     },
   )
@@ -523,7 +524,7 @@ function setupIntersectionObserver() {
       }
     },
     {
-      root: scrollElement,
+      root: scrollElement && isDocumentScrollElement(scrollElement) ? null : scrollElement,
       // 使用滚动容器的一页实际高度，避免百分比 rootMargin 按宽度解析。
       rootMargin: `0px 0px ${preloadDistance}px 0px`,
       threshold: 0,
@@ -598,14 +599,14 @@ function checkShouldPreload() {
   })
 }
 
-// 防抖的滚动检查
+// 节流的滚动检查：避免滚动每帧重建 debounce timer，停稳后仍会补查一次
+const throttledScrollCheck = useThrottleFn(checkShouldPreload, 200, true, false)
 const debouncedCheck = useDebounceFn(checkShouldPreload, 100)
 
 // 监听滚动
-// emitter 路径已在 App.vue 的 RAF 内，直接同步更新避免双 RAF 延迟
-// native 路径浏览器已限制为每帧一次，也可直接更新
+// emitter 路径已在 App.vue 的 RAF 内，直接节流检查避免每帧重置定时器
 function handleScroll() {
-  debouncedCheck()
+  throttledScrollCheck()
 }
 
 function handleResize() {
@@ -921,6 +922,15 @@ function getCurrentColumnCount(layout: GridLayoutType, width: number): number {
   )
 }
 
+function isDocumentScrollElement(element: HTMLElement | null): boolean {
+  if (!element || typeof document === 'undefined') return false
+  return (
+    element === document.scrollingElement ||
+    element === document.documentElement ||
+    element === document.body
+  )
+}
+
 function findScrollElement(): HTMLElement | null {
   if (settings.value.useOriginalBilibiliHomepage)
     return document.scrollingElement as HTMLElement | null
@@ -928,13 +938,20 @@ function findScrollElement(): HTMLElement | null {
   const container = gridContainerRef.value
   if (!container) return null
 
+  const viewport = bewlyApp?.scrollViewportRef.value ?? null
+
   // getComputedStyle on each ancestor forces a style recalculation when this
   // runs right after cards are inserted. Reuse the result while the grid stays
   // inside it, and stop at the App viewport without reading its style.
-  if (cachedScrollElement?.isConnected && cachedScrollElement.contains(container))
+  if (
+    cachedScrollElement?.isConnected &&
+    (isDocumentScrollElement(cachedScrollElement)
+      ? cachedScrollElement === viewport
+      : cachedScrollElement.contains(container))
+  ) {
     return cachedScrollElement
+  }
 
-  const viewport = bewlyApp?.scrollViewportRef.value
   let element = container.parentElement
   while (element) {
     if (
@@ -945,6 +962,11 @@ function findScrollElement(): HTMLElement | null {
       return element
     }
     element = element.parentElement
+  }
+
+  if (viewport && isDocumentScrollElement(viewport)) {
+    cachedScrollElement = viewport
+    return viewport
   }
 
   cachedScrollElement = null

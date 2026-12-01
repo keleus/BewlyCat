@@ -87,6 +87,86 @@ if (shouldInitializePageScript)
 
 const isElectronEnv = isElectron()
 
+/**
+ * 自定义首页下原版首页 #app 仅通过 CSS 隐藏，但原站脚本（laputa-home）注册在
+ * window / document 上的 scroll 监听器仍会随原生滚动每帧执行布局查询与曝光上报。
+ * 仅在主页顶层文档包装页面主世界的文档级 scroll 监听：自定义首页激活期间跳过原站回调，
+ * 切回原版首页后自动恢复，同时不影响顶栏内部弹窗滚动及隔离世界中的扩展监听。
+ */
+function installCustomHomepageNativeScrollGuard() {
+  if (window.self !== window.top || !isBilibiliWwwUrl(window.location.href)) return
+  const pathname = window.location.pathname
+  if (pathname !== '/' && pathname !== '/index.html') return
+
+  const isDocumentScrollEvent = (event: Event): boolean => {
+    const target = event.target
+    return (
+      !target ||
+      target === document ||
+      target === window ||
+      target === document.documentElement ||
+      target === document.body
+    )
+  }
+
+  const patchTarget = (target: EventTarget) => {
+    const originalAdd = target.addEventListener
+    const originalRemove = target.removeEventListener
+    const bubbleWrappers = new WeakMap<EventListenerOrEventListenerObject, EventListener>()
+    const captureWrappers = new WeakMap<EventListenerOrEventListenerObject, EventListener>()
+
+    const getCaptureFlag = (options?: boolean | AddEventListenerOptions | EventListenerOptions) =>
+      typeof options === 'boolean' ? options : Boolean(options?.capture)
+
+    target.addEventListener = function (
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      options?: boolean | AddEventListenerOptions,
+    ) {
+      if ((type !== 'scroll' && type !== 'scrollend') || !listener) {
+        return originalAdd.call(this, type, listener, options)
+      }
+
+      const map = getCaptureFlag(options) ? captureWrappers : bubbleWrappers
+      let wrapped = map.get(listener)
+      if (!wrapped) {
+        wrapped = function (this: EventTarget, event: Event) {
+          if (
+            document.documentElement?.classList.contains('bewly-custom-homepage') &&
+            isDocumentScrollEvent(event)
+          ) {
+            return
+          }
+          if (typeof listener === 'function') listener.call(this, event)
+          else listener.handleEvent(event)
+        }
+        map.set(listener, wrapped)
+      }
+      return originalAdd.call(this, type, wrapped, options)
+    }
+
+    target.removeEventListener = function (
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      options?: boolean | EventListenerOptions,
+    ) {
+      if ((type !== 'scroll' && type !== 'scrollend') || !listener) {
+        return originalRemove.call(this, type, listener, options)
+      }
+      const map = getCaptureFlag(options) ? captureWrappers : bubbleWrappers
+      const wrapped = map.get(listener)
+      return originalRemove.call(this, type, wrapped ?? listener, options)
+    }
+  }
+
+  patchTarget(window)
+  patchTarget(document)
+}
+
+if (shouldInitializePageScript && !isElectronEnv) {
+  installCustomHomepageNativeScrollGuard()
+}
+
 function installPageScriptIdentityResponder(identity: RunningPageScriptIdentity) {
   const announce = () => {
     try {

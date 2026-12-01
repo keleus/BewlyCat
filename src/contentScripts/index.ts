@@ -1636,12 +1636,27 @@ if (isElectronEnv) {
       // 原版顶栏需要用时再 portal 到 body（见 ensureOriginalBilibiliTopBarAppended），
       // 避免「半隐藏的 B 站首页 Vue 树」与自定义首页双开抢资源。
       injectCSS(`
-      /* 自定义首页始终以当前可视视口为尺寸基准，避免原站最小宽度撑大文档。 */
-      html.bewly-custom-homepage,
+      /* 自定义首页使用浏览器原生文档滚动，避免固定视口容器与双滚动桥带来的每帧同步开销。 */
+      html.bewly-custom-homepage {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        overflow-x: clip !important;
+        overflow-y: auto !important;
+        scrollbar-gutter: stable;
+      }
+      html.bewly-custom-homepage.bewly-scroll-locked {
+        overflow-y: hidden !important;
+      }
+      html.bewly-custom-homepage.bewly-repainted-scrollbar {
+        scrollbar-width: none !important;
+        scrollbar-gutter: auto !important;
+      }
       html.bewly-custom-homepage > body {
         width: 100% !important;
         min-width: 0 !important;
         max-width: 100% !important;
+        min-height: 100dvh;
         /* hidden 会让纵向 visible 计算为 auto；body 仅剩顶栏高度时会裁掉所有 Pop。 */
         overflow-x: clip !important;
         overflow-y: visible !important;
@@ -1657,10 +1672,13 @@ if (isElectronEnv) {
         position: absolute !important;
         left: -9999px !important;
       }
-      /* 顶栏 portal 到 body 后的定位；显隐由 .remove-top-bar 控制 */
+      /* 顶栏 portal 到 body 后固定在顶部且不占文档流高度，避免把自定义首页正文整体下推；显隐由 .remove-top-bar 控制 */
       html.bewly-custom-homepage > body > .bili-header {
-        position: relative !important;
+        position: fixed !important;
+        top: 0 !important;
         left: 0 !important;
+        width: 100% !important;
+        height: 0 !important;
         pointer-events: auto !important;
       }
     `)
@@ -1790,17 +1808,15 @@ if (isElectronEnv) {
     if (useViewportLayout) {
       container.classList.add('bewly-viewport-host')
       Object.assign(container.style, {
-        position: 'fixed',
-        inset: '0',
-        width: 'auto',
+        position: 'relative',
+        width: '100%',
         minWidth: '0',
         maxWidth: 'none',
-        height: '100dvh',
-        overflow: 'hidden',
+        minHeight: '100dvh',
       })
       Object.assign(root.style, {
         width: '100%',
-        height: '100%',
+        minHeight: '100dvh',
         minWidth: '0',
       })
     }

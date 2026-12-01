@@ -238,10 +238,10 @@ watch(
   () => setupScrollListeners(),
 )
 
-// 滚动处理
-const scrollTop = ref<number>(0)
-const oldScrollTop = ref<number>(0)
-const topBarVisibilityAnchorScrollTop = ref<number>(0)
+// 滚动处理（内部追踪状态使用普通变量，避免滚动期间每帧触发 Vue 响应式开销）
+let scrollTop = 0
+let oldScrollTop = 0
+let topBarVisibilityAnchorScrollTop = 0
 const TOP_BAR_HIDE_SCROLL_THRESHOLD = 20
 const TOP_BAR_SHOW_SCROLL_THRESHOLD = 20
 
@@ -251,20 +251,20 @@ let overlayScrollRebaseHandler: ((delta: number) => void) | null = null
 
 function rebaseScrollTracking(delta: number) {
   if (!Number.isFinite(delta) || delta === 0) return
-  scrollTop.value = Math.max(0, scrollTop.value + delta)
-  oldScrollTop.value = Math.max(0, oldScrollTop.value + delta)
-  topBarVisibilityAnchorScrollTop.value = Math.max(0, topBarVisibilityAnchorScrollTop.value + delta)
+  scrollTop = Math.max(0, scrollTop + delta)
+  oldScrollTop = Math.max(0, oldScrollTop + delta)
+  topBarVisibilityAnchorScrollTop = Math.max(0, topBarVisibilityAnchorScrollTop + delta)
 }
 
 function handleScroll(arg?: number | Event): void {
   // ✅ 性能优化：优先使用传入的 scrollTop 值，避免重复 DOM 读取
   if (typeof arg === 'number') {
-    scrollTop.value = arg
+    scrollTop = arg
   } else {
     // ✅ 只在非首页或使用原始页面时才需要读取 DOM
     // 首页场景下必须通过 OVERLAY_SCROLL_BAR_SCROLL 事件接收 scrollTop
     if (!isHomePage() || settings.value.useOriginalBilibiliHomepage) {
-      scrollTop.value = document.documentElement.scrollTop
+      scrollTop = window.scrollY || document.documentElement.scrollTop
     } else {
       // 首页且使用 Bewly 页面时，必须通过事件传递 scrollTop
       // 如果执行到这里说明事件没有正确传递参数，警告并返回
@@ -278,71 +278,58 @@ function handleScroll(arg?: number | Event): void {
   if (isUserSpacePage()) scheduleConflictingHeaderVisibilityUpdate()
 
   // 计算滚动距离，只有超过阈值才处理
-  const scrollDelta = scrollTop.value - oldScrollTop.value
-  const finishScrollHandling = () => {
-    oldScrollTop.value = scrollTop.value
-  }
+  const scrollDelta = scrollTop - oldScrollTop
 
   // 在视频页面处理不同的配置
   if (isVideoOrBangumiPage()) {
     const config = settings.value.videoPageTopBarConfig
 
-    // 总是显示：不处理滚动隐藏
-    if (config === VideoPageTopBarConfig.AlwaysShow) {
-      // 不做任何处理，保持显示
-      finishScrollHandling()
-      return
-    }
-
-    // 总是隐藏：不处理滚动显示
-    if (config === VideoPageTopBarConfig.AlwaysHide) {
-      // 不做任何处理，保持隐藏
-      finishScrollHandling()
-      return
-    }
-
-    // 鼠标显示：不处理滚动事件
-    if (config === VideoPageTopBarConfig.ShowOnMouse) {
-      finishScrollHandling()
+    // 总是显示 / 总是隐藏 / 鼠标显示：不处理滚动事件
+    if (
+      config === VideoPageTopBarConfig.AlwaysShow ||
+      config === VideoPageTopBarConfig.AlwaysHide ||
+      config === VideoPageTopBarConfig.ShowOnMouse
+    ) {
+      oldScrollTop = scrollTop
       return
     }
 
     // 滚动显示：处理滚动逻辑
     if (config === VideoPageTopBarConfig.ShowOnScroll) {
-      if (scrollTop.value === 0) {
+      if (scrollTop === 0) {
         setTopBarVisibleFromScroll(true, scrollDelta)
       } else if (!hideTopBar.value && scrollDelta < 0) {
-        topBarVisibilityAnchorScrollTop.value = scrollTop.value
+        topBarVisibilityAnchorScrollTop = scrollTop
       } else if (hideTopBar.value && scrollDelta > 0) {
-        topBarVisibilityAnchorScrollTop.value = scrollTop.value
+        topBarVisibilityAnchorScrollTop = scrollTop
       } else if (
         !hideTopBar.value &&
         scrollDelta > 0 &&
-        scrollTop.value - topBarVisibilityAnchorScrollTop.value > TOP_BAR_HIDE_SCROLL_THRESHOLD
+        scrollTop - topBarVisibilityAnchorScrollTop > TOP_BAR_HIDE_SCROLL_THRESHOLD
       ) {
         // 只有滚动超过阈值才更新状态
         setTopBarVisibleFromScroll(false, scrollDelta)
       } else if (
         hideTopBar.value &&
         scrollDelta < 0 &&
-        topBarVisibilityAnchorScrollTop.value - scrollTop.value > TOP_BAR_SHOW_SCROLL_THRESHOLD
+        topBarVisibilityAnchorScrollTop - scrollTop > TOP_BAR_SHOW_SCROLL_THRESHOLD
       ) {
         setTopBarVisibleFromScroll(true, scrollDelta)
       }
     }
-    finishScrollHandling()
+    oldScrollTop = scrollTop
   }
   // 处理其他页面的自动隐藏逻辑
   else {
     // 鼠标显示：滚动监听仅用于空间页导航栏冲突检测
     if (isShowOnMouseActive.value) {
-      finishScrollHandling()
+      oldScrollTop = scrollTop
       return
     }
 
-    if (scrollTop.value === 0) {
+    if (scrollTop === 0) {
       setTopBarVisibleFromScroll(true, scrollDelta)
-      finishScrollHandling()
+      oldScrollTop = scrollTop
       return
     }
 
@@ -352,24 +339,24 @@ function handleScroll(arg?: number | Event): void {
       settings.value.otherPageTopBarConfig === VideoPageTopBarConfig.ShowOnScroll
     ) {
       if (!hideTopBar.value && scrollDelta < 0) {
-        topBarVisibilityAnchorScrollTop.value = scrollTop.value
+        topBarVisibilityAnchorScrollTop = scrollTop
       } else if (hideTopBar.value && scrollDelta > 0) {
-        topBarVisibilityAnchorScrollTop.value = scrollTop.value
+        topBarVisibilityAnchorScrollTop = scrollTop
       } else if (
         !hideTopBar.value &&
         scrollDelta > 0 &&
-        scrollTop.value - topBarVisibilityAnchorScrollTop.value > TOP_BAR_HIDE_SCROLL_THRESHOLD
+        scrollTop - topBarVisibilityAnchorScrollTop > TOP_BAR_HIDE_SCROLL_THRESHOLD
       ) {
         setTopBarVisibleFromScroll(false, scrollDelta)
       } else if (
         hideTopBar.value &&
         scrollDelta < 0 &&
-        topBarVisibilityAnchorScrollTop.value - scrollTop.value > TOP_BAR_SHOW_SCROLL_THRESHOLD
+        topBarVisibilityAnchorScrollTop - scrollTop > TOP_BAR_SHOW_SCROLL_THRESHOLD
       ) {
         setTopBarVisibleFromScroll(true, scrollDelta)
       }
     }
-    finishScrollHandling()
+    oldScrollTop = scrollTop
   }
 }
 
@@ -379,7 +366,7 @@ function toggleTopBarVisible(visible: boolean) {
 }
 
 function setTopBarVisibleFromScroll(visible: boolean, scrollDelta: number) {
-  topBarVisibilityAnchorScrollTop.value = scrollTop.value
+  topBarVisibilityAnchorScrollTop = scrollTop
   toggleTopBarVisible(visible)
   emitTopBarScrollVisibilityChange(!hideTopBar.value, scrollDelta)
 }
@@ -387,7 +374,7 @@ function setTopBarVisibleFromScroll(visible: boolean, scrollDelta: number) {
 function emitTopBarScrollVisibilityChange(visible: boolean, scrollDelta: number) {
   emitter.emit(TOP_BAR_SCROLL_VISIBILITY_CHANGE, {
     visible,
-    scrollTop: scrollTop.value,
+    scrollTop,
     scrollDelta,
   })
 }
@@ -417,8 +404,8 @@ function setupScrollListeners() {
   // 清理之前的监听器
   cleanupScrollListeners()
   // 设置切换后从当前位置重新累计滚动距离，避免沿用上一次隐藏的锚点。
-  oldScrollTop.value = scrollTop.value
-  topBarVisibilityAnchorScrollTop.value = scrollTop.value
+  oldScrollTop = scrollTop
+  topBarVisibilityAnchorScrollTop = scrollTop
 
   // 在视频页面根据配置决定是否设置滚动监听
   if (isVideoOrBangumiPage()) {

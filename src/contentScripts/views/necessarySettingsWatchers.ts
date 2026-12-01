@@ -428,10 +428,7 @@ export function setupNecessarySettingsWatchers() {
         resetBilibiliTopBarInlineStyles(document)
 
       if (shouldShowOriginal && !shouldHideOuterBiliTopBar) {
-        const scrollTop =
-          document
-            .getElementById('bewly')
-            ?.shadowRoot?.querySelector<HTMLElement>('.bewly-scroll-viewport')?.scrollTop ?? 0
+        const scrollTop = window.scrollY || document.documentElement.scrollTop || 0
         setOriginalBilibiliTopBarScrolled(document, scrollTop > 0)
       }
     } else {

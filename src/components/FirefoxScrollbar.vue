@@ -85,7 +85,21 @@ function handleTrackPointerDown(event: PointerEvent) {
   target.scrollBy({ top: direction * target.clientHeight * 0.9, behavior: 'smooth' })
 }
 
-useEventListener(() => props.target, 'scroll', scheduleUpdate, { passive: true })
+function isDocumentScrollElement(target: HTMLElement | null): boolean {
+  if (!target || typeof document === 'undefined') return false
+  return (
+    target === document.scrollingElement ||
+    target === document.documentElement ||
+    target === document.body
+  )
+}
+
+useEventListener(
+  () => (isDocumentScrollElement(props.target) ? window : props.target),
+  'scroll',
+  scheduleUpdate,
+  { passive: true },
+)
 useResizeObserver(() => props.target, scheduleUpdate)
 useResizeObserver(trackRef, scheduleUpdate)
 
@@ -95,14 +109,15 @@ watch(
   (target, _previousTarget, onCleanup) => {
     scheduleUpdate()
     if (!target) return
+    const observeRoot = isDocumentScrollElement(target) ? document.body : target
     const contentObserver = new ResizeObserver(scheduleUpdate)
     const mutationObserver = new MutationObserver(() => {
       contentObserver.disconnect()
-      for (const child of Array.from(target.children)) contentObserver.observe(child)
+      for (const child of Array.from(observeRoot.children)) contentObserver.observe(child)
       scheduleUpdate()
     })
-    for (const child of Array.from(target.children)) contentObserver.observe(child)
-    mutationObserver.observe(target, { childList: true })
+    for (const child of Array.from(observeRoot.children)) contentObserver.observe(child)
+    mutationObserver.observe(observeRoot, { childList: true })
     onCleanup(() => {
       contentObserver.disconnect()
       mutationObserver.disconnect()
@@ -138,11 +153,11 @@ onBeforeUnmount(() => {
 
 <style lang="scss" scoped>
 .firefox-scrollbar {
-  position: absolute;
+  position: fixed;
   top: 2px;
   right: 0;
   bottom: 2px;
-  z-index: 1;
+  z-index: 1000;
   width: 12px;
   user-select: none;
 }

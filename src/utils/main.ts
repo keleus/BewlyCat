@@ -183,6 +183,10 @@ export function scrollToTop(element: HTMLElement, targetScrollTop = 0 as number)
   if (element.scrollTop === targetScrollTop) return
 
   const doc = element.ownerDocument
+  const win = doc.defaultView || window
+  const isDocScrollElement =
+    element === doc.scrollingElement || element === doc.documentElement || element === doc.body
+  const scrollEventTarget: EventTarget = isDocScrollElement ? win : element
   let startScrollTop = element.scrollTop
   const distance = Math.abs(startScrollTop - targetScrollTop)
   const useCustomAnimation = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -191,9 +195,9 @@ export function scrollToTop(element: HTMLElement, targetScrollTop = 0 as number)
   const finish = () => {
     clearTimeout(timeout)
     if (animationFrame !== undefined) cancelAnimationFrame(animationFrame)
-    element.removeEventListener('scrollend', finish)
-    element.removeEventListener('wheel', finish)
-    element.removeEventListener('touchstart', finish)
+    scrollEventTarget.removeEventListener('scrollend', finish)
+    scrollEventTarget.removeEventListener('wheel', finish)
+    scrollEventTarget.removeEventListener('touchstart', finish)
     doc.removeEventListener('pointerdown', handlePointerDown, true)
     doc.removeEventListener('keydown', handleKeyDown, true)
     doc.removeEventListener('visibilitychange', handleVisibilityChange)
@@ -208,17 +212,23 @@ export function scrollToTop(element: HTMLElement, targetScrollTop = 0 as number)
   }
   function handlePointerDown(event: PointerEvent) {
     const path = event.composedPath()
-    const rect = element.getBoundingClientRect()
-    const inBounds =
-      event.clientX >= rect.left &&
-      event.clientX <= rect.right &&
-      event.clientY >= rect.top &&
-      event.clientY <= rect.bottom
-    const onNativeScrollbar =
-      path.includes(element) &&
-      inBounds &&
-      (event.clientX >= rect.left + element.clientLeft + element.clientWidth ||
-        event.clientY >= rect.top + element.clientTop + element.clientHeight)
+    let onNativeScrollbar = false
+    if (isDocScrollElement) {
+      onNativeScrollbar =
+        event.clientX >= element.clientWidth || event.clientY >= element.clientHeight
+    } else {
+      const rect = element.getBoundingClientRect()
+      const inBounds =
+        event.clientX >= rect.left &&
+        event.clientX <= rect.right &&
+        event.clientY >= rect.top &&
+        event.clientY <= rect.bottom
+      onNativeScrollbar =
+        path.includes(element) &&
+        inBounds &&
+        (event.clientX >= rect.left + element.clientLeft + element.clientWidth ||
+          event.clientY >= rect.top + element.clientTop + element.clientHeight)
+    }
     const onOverlayScrollbar = path.some(
       (node) => node instanceof Element && node.matches('.os-scrollbar, .os-scrollbar *'),
     )
@@ -242,9 +252,10 @@ export function scrollToTop(element: HTMLElement, targetScrollTop = 0 as number)
   // Also release the guard when scrolling is interrupted, or scrollend is unavailable.
   timeout = setTimeout(finishAtTarget, 3000)
   pendingSmoothScrolls.set(element, { target: targetScrollTop, finish })
-  if (!useCustomAnimation) element.addEventListener('scrollend', finish, { passive: true })
-  element.addEventListener('wheel', finish, { passive: true })
-  element.addEventListener('touchstart', finish, { passive: true })
+  if (!useCustomAnimation)
+    scrollEventTarget.addEventListener('scrollend', finish, { passive: true })
+  scrollEventTarget.addEventListener('wheel', finish, { passive: true })
+  scrollEventTarget.addEventListener('touchstart', finish, { passive: true })
   doc.addEventListener('pointerdown', handlePointerDown, true)
   doc.addEventListener('keydown', handleKeyDown, true)
   doc.addEventListener('visibilitychange', handleVisibilityChange)

@@ -8,7 +8,6 @@ import { useBewlyApp } from '~/composables/useAppProvider'
 import { useDark } from '~/composables/useDark'
 import { provideHomeTabCache } from '~/composables/useHomeTabState'
 import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
-import { OVERLAY_SCROLL_BAR_SCROLL } from '~/constants/globalEvents'
 import { VideoPageTopBarConfig } from '~/enums/appEnums'
 import { gridLayout, settings } from '~/logic'
 import { parseDedeUserID } from '~/logic/loginStatus'
@@ -18,7 +17,6 @@ import type { HomeTab } from '~/stores/mainStore'
 import { useMainStore } from '~/stores/mainStore'
 import { useTopBarStore } from '~/stores/topBarStore'
 import { cancelProgrammaticScroll, jumpScrollTo } from '~/utils/main'
-import emitter from '~/utils/mitt'
 import {
   applyRecommendationModeOption,
   createRecommendationModeOptions,
@@ -51,8 +49,6 @@ const handleThrottledBackToTop = useThrottleFn(
   1000,
 )
 
-// ✅ 性能优化：缓存 scrollTop 值，避免重复 DOM 读取
-const cachedScrollTop = ref(0)
 const tabScrollPositions = new Map<string, number>()
 let pendingTabScrollTop: number | null = null
 let preserveSwitchPosition = false
@@ -268,10 +264,6 @@ watch(
   { deep: true },
 )
 
-function handleOverlayScroll(scrollTop: number) {
-  cachedScrollTop.value = scrollTop
-}
-
 function computeTabs(): HomeTab[] {
   // if homePageTabVisibilityList not fresh , set it to default
   if (
@@ -311,16 +303,12 @@ function syncCurrentTabs() {
 }
 
 onMounted(() => {
-  // ✅ 性能优化：订阅滚动事件以缓存 scrollTop，避免后续 DOM 读取
-  emitter.on(OVERLAY_SCROLL_BAR_SCROLL, handleOverlayScroll)
-
   syncCurrentTabs()
 })
 
 onUnmounted(() => {
   preserveInactiveForYouState()
   tabCache.clear()
-  emitter.off(OVERLAY_SCROLL_BAR_SCROLL, handleOverlayScroll)
   isHomeTabSwitching.value = false
 })
 
@@ -364,7 +352,7 @@ function handleChangeTab(tab: HomeTab) {
   homeActivatedPageTouched.value = true
 
   if (activatedPage.value === tab.page) {
-    const scrollTop = scrollViewportRef.value?.scrollTop ?? cachedScrollTop.value
+    const scrollTop = scrollViewportRef.value?.scrollTop ?? window.scrollY
 
     const contentScrollTop = getHomeContentScrollTop()
     if (scrollTop > contentScrollTop) {

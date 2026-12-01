@@ -117,23 +117,25 @@ const frostedOverlayStyle = computed(() => ({
   WebkitMaskImage: FROSTED_OVERLAY_MASK,
 }))
 
-// 常驻雾层：顶部保持八成，随滚动收紧到全强度
-const fadeGradientStyle = computed(() => ({
+// 常驻雾层：静态背景与随滚动变化的透明度拆分，避免 0~120px 滚动时每帧重写 16-stop 渐变
+const fadeGradientBaseStyle = computed(() => ({
   background: fadeGradient.value,
-  opacity: 0.8 + 0.2 * maskProgress.value,
   height: settings.value.enableFrostedGlass
     ? 'var(--bew-top-bar-height)'
     : 'calc(var(--bew-top-bar-height) + var(--bew-space-4))',
 }))
+const fadeGradientOpacity = computed(() => 0.8 + 0.2 * maskProgress.value)
 
 // 暗色下用独立黑色层表达滚动加深，避免提高与页面同色的 --bew-bg 雾层时缺少可见变化。
-const scrolledShadeStyle = computed(() => ({
-  opacity:
-    (settings.value.enableFrostedGlass ? SCROLLED_SHADE_ALPHA_GLASS : SCROLLED_SHADE_ALPHA_SOLID) *
-    maskProgress.value,
+const scrolledShadeBaseStyle = {
   maskImage: SCROLLED_OVERLAY_MASK,
   WebkitMaskImage: SCROLLED_OVERLAY_MASK,
-}))
+}
+const scrolledShadeOpacity = computed(
+  () =>
+    (settings.value.enableFrostedGlass ? SCROLLED_SHADE_ALPHA_GLASS : SCROLLED_SHADE_ALPHA_SOLID) *
+    maskProgress.value,
+)
 
 // 实验三档走余弦渐变管线；其余档位沿用 v1.5.x 的遮罩表现。
 const useLegacyRendering = computed(
@@ -141,13 +143,12 @@ const useLegacyRendering = computed(
 )
 
 // v1.5.x 的三停轻雾：顶部八成、中部六成（黑雾六/四成），随滚动由 0.8 收紧到 1。
-const legacyFadeGradientStyle = computed(() => ({
+const legacyFadeGradientBaseStyle = computed(() => ({
   background: `linear-gradient(to bottom, ${
     forceWhiteIcon.value
       ? 'rgb(0 0 0 / 60%), rgb(0 0 0 / 40%) calc(var(--bew-top-bar-height) / 2)'
       : 'color-mix(in oklab, var(--bew-bg), transparent 20%), color-mix(in oklab, var(--bew-bg), transparent 40%) calc(var(--bew-top-bar-height) / 2)'
   }, transparent)`,
-  opacity: 0.8 + 0.2 * maskProgress.value,
   height: 'var(--bew-top-bar-height)',
 }))
 
@@ -162,11 +163,13 @@ const legacyGlassFilter = computed(() => {
 
 // 只在毛玻璃开启时保留滚动渐入的模糊层；关闭毛玻璃后不再叠加实色遮罩。
 // 阴影档的常驻黑雾已能托住白色前景，毛玻璃开启时也不再叠加滚动层。
-const legacyMaskStyle = computed(() => ({
+const legacyMaskBaseStyle = computed(() => ({
   ...(settings.value.enableFrostedGlass ? { backdropFilter: legacyGlassFilter.value } : {}),
   backgroundColor: 'transparent',
-  opacity: settings.value.enableFrostedGlass && !isShadowStyle.value ? maskProgress.value : 0,
 }))
+const legacyMaskOpacity = computed(() =>
+  settings.value.enableFrostedGlass && !isShadowStyle.value ? maskProgress.value : 0,
+)
 
 const themeGradientColor = computed(() =>
   // 实验档在毛玻璃下用加深的主题色；旧版三档保持 v1.5.x 的强度。
@@ -292,10 +295,13 @@ function refreshSearchContent() {
       <div
         class="top-bar-header__legacy-mask"
         :class="{ 'top-bar-header__legacy-mask--glass': settings.enableFrostedGlass }"
-        :style="legacyMaskStyle"
+        :style="[legacyMaskBaseStyle, { opacity: legacyMaskOpacity }]"
       />
 
-      <div class="top-bar-header__fog" :style="legacyFadeGradientStyle" />
+      <div
+        class="top-bar-header__fog"
+        :style="[legacyFadeGradientBaseStyle, { opacity: fadeGradientOpacity }]"
+      />
     </template>
 
     <!-- 渐变：余弦渐变遮罩管线 -->
@@ -306,10 +312,17 @@ function refreshSearchContent() {
         :style="frostedOverlayStyle"
       />
 
-      <div class="top-bar-header__fog" :style="fadeGradientStyle" />
+      <div
+        class="top-bar-header__fog"
+        :style="[fadeGradientBaseStyle, { opacity: fadeGradientOpacity }]"
+      />
     </template>
 
-    <div v-if="isDark" class="top-bar-header__scrolled-shade" :style="scrolledShadeStyle" />
+    <div
+      v-if="isDark"
+      class="top-bar-header__scrolled-shade"
+      :style="[scrolledShadeBaseStyle, { opacity: scrolledShadeOpacity }]"
+    />
 
     <!-- Top bar theme color gradient：只在暗色渲染，黑雾与底色雾同为深色，
          叠淡主题渐变不影响白图标对比度，故不再按 forceWhiteIcon 关闭——

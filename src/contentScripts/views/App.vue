@@ -33,7 +33,6 @@ import {
   OVERLAY_SCROLL_STATE_CHANGE,
 } from '~/constants/globalEvents'
 import { isOriginalMomentsFeed } from '~/contentScripts/features/originalMomentsFeed'
-import { installScrollBridge } from '~/contentScripts/features/scrollBridge'
 import {
   openSettingsOverlay,
   settingsOverlayTarget,
@@ -53,6 +52,7 @@ import {
   shouldShowOriginalBilibiliTopBar,
 } from '~/utils/bilibiliTopBar'
 import { isFirefoxBuild } from '~/utils/buildTarget'
+import { subscribeDocumentScroll } from '~/utils/documentScroll'
 import {
   SELECTION_FALLBACK_CLASS,
   supportsHighlightInheritance,
@@ -610,7 +610,7 @@ function refreshLayoutEditTargets() {
 }
 
 function scheduleLayoutEditTargetsRefresh() {
-  if (layoutEditTargetFrame !== undefined) return
+  if (!isLayoutEditing.value || layoutEditTargetFrame !== undefined) return
   layoutEditTargetFrame = window.requestAnimationFrame(refreshLayoutEditTargets)
 }
 
@@ -1059,29 +1059,16 @@ watch(
 useEventListener(window, 'resize', scheduleLayoutEditTargetsRefresh)
 useEventListener(window, 'scroll', scheduleLayoutEditTargetsRefresh, { passive: true })
 onUnmounted(stopLayoutEditTargetObserver)
-const scrollViewportRef = ref<HTMLElement | null>(null)
+function getDocumentScrollElement(): HTMLElement | null {
+  return (document.scrollingElement || document.documentElement) as HTMLElement | null
+}
+const scrollViewportRef = shallowRef<HTMLElement | null>(null)
 // Firefox 原生滚动条无法自定义外观，仅 Firefox 包提供可选的重绘滚动条
 const useFirefoxScrollbar = computed(
   () => isFirefoxBuild && settings.value.enableFirefoxScrollbarRepaint,
 )
-// 首页由内部容器或 iframe 滚动，滚动条位于窗口右缘；顶栏和 Dock 让出这一列，
-// 与原版页面中 fixed 元素止于文档滚动条左侧的位置保持一致。
-const viewportScrollbarGutter = ref(0)
+// 仅在 iframe 原版页面时由内部页面报告滚动条占位；原生文档滚动下 fixed 元素天然止于滚动条左侧。
 const iframeScrollbarGutter = ref<number | null>(null)
-useResizeObserver(scrollViewportRef, ([entry]) => {
-  const viewport = entry.target as HTMLElement
-  if (!viewport.isConnected || viewport.offsetWidth === 0) return
-  viewportScrollbarGutter.value = viewport.offsetWidth - viewport.clientWidth
-})
-
-watch(
-  scrollViewportRef,
-  (viewport, _previousViewport, onCleanup) => {
-    if (viewport && isHomePage() && !settings.value.useOriginalBilibiliHomepage)
-      onCleanup(installScrollBridge(viewport))
-  },
-  { flush: 'post' },
-)
 
 function handlePageBackgroundMouseDown(event: MouseEvent) {
   // Only background elements bind this with .self. Avoid starting a native
@@ -1152,6 +1139,15 @@ const handleThrottledPageForwardRefresh = useThrottleFn(() => handleForwardRefre
 const topBarRef = ref()
 const reachTop = ref<boolean>(true)
 const scrollTop = ref<number>(0)
+// TopBarHeader 的滚动遮罩在 120px 内完成渐入；超过该阈值后钳位，避免长列表滚动时每帧触发响应式更新。
+const TOP_BAR_MASK_RAMP_SCROLL_PX = 120
+
+function syncReactiveScrollState(rawScrollTop: number) {
+  const clampedScrollTop = Math.min(Math.max(0, rawScrollTop), TOP_BAR_MASK_RAMP_SCROLL_PX)
+  if (scrollTop.value !== clampedScrollTop) scrollTop.value = clampedScrollTop
+  const nextReachTop = rawScrollTop <= 0
+  if (reachTop.value !== nextReachTop) reachTop.value = nextReachTop
+}
 
 watch(isHomeTabSwitching, (switching) => {
   if (switching) return
@@ -1164,9 +1160,16 @@ watch(isHomeTabSwitching, (switching) => {
     const sentinel = loadMoreSentinelRef.value
     if (!viewport || !sentinel || isHomeTabSwitching.value) return
 
-    const viewportRect = viewport.getBoundingClientRect()
+    const isDocScroll =
+      viewport === document.scrollingElement ||
+      viewport === document.documentElement ||
+      viewport === document.body
+    const viewportTop = isDocScroll ? 0 : viewport.getBoundingClientRect().top
+    const viewportBottom = isDocScroll
+      ? window.innerHeight
+      : viewport.getBoundingClientRect().bottom
     const sentinelRect = sentinel.getBoundingClientRect()
-    if (sentinelRect.top <= viewportRect.bottom + 200 && sentinelRect.bottom >= viewportRect.top)
+    if (sentinelRect.top <= viewportBottom + 200 && sentinelRect.bottom >= viewportTop)
       handleThrottledReachBottom()
   })
 })
@@ -1291,8 +1294,8 @@ watch(
 )
 
 const pageScrollbarGutter = computed(() => {
-  if (showBewlyPage.value) return viewportScrollbarGutter.value
-  if (iframePageURL.value) return iframeScrollbarGutter.value ?? viewportScrollbarGutter.value
+  if (showBewlyPage.value) return 0
+  if (iframePageURL.value) return iframeScrollbarGutter.value ?? 0
   return 0
 })
 // 原版页面的文档滚动条不需要让位，但 Dock 需要据此收紧与滚动条之间的边距。
@@ -1426,10 +1429,48 @@ function isEditableElement(element: Element | null): boolean {
   )
 }
 
+watch(
+  showBewlyPage,
+  (visible) => {
+    scrollViewportRef.value = visible ? getDocumentScrollElement() : null
+  },
+  { immediate: true, flush: 'sync' },
+)
+
+const shouldLockDocumentScroll = computed(() => {
+  if (!isHomePage() || settings.value.useOriginalBilibiliHomepage) return false
+  // 视频弹窗、抽屉或全屏 iframe 页打开时锁定底层文档滚动，防止滚轮链穿与双滚动条（#1495）
+  return Boolean(
+    videoDialog.value || showIframeDrawer.value || (!showBewlyPage.value && iframePageURL.value),
+  )
+})
+
+watch(
+  shouldLockDocumentScroll,
+  (locked) => {
+    document.documentElement.classList.toggle('bewly-scroll-locked', locked)
+  },
+  { immediate: true },
+)
+
+watch(
+  () => Boolean(useFirefoxScrollbar.value && showBewlyPage.value),
+  (repainted) => {
+    document.documentElement.classList.toggle('bewly-repainted-scrollbar', repainted)
+  },
+  { immediate: true },
+)
+
 function focusScrollViewport(options: { force?: boolean } = {}) {
   nextTick(() => {
     const viewport = scrollViewportRef.value
     if (!viewport || !showBewlyPage.value) return
+    if (
+      viewport === document.scrollingElement ||
+      viewport === document.documentElement ||
+      viewport === document.body
+    )
+      return
 
     if (
       !options.force &&
@@ -1518,7 +1559,6 @@ watch(
 // Setup necessary settings watchers
 setupNecessarySettingsWatchers()
 let scrollingEmitted = false
-let isAppMounted = false
 let stopHomeKeyStroke: (() => void) | null = null
 let stopLoadMoreIntersectionObserver: (() => void) | null = null
 
@@ -1530,51 +1570,50 @@ function handleMetaHomeKeydown(e: KeyboardEvent) {
   }
 }
 
-function handleDocumentScroll() {
-  if (scrollViewportRef.value && isHomePage() && !settings.value.useOriginalBilibiliHomepage) return
+let lastOriginalTopBarScrolled: boolean | null = null
+let stopDocumentScrollSubscription: (() => void) | null = null
 
-  scrollTop.value = window.scrollY
-  reachTop.value = window.scrollY <= 0
-}
-
-onMounted(() => {
-  isAppMounted = true
-  window.dispatchEvent(new CustomEvent(BEWLY_MOUNTED))
-
-  // ✅ 设置 IntersectionObserver 用于无限滚动底部检测（仅在首页且使用Bewly页面时）
-  // 避免在每次滚动时读取 scrollHeight/clientHeight
-  if (isHomePage() && !settings.value.useOriginalBilibiliHomepage) {
-    nextTick(() => {
-      if (!isAppMounted) return
-
-      const viewport = scrollViewportRef.value
-      if (!viewport) return
-
-      stopLoadMoreIntersectionObserver?.()
-      const { stop } = useIntersectionObserver(
-        loadMoreSentinelRef,
-        ([{ isIntersecting }]) => {
-          if (isIntersecting && !isHomeTabSwitching.value) {
-            handleThrottledReachBottom()
-          }
-        },
-        {
-          root: viewport,
-          rootMargin: '200px', // 提前 200px 触发加载
-          threshold: 0,
-        },
-      )
-      stopLoadMoreIntersectionObserver = stop
-    })
+function handleDocumentScrollFrame(frameScrollTop: number) {
+  if (showBewlyPage.value) {
+    handleUnifiedBewlyScrollFrame(frameScrollTop)
+    return
   }
 
-  if (isHomePage() && !settings.value.useOriginalBilibiliHomepage) {
-    focusScrollViewport()
+  syncReactiveScrollState(frameScrollTop)
+}
 
+watch(
+  [showBewlyPage, loadMoreSentinelRef],
+  ([visible, sentinel]) => {
+    stopLoadMoreIntersectionObserver?.()
+    stopLoadMoreIntersectionObserver = null
+    if (!visible || !sentinel) return
+
+    const { stop } = useIntersectionObserver(
+      loadMoreSentinelRef,
+      ([{ isIntersecting }]) => {
+        if (isIntersecting && !isHomeTabSwitching.value) {
+          handleThrottledReachBottom()
+        }
+      },
+      {
+        root: null,
+        rootMargin: '200px', // 提前 200px 触发加载
+        threshold: 0,
+      },
+    )
+    stopLoadMoreIntersectionObserver = stop
+  },
+  { flush: 'post' },
+)
+
+onMounted(() => {
+  window.dispatchEvent(new CustomEvent(BEWLY_MOUNTED))
+
+  if (isHomePage() && !settings.value.useOriginalBilibiliHomepage) {
     // Windows/Linux: 监听 Home 键
     stopHomeKeyStroke = onKeyStroke('Home', (e) => {
       handleThrottledBackToTop()
-      focusScrollViewport({ force: true })
       e.preventDefault()
     })
 
@@ -1582,9 +1621,9 @@ onMounted(() => {
     document.addEventListener('keydown', handleMetaHomeKeydown)
   }
 
-  document.addEventListener('scroll', handleDocumentScroll, { passive: true })
+  stopDocumentScrollSubscription = subscribeDocumentScroll(handleDocumentScrollFrame, 'read')
   // 刷新后停在半页时，首帧就要有正确的滚动状态（reachTop 与遮罩强度）
-  handleDocumentScroll()
+  handleDocumentScrollFrame(window.scrollY || 0)
   void promptSettingsMigrationIfNeeded()
 })
 
@@ -1664,103 +1703,62 @@ function handleScrollJump(targetScrollTop = 0 as number) {
   }
 }
 
-// 添加滚动结束检测
-let scrollEndTimer: ReturnType<typeof setTimeout> | null = null
+// 滚动状态合帧与停止检测（避免每帧重置 timer 与强制布局）
 let scrollStateTimer: ReturnType<typeof setTimeout> | null = null
-let lastScrollTop = 0
-let rafId: number | null = null
-let latestScrollTop = 0
+let lastScrollEventAt = 0
 
-function handleOsScroll(_instance: any, event: Event) {
-  // 从事件的 target 读取 scrollTop，避免调用 osInstance().elements() 触发强制布局
-  latestScrollTop = (event.target as HTMLElement | null)?.scrollTop ?? 0
+function scheduleScrollStateEnd() {
+  lastScrollEventAt = performance.now()
+  if (scrollStateTimer !== null) return
 
-  // 如果已经有 RAF 在等待，跳过本次滚动事件
-  if (rafId !== null) return
+  const checkScrollEnd = () => {
+    const elapsed = performance.now() - lastScrollEventAt
+    if (elapsed >= 150) {
+      scrollStateTimer = null
+      if (scrollingEmitted) {
+        emitter.emit(OVERLAY_SCROLL_STATE_CHANGE, false)
+        scrollingEmitted = false
+      }
+      return
+    }
+    scrollStateTimer = setTimeout(checkScrollEnd, Math.max(16, 150 - elapsed))
+  }
+  scrollStateTimer = setTimeout(checkScrollEnd, 150)
+}
 
-  // 只在滚动开始时发出一次信号（避免额外的响应式开销）
+function handleUnifiedBewlyScrollFrame(frameScrollTop: number) {
   if (!scrollingEmitted) {
     emitter.emit(OVERLAY_SCROLL_STATE_CHANGE, true)
     scrollingEmitted = true
   }
+  scheduleScrollStateEnd()
 
-  // 使用 RAF 将所有 DOM 读取合并到下一帧
-  rafId = requestAnimationFrame(() => {
-    const frameScrollTop = latestScrollTop
+  emitter.emit(OVERLAY_SCROLL_BAR_SCROLL, frameScrollTop)
 
-    emitter.emit(OVERLAY_SCROLL_BAR_SCROLL, frameScrollTop)
-    if (isOriginalTopBarActive.value)
-      setOriginalBilibiliTopBarScrolled(document, frameScrollTop > 0)
-
-    // 只在滚动距离超过阈值时更新状态
-    const scrollDelta = Math.abs(frameScrollTop - lastScrollTop)
-    if (scrollDelta > 50) {
-      lastScrollTop = frameScrollTop
+  if (isOriginalTopBarActive.value) {
+    const scrolled = frameScrollTop > 0
+    if (lastOriginalTopBarScrolled !== scrolled) {
+      lastOriginalTopBarScrolled = scrolled
+      setOriginalBilibiliTopBarScrolled(document, scrolled)
     }
+  }
 
-    scrollTop.value = frameScrollTop
-    reachTop.value = frameScrollTop === 0
-
-    // IntersectionObserver 只在相交状态变化时回调，dock 切页等时机可能丢失边缘事件
-    // （如切走时哨兵处于相交中，切回后状态未发生跳变），滚动时按几何位置兜底触发
-    const viewportEl = scrollViewportRef.value
-    const sentinelEl = loadMoreSentinelRef.value
-    if (viewportEl && sentinelEl && !isHomeTabSwitching.value) {
-      const viewportRect = viewportEl.getBoundingClientRect()
-      const sentinelRect = sentinelEl.getBoundingClientRect()
-      if (sentinelRect.top <= viewportRect.bottom + 200 && sentinelRect.bottom >= viewportRect.top)
-        handleThrottledReachBottom()
-    }
-
-    // 清除之前的滚动结束定时器
-    if (scrollEndTimer) {
-      clearTimeout(scrollEndTimer)
-    }
-
-    // 清除之前的滚动状态定时器
-    if (scrollStateTimer) {
-      clearTimeout(scrollStateTimer)
-    }
-
-    // 设置滚动状态结束检测，150ms后发出滚动结束信号
-    scrollStateTimer = setTimeout(() => {
-      emitter.emit(OVERLAY_SCROLL_STATE_CHANGE, false)
-      scrollingEmitted = false
-    }, 150)
-
-    // ✅ 简化滚动结束检测：移除 DOM 读取，IntersectionObserver 会处理底部检测
-    scrollEndTimer = setTimeout(() => {
-      // IntersectionObserver 会处理底部触发，这里只保留定时器结构以备将来扩展
-    }, 150)
-
-    rafId = null
-  })
-}
-
-function handleNativeScroll(event: Event) {
-  handleOsScroll(null, event)
+  syncReactiveScrollState(frameScrollTop)
 }
 
 onUnmounted(() => {
-  isAppMounted = false
   stopHomeKeyStroke?.()
   stopHomeKeyStroke = null
   stopLoadMoreIntersectionObserver?.()
   stopLoadMoreIntersectionObserver = null
+  stopDocumentScrollSubscription?.()
+  stopDocumentScrollSubscription = null
   document.removeEventListener('keydown', handleMetaHomeKeydown)
-  document.removeEventListener('scroll', handleDocumentScroll)
+  document.documentElement.classList.remove('bewly-scroll-locked', 'bewly-repainted-scrollbar')
 
-  if (rafId !== null) {
-    cancelAnimationFrame(rafId)
-    rafId = null
-  }
   if (scrollStateTimer) {
     clearTimeout(scrollStateTimer)
     scrollStateTimer = null
-  }
-  if (scrollEndTimer) {
-    clearTimeout(scrollEndTimer)
-    scrollEndTimer = null
   }
   if (scrollingEmitted) {
     emitter.emit(OVERLAY_SCROLL_STATE_CHANGE, false)
@@ -2057,12 +2055,12 @@ if (settings.value.cleanUrlArgument) {
     @scroll.capture.passive="scheduleLayoutEditTargetsRefresh"
   >
     <!-- Background -->
-    <template v-if="showBewlyPage && settings.enableBackground">
+    <div v-if="showBewlyPage && settings.enableBackground" class="bewly-page-background">
       <AppBackground
         :activated-page="activatedPage"
         @wallpaper-ready="pageWallpaperReady = $event"
       />
-    </template>
+    </div>
     <div
       v-else-if="isVideoPageGlassStyleEnabled(currentPageUrl)"
       v-show="!isBrowserFullscreen"
@@ -2233,9 +2231,9 @@ if (settings.value.cleanUrlArgument) {
         'dock-sidebar-host--editing': isLayoutEditing,
         'dock-sidebar-host--photo-viewer-hidden': hideUIForIframePhotoViewer,
       }"
-      pos="absolute top-0 left-0"
+      pos="fixed top-0 left-0"
       w-full
-      h-full
+      h-100dvh
       overflow-hidden
       pointer-events-none
     >
@@ -2272,35 +2270,17 @@ if (settings.value.cleanUrlArgument) {
       native
     />
 
-    <div
-      v-if="!settings.useOriginalBilibiliHomepage"
-      pos="absolute top-0 left-0"
-      w-full
-      h-full
-      :style="{
-        height: showBewlyPage || iframePageURL ? '100dvh' : '0',
-      }"
-    >
+    <div v-if="!settings.useOriginalBilibiliHomepage" class="bewly-page-shell">
       <Transition name="fade">
         <template v-if="showBewlyPage">
           <div
-            ref="scrollViewportRef"
             class="bewly-scroll-viewport bew-page-controls"
             :class="{
               'bew-page-controls--blend': useBlendedPageControls,
-              'bewly-scroll-viewport--repainted-scrollbar': useFirefoxScrollbar,
             }"
             :style="{
               '--bew-control-wallpaper-mask': pageControlWallpaperMask,
-              // 视频弹窗与抽屉打开时锁定背后列表，避免滚轮链穿与方向键越界滚动首页（#1495）
-              overflowY: videoDialog || showIframeDrawer ? 'hidden' : undefined,
             }"
-            h-inherit
-            of-y-auto
-            of-x-hidden
-            tabindex="-1"
-            style="overscroll-behavior: contain"
-            @scroll.passive="handleNativeScroll"
             @mousedown.self="handlePageBackgroundMouseDown"
           >
             <main
@@ -2333,12 +2313,14 @@ if (settings.value.cleanUrlArgument) {
       <FirefoxScrollbar v-if="useFirefoxScrollbar && showBewlyPage" :target="scrollViewportRef" />
 
       <Transition v-if="!showBewlyPage && iframePageURL && !isInIframe()" name="fade">
-        <IframePage
-          ref="iframePageRef"
-          :url="iframePageURL"
-          @scroll="topBarRef?.handleScroll($event)"
-          @scrollbar-gutter="iframeScrollbarGutter = $event"
-        />
+        <div class="bewly-iframe-page-host">
+          <IframePage
+            ref="iframePageRef"
+            :url="iframePageURL"
+            @scroll="topBarRef?.handleScroll($event)"
+            @scrollbar-gutter="iframeScrollbarGutter = $event"
+          />
+        </div>
       </Transition>
     </div>
 
@@ -2578,12 +2560,35 @@ if (settings.value.cleanUrlArgument) {
   }
 }
 
+.bewly-page-background {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  isolation: isolate;
+}
+
 .bewly-wrapper--viewport {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  min-width: 0;
+  min-height: 100dvh;
+}
+
+.bewly-page-shell {
   position: relative;
   width: 100%;
   min-width: 0;
-  height: 100%;
-  overflow: hidden;
+}
+
+.bewly-iframe-page-host {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100dvh;
 }
 
 .dock-sidebar-host {
@@ -2607,11 +2612,8 @@ if (settings.value.cleanUrlArgument) {
 }
 
 .bewly-scroll-viewport {
+  position: relative;
+  min-height: 100dvh;
   outline: none;
-  scrollbar-gutter: stable;
-}
-
-.bewly-scroll-viewport--repainted-scrollbar {
-  scrollbar-width: none;
 }
 </style>
