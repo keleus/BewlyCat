@@ -18,7 +18,13 @@ import {
   IFRAME_TOP_BAR_CHANGE,
 } from '~/constants/globalEvents'
 import type { DefaultVideoPlayerMode } from '~/logic'
-import { localSettings, localSettingsReady, settings, settingsReady } from '~/logic'
+import {
+  localSettings,
+  localSettingsReady,
+  settings,
+  settingsReady,
+  waitForInlineWallpaperMigration,
+} from '~/logic'
 import { setupApp } from '~/logic/common-setup'
 import { useTopBarStore } from '~/stores/topBarStore'
 import api from '~/utils/api'
@@ -2103,9 +2109,15 @@ if (isElectronEnv) {
     // 只由顶层页面执行，避免每个 iframe 重复写入同样的清理结果。
     if (isInIframe()) return
 
-    // 两份本地存储读完后再判断。壁纸数据体积大、读取慢，提前判断会把仍存在的本地壁纸误判为丢失并清掉引用。
-    const [, wallpapersLoaded] = await Promise.all([localSettingsReady, localWallpapersLoaded])
+    // 本地存储与历史内联壁纸迁移完成后再校验，避免提前把仍存在或迁移中的壁纸误判为丢失。
+    const [, , wallpapersLoaded] = await Promise.all([
+      settingsReady,
+      localSettingsReady,
+      localWallpapersLoaded,
+    ])
     if (!wallpapersLoaded) return
+
+    await waitForInlineWallpaperMigration()
 
     for (const slotKey of LOCAL_WALLPAPER_SLOT_KEYS) {
       const localWallpaper = localSettings.value[slotKey]

@@ -18,7 +18,13 @@ import {
 } from '~/utils/commentAiFilter'
 import { MOBILE_LIST_LAYOUT_BREAKPOINT, normalizeListLayoutBreakpoint } from '~/utils/gridLayout'
 import { normalizeKeyboardVolumeStep } from '~/utils/keyboardVolume'
-import { isWallpaperDataUrl, storeLocalWallpaperDataUrl } from '~/utils/localWallpaper'
+import {
+  hasLocalWallpaper,
+  isWallpaperDataUrl,
+  localWallpapersLoaded,
+  storeLocalWallpaperDataUrl,
+} from '~/utils/localWallpaper'
+import { isInIframe } from '~/utils/main'
 import { normalizePlaybackRate, normalizePlaybackRateStep } from '~/utils/playbackRate'
 import { normalizeWheelVolumeStep } from '~/utils/wheelVolume'
 
@@ -1164,6 +1170,45 @@ export const originalSettings: Settings = {
   minVideosForRandom: 5, // 启用随机播放的最小视频数量
 }
 
+const INLINE_WALLPAPER_SETTING_KEYS = [
+  'wallpaper',
+  'darkModeWallpaper',
+  'searchPageWallpaper',
+  'searchPageDarkModeWallpaper',
+] as const
+type InlineWallpaperSettingKey = (typeof INLINE_WALLPAPER_SETTING_KEYS)[number]
+
+const LOCAL_WALLPAPER_SLOT_KEYS = [
+  'locallyUploadedWallpaper',
+  'locallyUploadedDarkWallpaper',
+] as const
+type LocalWallpaperSlotKey = (typeof LOCAL_WALLPAPER_SLOT_KEYS)[number]
+
+function getLocalWallpaperSlotKey(key: InlineWallpaperSettingKey): LocalWallpaperSlotKey {
+  return key === 'darkModeWallpaper' || key === 'searchPageDarkModeWallpaper'
+    ? 'locallyUploadedDarkWallpaper'
+    : 'locallyUploadedWallpaper'
+}
+
+function hasLegacyInlineWallpaperSlot(value: LocalSettings): boolean {
+  return LOCAL_WALLPAPER_SLOT_KEYS.some((slotKey) => {
+    const slot = value[slotKey]
+    return Boolean(
+      slot && !slot.isLocal && typeof slot.url === 'string' && isWallpaperDataUrl(slot.url),
+    )
+  })
+}
+
+function shouldBackfillLocalWallpaperSlot(
+  slot: wallpaperItem | null | undefined,
+  migratedDataUrl: string,
+): boolean {
+  if (!slot?.url) return true
+  if (!slot.isLocal && slot.url === migratedDataUrl) return true
+  if (slot.isLocal && slot.id && !hasLocalWallpaper(slot.id)) return true
+  return false
+}
+
 // 本地存储配置（不会同步到云端）
 let resolveLocalSettingsReady: () => void = () => {}
 /** 本地配置首次读取结束后兑现；读取失败时值保持默认。 */
@@ -1173,8 +1218,108 @@ export const localSettingsReady = new Promise<void>((resolve) => {
 export const localSettings = useStorageLocal('localSettings', originalLocalSettings, {
   mergeDefaults: true,
   writeDefaults: false,
-  onReady: () => resolveLocalSettingsReady(),
+  onReady: (value) => {
+    resolveLocalSettingsReady()
+    if (hasLegacyInlineWallpaperSlot(value)) scheduleInlineWallpaperMigration()
+  },
 })
+
+let legacyLocalSettingsMigrationPromise: Promise<void> = Promise.resolve()
+let inlineWallpaperMigrationPromise: Promise<void> | null = null
+let inlineWallpaperMigrationPending = false
+
+async function runInlineWallpaperMigrationPass() {
+  const [, , wallpapersLoaded] = await Promise.all([
+    settingsReady,
+    localSettingsReady,
+    localWallpapersLoaded,
+    legacyLocalSettingsMigrationPromise,
+  ])
+  if (!wallpapersLoaded) return
+
+  const preferredIds: string[] = []
+  const collectPreferredId = (id: string | undefined) => {
+    if (id && !preferredIds.includes(id)) preferredIds.push(id)
+  }
+
+  for (const slotKey of LOCAL_WALLPAPER_SLOT_KEYS) {
+    const slot = localSettings.value[slotKey]
+    if (slot?.isLocal && slot.id) collectPreferredId(slot.id)
+  }
+
+  // 先迁移旧版 localSettings 中直接保存 data URL 的本地壁纸槽位，以保留原文件名并供 settings 复用。
+  for (const slotKey of LOCAL_WALLPAPER_SLOT_KEYS) {
+    const slot = localSettings.value[slotKey]
+    if (!slot || slot.isLocal || typeof slot.url !== 'string' || !isWallpaperDataUrl(slot.url))
+      continue
+
+    const storedRef = await storeLocalWallpaperDataUrl(slot.url, slot.name || slotKey, {
+      preferredIds,
+    })
+    if (!storedRef) continue
+
+    const localWallpaperUrl = `local-wallpaper:${storedRef.id}`
+    const latestSlot = localSettings.value[slotKey]
+    if (latestSlot && !latestSlot.isLocal && latestSlot.url === slot.url) {
+      localSettings.value[slotKey] = {
+        ...storedRef,
+        url: localWallpaperUrl,
+      }
+    }
+    collectPreferredId(storedRef.id)
+  }
+
+  // 再迁移残留在 settings 四个壁纸字段中的 data URL 到独立 localWallpapers 存储。
+  for (const key of INLINE_WALLPAPER_SETTING_KEYS) {
+    const dataUrl = settings.value[key]
+    if (typeof dataUrl !== 'string' || !isWallpaperDataUrl(dataUrl)) continue
+
+    const storedRef = await storeLocalWallpaperDataUrl(dataUrl, key, { preferredIds })
+    if (!storedRef) continue
+
+    const localWallpaperUrl = `local-wallpaper:${storedRef.id}`
+    if (settings.value[key] === dataUrl) {
+      settings.value[key] = localWallpaperUrl
+
+      const slotKey = getLocalWallpaperSlotKey(key)
+      if (shouldBackfillLocalWallpaperSlot(localSettings.value[slotKey], dataUrl)) {
+        localSettings.value[slotKey] = {
+          ...storedRef,
+          url: localWallpaperUrl,
+        }
+      }
+    }
+    collectPreferredId(storedRef.id)
+  }
+}
+
+function scheduleInlineWallpaperMigration() {
+  // 仅在顶层窗口执行迁移，避免同页面内多个 iframe 并发重复读写存储。
+  if (typeof window !== 'undefined' && isInIframe()) return
+
+  if (inlineWallpaperMigrationPromise) {
+    inlineWallpaperMigrationPending = true
+    return
+  }
+
+  inlineWallpaperMigrationPromise = (async () => {
+    try {
+      do {
+        inlineWallpaperMigrationPending = false
+        await runInlineWallpaperMigrationPass()
+      } while (inlineWallpaperMigrationPending)
+    } catch (error) {
+      console.error('[BewlyCat] Failed to migrate inline wallpapers:', error)
+    } finally {
+      inlineWallpaperMigrationPromise = null
+    }
+  })()
+}
+
+/** 等待当前已调度的历史内联壁纸迁移结束，避免启动校验与导出流程读到迁移中间态。 */
+export async function waitForInlineWallpaperMigration(): Promise<void> {
+  while (inlineWallpaperMigrationPromise) await inlineWallpaperMigrationPromise
+}
 
 function normalizeFavoriteOrganizerFolders(value: unknown): FavoriteOrganizerFolder[] {
   if (!Array.isArray(value)) return []
@@ -1868,46 +2013,52 @@ export const settings = useSettingsStorage(originalSettings, {
       else record[cacheKey] = value
     }
 
-    // 迁移残留在 settings 中的 data URL 壁纸到独立 localWallpapers 存储，
-    // 保持 settings 轻量，避免大体积 base64 拖慢设置序列化与跨页同步。
-    const inlineWallpaperKeys = [
-      'wallpaper',
-      'darkModeWallpaper',
-      'searchPageWallpaper',
-      'searchPageDarkModeWallpaper',
-    ] as const
-    const dataUrlFields = inlineWallpaperKeys.filter(
-      (key) => typeof record[key] === 'string' && isWallpaperDataUrl(record[key]),
-    )
-    if (dataUrlFields.length > 0) {
-      const snapshots = dataUrlFields.map((key) => [key, record[key] as string] as const)
-      void (async () => {
-        for (const [key, dataUrl] of snapshots) {
-          const storedRef = await storeLocalWallpaperDataUrl(dataUrl, key)
-          if (storedRef && settings.value[key] === dataUrl) {
-            settings.value[key] = `local-wallpaper:${storedRef.id}`
-          }
-        }
-      })()
-    }
-
     // 迁移旧的 locallyUploadedWallpaper/customizeCSS/customizeCSSContent 到 localSettings
     if (
       'locallyUploadedWallpaper' in record ||
       'customizeCSS' in record ||
       'customizeCSSContent' in record
     ) {
-      localSettings.value = {
-        ...localSettings.value,
-        locallyUploadedWallpaper:
-          record.locallyUploadedWallpaper ?? localSettings.value.locallyUploadedWallpaper,
-        customizeCSS: record.customizeCSS ?? localSettings.value.customizeCSS,
-        customizeCSSContent: record.customizeCSSContent ?? localSettings.value.customizeCSSContent,
-      }
+      const legacyUploadedWallpaper = record.locallyUploadedWallpaper as
+        | wallpaperItem
+        | null
+        | undefined
+      const legacyCustomizeCSS = record.customizeCSS as boolean | undefined
+      const legacyCustomizeCSSContent = record.customizeCSSContent as string | undefined
 
       Reflect.deleteProperty(record, 'locallyUploadedWallpaper')
       Reflect.deleteProperty(record, 'customizeCSS')
       Reflect.deleteProperty(record, 'customizeCSSContent')
+
+      if (typeof window === 'undefined' || !isInIframe()) {
+        legacyLocalSettingsMigrationPromise = legacyLocalSettingsMigrationPromise
+          .then(async () => {
+            await localSettingsReady
+            localSettings.value = {
+              ...localSettings.value,
+              locallyUploadedWallpaper:
+                legacyUploadedWallpaper ?? localSettings.value.locallyUploadedWallpaper,
+              customizeCSS: legacyCustomizeCSS ?? localSettings.value.customizeCSS,
+              customizeCSSContent:
+                legacyCustomizeCSSContent ?? localSettings.value.customizeCSSContent,
+            }
+            if (hasLegacyInlineWallpaperSlot(localSettings.value))
+              scheduleInlineWallpaperMigration()
+          })
+          .catch((error) => {
+            console.error('[BewlyCat] Failed to migrate legacy local settings:', error)
+          })
+      }
+    }
+
+    // 迁移残留在 settings 中的 data URL 壁纸到独立 localWallpapers 存储，
+    // 保持 settings 轻量，避免大体积 base64 拖慢设置序列化与跨页同步。
+    if (
+      INLINE_WALLPAPER_SETTING_KEYS.some(
+        (key) => typeof record[key] === 'string' && isWallpaperDataUrl(record[key]),
+      )
+    ) {
+      scheduleInlineWallpaperMigration()
     }
 
     // 迁移 gridColumns：从独立存储迁移到 settings

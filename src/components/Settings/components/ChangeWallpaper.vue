@@ -4,7 +4,13 @@ import { useI18n } from 'vue-i18n'
 import Select from '~/components/Select.vue'
 import { useDark } from '~/composables/useDark'
 import { WALLPAPERS } from '~/constants/imgs'
-import { localSettings, localSettingsReady, settings } from '~/logic'
+import {
+  localSettings,
+  localSettingsReady,
+  settings,
+  settingsReady,
+  waitForInlineWallpaperMigration,
+} from '~/logic'
 import {
   extractWallpaperId,
   hasLocalWallpaper,
@@ -295,10 +301,32 @@ function changeWallpaperType(type: WallpaperMode) {
 
 function changeWallpaper(url: string) {
   const targetSettingKey = activeWallpaperKey.value
+  const targetSlotKey = activeLocalSlotKey.value
   if (isWallpaperDataUrl(url)) {
-    void storeLocalWallpaperDataUrl(url, targetSettingKey).then((storedRef) => {
-      if (storedRef) setWallpaperForKey(targetSettingKey, `local-wallpaper:${storedRef.id}`)
-    })
+    const preferredIds = LOCAL_WALLPAPER_SLOT_KEYS.map(
+      (slotKey) => localSettings.value[slotKey]?.id,
+    ).filter((id): id is string => Boolean(id))
+    void storeLocalWallpaperDataUrl(url, targetSettingKey, { preferredIds }).then(
+      async (storedRef) => {
+        if (!storedRef) return
+
+        const localWallpaperUrl = `local-wallpaper:${storedRef.id}`
+        setWallpaperForKey(targetSettingKey, localWallpaperUrl)
+
+        await localSettingsReady
+        const currentSlot = localSettings.value[targetSlotKey]
+        if (
+          !currentSlot?.url ||
+          (!currentSlot.isLocal && currentSlot.url === url) ||
+          (currentSlot.isLocal && currentSlot.id && !hasLocalWallpaper(currentSlot.id))
+        ) {
+          localSettings.value[targetSlotKey] = {
+            ...storedRef,
+            url: localWallpaperUrl,
+          }
+        }
+      },
+    )
     return
   }
   setWallpaperForKey(targetSettingKey, url)
@@ -396,8 +424,14 @@ function handleRemoveCustomWallpaper() {
 
 // 检查本地壁纸是否有效，如果无效则清理
 async function validateLocalWallpaper() {
-  const [, wallpapersLoaded] = await Promise.all([localSettingsReady, localWallpapersLoaded])
+  const [, , wallpapersLoaded] = await Promise.all([
+    settingsReady,
+    localSettingsReady,
+    localWallpapersLoaded,
+  ])
   if (!wallpapersLoaded) return
+
+  await waitForInlineWallpaperMigration()
 
   for (const slotKey of LOCAL_WALLPAPER_SLOT_KEYS) {
     const localWallpaper = localSettings.value[slotKey]

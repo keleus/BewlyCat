@@ -15,7 +15,9 @@ import {
   originalSettings,
   RECOMMENDATION_MODE_OPTIONS,
   settings,
+  settingsReady,
   videoCardContextMenuKeys,
+  waitForInlineWallpaperMigration,
 } from '~/logic'
 import type { LocalWallpaperData } from '~/utils/localWallpaper'
 import {
@@ -406,21 +408,41 @@ function handleImportFile(event: Event) {
   reader.readAsText(selectedFile)
 }
 
+function getReferencedLocalWallpaperData(
+  keys: ReadonlyArray<
+    'wallpaper' | 'darkModeWallpaper' | 'searchPageWallpaper' | 'searchPageDarkModeWallpaper'
+  >,
+): LocalWallpaperData | null {
+  for (const key of keys) {
+    const id = extractWallpaperId(settings.value[key])
+    if (!id) continue
+    const data = getLocalWallpaperData(id)
+    if (data) return data
+  }
+  return null
+}
+
 async function handleExportSettings() {
-  await Promise.all([localSettingsReady, localWallpapersLoaded])
+  await Promise.all([settingsReady, localSettingsReady, localWallpapersLoaded])
+  await waitForInlineWallpaperMigration()
 
   // 本地壁纸不进入设置存储和云同步，只在导出文件中附带完整数据。
   const uploadedWallpaperItem = localSettings.value.locallyUploadedWallpaper
-  const uploadedWallpaper = uploadedWallpaperItem?.id
-    ? getLocalWallpaperData(uploadedWallpaperItem.id)
-    : convertLegacyUploadedWallpaper(uploadedWallpaperItem)
+  const uploadedWallpaper =
+    (uploadedWallpaperItem?.id
+      ? getLocalWallpaperData(uploadedWallpaperItem.id)
+      : convertLegacyUploadedWallpaper(uploadedWallpaperItem)) ??
+    getReferencedLocalWallpaperData(['wallpaper', 'searchPageWallpaper'])
   const uploadedDarkWallpaperItem = localSettings.value.locallyUploadedDarkWallpaper
-  const uploadedDarkWallpaper =
-    uploadedDarkWallpaperItem?.id && uploadedDarkWallpaperItem.id !== uploadedWallpaperItem?.id
+  const uploadedDarkWallpaperCandidate =
+    (uploadedDarkWallpaperItem?.id
       ? getLocalWallpaperData(uploadedDarkWallpaperItem.id)
-      : !uploadedDarkWallpaperItem?.id
-        ? convertLegacyUploadedWallpaper(uploadedDarkWallpaperItem)
-        : null
+      : convertLegacyUploadedWallpaper(uploadedDarkWallpaperItem)) ??
+    getReferencedLocalWallpaperData(['darkModeWallpaper', 'searchPageDarkModeWallpaper'])
+  const uploadedDarkWallpaper =
+    uploadedDarkWallpaperCandidate && uploadedDarkWallpaperCandidate.id !== uploadedWallpaper?.id
+      ? uploadedDarkWallpaperCandidate
+      : null
   const jsonStr = JSON.stringify(
     {
       ...settings.value,
