@@ -414,6 +414,7 @@ provide('getVideoType', () => props.type!)
             :is-hover="logic.isHover.value"
             :should-hide-overlay-elements="Boolean(logic.shouldHideOverlayElements.value)"
             :preview-video-url="logic.previewVideoUrl.value || ''"
+            :preview-video-backup-urls="logic.previewVideoBackupUrls.value"
             :show-watcher-later="showWatcherLater"
             :cover-top-left-always-visible="coverTopLeftAlwaysVisible"
             :cover-top-right-always-visible="coverTopRightAlwaysVisible"

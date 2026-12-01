@@ -10,6 +10,7 @@ import WatchLaterCoverButton from '~/components/WatchLaterCoverButton.vue'
 import { useVideoPreviewSwipeSeek } from '~/composables/useVideoPreviewSwipeSeek'
 import { settings } from '~/logic'
 import { calcCurrentTime } from '~/utils/dataFormatter'
+import { loadVideoWithFallback } from '~/utils/previewVideoSource'
 import { loadFlvjs } from '~/utils/streamPlayers'
 import { getVideoWatchState } from '~/utils/videoVisitHistory'
 import { normalizeWatchLaterTarget } from '~/utils/watchLaterActions'
@@ -33,6 +34,7 @@ interface Props {
   isHover: boolean
   shouldHideOverlayElements: boolean
   previewVideoUrl: string
+  previewVideoBackupUrls?: string[]
   showWatcherLater: boolean
   coverTopLeftAlwaysVisible?: boolean
   coverTopRightAlwaysVisible?: boolean
@@ -89,6 +91,7 @@ let canSavePreviewTime = false
 const isActive = ref(true)
 const isCoverHovered = ref(false)
 const isLoadingStream = ref<boolean>(false)
+const hasPreviewFrame = ref<boolean>(false)
 const isPreviewFullscreen = ref<boolean>(false)
 const showVideoControls = ref<boolean>(false)
 const shouldEnableVideoControls = computed(
@@ -151,9 +154,11 @@ const previewInteractionEvents = computed(() => ({
 function resetVideoElement(videoEl: HTMLVideoElement) {
   canSavePreviewTime = false
   videoEl.pause()
+  const hadSource = Boolean(videoEl.srcObject || videoEl.hasAttribute('src') || videoEl.currentSrc)
   videoEl.srcObject = null
   videoEl.removeAttribute('src')
-  videoEl.load()
+  // 避免在刚挂载的空 <video> 上调用 load()，防止 Firefox 先进入无源错误态（#1496）
+  if (hadSource) videoEl.load()
 }
 
 function savePreviewTime(videoEl = videoRef.value) {
@@ -219,6 +224,7 @@ function cleanupPlayers() {
     flvPlayer = null
   }
   isLoadingStream.value = false
+  hasPreviewFrame.value = false
 }
 
 async function setupPreviewVideo(url: string, videoEl: HTMLVideoElement) {
@@ -236,6 +242,7 @@ async function setupPreviewVideo(url: string, videoEl: HTMLVideoElement) {
         resetVideoElement(videoEl)
 
         isLoadingStream.value = true
+        hasPreviewFrame.value = false
 
         flvPlayer = flvjs.createPlayer(
           {
@@ -272,6 +279,7 @@ async function setupPreviewVideo(url: string, videoEl: HTMLVideoElement) {
           'loadeddata',
           () => {
             isLoadingStream.value = false
+            hasPreviewFrame.value = true
             videoEl.play().catch(() => {
               // Ignore autoplay errors
             })
@@ -285,6 +293,7 @@ async function setupPreviewVideo(url: string, videoEl: HTMLVideoElement) {
             if (isLoadingStream.value) {
               isLoadingStream.value = false
             }
+            hasPreviewFrame.value = true
           },
           { once: true, signal: previewEvents.signal },
         )
@@ -295,25 +304,39 @@ async function setupPreviewVideo(url: string, videoEl: HTMLVideoElement) {
     }
   } else {
     savePreviewTime(videoEl)
-    const resumeTime = previewTime.value
     cleanupPlayers()
-    resetVideoElement(videoEl)
+    canSavePreviewTime = false
+    videoEl.pause()
+    videoEl.srcObject = null
+    videoEl.muted = true
     activePreviewIdentity = previewIdentity.value
+    const candidateUrls = [url, ...(props.previewVideoBackupUrls ?? [])]
     previewEvents = new AbortController()
-    videoEl.addEventListener(
-      'loadedmetadata',
-      () => {
+    showControls()
+    isLoadingStream.value = true
+    hasPreviewFrame.value = false
+    loadVideoWithFallback(videoEl, candidateUrls, {
+      signal: previewEvents.signal,
+      onBeforeCandidateLoad: () => {
+        // 切换候选源触发 load() 时会重置 currentTime，必须先禁止写回预览进度。
+        canSavePreviewTime = false
+        isLoadingStream.value = true
+        hasPreviewFrame.value = false
+      },
+      onLoadedMetadata: () => {
+        const resumeTime = previewTime.value
         if (resumeTime && Number.isFinite(videoEl.duration) && resumeTime < videoEl.duration)
           videoEl.currentTime = resumeTime
         canSavePreviewTime = true
       },
-      { once: true, signal: previewEvents.signal },
-    )
-    showControls()
-    videoEl.src = url
-    videoEl.load()
-    videoEl.play().catch(() => {
-      // Ignore autoplay errors
+      onReady: () => {
+        isLoadingStream.value = false
+        hasPreviewFrame.value = true
+      },
+      onAllFailed: () => {
+        isLoadingStream.value = false
+        hasPreviewFrame.value = false
+      },
     })
   }
 }
@@ -511,18 +534,21 @@ onBeforeUnmount(deactivatePreview)
         <div
           v-if="isActive && previewVideoUrl && (isHover || isPreviewFullscreen)"
           class="video-card-preview"
-          :class="{ 'video-card-preview--scrubbable': shouldEnableSwipeSeek }"
+          :class="[
+            { 'video-card-preview--scrubbable': shouldEnableSwipeSeek },
+            hasPreviewFrame ? 'bg-black' : 'bg-transparent',
+          ]"
           pos="absolute top-0 left-0"
           w-full
           aspect-video
           rounded="$bew-media-radius"
-          bg-black
           v-on="previewInteractionEvents"
         >
           <video
             ref="videoRef"
             autoplay
             muted
+            referrerpolicy="no-referrer-when-downgrade"
             :draggable="false"
             :controls="showVideoControls"
             w-full

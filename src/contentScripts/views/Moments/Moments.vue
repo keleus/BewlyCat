@@ -54,6 +54,8 @@ import {
   isNewerDynamicId,
 } from '~/utils/momentsLastSeen'
 import { resolveVideoDialogPlayerModeOverride } from '~/utils/player'
+import type { PreviewDurlEntry } from '~/utils/previewVideoSource'
+import { collectPreviewDurlUrls, loadVideoWithFallback } from '~/utils/previewVideoSource'
 import { loadFlvjs } from '~/utils/streamPlayers'
 import { openLinkInBackground } from '~/utils/tabs'
 import {
@@ -284,6 +286,7 @@ watch(hoveredMediaId, cancelPendingPreview, { flush: 'sync' })
 onBeforeUnmount(cancelPendingPreview)
 
 const previewUrl = ref('')
+const previewBackupUrls = ref<string[]>([])
 const likingMomentIds = reactive(new Set<string>())
 const reservationLoadingMomentIds = reactive(new Set<string>())
 const videoCidCache = new Map<string, number>()
@@ -309,6 +312,7 @@ const coverRatios = reactive<Record<string, number>>({})
 let gridObserver: ResizeObserver | undefined
 let liveFlvPlayer: any = null
 let activePreviewVideo: { id: string; element: HTMLVideoElement } | null = null
+let previewPlaybackAbort: AbortController | null = null
 let previewPlaybackGeneration = 0
 const isLoading = ref(false)
 const isInitialLoading = ref(true)
@@ -2542,13 +2546,14 @@ function releasePreviewVideoElement(video: HTMLVideoElement | null | undefined) 
   if (!video) return
   try {
     video.pause()
+    const hadSource = Boolean(video.srcObject || video.hasAttribute('src') || video.currentSrc)
     video.srcObject = null
     video.removeAttribute('src')
     video.querySelectorAll('source').forEach((source) => {
       source.removeAttribute('src')
       source.removeAttribute('srcset')
     })
-    video.load()
+    if (hadSource) video.load()
   } catch {
     // 已卸载的媒体元素可能拒绝 load；其引用仍会在下方释放。
   }
@@ -2556,6 +2561,8 @@ function releasePreviewVideoElement(video: HTMLVideoElement | null | undefined) 
 
 function cleanupLivePreviewPlayer() {
   previewPlaybackGeneration += 1
+  previewPlaybackAbort?.abort()
+  previewPlaybackAbort = null
   if (liveFlvPlayer) {
     try {
       liveFlvPlayer.pause()
@@ -2571,9 +2578,16 @@ function cleanupLivePreviewPlayer() {
   activePreviewVideo = null
 }
 
+function applyMomentPreviewDurl(durlEntry?: PreviewDurlEntry) {
+  const candidates = collectPreviewDurlUrls(durlEntry)
+  previewUrl.value = candidates[0] ?? ''
+  previewBackupUrls.value = candidates.slice(1)
+}
+
 function clearMomentPreview() {
   hoveredMediaId.value = ''
   previewUrl.value = ''
+  previewBackupUrls.value = []
   cleanupLivePreviewPlayer()
 }
 
@@ -2616,8 +2630,10 @@ async function setupStreamPreview(url: string, videoEl: HTMLVideoElement, moment
     return
   }
 
-  videoEl.src = url
-  void videoEl.play().catch(() => {})
+  previewPlaybackAbort = new AbortController()
+  loadVideoWithFallback(videoEl, [url, ...previewBackupUrls.value], {
+    signal: previewPlaybackAbort.signal,
+  })
 }
 
 function isMomentPreviewEnabled(moment: DisplayMoment) {
@@ -2699,8 +2715,7 @@ async function loadMomentPreview(moment: DisplayMoment, generation: number) {
         qn: 80,
       })
       if (!isCurrentRequest()) return
-      if (res.code === 0 && res.data?.durl?.[0]?.url)
-        previewUrl.value = httpsUrl(res.data.durl[0].url)
+      if (res.code === 0 && res.data?.durl?.[0]?.url) applyMomentPreviewDurl(res.data.durl[0])
       return
     }
 
@@ -2712,7 +2727,7 @@ async function loadMomentPreview(moment: DisplayMoment, generation: number) {
 
     const preview = await api.video.getVideoPreview({ bvid: video.bvid, cid })
     if (preview.code === 0 && preview.data?.durl?.[0]?.url && isCurrentRequest()) {
-      previewUrl.value = httpsUrl(preview.data.durl[0].url)
+      applyMomentPreviewDurl(preview.data.durl[0])
     }
   } catch {
     // 预览加载失败时保留封面
@@ -2797,15 +2812,7 @@ function bindPreviewVideo(el: Element | null, moment: DisplayMoment) {
   const url = previewUrl.value
   if (document.hidden || !url || hoveredMediaId.value !== moment.id) return
 
-  if (moment.isLive || url.includes('.flv')) {
-    void setupStreamPreview(url, el, moment.id)
-  } else {
-    if (activePreviewVideo?.element !== el) {
-      cleanupLivePreviewPlayer()
-    }
-    activePreviewVideo = { id: moment.id, element: el }
-    void el.play().catch(() => {})
-  }
+  void setupStreamPreview(url, el, moment.id)
 }
 
 function playPreview(event: Event) {

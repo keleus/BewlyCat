@@ -12,6 +12,8 @@ import { localizeBilibiliUrl } from '~/utils/bilibiliLocale'
 import { calcCurrentTime, numFormatter, parseStatNumber } from '~/utils/dataFormatter'
 import { computeFloatingMenuPosition } from '~/utils/floatingMenu'
 import { removeHttpFromUrl } from '~/utils/main'
+import type { PreviewDurlEntry } from '~/utils/previewVideoSource'
+import { collectPreviewDurlUrls } from '~/utils/previewVideoSource'
 import { openLinkInBackground } from '~/utils/tabs'
 
 import type { Video, VideoCardState } from '../types'
@@ -56,6 +58,7 @@ export function useVideoCardLogic(
   const mouseEnterTimeOut = ref<number | null>(null)
   const mouseLeaveTimeOut = ref<number | null>(null)
   const previewVideoUrl = ref<string>('')
+  const previewVideoBackupUrls = ref<string[]>([])
   const cardRootRef = ref<HTMLElement | null>(null)
   const isDisposed = ref<boolean>(false) // 跟踪组件是否已卸载
   const isActive = ref(true)
@@ -63,6 +66,13 @@ export function useVideoCardLogic(
 
   function clearPreviewVideoUrl() {
     previewVideoUrl.value = ''
+    previewVideoBackupUrls.value = []
+  }
+
+  function applyPreviewDurl(durlEntry?: PreviewDurlEntry) {
+    const uniqueCandidates = collectPreviewDurlUrls(durlEntry)
+    previewVideoUrl.value = uniqueCandidates[0] ?? ''
+    previewVideoBackupUrls.value = uniqueCandidates.slice(1)
   }
 
   function resetPreviewState() {
@@ -214,7 +224,7 @@ export function useVideoCardLogic(
             // 再次检查是否已卸载
             if (isStale()) return
             if (res.code === 0 && res.data.durl && res.data.durl.length > 0) {
-              previewVideoUrl.value = res.data.durl[0].url
+              applyPreviewDurl(res.data.durl[0])
             }
           } catch {
             // Ignore error
@@ -245,7 +255,7 @@ export function useVideoCardLogic(
             // 检查是否已卸载，已卸载则不更新状态
             if (isStale()) return
             if (res.code === 0 && res.data.durl && res.data.durl.length > 0)
-              previewVideoUrl.value = res.data.durl[0].url
+              applyPreviewDurl(res.data.durl[0])
           } catch {
             // Preview requests can fail after leaving the card or closing the page.
           }
@@ -272,7 +282,7 @@ export function useVideoCardLogic(
     ([showPreview, enableVideoPreview]) => {
       if (showPreview && enableVideoPreview) return
 
-      previewVideoUrl.value = ''
+      clearPreviewVideoUrl()
       isHover.value = false
     },
   )
@@ -426,6 +436,7 @@ export function useVideoCardLogic(
     isHover,
     isPreviewFullscreen,
     previewVideoUrl,
+    previewVideoBackupUrls,
     cardRootRef,
 
     // Computed

@@ -55,7 +55,7 @@ function syncFullscreen() {
   wasFullscreen = fullscreen
 }
 
-watch(videoRef, (element) => emit('video', element), { flush: 'post' })
+watch([videoRef, () => props.url], ([element]) => emit('video', element), { flush: 'post' })
 watch(swipeSeek, resetPreviewScrub)
 onMounted(() => document.addEventListener('fullscreenchange', syncFullscreen))
 onBeforeUnmount(() => {
@@ -74,13 +74,13 @@ onBeforeUnmount(() => {
   >
     <video
       ref="videoRef"
-      :src="live ? undefined : url"
       :controls="controls"
       :loop="!live"
       :draggable="false"
       autoplay
       muted
       playsinline
+      referrerpolicy="no-referrer-when-downgrade"
       @canplay.once="emit('canplay', $event)"
     />
     <span v-if="isScrubbing && !controls" class="moment-video-preview__progress" aria-hidden="true">
