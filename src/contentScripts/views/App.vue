@@ -2229,16 +2229,15 @@ if (settings.value.cleanUrlArgument) {
     <div
       v-if="!isInIframe()"
       class="dock-sidebar-host"
-      :class="{ 'dock-sidebar-host--editing': isLayoutEditing }"
+      :class="{
+        'dock-sidebar-host--editing': isLayoutEditing,
+        'dock-sidebar-host--photo-viewer-hidden': hideUIForIframePhotoViewer,
+      }"
       pos="absolute top-0 left-0"
       w-full
       h-full
       overflow-hidden
       pointer-events-none
-      :style="{
-        opacity: hideUIForIframePhotoViewer ? 0 : 1,
-        transition: 'opacity 0.2s ease',
-      }"
     >
       <Dock
         v-if="showDock"
@@ -2260,14 +2259,10 @@ if (settings.value.cleanUrlArgument) {
       :class="{
         'top-bar-host--behind-search-overlay': searchFocusOverlayActive,
         'top-bar-host--editing': isLayoutEditing,
+        'top-bar-host--photo-viewer-hidden': hideUIForIframePhotoViewer,
       }"
       m-auto
       max-w="$bew-page-max-width"
-      :style="{
-        opacity: hideUIForIframePhotoViewer ? 0 : 1,
-        pointerEvents: hideUIForIframePhotoViewer ? 'none' : 'auto',
-        transition: 'opacity 0.2s ease',
-      }"
     >
       <TopBar class="top-bar-layer" pos="top-0 left-0" w-full />
     </div>
@@ -2589,6 +2584,26 @@ if (settings.value.cleanUrlArgument) {
   min-width: 0;
   height: 100%;
   overflow: hidden;
+}
+
+.dock-sidebar-host {
+  opacity: var(--bew-native-photo-viewer-chrome-opacity, 1);
+  transition: opacity 0.2s ease;
+
+  &.dock-sidebar-host--photo-viewer-hidden {
+    opacity: 0;
+  }
+}
+
+.top-bar-host {
+  opacity: var(--bew-native-photo-viewer-chrome-opacity, 1);
+  pointer-events: var(--bew-native-photo-viewer-chrome-pointer-events, auto);
+  transition: opacity 0.2s ease;
+
+  &.top-bar-host--photo-viewer-hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 
 .bewly-scroll-viewport {

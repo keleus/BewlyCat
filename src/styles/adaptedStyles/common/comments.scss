@@ -1,3 +1,10 @@
+// B 站原生图片查看器（PhotoSwipe）打开时淡出顶栏与 Dock，
+// 避免半透明遮罩后方的顶栏圆形按钮与右上角关闭按钮（×）重叠形成错位视觉（#1515）。
+html:has(.pswp.pswp--open) {
+  --bew-native-photo-viewer-chrome-opacity: 0;
+  --bew-native-photo-viewer-chrome-pointer-events: none;
+}
+
 // B 站原生图片查看器（PhotoSwipe）的关闭按钮移到底部居中，位于底部分页圆点上方。
 // 不依赖「适配其他页样式」；顶栏撑满查看器后作为定位基准，其自身不接收点击。
 .bewly-image-viewer-close-bottom {
