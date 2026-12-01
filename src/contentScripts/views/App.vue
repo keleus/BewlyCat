@@ -2223,7 +2223,7 @@ if (settings.value.cleanUrlArgument) {
       </div>
     </div>
 
-    <!-- Dock & RightSideButtons -->
+    <!-- Dock & RightSideButtons（保持 absolute 且不设默认 z-index，避免形成 0 级层叠上下文导致 Dock/SideBar 被后续页面容器遮挡） -->
     <div
       v-if="!isInIframe()"
       class="dock-sidebar-host"
@@ -2231,7 +2231,7 @@ if (settings.value.cleanUrlArgument) {
         'dock-sidebar-host--editing': isLayoutEditing,
         'dock-sidebar-host--photo-viewer-hidden': hideUIForIframePhotoViewer,
       }"
-      pos="fixed top-0 left-0"
+      pos="absolute top-0 left-0"
       w-full
       h-100dvh
       overflow-hidden
