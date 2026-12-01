@@ -6,29 +6,44 @@ import { isHomePage, isInIframe } from '~/utils/main'
 
 type Cards = HTMLElement[]
 interface Snapshot {
-  cards: Cards
+  clones: Cards
   signature: string
 }
 
-const cardSelector = '.recommended-container_floor-aside .feed-card'
-const sameNodes = (a: Cards, b: Cards) =>
-  a.length === b.length && a.every((node, index) => node === b[index])
+const CLONE_ATTR = 'data-bewly-feed-history-clone'
+const HIDDEN_CLASS = 'bewly-native-feed-hidden'
+const cardSelector = `.recommended-container_floor-aside .feed-card:not([${CLONE_ATTR}])`
 const signature = (cards: Cards) =>
   cards.map((card) => card.querySelector<HTMLAnchorElement>('a[href]')?.href || '').join('\n')
-const takeSnapshot = (cards: Cards): Snapshot => ({ cards, signature: signature(cards) })
+
+function cloneCards(cards: Cards): Cards {
+  return cards.map((card) => {
+    const clone = card.cloneNode(true) as HTMLElement
+    clone.classList.remove(HIDDEN_CLASS)
+    clone.setAttribute(CLONE_ATTR, 'true')
+    return clone
+  })
+}
+
+const takeSnapshot = (cards: Cards): Snapshot => ({
+  clones: cloneCards(cards),
+  signature: signature(cards),
+})
 
 /**
- * Like BiliPlus's feed-roll-history controls, retain actual card nodes so native
- * listeners survive restoration. Restore the latest native nodes before a roll
- * so Bilibili's renderer always updates the DOM it owns.
- * Reference: https://github.com/0xlau/biliplus/blob/main/scripts/feed-roll-history-btn.js
+ * 原版首页推荐前进/后退历史控制（#1494）：
+ * 不再移除或搬动 B 站 Vue 3 管理的原生 `.feed-card` 节点，避免在无限滚动或原地节点复用时
+ * 破坏 Vue VNode 锚点导致换一换报错失效；查看历史页时仅原地隐藏原生首屏卡片并插入克隆节点，
+ * 切回最新页或触发换一换前立即移除克隆节点并恢复原生节点可见。
  */
 export function setupNativeHomeFeedHistory() {
   if (!isHomePage()) return
 
   let snapshots: Snapshot[] = []
   let index = -1
-  let nativeSnapshot: Cards = []
+  let rollCardCount = 0
+  let hiddenNativeCards: Cards = []
+  let mountedClones: Cards = []
   let enabled = false
   let loading = false
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -37,21 +52,47 @@ export function setupNativeHomeFeedHistory() {
   let style: HTMLStyleElement | undefined
   let container: Element | null = null
 
-  const capture = () => Array.from(document.querySelectorAll<HTMLElement>(cardSelector))
+  const captureAllNative = () => Array.from(document.querySelectorAll<HTMLElement>(cardSelector))
+  const captureRollable = () => {
+    const all = captureAllNative()
+    return rollCardCount > 0 ? all.slice(0, rollCardCount) : all
+  }
 
-  function restore(snapshot: Cards) {
-    const current = capture()
-    const parent = current[0]?.parentElement
-    if (!parent || !snapshot.length || current.some((card) => card.parentElement !== parent))
-      return false
+  function showLiveNative() {
+    for (const clone of mountedClones) clone.remove()
+    mountedClones = []
+    for (const card of hiddenNativeCards) card.classList.remove(HIDDEN_CLASS)
+    hiddenNativeCards = []
+  }
 
-    // 两组推荐可能复用或重排节点，逐项 replaceWith 会移走后续仍要替换的节点。
-    const insertionPoint = current[current.length - 1].nextSibling
-    for (const card of snapshot) parent.insertBefore(card, insertionPoint)
-    for (const card of current) {
-      if (!snapshot.includes(card)) card.remove()
-    }
+  function showHistoricalSnapshot(snapshot: Snapshot): boolean {
+    const liveCards = hiddenNativeCards.length
+      ? hiddenNativeCards.filter((card) => card.isConnected)
+      : captureRollable()
+    const anchor = liveCards[0]
+    const parent = anchor?.parentElement
+    if (!parent || !snapshot.clones.length) return false
+
+    for (const clone of mountedClones) clone.remove()
+    mountedClones = []
+
+    const freshClones = cloneCards(snapshot.clones)
+    for (const clone of freshClones) parent.insertBefore(clone, anchor)
+    for (const card of liveCards) card.classList.add(HIDDEN_CLASS)
+
+    hiddenNativeCards = liveCards
+    mountedClones = freshClones
     return true
+  }
+
+  function resetHistoryState() {
+    clearTimeout(timer)
+    timer = undefined
+    showLiveNative()
+    snapshots = []
+    index = -1
+    rollCardCount = 0
+    loading = false
   }
 
   function updateButtons() {
@@ -65,7 +106,14 @@ export function setupNativeHomeFeedHistory() {
   function navigate(direction: number) {
     if (loading) return
     const next = index + direction
-    if (snapshots[next] && restore(snapshots[next].cards)) index = next
+    if (next < 0 || next >= snapshots.length) return
+
+    if (next === snapshots.length - 1) {
+      showLiveNative()
+      index = next
+    } else if (showHistoricalSnapshot(snapshots[next])) {
+      index = next
+    }
     updateButtons()
   }
 
@@ -99,11 +147,7 @@ export function setupNativeHomeFeedHistory() {
     const parent = roll?.parentElement
     const nextContainer = document.querySelector('.recommended-container_floor-aside')
     if (container && container !== nextContainer) {
-      clearTimeout(timer)
-      snapshots = []
-      index = -1
-      nativeSnapshot = []
-      loading = false
+      resetHistoryState()
     }
     container = nextContainer
     if (!roll || !parent || !container) return
@@ -115,9 +159,9 @@ export function setupNativeHomeFeedHistory() {
       roll.after(back, forward)
     }
     if (!loading && index < 0) {
-      const initial = capture()
+      const initial = captureAllNative()
       if (initial.length && initial.some((card) => card.querySelector('a[href]'))) {
-        nativeSnapshot = initial
+        rollCardCount = initial.length
         snapshots = [takeSnapshot(initial)]
         index = 0
       }
@@ -131,64 +175,92 @@ export function setupNativeHomeFeedHistory() {
     if (!(event.target instanceof Element)) return
     const roll = event.target.closest<HTMLButtonElement>('.roll-btn')
     if (!roll || roll.disabled || roll.getAttribute('aria-disabled') === 'true') return
-    // Do not interrupt native loading or enqueue another history transition.
-    if (loading) {
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      return
-    }
-    const visible = capture()
-    if (!visible.length) return
+
+    // 点击原生换一换前立即切回原生节点，绝不拦截原生点击事件，避免异常轮询卡死换一换。
+    clearTimeout(timer)
+    timer = undefined
+    const wasViewingHistory = mountedClones.length > 0 || index < snapshots.length - 1
+    showLiveNative()
+
+    const previousAll = captureAllNative()
+    if (!previousAll.length) return
+    if (rollCardCount <= 0) rollCardCount = previousAll.length
+
+    const previousRollable = previousAll.slice(0, rollCardCount)
+    const previousSignature = signature(previousRollable)
+    const previousHrefs = previousAll.map(
+      (card) => card.querySelector<HTMLAnchorElement>('a[href]')?.href || '',
+    )
+
     if (index < 0) {
-      snapshots = [takeSnapshot(visible)]
+      snapshots = [takeSnapshot(previousRollable)]
       index = 0
-    } else {
-      snapshots[index] = takeSnapshot(visible)
+    } else if (!wasViewingHistory && snapshots[index]?.signature !== previousSignature) {
+      snapshots[index] = takeSnapshot(previousRollable)
     }
-    if (nativeSnapshot.length && !sameNodes(visible, nativeSnapshot) && !restore(nativeSnapshot))
-      return
-    const previous = capture()
-    const previousSignature = signature(previous)
+
     loading = true
     updateButtons()
+
     let attempts = 0
-    let candidate: Cards = []
     let candidateSignature = ''
+    let stableCount = 0
+
     function settle() {
-      const current = capture()
+      const currentAll = captureAllNative()
+      // 若浏览器窗口缩放导致原站首屏换一换卡片数变化，按实际被刷新的前段卡片更新计数。
+      let lastChangedIndex = -1
+      const compareLength = Math.min(currentAll.length, previousHrefs.length)
+      for (let i = 0; i < compareLength; i++) {
+        const href = currentAll[i].querySelector<HTMLAnchorElement>('a[href]')?.href || ''
+        if (href && href !== previousHrefs[i]) lastChangedIndex = i
+      }
+      const effectiveCount =
+        lastChangedIndex + 1 > rollCardCount
+          ? lastChangedIndex + 1
+          : Math.min(rollCardCount, currentAll.length)
+      const current = currentAll.slice(0, effectiveCount)
       const currentSignature = signature(current)
-      // 原站也会原地更新卡片，链接变化即可说明换了一组，不能要求节点必须被替换。
       const changed =
         current.length > 0 && !!currentSignature.trim() && currentSignature !== previousSignature
-      // Wait for consecutive stable samples instead of retaining a partially
-      // replaced recommendation grid.
-      if (changed && sameNodes(candidate, current) && candidateSignature === currentSignature) {
-        snapshots.splice(index + 1)
-        // 被原站复用并改写的节点已无法代表旧推荐，移除失效记录，保留其它可恢复组。
-        snapshots = snapshots.filter(
-          (snapshot) =>
-            snapshot.signature === signature(snapshot.cards) &&
-            snapshot.signature !== currentSignature,
-        )
-        snapshots.push(takeSnapshot(current))
-        if (snapshots.length > 5) snapshots.shift()
-        index = snapshots.length - 1
-        nativeSnapshot = current
-        loading = false
-        updateButtons()
-      } else if (++attempts < 100) {
-        candidate = changed ? current : []
-        candidateSignature = currentSignature
+
+      if (changed) {
+        if (currentSignature === candidateSignature) {
+          stableCount += 1
+        } else {
+          candidateSignature = currentSignature
+          stableCount = 1
+        }
+
+        if (stableCount >= 2) {
+          rollCardCount = current.length
+          if (wasViewingHistory) snapshots.splice(index + 1)
+          if (snapshots[snapshots.length - 1]?.signature !== currentSignature) {
+            snapshots.push(takeSnapshot(current))
+            if (snapshots.length > 5) snapshots.shift()
+          }
+          index = snapshots.length - 1
+          loading = false
+          timer = undefined
+          updateButtons()
+          return
+        }
+      } else {
+        candidateSignature = ''
+        stableCount = 0
+      }
+
+      if (++attempts < 50) {
         timer = setTimeout(settle, 100)
       } else {
-        // Failed/unchanged rolls must not create duplicate entries or lose the
-        // forward branch. Return to what was visible before the attempted roll.
-        nativeSnapshot = current
-        restore(visible)
+        // 换一换超时或网络失败：保持原生最新卡片可见，不破坏原站状态。
+        index = Math.max(0, snapshots.length - 1)
         loading = false
+        timer = undefined
         updateButtons()
       }
     }
+
     timer = setTimeout(settle, 100)
   }
 
@@ -208,6 +280,7 @@ export function setupNativeHomeFeedHistory() {
     if (enabled) {
       style = document.createElement('style')
       style.textContent = `
+        .${HIDDEN_CLASS} { display: none !important; }
         .primary-btn.bewly-native-feed-history {
           display: flex; align-items: center; justify-content: center; box-sizing: border-box;
           width: var(--bew-space-10, 40px); height: var(--bew-space-10, 40px);
@@ -236,17 +309,11 @@ export function setupNativeHomeFeedHistory() {
     } else {
       observer.disconnect()
       document.removeEventListener('click', onRoll, true)
-      clearTimeout(timer)
-      // While loading the native renderer already owns the visible cards.
-      if (!loading && nativeSnapshot.length) restore(nativeSnapshot)
+      resetHistoryState()
       back?.remove()
       forward?.remove()
       style?.remove()
       back = forward = undefined
-      snapshots = []
-      nativeSnapshot = []
-      index = -1
-      loading = false
       container = null
     }
   }
