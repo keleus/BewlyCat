@@ -20,6 +20,7 @@ const props = withDefaults(defineProps<Props>(), {
   type: 'common',
   moreBtn: true,
   disableContentVisibility: false,
+  manageRelationScope: true,
 })
 
 interface Props {
@@ -33,6 +34,8 @@ interface Props {
   hideAuthor?: boolean
   hideWatchedBadge?: boolean
   disableContentVisibility?: boolean
+  /** 在 VideoCardGrid 内由网格按停稳窗口批量托管关注关系，跳过单卡同步注册。 */
+  manageRelationScope?: boolean
   isFollowingPage?: boolean
   customClickHandler?: (event: MouseEvent) => void
   primaryClickObserver?: (event: MouseEvent) => void
@@ -55,11 +58,13 @@ const showMoreButton = computed(
     hasVisibleVideoCardMenuAction(settings.value.videoCardContextMenuConfig),
 )
 
-// 包括接口自带关注状态的卡片，保留同屏关注操作的共享结果。
-useUserRelationScope(() => {
-  const author = Array.isArray(props.video?.author) ? props.video.author[0] : props.video?.author
-  return showMoreButton.value && author?.mid ? [author.mid] : []
-})
+// 独立使用 VideoCard 时保留单卡关系范围登记；在 VideoCardGrid 内由网格批量托管，避免每卡同步注册。
+if (props.manageRelationScope) {
+  useUserRelationScope(() => {
+    const author = Array.isArray(props.video?.author) ? props.video.author[0] : props.video?.author
+    return showMoreButton.value && author?.mid ? [author.mid] : []
+  })
+}
 
 // 数据现在在转换阶段已经完成 HTML 解码，直接使用 props
 const logic = useVideoCardLogic(props, props.persistentState)
@@ -432,10 +437,10 @@ provide('getVideoType', () => props.type!)
             @dismiss-removed="props.removedState?.onDismiss?.()"
             @preview-fullscreen-change="logic.handlePreviewFullscreenChange"
           >
-            <template #coverTopLeft>
+            <template v-if="$slots.coverTopLeft" #coverTopLeft>
               <slot name="coverTopLeft" />
             </template>
-            <template #coverTopRight>
+            <template v-if="$slots.coverTopRight" #coverTopRight>
               <slot name="coverTopRight" />
             </template>
           </VideoCardCover>

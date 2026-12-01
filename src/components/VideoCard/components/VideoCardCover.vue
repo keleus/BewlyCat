@@ -90,6 +90,8 @@ let activePreviewIdentity = ''
 let canSavePreviewTime = false
 const isActive = ref(true)
 const isCoverHovered = ref(false)
+// 仅在首次悬停或聚焦封面后挂载稍后再看等交互浮层，减少每张常驻卡片的组件实例与 DOM 节点数。
+const hasActivatedCoverOverlay = ref(false)
 const isLoadingStream = ref<boolean>(false)
 const hasPreviewFrame = ref<boolean>(false)
 const isPreviewFullscreen = ref<boolean>(false)
@@ -422,6 +424,26 @@ onDeactivated(deactivatePreview)
 
 onBeforeUnmount(deactivatePreview)
 
+function handleCoverMouseEnter() {
+  isCoverHovered.value = true
+  hasActivatedCoverOverlay.value = true
+}
+
+function handleCoverFocusIn() {
+  hasActivatedCoverOverlay.value = true
+}
+
+watch(
+  () => props.isHover,
+  (hovered) => {
+    if (hovered) hasActivatedCoverOverlay.value = true
+  },
+)
+
+watch(previewIdentity, () => {
+  if (!isCoverHovered.value && !props.isHover) hasActivatedCoverOverlay.value = false
+})
+
 // Shadow styles are now injected globally via CSS variables from App.vue
 // No per-card computation needed - significant performance improvement!
 </script>
@@ -441,8 +463,9 @@ onBeforeUnmount(deactivatePreview)
     cursor-pointer
     group-hover:z-2
     style="aspect-ratio: 16 / 9; contain: layout style; will-change: auto"
-    @mouseenter="isCoverHovered = true"
+    @mouseenter="handleCoverMouseEnter"
     @mouseleave="isCoverHovered = false"
+    @focusin="handleCoverFocusIn"
   >
     <!-- Skeleton mode -->
     <div
@@ -529,7 +552,10 @@ onBeforeUnmount(deactivatePreview)
       </div>
 
       <!-- Video preview -->
-      <Transition v-if="!removed && settings.enableVideoPreview" name="fade">
+      <Transition
+        v-if="!removed && settings.enableVideoPreview && hasActivatedCoverOverlay"
+        name="fade"
+      >
         <div
           v-if="isActive && previewVideoUrl && (isHover || isPreviewFullscreen)"
           class="video-card-preview"
@@ -649,6 +675,7 @@ onBeforeUnmount(deactivatePreview)
         </div>
 
         <div
+          v-if="$slots.coverTopLeft"
           class="video-card-overlay-transform-transition"
           :class="
             coverTopLeftAlwaysVisible ? 'opacity-100' : 'opacity-0 group-hover/cover:opacity-100'
@@ -664,6 +691,7 @@ onBeforeUnmount(deactivatePreview)
         </div>
 
         <div
+          v-if="$slots.coverTopRight"
           class="video-card-overlay-transform-transition"
           :class="
             coverTopRightAlwaysVisible ? 'opacity-100' : 'opacity-0 group-hover/cover:opacity-100'
@@ -717,8 +745,11 @@ onBeforeUnmount(deactivatePreview)
           {{ video?.badge?.text }}
         </div>
 
-        <!-- 封面右上角稍后再看：统一样式与行为，状态和增删逻辑在共享组件内部处理 -->
-        <WatchLaterCoverButton :target="showWatcherLater ? watchLaterTarget : undefined" />
+        <!-- 封面右上角稍后再看：仅在首次悬停或聚焦封面后挂载，避免未交互卡片常驻按钮与 Tooltip 实例 -->
+        <WatchLaterCoverButton
+          v-if="hasActivatedCoverOverlay && showWatcherLater && watchLaterTarget"
+          :target="watchLaterTarget"
+        />
 
         <!-- Modern layout: Cover stats (bottom overlay) -->
         <div

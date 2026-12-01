@@ -15,6 +15,7 @@ import { OVERLAY_SCROLL_BAR_SCROLL } from '~/constants/globalEvents'
 import type { GridLayoutType } from '~/logic'
 import { originalSettings, settings } from '~/logic'
 import { normalizeVideoCardCoverRatio } from '~/logic/storage'
+import { ensureWatchLaterState } from '~/logic/watchLaterState'
 import { useUserRelationStore } from '~/stores/userRelationStore'
 import type { ApiErrorReportSource } from '~/utils/apiDiagnostics'
 import { hasMissingHostPermissionFailure } from '~/utils/apiDiagnostics'
@@ -776,6 +777,10 @@ function activateGrid() {
   setupScrollListeners()
   setupGridResizeObserver()
   document.addEventListener('visibilitychange', handleDocumentVisibilityChange)
+  // WatchLaterCoverButton 延后到首次悬停封面时才挂载，这里由网格一次性预热共享缓存（内部已去重）。
+  if (props.showWatchLater && settings.value.showVideoCardWatchLater && isDocumentVisible()) {
+    void ensureWatchLaterState()
+  }
 
   nextTick(() => {
     if (!isGridActive) return
@@ -1230,6 +1235,7 @@ function getVideoCardProps(card: VideoCardRenderItem) {
     hideAuthor: props.hideAuthor,
     hideWatchedBadge: props.hideWatchedBadge,
     disableContentVisibility: props.disableContentVisibility || recycleCards.value,
+    manageRelationScope: false,
     isFollowingPage: props.isFollowingPage,
     customClickHandler: props.cardClickHandler ? bindings.click : undefined,
     primaryClickObserver: props.cardClickObserver ? bindings.observe : undefined,
@@ -1307,48 +1313,88 @@ function getTransformedVideo(item: T, key: string | number): Video | undefined {
   }
 }
 
-const relationQueryMids = computed(() => {
+// 滚动期间延迟同步关系范围，避免每次跨行在滚动帧内同步遍历数屏卡片并写入 Pinia store。
+const settledLoadingRange = shallowRef(cardWindow.loadingRange.value)
+let relationRangeSyncTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearRelationRangeSyncTimer() {
+  if (relationRangeSyncTimer !== null) {
+    clearTimeout(relationRangeSyncTimer)
+    relationRangeSyncTimer = null
+  }
+}
+
+watch(
+  () => cardWindow.loadingRange.value,
+  (nextRange) => {
+    clearRelationRangeSyncTimer()
+    // 首屏初始化或清空列表时立即同步；滚动跨行变化则等待 200ms 停稳后再批量同步。
+    if (
+      nextRange.end <= nextRange.start ||
+      settledLoadingRange.value.end <= settledLoadingRange.value.start
+    ) {
+      settledLoadingRange.value = nextRange
+      return
+    }
+    relationRangeSyncTimer = setTimeout(() => {
+      relationRangeSyncTimer = null
+      settledLoadingRange.value = nextRange
+    }, 200)
+  },
+)
+
+onDeactivated(clearRelationRangeSyncTimer)
+onUnmounted(clearRelationRangeSyncTimer)
+
+const relationScopeMids = computed(() => {
   const accountMid = userRelationStore.accountMid
   if (
     !accountMid ||
     !props.moreBtn ||
     !settings.value.showVideoCardMoreButton ||
-    props.isFollowingPage ||
     bewlyApp?.isHomeTabSwitching.value ||
     (tabState && !tabState.isCurrent())
   ) {
-    return []
+    return { retain: [] as number[], query: [] as number[] }
   }
 
   const needsRelationships = ['followUser', 'blockUser'].some(
     (key) =>
       settings.value.videoCardContextMenuConfig.find((item) => item.key === key)?.visible ?? true,
   )
-  if (!needsRelationships) return []
+  const shouldQuery = !props.isFollowingPage && needsRelationships
 
-  const mids = new Set<number>()
-  const { start, end } = cardWindow.loadingRange.value
-  for (let index = start; index < end; index++) {
+  const retainSet = new Set<number>()
+  const querySet = new Set<number>()
+  const { start, end } = settledLoadingRange.value
+  const safeEnd = Math.min(end, displayItems.value.length)
+  for (let index = start; index < safeEnd; index++) {
     const card = createRenderItem(displayItems.value[index], index)
-    if (card.skeleton || card.type === 'bangumi' || (card.video && isBangumiVideo(card.video)))
-      continue
+    if (card.skeleton) continue
     const author = Array.isArray(card.video?.author) ? card.video.author[0] : card.video?.author
     const mid = author?.mid
+    if (typeof mid !== 'number' || !Number.isSafeInteger(mid) || mid <= 0) continue
+
+    retainSet.add(mid)
+
     if (
-      typeof mid !== 'number' ||
-      !Number.isSafeInteger(mid) ||
-      mid <= 0 ||
+      !shouldQuery ||
+      card.type === 'bangumi' ||
+      (card.video && isBangumiVideo(card.video)) ||
       mid === accountMid ||
       typeof author?.followed === 'boolean'
     ) {
       continue
     }
-    mids.add(mid)
+    querySet.add(mid)
   }
-  return [...mids]
+  return { retain: [...retainSet], query: [...querySet] }
 })
 
-useUserRelationScope(relationQueryMids, relationQueryMids)
+useUserRelationScope(
+  () => relationScopeMids.value.retain,
+  () => relationScopeMids.value.query,
+)
 
 // 处理登录
 function handleLogin() {

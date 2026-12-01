@@ -113,12 +113,11 @@ html.dark.bewly-design {
 .bewly-wrapper {
   font-size: var(--bew-base-font-size);
   line-height: 1.4;
-
-  * {
-    text-rendering: optimizeLegibility;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-  }
+  // 均为继承属性，声明在根容器即可，避免通配符 .bewly-wrapper * 在大列表插入节点时逐元素匹配，
+  // 同时让 VideoCard 自身的 text-rendering: optimizeSpeed 真正生效。
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 
   .bew-page-heading {
     margin: 0;
