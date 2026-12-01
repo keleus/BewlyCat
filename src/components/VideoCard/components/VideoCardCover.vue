@@ -460,7 +460,6 @@ onBeforeUnmount(deactivatePreview)
       <LazyPicture
         :src="coverImageUrl"
         loading="lazy"
-        :retain-screens="3"
         :show-skeleton="true"
         @loaded="emit('imageLoaded')"
       />
