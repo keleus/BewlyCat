@@ -109,6 +109,35 @@ function installCustomHomepageNativeScrollGuard() {
     )
   }
 
+  interface DocumentPermissionsPolicyLike {
+    features?: () => string[]
+    allowsFeature?: (feature: string) => boolean
+  }
+
+  let unloadDisallowedByPolicy: boolean | null = null
+  const isUnloadDisallowedByPermissionsPolicy = (): boolean => {
+    if (unloadDisallowedByPolicy !== null) return unloadDisallowedByPolicy
+    try {
+      const docWithPolicy = document as Document & {
+        permissionsPolicy?: DocumentPermissionsPolicyLike
+        featurePolicy?: DocumentPermissionsPolicyLike
+      }
+      const policy = docWithPolicy.permissionsPolicy ?? docWithPolicy.featurePolicy
+      if (
+        typeof policy?.allowsFeature === 'function' &&
+        typeof policy.features === 'function' &&
+        policy.features().includes('unload')
+      ) {
+        unloadDisallowedByPolicy = !policy.allowsFeature('unload')
+        return unloadDisallowedByPolicy
+      }
+    } catch {
+      // 策略查询不可用时回退到原生调用。
+    }
+    unloadDisallowedByPolicy = false
+    return false
+  }
+
   const patchTarget = (target: EventTarget) => {
     const originalAdd = target.addEventListener
     const originalRemove = target.removeEventListener
@@ -123,6 +152,13 @@ function installCustomHomepageNativeScrollGuard() {
       listener: EventListenerOrEventListenerObject | null,
       options?: boolean | AddEventListenerOptions,
     ) {
+      // 文档权限策略已禁用 unload 时，透传原站注册会在本包装函数栈帧上触发
+      // "Permissions policy violation: unload is not allowed in this document."，
+      // 导致 Chrome 扩展管理页将该报错归因到本扩展的 inject.global.js。
+      // 浏览器本来就会忽略该监听器，提前返回可保持一致行为且避免误报。
+      if (type === 'unload' && listener && isUnloadDisallowedByPermissionsPolicy()) {
+        return
+      }
       if ((type !== 'scroll' && type !== 'scrollend') || !listener) {
         return originalAdd.call(this, type, listener, options)
       }
