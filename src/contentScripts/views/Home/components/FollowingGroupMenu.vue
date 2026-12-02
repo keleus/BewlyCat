@@ -27,7 +27,7 @@ const nameInputRef = ref<HTMLInputElement>()
 let disposed = false
 
 const options = computed<ContextMenuOption[]>(() => [
-  { value: 'create', label: t('home.following_create_group'), icon: 'i-mingcute:folder-add-line' },
+  { value: 'create', label: t('home.following_create_group'), icon: 'i-mingcute:new-folder-line' },
   ...(target.value && target.value.id > 0
     ? [
         { value: 'rename', label: t('home.following_rename_group'), icon: 'i-mingcute:edit-line' },

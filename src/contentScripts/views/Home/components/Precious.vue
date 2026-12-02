@@ -26,7 +26,7 @@ const emit = defineEmits<{
 
 const tabState = useHomeTabState({ retainedFields: [] })
 const isLoading = ref<boolean>(false)
-const videoList = tabState.ref<VideoElement[]>('videoList', [])
+const videoList = tabState.shallowRef<VideoElement[]>('videoList', [])
 const noMoreContent = tabState.ref<boolean>('noMoreContent', true) // 入站必刷没有分页
 const requestFailed = tabState.ref<boolean>('requestFailed', false)
 const errorReportSource: ApiErrorReportSource = {

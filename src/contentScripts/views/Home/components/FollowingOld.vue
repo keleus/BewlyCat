@@ -46,12 +46,12 @@ interface LiveVideoElement {
   displayData?: Video
 }
 
-const videoList = tabState.ref<VideoElement[]>('videoList', [])
+const videoList = tabState.shallowRef<VideoElement[]>('videoList', [])
 /**
  * Get all livestreaming videos of followed users
  */
 const livePage = tabState.ref<number>('livePage', 1)
-const liveVideoList = tabState.ref<LiveVideoElement[]>('liveVideoList', [])
+const liveVideoList = tabState.shallowRef<LiveVideoElement[]>('liveVideoList', [])
 const isLoading = ref<boolean>(false)
 const needToLoginFirst = tabState.ref<boolean>('needToLoginFirst', false)
 const recursionDepth = ref<number>(0) // 递归深度计数器

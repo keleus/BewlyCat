@@ -26,7 +26,7 @@ const emit = defineEmits<{
 
 const tabState = useHomeTabState({ retainedFields: [] })
 const isLoading = ref<boolean>(false)
-const videoList = tabState.ref<VideoElement[]>('videoList', [])
+const videoList = tabState.shallowRef<VideoElement[]>('videoList', [])
 const pn = tabState.ref<number>('pn', 1)
 const noMoreContent = tabState.ref<boolean>('noMoreContent', false)
 const requestFailed = tabState.ref<boolean>('requestFailed', false)

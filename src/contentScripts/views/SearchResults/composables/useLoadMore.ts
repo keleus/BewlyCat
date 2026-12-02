@@ -47,6 +47,7 @@ export function useLoadMore(
   let loadMoreTimer: number | undefined
   let generation = 0
   let disposed = false
+  let hasFilledViewport = false
 
   onScopeDispose(() => {
     disposed = true
@@ -154,6 +155,11 @@ export function useLoadMore(
    */
   async function handleLoadMoreCompletion(haveScrollbar: () => Promise<boolean>) {
     const version = generation
+    if (hasFilledViewport && !state.value.pending) {
+      state.value.autoFillAttempts = 0
+      return
+    }
+
     await waitForRender()
     if (disposed || version !== generation) return
 
@@ -173,7 +179,7 @@ export function useLoadMore(
       return
     }
 
-    if (!hasMore.value) {
+    if (!hasMore.value || hasFilledViewport) {
       state.value.autoFillAttempts = 0
       return
     }
@@ -193,6 +199,7 @@ export function useLoadMore(
     const hasScrollBar = await haveScrollbar()
     if (disposed || version !== generation) return
     if (hasScrollBar) {
+      hasFilledViewport = true
       state.value.autoFillAttempts = 0
       return
     }
@@ -206,6 +213,7 @@ export function useLoadMore(
    */
   function reset() {
     generation++
+    hasFilledViewport = false
     page.value = 0
     hasMore.value = true
     exhausted.value = false

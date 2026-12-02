@@ -1,4 +1,4 @@
-import { onScopeDispose, ref } from 'vue'
+import { onScopeDispose, ref, shallowRef } from 'vue'
 
 import type { ApiRequestOptions } from '~/utils/api'
 import { isBilibiliRiskControl } from '~/utils/bilibiliApiError'
@@ -29,11 +29,11 @@ export interface SearchRequestState<T = any> {
 export function useSearchRequest<T = any>(category: SearchCategory) {
   const isLoading = ref(false)
   const error = ref('')
-  const results = ref<T | null>(null)
+  const results = shallowRef<T | null>(null)
   const totalResults = ref(0)
   const totalPages = ref(0)
   const context = ref('')
-  const lastResponse = ref<any>(null)
+  const lastResponse = shallowRef<any>(null)
 
   // 请求令牌，用于取消过期的请求
   let activeRequestToken: symbol | null = null

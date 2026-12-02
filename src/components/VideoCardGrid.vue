@@ -96,6 +96,13 @@ interface VideoCardGridProps<T = any> {
   disableContentVisibility?: boolean
 
   /**
+   * 始终启用卡片窗口回收（不等待列表超过 80 项）。
+   * 适用于滚动无限加载页面或多分组网格（如历史记录按日期分组），避免跨阈值切换抖动或分组 DOM 线性增长。
+   * @default false
+   */
+  alwaysRecycleCards?: boolean
+
+  /**
    * 数据转换函数：将原始数据转换为 VideoCard 所需的格式
    * 请传入稳定的函数引用；模板内联箭头函数会在父组件每次渲染时清空转换缓存。
    */
@@ -226,6 +233,7 @@ const props = withDefaults(defineProps<VideoCardGridProps<T>>(), {
   moreBtn: true,
   initialSkeletonCount: 30,
   disableContentVisibility: false,
+  alwaysRecycleCards: false,
   isSkeletonItem: undefined,
   enableRowPadding: false,
   showLoadingMoreSkeleton: true,
@@ -1042,9 +1050,15 @@ function setupGridResizeObserver() {
   const container = gridContainerRef.value
   if (!container) return
 
-  gridContainerWidth.value = Math.max(1, container.clientWidth || window.innerWidth)
-  if (typeof ResizeObserver === 'undefined') return
+  if (typeof ResizeObserver === 'undefined') {
+    gridContainerWidth.value = Math.max(1, container.clientWidth || window.innerWidth)
+    return
+  }
 
+  // 使用 ResizeObserver 首次回调获取真实容器宽度，避免在 Vue 挂载 flushJobs 中同步读取 clientWidth 触发强制回流。
+  if (gridContainerWidth.value <= 0) {
+    gridContainerWidth.value = Math.max(1, window.innerWidth)
+  }
   gridResizeObserver = new ResizeObserver((entries) => {
     const width = entries[0]?.contentRect.width
     if (!width || Math.abs(width - gridContainerWidth.value) <= 0.5) return
@@ -1126,7 +1140,9 @@ const cardWindowRoot = computed(() => {
 })
 // Homepage tabs always restore through the card window; other lists keep the
 // small-list fast path.
-const recycleCards = computed(() => !!tabState?.enabled || props.items.length > 80)
+const recycleCards = computed(
+  () => props.alwaysRecycleCards || !!tabState?.enabled || props.items.length > 80,
+)
 const cardColumns = computed(() =>
   getCurrentColumnCount(props.gridLayout, gridContainerWidth.value || 1200),
 )

@@ -322,6 +322,17 @@ export function useCardWindow(options: {
     }
   }
 
+  function rowRangeForBand(
+    topPx: number,
+    bottomPx: number,
+    totalMetricsHeight: number,
+  ): [number, number] {
+    if (rowCount <= 0 || bottomPx <= 0 || topPx >= totalMetricsHeight) return [0, 0]
+    const start = metrics.rowAt(Math.max(0, topPx))
+    const end = Math.min(rowCount, metrics.rowAt(Math.max(0, bottomPx)) + 1)
+    return end > start ? [start, end] : [0, 0]
+  }
+
   function updateRanges(
     fromScroll = false,
     knownScrollTop?: number,
@@ -332,17 +343,33 @@ export function useCardWindow(options: {
     const gap = options.gap.value
     const root = options.root.value
     const container = options.container.value
+
+    // 未启用卡片回收且非快照恢复时，无需同步读取容器/滚动位置，避免批量挂载触发强制回流。
+    if (!options.enabled.value && !restoring) {
+      isNearListBottom.value = rowCount > 0
+      setLoadingRange(0, count)
+      resetMountedWindowTracking()
+      lastRangeCacheKey = ''
+      const next: CardRange[] = count > 0 ? [{ start: 0, end: count }] : []
+      if (getFirstChangedIndex(ranges.value, next) !== undefined) ranges.value = next
+      return
+    }
+
     const anchorIndex = options.snapshot?.anchor && indices.get(options.snapshot.anchor.key)
     const pendingIndex = pendingAnchor && indices.get(pendingAnchor.key)
     const preserveGeometryCache = updateOptions?.preserveGeometryCache ?? fromScroll
     const appendOnly = updateOptions?.appendOnly ?? false
     const forceSync = updateOptions?.forceSync ?? false
 
-    if (!preserveGeometryCache || cachedContainerTop === null || cachedViewportHeight <= 0) {
+    if (
+      !preserveGeometryCache ||
+      (active && (cachedContainerTop === null || cachedViewportHeight <= 0))
+    ) {
       refreshGeometryCache()
     }
 
-    const currentScrollTop = knownScrollTop ?? readScrollTop(root)
+    const currentScrollTop =
+      knownScrollTop ?? (active || cachedContainerTop !== null ? readScrollTop(root) : 0)
     const height = Math.max(1, cachedViewportHeight || window.innerHeight)
     const offset =
       pendingIndex !== undefined && currentScrollTop === pendingScrollTop
@@ -359,29 +386,33 @@ export function useCardWindow(options: {
         totalMetricsHeight - (offset + height) <= NEAR_LIST_BOTTOM_THRESHOLD_PX)
     if (isNearListBottom.value !== nextNearListBottom) isNearListBottom.value = nextNearListBottom
 
-    const requiredStart = options.enabled.value
-      ? metrics.rowAt(Math.max(0, offset - height * SCROLL_HYSTERESIS_MIN_SCREENS.before))
-      : 0
-    const requiredEnd = options.enabled.value
-      ? Math.min(
-          rowCount,
-          metrics.rowAt(Math.max(0, offset + height * SCROLL_HYSTERESIS_MIN_SCREENS.after)) + 1,
+    const [requiredStart, requiredEnd] = options.enabled.value
+      ? rowRangeForBand(
+          offset - height * SCROLL_HYSTERESIS_MIN_SCREENS.before,
+          offset + height * SCROLL_HYSTERESIS_MIN_SCREENS.after,
+          totalMetricsHeight,
         )
-      : rowCount
+      : [0, rowCount]
     const hasMountedWindow =
       mountedWindowStartRow >= 0 &&
-      mountedWindowEndRow > mountedWindowStartRow &&
+      mountedWindowEndRow >= mountedWindowStartRow &&
       mountedWindowEndRow <= rowCount
+    const isMountedCollapsed = mountedWindowStartRow === 0 && mountedWindowEndRow === 0
     const coversRequired =
       hasMountedWindow &&
-      mountedWindowStartRow <= requiredStart &&
-      mountedWindowEndRow >= requiredEnd
+      (requiredEnd <= requiredStart
+        ? isMountedCollapsed
+        : !isMountedCollapsed &&
+          mountedWindowStartRow <= requiredStart &&
+          mountedWindowEndRow >= requiredEnd)
     const expectedTopSpacerHeight =
-      !hasPinnedRowsAboveWindow && mountedWindowStartRow > 0
-        ? Math.max(0, metrics.offset(mountedWindowStartRow) - gap)
-        : !hasPinnedRowsAboveWindow
-          ? 0
-          : null
+      !hasPinnedRowsAboveWindow && isMountedCollapsed
+        ? Math.max(0, totalMetricsHeight - gap)
+        : !hasPinnedRowsAboveWindow && mountedWindowStartRow > 0
+          ? Math.max(0, metrics.offset(mountedWindowStartRow) - gap)
+          : !hasPinnedRowsAboveWindow
+            ? 0
+            : null
     const topSpacerUnchanged =
       !hasPinnedRowsAboveWindow &&
       publishedTopSpacerHeight !== null &&
@@ -414,12 +445,13 @@ export function useCardWindow(options: {
       !pendingAnchor &&
       coversRequired &&
       topSpacerUnchanged
-    const targetStart = options.enabled.value
-      ? metrics.rowAt(Math.max(0, offset - height * RENDER_SCREENS.before))
-      : 0
-    const targetEnd = options.enabled.value
-      ? Math.min(rowCount, metrics.rowAt(offset + height * RENDER_SCREENS.after) + 1)
-      : rowCount
+    const [targetStart, targetEnd] = options.enabled.value
+      ? rowRangeForBand(
+          offset - height * RENDER_SCREENS.before,
+          offset + height * RENDER_SCREENS.after,
+          totalMetricsHeight,
+        )
+      : [0, rowCount]
 
     let start = targetStart
     let end = targetEnd
@@ -427,37 +459,45 @@ export function useCardWindow(options: {
     if (keepExistingWindowOnAppend) {
       start = mountedWindowStartRow
       end = mountedWindowEndRow
-      deferredTrim = start < targetStart || end > targetEnd
+      deferredTrim = start !== targetStart || end !== targetEnd
     } else if (
       fromScroll &&
       !forceSync &&
       options.enabled.value &&
       !restoring &&
       !pendingAnchor &&
-      hasMountedWindow
+      hasMountedWindow &&
+      !isMountedCollapsed
     ) {
       // 滚动中仅按小步长（约 0.5 屏）向前增量挂载，延后回收屏幕外旧行直到超过上限或滚动停稳 150ms，
       // 既避免单帧同时挂载/卸载 4 行造成 30ms 尖峰，又避免滚动中反复修改视口上方 spacer。
-      const expandStart = metrics.rowAt(Math.max(0, offset - height * SCROLL_EXPAND_SCREENS.before))
-      const expandEnd = Math.min(
-        rowCount,
-        metrics.rowAt(offset + height * SCROLL_EXPAND_SCREENS.after) + 1,
+      const [expandStart, expandEnd] = rowRangeForBand(
+        offset - height * SCROLL_EXPAND_SCREENS.before,
+        offset + height * SCROLL_EXPAND_SCREENS.after,
+        totalMetricsHeight,
       )
-      const retainMinRow = metrics.rowAt(
-        Math.max(0, offset - height * SCROLL_MAX_RETAIN_SCREENS.before),
-      )
-      const retainMaxRow = Math.min(
-        rowCount,
-        metrics.rowAt(offset + height * SCROLL_MAX_RETAIN_SCREENS.after) + 1,
+      const [retainMinRow, retainMaxRow] = rowRangeForBand(
+        offset - height * SCROLL_MAX_RETAIN_SCREENS.before,
+        offset + height * SCROLL_MAX_RETAIN_SCREENS.after,
+        totalMetricsHeight,
       )
       const overlapsRetain =
-        mountedWindowEndRow > retainMinRow && mountedWindowStartRow < retainMaxRow
+        retainMaxRow > retainMinRow &&
+        mountedWindowEndRow > retainMinRow &&
+        mountedWindowStartRow < retainMaxRow
       if (overlapsRetain) {
-        start = Math.max(retainMinRow, Math.min(mountedWindowStartRow, expandStart))
-        end = Math.min(retainMaxRow, Math.max(mountedWindowEndRow, expandEnd))
-        if (start > requiredStart) start = Math.min(expandStart, requiredStart)
-        if (end < requiredEnd) end = Math.max(expandEnd, requiredEnd)
-        deferredTrim = start < targetStart || end > targetEnd
+        if (expandEnd > expandStart) {
+          start = Math.max(retainMinRow, Math.min(mountedWindowStartRow, expandStart))
+          end = Math.min(retainMaxRow, Math.max(mountedWindowEndRow, expandEnd))
+        } else {
+          start = Math.max(retainMinRow, mountedWindowStartRow)
+          end = Math.min(retainMaxRow, mountedWindowEndRow)
+        }
+        if (requiredEnd > requiredStart) {
+          if (start > requiredStart) start = Math.min(expandStart, requiredStart)
+          if (end < requiredEnd) end = Math.max(expandEnd, requiredEnd)
+        }
+        deferredTrim = start !== targetStart || end !== targetEnd
       }
     }
     const rows = new Set<number>()
@@ -478,14 +518,17 @@ export function useCardWindow(options: {
       }
       hasPinnedRows ||= pinned
     }
+    const isCollapsed = start === 0 && end === 0
     mountedWindowStartRow = rowCount > 0 ? start : -1
     mountedWindowEndRow = rowCount > 0 ? end : -1
     hasPinnedRowsAboveWindow = pinnedAboveWindow
     publishedTopSpacerHeight =
       rowCount > 0 && !pinnedAboveWindow
-        ? start > 0
-          ? Math.max(0, metrics.offset(start) - gap)
-          : 0
+        ? isCollapsed
+          ? Math.max(0, totalMetricsHeight - gap)
+          : start > 0
+            ? Math.max(0, metrics.offset(start) - gap)
+            : 0
         : null
     pendingSettleRangeSync = false
     pendingOffscreenMetricsSync = false
@@ -783,7 +826,12 @@ export function useCardWindow(options: {
       if (!indices.has(key)) measurements.delete(key)
     }
     metrics.reset(heights.map((height) => height + gap))
-    updateRanges()
+    // 刚创建尚未激活（或已有几何缓存）时跳过同步重读容器 rect，避免 Vue flushJobs 内产生强制回流；
+    // 激活后的首次精确几何测量交由 observe() 调度的下一帧 rAF 完成。
+    updateRanges(false, undefined, {
+      preserveGeometryCache:
+        !restoring && (!active || (cachedContainerTop !== null && cachedViewportHeight > 0)),
+    })
   }
 
   function applyMeasuredHeights(heights: Map<number, number>, pending: [CardKey, number][]) {
@@ -992,6 +1040,7 @@ export function useCardWindow(options: {
     if (active) return
     active = true
     observe()
+    if (!restoring && !options.restoreScroll) return
     void nextTick(() => {
       if (!active) return
       options.restoreScroll?.()

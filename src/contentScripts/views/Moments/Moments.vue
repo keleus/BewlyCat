@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useElementBounding, useEventListener, useResizeObserver } from '@vueuse/core'
+import { useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toastification'
 
@@ -43,6 +43,7 @@ import type { DataItem, MomentResult } from '~/models/moment/moment'
 import { useTopBarStore } from '~/stores/topBarStore'
 import api from '~/utils/api'
 import { numFormatter } from '~/utils/dataFormatter'
+import { subscribeDocumentScroll } from '~/utils/documentScroll'
 import { getCSRF, isProgrammaticScrollActive } from '~/utils/main'
 import { MasonryColumnMetrics } from '~/utils/masonryColumnMetrics'
 import emitter from '~/utils/mitt'
@@ -177,7 +178,7 @@ const topBarStore = useTopBarStore()
 
 type MomentFilter = 'all' | 'video' | 'pgc' | 'article'
 
-const moments = ref<DisplayMoment[]>([])
+const moments = shallowRef<DisplayMoment[]>([])
 const momentFilters = computed<Array<{ value: MomentFilter; label: string }>>(() => [
   { value: 'all', label: t('moments.filter_all') },
   { value: 'video', label: t('moments.filter_video') },
@@ -228,7 +229,7 @@ let pinnedListCollapseTimer = 0
 const UP_LIST_ITEM_WIDTH = 72
 const UP_LIST_ITEM_GAP = 4
 const PINNED_DIVIDER_SPACE = 10
-const momentColumns = ref<DisplayMoment[][]>([])
+const momentColumns = shallowRef<DisplayMoment[][]>([])
 const selectedMoment = ref<DisplayMoment | null>(null)
 const detailFrameUrl = ref('')
 const detailExternalUrl = ref('')
@@ -250,11 +251,60 @@ let detailLoadTimer: ReturnType<typeof setTimeout> | null = null
 let detailFocusRetryTimer: ReturnType<typeof setTimeout> | null = null
 const pageRef = ref<HTMLElement | null>(null)
 const layoutRef = ref<HTMLElement | null>(null)
+const centerRef = ref<HTMLElement | null>(null)
 const sidebarRef = ref<HTMLElement | null>(null)
-const { top: sidebarTop, update: updateSidebarBounds } = useElementBounding(sidebarRef, {
-  windowScroll: false,
-  updateTiming: 'next-frame',
-})
+const sidebarTop = ref(0)
+let cachedSidebarDocTop: number | null = null
+let cachedGridOffsetTop: number | null = null
+let cachedViewportHeight = 0
+let lastObservedLayoutWidth = 0
+let lastObservedGridWidth = 0
+
+function readViewportScrollTop(viewport = scrollViewportRef.value): number {
+  if (!viewport || isDocumentScrollViewport(viewport)) return window.scrollY || 0
+  return viewport.scrollTop
+}
+
+function syncSidebarTopFromScroll(scrollTop: number) {
+  if (cachedSidebarDocTop === null) return
+  const nextTop = Math.max(0, Math.round(cachedSidebarDocTop - Math.max(0, scrollTop)))
+  if (sidebarTop.value !== nextTop) sidebarTop.value = nextTop
+}
+
+function refreshLayoutGeometryCache() {
+  const viewport = scrollViewportRef.value
+  const isDocRoot = !viewport || isDocumentScrollViewport(viewport)
+  cachedViewportHeight = Math.max(
+    1,
+    isDocRoot ? window.innerHeight : viewport.clientHeight || window.innerHeight,
+  )
+  const scrollTop = readViewportScrollTop(viewport)
+  const viewportTop = !isDocRoot && viewport ? viewport.getBoundingClientRect().top : 0
+
+  if (gridRef.value && gridRef.value.isConnected) {
+    cachedGridOffsetTop = gridRef.value.getBoundingClientRect().top - viewportTop + scrollTop
+  } else {
+    cachedGridOffsetTop = null
+  }
+
+  // .moments-sidebar 为 position: sticky，滚动后再直接测其 rect.top 会把吸顶位置叠加到 scrollTop 上；
+  // .moments-center 与侧边栏同行且不吸顶，可始终精确还原侧边栏未吸顶时的文档顶部位置。
+  if (
+    sidebarRef.value &&
+    sidebarRef.value.isConnected &&
+    centerRef.value &&
+    centerRef.value.isConnected
+  ) {
+    cachedSidebarDocTop = centerRef.value.getBoundingClientRect().top - viewportTop + scrollTop
+    syncSidebarTopFromScroll(scrollTop)
+  } else {
+    cachedSidebarDocTop = null
+  }
+}
+
+function updateSidebarBounds() {
+  refreshLayoutGeometryCache()
+}
 const gridRef = ref<HTMLElement | null>(null)
 /** 多列布局的横向列距，与 .moments-grid 的 gap 及宽度预算联动。 */
 const GRID_GAP = 20
@@ -303,8 +353,15 @@ interface VirtualColumn {
   bottomPad: number
   items: DisplayMoment[]
 }
-const virtualColumns = ref<VirtualColumn[]>([])
+const virtualColumns = shallowRef<VirtualColumn[]>([])
 let columnMetrics: MasonryColumnMetrics[] = []
+let mountedColumnWindows: { start: number; end: number; topPad: number }[] = []
+let pendingVirtualSettle = false
+let virtualSettleTimer: ReturnType<typeof setTimeout> | null = null
+let virtualSettleRaf = 0
+let lastVirtualScrollAt = 0
+const MOMENTS_SETTLE_DELAY_MS = 150
+let stopDocumentScroll: (() => void) | undefined
 const cardMetricPositions = new Map<string, { column: number; index: number }>()
 /** 单图宽高比（宽/高），用于图文卡片比例和详情视频的封面比例兜底 */
 const coverRatios = reactive<Record<string, number>>({})
@@ -357,12 +414,6 @@ function isDocumentScrollViewport(viewport: HTMLElement | null | undefined): boo
     viewport === document.body
   )
 }
-const scrollEventTarget = computed<EventTarget | null>(() => {
-  const viewport = scrollViewportRef.value
-  if (!viewport) return null
-  return isDocumentScrollViewport(viewport) ? window : viewport
-})
-useEventListener(scrollEventTarget, 'scroll', updateSidebarBounds, { passive: true })
 
 function resetMomentsScroll() {
   if (scrollViewportRef.value) scrollViewportRef.value.scrollTop = 0
@@ -1951,27 +2002,32 @@ function prependMoments(items: DisplayMoment[]) {
 function appendMoments(items: DisplayMoment[]) {
   const wasEmpty = moments.value.length === 0
   const appended: DisplayMoment[] = []
-  if (!momentColumns.value.length)
-    momentColumns.value = Array.from({ length: Math.max(1, gridColumnCount.value) }, () => [])
+  const baseColumns = momentColumns.value.length
+    ? momentColumns.value.map((column) => [...column])
+    : Array.from({ length: Math.max(1, gridColumnCount.value) }, () => [] as DisplayMoment[])
 
   const existingIds = new Set(moments.value.map((moment) => moment.id))
-  const columnHeights = momentColumns.value.map((column, columnIndex) =>
+  const columnHeights = baseColumns.map((column, columnIndex) =>
     getColumnBottom(column, columnIndex),
   )
 
   items.forEach((item) => {
     if (existingIds.has(item.id)) return
 
-    const columnIndex = findShortestColumnIndex(momentColumns.value, columnHeights)
-    moments.value.push(item)
+    const columnIndex = findShortestColumnIndex(baseColumns, columnHeights)
     appended.push(item)
-    momentColumns.value[columnIndex].push(item)
+    baseColumns[columnIndex].push(item)
     columnHeights[columnIndex] +=
       (columnHeights[columnIndex] > 0 ? GRID_ROW_GAP : 0) + getCardHeight(item)
     existingIds.add(item.id)
   })
-  // 初始布局可整体平衡；分页只追加，不能搬动用户正在查看的旧卡片
-  if (wasEmpty) momentColumns.value = balanceColumnBottoms(momentColumns.value).columns
+  if (appended.length > 0) {
+    moments.value = [...moments.value, ...appended]
+    // 初始布局可整体平衡；分页只追加，不能搬动用户正在查看的旧卡片
+    momentColumns.value = wasEmpty ? balanceColumnBottoms(baseColumns).columns : baseColumns
+  } else if (!momentColumns.value.length) {
+    momentColumns.value = baseColumns
+  }
   rebuildColumnMetrics()
   updateVirtualColumns()
   scheduleBottomRebalance()
@@ -2071,18 +2127,58 @@ function compensatePrependedCardHeight(
   adjustViewportScrollTop((nextHeight - previousHeight) / Math.max(1, momentColumns.value.length))
 }
 
-function scheduleVirtualUpdate() {
+function cancelVirtualSettle() {
+  if (virtualSettleTimer) {
+    clearTimeout(virtualSettleTimer)
+    virtualSettleTimer = null
+  }
+  if (virtualSettleRaf) {
+    cancelAnimationFrame(virtualSettleRaf)
+    virtualSettleRaf = 0
+  }
+}
+
+function scheduleVirtualSettle() {
+  lastVirtualScrollAt = performance.now()
+  if (virtualSettleTimer || virtualSettleRaf) return
+  const checkSettled = () => {
+    const elapsed = performance.now() - lastVirtualScrollAt
+    if (elapsed < MOMENTS_SETTLE_DELAY_MS) {
+      virtualSettleTimer = setTimeout(checkSettled, Math.max(16, MOMENTS_SETTLE_DELAY_MS - elapsed))
+      return
+    }
+    virtualSettleTimer = null
+    virtualSettleRaf = requestAnimationFrame(() => {
+      virtualSettleRaf = 0
+      if (isMomentsDisposed) return
+      refreshLayoutGeometryCache()
+      if (pendingVirtualSettle) {
+        pendingVirtualSettle = false
+        updateVirtualColumns(false, readViewportScrollTop(), true)
+      }
+    })
+  }
+  virtualSettleTimer = setTimeout(checkSettled, MOMENTS_SETTLE_DELAY_MS)
+}
+
+function runVirtualScrollStep(fromScroll: boolean, knownScrollTop?: number) {
+  const scrollTop = knownScrollTop ?? readViewportScrollTop()
+  if (fromScroll) syncSidebarTopFromScroll(scrollTop)
+  updateVirtualColumns(fromScroll, scrollTop)
+  maybeLoadMoreNearBottom(scrollTop)
+  maybeLoadNewerNearTop(scrollTop)
+}
+
+function scheduleVirtualUpdate(fromScroll = false) {
   if (isMomentsDisposed || virtualRaf) return
   virtualRaf = window.requestAnimationFrame(() => {
     virtualRaf = 0
-    updateVirtualColumns()
-    maybeLoadMoreNearBottom()
-    maybeLoadNewerNearTop()
+    runVirtualScrollStep(fromScroll)
   })
 }
 
 /** 从上次看到的位置开始时，滚动到列表顶部附近向上加载更新的动态。 */
-function maybeLoadNewerNearTop() {
+function maybeLoadNewerNearTop(knownScrollTop?: number) {
   const viewport = scrollViewportRef.value
   if (
     !viewport ||
@@ -2094,8 +2190,10 @@ function maybeLoadNewerNearTop() {
     return
   }
 
-  const distanceFromGridTop = viewport.scrollTop - getGridOffsetTop()
-  if (distanceFromGridTop <= Math.max(LOAD_MORE_AHEAD_PX, viewport.clientHeight * 0.6))
+  const scrollTop = knownScrollTop ?? readViewportScrollTop(viewport)
+  const viewportHeight = cachedViewportHeight || viewport.clientHeight || window.innerHeight
+  const distanceFromGridTop = scrollTop - getGridOffsetTop(true)
+  if (distanceFromGridTop <= Math.max(LOAD_MORE_AHEAD_PX, viewportHeight * 0.6))
     void loadNewerMoments()
 }
 
@@ -2156,7 +2254,7 @@ async function loadNewerMoments() {
 }
 
 /** 全局触底哨兵的本地兜底：滚动到最后一屏附近时直接请求下一页。 */
-function maybeLoadMoreNearBottom() {
+function maybeLoadMoreNearBottom(knownScrollTop?: number) {
   const viewport = scrollViewportRef.value
   if (
     !viewport ||
@@ -2170,23 +2268,43 @@ function maybeLoadMoreNearBottom() {
     return
   }
 
-  const distanceFromBottom = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight
-  const threshold = Math.max(LOAD_MORE_AHEAD_PX, viewport.clientHeight * 0.6)
+  const scrollTop = knownScrollTop ?? readViewportScrollTop(viewport)
+  const viewportHeight = cachedViewportHeight || viewport.clientHeight || window.innerHeight
+  const threshold = Math.max(LOAD_MORE_AHEAD_PX, viewportHeight * 0.6)
+  // 优先使用列高索引估算距底距离，避免滚动每帧读取 viewport.scrollHeight 触发强制重排。
+  if (columnMetrics.length > 0 && cachedGridOffsetTop !== null) {
+    let maxColumnBottom = 0
+    for (let i = 0; i < columnMetrics.length; i++) {
+      const col = momentColumns.value[i]
+      if (!col) continue
+      const bottom = getColumnHeadOffset(i) + columnMetrics[i].offsetOf(col.length)
+      if (bottom > maxColumnBottom) maxColumnBottom = bottom
+    }
+    const distanceFromBottom = cachedGridOffsetTop + maxColumnBottom - (scrollTop + viewportHeight)
+    if (distanceFromBottom <= threshold) void loadMoments()
+    return
+  }
+
+  const distanceFromBottom = viewport.scrollHeight - scrollTop - viewportHeight
   if (distanceFromBottom <= threshold) void loadMoments()
 }
 
-function getGridOffsetTop() {
+function getGridOffsetTop(preferCache = false) {
+  if (preferCache && cachedGridOffsetTop !== null) return cachedGridOffsetTop
   const grid = gridRef.value
   const viewport = scrollViewportRef.value
   if (!grid || !viewport) return 0
 
   const gridRect = grid.getBoundingClientRect()
   const viewportTop = isDocumentScrollViewport(viewport) ? 0 : viewport.getBoundingClientRect().top
-  return gridRect.top - viewportTop + viewport.scrollTop
+  const offsetTop = gridRect.top - viewportTop + readViewportScrollTop(viewport)
+  cachedGridOffsetTop = offsetTop
+  return offsetTop
 }
 
 function rebuildColumnMetrics() {
   if (isMomentsDisposed) return
+  mountedColumnWindows = []
   cardMetricPositions.clear()
   columnMetrics = momentColumns.value.map((column, columnIndex) => {
     const metrics = new MasonryColumnMetrics()
@@ -2201,41 +2319,124 @@ function rebuildColumnMetrics() {
   })
 }
 
-function updateVirtualColumns() {
+function updateVirtualColumns(fromScroll = false, knownScrollTop?: number, forceSync = false) {
   if (isMomentsDisposed) return
   if (!momentColumns.value.length) {
-    virtualColumns.value = []
+    mountedColumnWindows = []
+    if (virtualColumns.value.length) virtualColumns.value = []
     return
   }
 
+  if (!fromScroll && (cachedGridOffsetTop === null || cachedViewportHeight <= 0)) {
+    refreshLayoutGeometryCache()
+  }
+
   const viewport = scrollViewportRef.value
-  const viewportHeight = viewport?.clientHeight ?? window.innerHeight
-  const viewTop = (viewport?.scrollTop ?? 0) - getGridOffsetTop()
+  const viewportHeight =
+    cachedViewportHeight ||
+    (viewport && !isDocumentScrollViewport(viewport)
+      ? viewport.clientHeight
+      : window.innerHeight) ||
+    window.innerHeight
+  const scrollTop = knownScrollTop ?? readViewportScrollTop(viewport)
+  const viewTop = scrollTop - getGridOffsetTop(fromScroll)
   const viewBottom = viewTop + viewportHeight
   const renderBuffer = Math.min(viewportHeight / 2, MOMENTS_RENDER_BUFFER_PX)
   const retainBuffer = Math.min(viewportHeight, MOMENTS_RETAIN_BUFFER_PX)
+  const scrollRetainBuffer = Math.min(viewportHeight * 2.5, 2200)
+
+  let maxHeadOffset = 0
+  for (let i = 0; i < momentColumns.value.length; i++) {
+    const headOffset = getColumnHeadOffset(i)
+    if (headOffset > maxHeadOffset) maxHeadOffset = headOffset
+  }
+  const nextNearTrimmed = hasTrimmedHead.value && viewTop < maxHeadOffset + viewportHeight
+  if (isNearTrimmedHead.value !== nextNearTrimmed) isNearTrimmedHead.value = nextNearTrimmed
+
+  // 滚动滞回：只要各列已挂载区间仍覆盖安全缓冲且顶部 spacer 未变，直接跳过 virtualColumns 重算与整页 patch。
+  if (
+    fromScroll &&
+    !forceSync &&
+    mountedColumnWindows.length === momentColumns.value.length &&
+    columnMetrics.length === momentColumns.value.length
+  ) {
+    const minBefore = Math.min(viewportHeight * 0.25, 240)
+    const minAfter = Math.min(viewportHeight * 0.5, 480)
+    let allCovered = true
+    for (let columnIndex = 0; columnIndex < momentColumns.value.length; columnIndex++) {
+      const column = momentColumns.value[columnIndex]
+      const mounted = mountedColumnWindows[columnIndex]
+      const metrics = columnMetrics[columnIndex]
+      if (!metrics || !mounted) {
+        allCovered = false
+        break
+      }
+      const headOffset = getColumnHeadOffset(columnIndex)
+      const required = metrics.getWindow(
+        viewTop - minBefore - headOffset,
+        viewBottom + minAfter - headOffset,
+      )
+      const expectedTopPad = getVirtualTopPad(
+        headOffset,
+        mounted.start,
+        Math.max(0, metrics.offsetOf(mounted.start) - GRID_ROW_GAP),
+      )
+      if (
+        mounted.start > required.start ||
+        mounted.end < required.end ||
+        mounted.end > column.length ||
+        Math.abs(expectedTopPad - mounted.topPad) >= 0.5
+      ) {
+        allCovered = false
+        break
+      }
+    }
+    if (allCovered) {
+      pendingVirtualSettle = true
+      scheduleVirtualSettle()
+      return
+    }
+  }
 
   const previous = virtualColumns.value
-  let maxHeadOffset = 0
+  const effectiveRetainBuffer = fromScroll && !forceSync ? scrollRetainBuffer : retainBuffer
+  const nextMounted: { start: number; end: number; topPad: number }[] = []
+  let needsSettleTrim = false
   const next = momentColumns.value.map((column, columnIndex) => {
     const headOffset = getColumnHeadOffset(columnIndex)
-    maxHeadOffset = Math.max(maxHeadOffset, headOffset)
-    const { start, end, topPad, bottomPad } = columnMetrics[columnIndex].getWindow(
+    const win = columnMetrics[columnIndex].getWindow(
       viewTop - renderBuffer - headOffset,
       viewBottom + renderBuffer - headOffset,
       {
-        start: viewTop - retainBuffer - headOffset,
-        end: viewBottom + retainBuffer - headOffset,
+        start: viewTop - effectiveRetainBuffer - headOffset,
+        end: viewBottom + effectiveRetainBuffer - headOffset,
         isMounted: (index) => cardElements.has(column[index].id),
       },
     )
+    const topPad = getVirtualTopPad(headOffset, win.start, win.topPad)
+    nextMounted.push({ start: win.start, end: win.end, topPad })
+    if (fromScroll && !forceSync && win.end - win.start > 0) {
+      const settled = columnMetrics[columnIndex].getWindow(
+        viewTop - renderBuffer - headOffset,
+        viewBottom + renderBuffer - headOffset,
+        {
+          start: viewTop - retainBuffer - headOffset,
+          end: viewBottom + retainBuffer - headOffset,
+          isMounted: (index) => cardElements.has(column[index].id),
+        },
+      )
+      if (win.start < settled.start || win.end > settled.end) needsSettleTrim = true
+    }
     return {
-      topPad: getVirtualTopPad(headOffset, start, topPad),
-      bottomPad,
-      items: column.slice(start, end),
+      topPad,
+      bottomPad: win.bottomPad,
+      items: column.slice(win.start, win.end),
     }
   })
-  isNearTrimmedHead.value = hasTrimmedHead.value && viewTop < maxHeadOffset + viewportHeight
+  mountedColumnWindows = nextMounted
+  pendingVirtualSettle = needsSettleTrim
+  if (needsSettleTrim) scheduleVirtualSettle()
+
   // 滚动尚未跨卡片边界时复用窗口，避免每帧触发卡片 patch / ref 回调与测量。
   if (
     next.length !== previous.length ||
@@ -2398,37 +2599,6 @@ function markCardReady(id: string) {
   )
 }
 
-function fitVideoCardDescription(card: HTMLElement) {
-  const body = card.querySelector<HTMLElement>(
-    '.moment-card__main--video:not(.moment-card__main--live) .moment-card__body',
-  )
-  const description = body?.querySelector<HTMLElement>('.moment-card__desc')
-  if (!body || !description) return
-
-  // 先解除上一次测量得到的限制，让纵向卡片也能按当前宽高重新展开。
-  body.style.removeProperty('--moment-card-description-lines')
-
-  const bodyStyle = getComputedStyle(body)
-  const title = body.querySelector<HTMLElement>('.moment-card__title')
-  const titleStyle = title ? getComputedStyle(title) : undefined
-  const occupiedHeight = title
-    ? title.getBoundingClientRect().height +
-      Number.parseFloat(titleStyle?.marginTop || '0') +
-      Number.parseFloat(titleStyle?.marginBottom || '0')
-    : 0
-  const availableHeight =
-    body.clientHeight -
-    Number.parseFloat(bodyStyle.paddingTop) -
-    Number.parseFloat(bodyStyle.paddingBottom) -
-    occupiedHeight
-  const lineHeight = Number.parseFloat(getComputedStyle(description).lineHeight)
-
-  if (!Number.isFinite(lineHeight) || lineHeight <= 0) return
-
-  const visibleLines = Math.max(1, Math.floor((availableHeight + 0.5) / lineHeight))
-  body.style.setProperty('--moment-card-description-lines', String(visibleLines))
-}
-
 function bindCardEl(el: Element | null, moment: DisplayMoment) {
   const previous = cardElements.get(moment.id)
   if (!(el instanceof HTMLElement)) {
@@ -2452,24 +2622,13 @@ function bindCardEl(el: Element | null, moment: DisplayMoment) {
   }
 
   cardElements.set(moment.id, el)
-  cardMeasureObserver?.observe(el)
-  visibilityObserver?.observe(el)
   el.dataset.momentId = moment.id
-  fitVideoCardDescription(el)
-
-  // 初次挂载写入实测高度（带阈值，避免反复抖）
-  const measured = Math.round(el.getBoundingClientRect().height)
-  if (measured > 0) {
-    commitCardHeight(moment.id, measured)
-    requestAnimationFrame(() => {
-      if (cardElements.get(moment.id) === el) {
-        fitVideoCardDescription(el)
-        markCardReady(moment.id)
-      }
-    })
-  } else if (!cardHeights[moment.id]) {
+  // 高度实测交由 ResizeObserver 在布局后异步回填，避免在 Vue 批量挂载回调里同步读取 rect 触发强制回流。
+  if (!cardHeights[moment.id]) {
     commitCardHeight(moment.id, estimateCardHeight(moment), { force: true })
   }
+  cardMeasureObserver?.observe(el)
+  visibilityObserver?.observe(el)
 }
 
 function setupVirtualObservers() {
@@ -2482,7 +2641,6 @@ function setupVirtualObservers() {
       const card = entry.target as HTMLElement
       const id = card.dataset.momentId
       if (!id || cardElements.get(id) !== card) return
-      fitVideoCardDescription(card)
       const next = Math.round(entry.contentRect.height)
       if (commitCardHeight(id, next)) changed = true
       if (next > 0) markCardReady(id)
@@ -2517,24 +2675,36 @@ function setupVirtualObservers() {
 function handleViewportScroll() {
   hasFeedScrollSinceReset = true
   lastScrollAt = Date.now()
-  scheduleVirtualUpdate()
+  scheduleVirtualUpdate(true)
+  scheduleHeadTrim()
+}
+
+function handleDocumentScrollFrame(scrollY: number) {
+  if (isMomentsDisposed) return
+  hasFeedScrollSinceReset = true
+  lastScrollAt = Date.now()
+  runVirtualScrollStep(true, scrollY)
   scheduleHeadTrim()
 }
 
 function attachViewportScroll() {
   const viewport = scrollViewportRef.value
-  const target: EventTarget | null = !viewport
-    ? null
-    : isDocumentScrollViewport(viewport)
-      ? window
-      : viewport
-  if (!target || attachedScrollTarget === target) return
+  if (!viewport) return
+  if (isDocumentScrollViewport(viewport)) {
+    if (stopDocumentScroll) return
+    detachViewportScroll()
+    stopDocumentScroll = subscribeDocumentScroll(handleDocumentScrollFrame, 'write')
+    return
+  }
+  if (attachedScrollTarget === viewport) return
   detachViewportScroll()
-  target.addEventListener('scroll', handleViewportScroll, { passive: true })
-  attachedScrollTarget = target
+  viewport.addEventListener('scroll', handleViewportScroll, { passive: true })
+  attachedScrollTarget = viewport
 }
 
 function detachViewportScroll() {
+  stopDocumentScroll?.()
+  stopDocumentScroll = undefined
   attachedScrollTarget?.removeEventListener('scroll', handleViewportScroll)
   attachedScrollTarget = null
 }
@@ -2847,25 +3017,56 @@ function removeMoment(moment: DisplayMoment) {
   updateVirtualColumns()
 }
 
+function updateMomentById(id: string, updater: (moment: DisplayMoment) => DisplayMoment) {
+  let updated: DisplayMoment | undefined
+  const nextMoments = moments.value.map((item) => {
+    if (item.id !== id) return item
+    updated = updater(item)
+    return updated
+  })
+  if (!updated) return
+  const replacement = updated
+  moments.value = nextMoments
+  momentColumns.value = momentColumns.value.map((column) =>
+    column.some((item) => item.id === id)
+      ? column.map((item) => (item.id === id ? replacement : item))
+      : column,
+  )
+  virtualColumns.value = virtualColumns.value.map((column) =>
+    column.items.some((item) => item.id === id)
+      ? {
+          ...column,
+          items: column.items.map((item) => (item.id === id ? replacement : item)),
+        }
+      : column,
+  )
+  if (selectedMoment.value?.id === id) selectedMoment.value = replacement
+}
+
 async function toggleMomentLike(moment: DisplayMoment) {
   if (likingMomentIds.has(moment.id) || moment.isLikeDisabled) return
 
   const previousLiked = moment.isLiked
   const previousCount = moment.likeCount
+  const nextLiked = !previousLiked
+  const nextCount = Math.max(0, previousCount + (nextLiked ? 1 : -1))
   const csrf = getCSRF()
   if (!csrf) {
     toast.warning(t('moments.login_to_like'))
     return
   }
 
-  moment.isLiked = !previousLiked
-  moment.likeCount = Math.max(0, previousCount + (moment.isLiked ? 1 : -1))
+  updateMomentById(moment.id, (item) => ({
+    ...item,
+    isLiked: nextLiked,
+    likeCount: nextCount,
+  }))
   likingMomentIds.add(moment.id)
 
   try {
     const response = await api.moment.setMomentLike({
       dyn_id_str: moment.id,
-      up: moment.isLiked ? 1 : 2,
+      up: nextLiked ? 1 : 2,
       spmid: '333.1369.0.0',
       from_spmid: '333.999.0.0',
       csrf,
@@ -2873,8 +3074,11 @@ async function toggleMomentLike(moment: DisplayMoment) {
     if (response.code !== 0) throw new Error(response.message || t('moments.like_failed'))
   } catch (error) {
     // 请求失败时恢复接口返回前的状态，避免界面与服务端不一致
-    moment.isLiked = previousLiked
-    moment.likeCount = previousCount
+    updateMomentById(moment.id, (item) => ({
+      ...item,
+      isLiked: previousLiked,
+      likeCount: previousCount,
+    }))
     toast.error(error instanceof Error ? error.message : t('moments.like_failed_retry'))
   } finally {
     likingMomentIds.delete(moment.id)
@@ -2905,16 +3109,21 @@ async function toggleMomentReservation(moment: DisplayMoment) {
           (wasReserved ? t('moments.cancel_reserve_failed') : t('moments.reserve_failed')),
       )
 
-    additional.isReserved = !wasReserved
-    if (typeof additional.reservationTotal === 'number') {
-      additional.reservationTotal = Math.max(
-        0,
-        additional.reservationTotal + (additional.isReserved ? 1 : -1),
-      )
-    }
-    toast.success(
-      additional.isReserved ? t('moments.reserve_succeeded') : t('moments.reserve_cancelled'),
-    )
+    const nextReserved = !wasReserved
+    updateMomentById(moment.id, (item) => ({
+      ...item,
+      additional: item.additional
+        ? {
+            ...item.additional,
+            isReserved: nextReserved,
+            reservationTotal:
+              typeof item.additional.reservationTotal === 'number'
+                ? Math.max(0, item.additional.reservationTotal + (nextReserved ? 1 : -1))
+                : item.additional.reservationTotal,
+          }
+        : item.additional,
+    }))
+    toast.success(nextReserved ? t('moments.reserve_succeeded') : t('moments.reserve_cancelled'))
   } catch (error) {
     toast.error(error instanceof Error ? error.message : t('moments.reserve_operation_failed'))
   } finally {
@@ -3422,21 +3631,40 @@ function handleDetailFrameMessage(event: MessageEvent) {
 
 onMounted(() => {
   setupVirtualObservers()
-  gridObserver = new ResizeObserver(() => {
+  // 忽略分页追加导致的纯高度增长，仅在布局/网格宽度变化时重算列数与几何缓存。
+  gridObserver = new ResizeObserver((entries) => {
+    let widthChanged = false
+    for (const entry of entries) {
+      const width = entry.contentRect.width
+      if (entry.target === layoutRef.value) {
+        if (Math.abs(width - lastObservedLayoutWidth) > 0.5) {
+          lastObservedLayoutWidth = width
+          widthChanged = true
+        }
+      } else if (entry.target === gridRef.value) {
+        if (Math.abs(width - lastObservedGridWidth) > 0.5) {
+          lastObservedGridWidth = width
+          widthChanged = true
+        }
+      }
+    }
+    if (!widthChanged) return
     updateGridColumnCount()
+    refreshLayoutGeometryCache()
     updateVirtualColumns()
-    updateSidebarBounds()
   })
   nextTick(() => {
     if (layoutRef.value) gridObserver?.observe(layoutRef.value)
     if (gridRef.value) gridObserver?.observe(gridRef.value)
     updateGridColumnCount()
+    refreshLayoutGeometryCache()
     attachViewportScroll()
     setupVirtualObservers()
     updateVirtualColumns()
   })
   window.addEventListener('message', handleDetailFrameMessage)
   window.addEventListener('resize', syncDetailFrameViewport)
+  window.addEventListener('resize', updateSidebarBounds, { passive: true })
   window.addEventListener('keydown', handleUpNavKeydown)
   document.addEventListener('visibilitychange', handleDocumentVisibilityChange)
   refresh()
@@ -3457,6 +3685,7 @@ onBeforeUnmount(() => {
   upListResizeObserver?.disconnect()
   upListResizeObserver = undefined
   detachViewportScroll()
+  cancelVirtualSettle()
   clearMomentPreview()
   closeMomentDetail()
   videoCidCache.clear()
@@ -3464,6 +3693,7 @@ onBeforeUnmount(() => {
   Object.keys(videoAspectRatios).forEach((key) => delete videoAspectRatios[key])
   cardElements.clear()
   columnMetrics = []
+  mountedColumnWindows = []
   columnHeadOffsets = []
   cancelHeadTrim()
   cardMetricPositions.clear()
@@ -3480,6 +3710,7 @@ onBeforeUnmount(() => {
   }
   window.removeEventListener('message', handleDetailFrameMessage)
   window.removeEventListener('resize', syncDetailFrameViewport)
+  window.removeEventListener('resize', updateSidebarBounds)
   window.removeEventListener('keydown', handleUpNavKeydown)
   document.removeEventListener('visibilitychange', handleDocumentVisibilityChange)
   handlePageRefresh.value = undefined
@@ -3492,6 +3723,7 @@ watch(
     detachViewportScroll()
     attachViewportScroll()
     setupVirtualObservers()
+    refreshLayoutGeometryCache()
     updateVirtualColumns()
   },
 )
@@ -3500,8 +3732,10 @@ watch(
 watch(gridRef, (el, prev) => {
   if (prev && gridObserver) gridObserver.unobserve(prev)
   if (el && gridObserver) {
+    lastObservedGridWidth = el.clientWidth
     gridObserver.observe(el)
     updateGridColumnCount()
+    refreshLayoutGeometryCache()
     updateVirtualColumns()
   }
 })
@@ -3511,6 +3745,7 @@ watch(isInitialLoading, async (loading) => {
   if (loading) return
   await nextTick()
   updateGridColumnCount()
+  refreshLayoutGeometryCache()
   updateVirtualColumns()
 })
 
@@ -3860,7 +4095,7 @@ watch(
         />
       </header>
 
-      <div class="moments-center" :style="momentsContentStyle">
+      <div ref="centerRef" class="moments-center" :style="momentsContentStyle">
         <section
           v-if="isLayoutEditing || showMomentsUpList"
           class="moments-up-list"

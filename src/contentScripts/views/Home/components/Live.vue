@@ -29,7 +29,7 @@ const emit = defineEmits<{
 
 const tabState = useHomeTabState({ retainedFields: [] })
 const isLoading = ref<boolean>(false)
-const videoList = tabState.ref<VideoElement[]>('videoList', [])
+const videoList = tabState.shallowRef<VideoElement[]>('videoList', [])
 const needToLoginFirst = tabState.ref<boolean>('needToLoginFirst', false)
 const page = tabState.ref<number>('page', 1)
 const noMoreContent = tabState.ref<boolean>('noMoreContent', false)

@@ -43,8 +43,8 @@ type SidebarManageSection = 'folder' | 'season'
 
 const favoriteCategories = reactive<CategoryItem[]>([])
 const collectedFavoriteSeasons = reactive<CollectedFavoriteSeason[]>([])
-const favoriteResources = reactive<FavoriteItem[]>([])
-const favoriteArticles = reactive<FavoriteArticle[]>([])
+const favoriteResources = shallowRef<FavoriteItem[]>([])
+const favoriteArticles = shallowRef<FavoriteArticle[]>([])
 
 const favoriteView = ref<FavoriteView>('video')
 const selectedCategory = ref<CategoryItem>()
@@ -59,7 +59,7 @@ const topBarStore = useTopBarStore()
 const isLoading = ref<boolean>(false)
 const isFullPageLoading = ref<boolean>(true)
 const noMoreContent = ref<boolean>(false)
-const loadedSeasonMedias = ref<FavoriteSeasonMedia[]>([])
+const loadedSeasonMedias = shallowRef<FavoriteSeasonMedia[]>([])
 const loadedSeasonComplete = ref<boolean>(false)
 const isResolvingSeasonPlayAll = ref<boolean>(false)
 /** 图文收藏总数：官方 polymer 接口无 total，仅在 has_more=false 时等于已加载条数 */
@@ -89,6 +89,7 @@ const editFolderPublic = ref<boolean>(true)
 const itemMenuTarget = ref<{ type: SidebarManageSection; id: number } | null>(null)
 const itemMenuStyles = ref<CSSProperties>({})
 let contentRequestVersion = 0
+let hasFilledViewport = false
 let disposed = false
 
 onBeforeUnmount(() => {
@@ -117,15 +118,16 @@ const selectedContentTitle = computed(() => {
 
 const selectedContentCount = computed(() => {
   if (favoriteView.value === 'season') return selectedSeason.value?.media_count ?? 0
-  if (favoriteView.value === 'article') return articleFavoriteCount.value ?? favoriteArticles.length
+  if (favoriteView.value === 'article')
+    return articleFavoriteCount.value ?? favoriteArticles.value.length
   return selectedCategory.value?.media_count ?? 0
 })
 
 const selectedContentCover = computed(() => {
   if (activatedCategoryCover.value) return activatedCategoryCover.value
   if (favoriteView.value === 'season') return selectedSeason.value?.cover || ''
-  if (favoriteView.value === 'article' && favoriteArticles[0])
-    return getFavoriteArticleCover(favoriteArticles[0])
+  if (favoriteView.value === 'article' && favoriteArticles.value[0])
+    return getFavoriteArticleCover(favoriteArticles.value[0])
   return ''
 })
 
@@ -139,18 +141,15 @@ const canBatchManage = computed(() => {
 
 const selectedFavoriteResources = computed(() => {
   const selectedKeys = new Set(selectedResourceKeys.value)
-  return favoriteResources.filter((item) => selectedKeys.has(getFavoriteResourceKey(item)))
+  return favoriteResources.value.filter((item) => selectedKeys.has(getFavoriteResourceKey(item)))
 })
 
 const selectedCount = computed(() => selectedFavoriteResources.value.length)
 
 const isAllCurrentPageSelected = computed(() => {
-  return (
-    favoriteResources.length > 0 &&
-    favoriteResources.every((item) =>
-      selectedResourceKeys.value.includes(getFavoriteResourceKey(item)),
-    )
-  )
+  if (favoriteResources.value.length === 0) return false
+  const selectedKeys = new Set(selectedResourceKeys.value)
+  return favoriteResources.value.every((item) => selectedKeys.has(getFavoriteResourceKey(item)))
 })
 
 const targetCategoryOptions = computed(() => {
@@ -594,7 +593,7 @@ function handleFavoriteCardClick(item: FavoriteItem, event: MouseEvent) {
 function toggleSelectAllCurrentPage() {
   selectedResourceKeys.value = isAllCurrentPageSelected.value
     ? []
-    : favoriteResources.map((item) => getFavoriteResourceKey(item))
+    : favoriteResources.value.map((item) => getFavoriteResourceKey(item))
 }
 
 function toggleBatchManage() {
@@ -626,27 +625,29 @@ function removeResourcesFromList(
     return
 
   const selectedKeys = new Set(resourceKeys)
-  for (let index = favoriteResources.length - 1; index >= 0; index--) {
-    if (selectedKeys.has(getFavoriteResourceKey(favoriteResources[index])))
-      favoriteResources.splice(index, 1)
-  }
+  favoriteResources.value = favoriteResources.value.filter(
+    (item) => !selectedKeys.has(getFavoriteResourceKey(item)),
+  )
+  hasFilledViewport = false
   selectedResourceKeys.value = selectedResourceKeys.value.filter((key) => !selectedKeys.has(key))
-}
-
-function spliceResourceFromList(resourceKey: string) {
-  const index = favoriteResources.findIndex((item) => getFavoriteResourceKey(item) === resourceKey)
-  if (index !== -1) favoriteResources.splice(index, 1)
 }
 
 /** 批量管理前清理遮罩：已取消收藏的卡片移出列表，避免被再次选中；待确认的直接取消 */
 function flushRemovedResources() {
+  const keysToRemove = new Set<string>()
   for (const [key, state] of removeStatuses) {
     if (state.status === 'confirming') {
       removeStatuses.delete(key)
     } else if (state.status === 'removed') {
       removeStatuses.delete(key)
-      spliceResourceFromList(key)
+      keysToRemove.add(key)
     }
+  }
+  if (keysToRemove.size > 0) {
+    favoriteResources.value = favoriteResources.value.filter(
+      (item) => !keysToRemove.has(getFavoriteResourceKey(item)),
+    )
+    hasFilledViewport = false
   }
 }
 
@@ -778,13 +779,22 @@ async function handleBatchTransferConfirm() {
   else await handleBatchMove()
 }
 
+function getFavoriteItemKey(item: FavoriteItem) {
+  return item.id
+}
+
+function handleGridRefresh() {
+  handlePageRefresh.value?.()
+}
+
 function resetContentState() {
   contentRequestVersion += 1
+  hasFilledViewport = false
   resetBatchSelection()
   removeStatuses.clear()
   currentPageNum.value = 1
-  favoriteResources.length = 0
-  favoriteArticles.length = 0
+  favoriteResources.value = []
+  favoriteArticles.value = []
   articleFavoriteOffset.value = ''
   if (favoriteView.value === 'article') articleFavoriteCount.value = undefined
   loadedSeasonMedias.value = []
@@ -857,12 +867,15 @@ async function loadActiveContent(pn: number, requestVersion: number) {
     }
   }
 
-  if (requestVersion !== contentRequestVersion || noMoreContent.value) return
+  if (requestVersion !== contentRequestVersion || noMoreContent.value || hasFilledViewport) return
 
-  if (!(await haveScrollbar())) {
-    currentPageNum.value = pn + 1
-    await loadActiveContent(currentPageNum.value, requestVersion)
+  if (await haveScrollbar()) {
+    hasFilledViewport = true
+    return
   }
+
+  currentPageNum.value = pn + 1
+  await loadActiveContent(currentPageNum.value, requestVersion)
 }
 
 /**
@@ -898,10 +911,11 @@ async function getFavoriteResources(
     : []
   if (searchScope.value === 'current') activatedCategoryCover.value = res.data.info.cover
   // 取消收藏/撤销会让服务器页边界移动，按资源标识去重兜底
-  const existingKeys = new Set(favoriteResources.map(getFavoriteResourceKey))
-  favoriteResources.push(
-    ...pageItems.filter((item) => !existingKeys.has(getFavoriteResourceKey(item))),
-  )
+  const existingKeys = new Set(favoriteResources.value.map(getFavoriteResourceKey))
+  const addedItems = pageItems.filter((item) => !existingKeys.has(getFavoriteResourceKey(item)))
+  if (addedItems.length > 0) {
+    favoriteResources.value = [...favoriteResources.value, ...addedItems]
+  }
   noMoreContent.value = !res.data.has_more || pageItems.length === 0
 }
 
@@ -939,8 +953,7 @@ async function getFavoriteSeasonResources(
   loadedSeasonComplete.value = !merged.hasMore
   noMoreContent.value = !merged.hasMore
   activatedCategoryCover.value = page.cover || selectedSeason.value?.cover || ''
-  favoriteResources.length = 0
-  favoriteResources.push(...loadedSeasonMedias.value.map(normalizeSeasonMedia))
+  favoriteResources.value = loadedSeasonMedias.value.map(normalizeSeasonMedia)
 }
 
 async function getFavoriteArticles(pn: number, requestVersion = contentRequestVersion) {
@@ -966,7 +979,9 @@ async function getFavoriteArticles(pn: number, requestVersion = contentRequestVe
           (item): item is FavoriteArticle => item != null && Boolean(item.opus_id),
         )
       : []
-    favoriteArticles.push(...pageArticles)
+    if (pageArticles.length > 0) {
+      favoriteArticles.value = [...favoriteArticles.value, ...pageArticles]
+    }
 
     const nextOffset = res.data?.offset
     articleFavoriteOffset.value =
@@ -976,10 +991,10 @@ async function getFavoriteArticles(pn: number, requestVersion = contentRequestVe
 
     const hasMore = Boolean(res.data?.has_more) && pageArticles.length > 0
     // polymer 接口无 total，仅在没有更多时用已加载条数作为总数
-    if (!hasMore) articleFavoriteCount.value = favoriteArticles.length
+    if (!hasMore) articleFavoriteCount.value = favoriteArticles.value.length
 
-    if (favoriteArticles[0])
-      activatedCategoryCover.value = getFavoriteArticleCover(favoriteArticles[0])
+    if (favoriteArticles.value[0])
+      activatedCategoryCover.value = getFavoriteArticleCover(favoriteArticles.value[0])
 
     noMoreContent.value = !hasMore
   } catch {
@@ -1441,10 +1456,11 @@ function transformFavoriteArticle(item: FavoriteArticle) {
           v-else
           :items="favoriteResources"
           :transform-item="transformFavoriteItem"
-          :get-item-key="(item) => item.id"
+          :get-item-key="getFavoriteItemKey"
           grid-layout="adaptive"
           :initial-skeleton-count="favoriteView === 'season' ? FAVORITE_SEASON_PAGE_SIZE : 20"
           disable-content-visibility
+          always-recycle-cards
           :loading="isLoading || isFullPageLoading"
           :no-more-content="noMoreContent"
           :empty-description="$t('common.no_more_content')"
@@ -1455,7 +1471,7 @@ function transformFavoriteArticle(item: FavoriteArticle) {
           :get-removed-state="favoriteView === 'video' ? getFavoriteRemovedState : undefined"
           :cover-top-left-always-visible="isBatchManaging"
           enable-row-padding
-          @refresh="() => handlePageRefresh?.()"
+          @refresh="handleGridRefresh"
           @load-more="loadNextPage"
         >
           <template v-if="favoriteView === 'video'" #coverTopLeft="{ item }">

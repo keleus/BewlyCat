@@ -41,6 +41,7 @@
  */
 import { useI18n } from 'vue-i18n'
 
+import LiquidSegmentIndicator from '~/components/LiquidSegmentIndicator.vue'
 import type { Author, Video } from '~/components/VideoCard/types'
 import VideoCardGrid from '~/components/VideoCardGrid.vue'
 import { openApiErrorDetails } from '~/composables/useApiErrorDetails'
@@ -146,7 +147,7 @@ const uploaderScrollRef = ref<HTMLElement | null>(null)
 
 const { scrollViewportRef, handlePageRefresh, handleReachBottom, canRefreshHomeSubPage } =
   useBewlyApp()
-const videoList = tabState.ref<VideoElement[]>('videoList', [])
+const videoList = tabState.shallowRef<VideoElement[]>('videoList', [])
 const uploaderList = tabState.ref<UploaderInfo[]>('uploaderList', [])
 const followingGroups = tabState.ref<FollowingGroup[]>('followingGroups', [])
 const followingGroupsLoaded = tabState.ref('followingGroupsLoaded', false)
@@ -751,6 +752,7 @@ async function loadAllViewVideos(maxPages: number = 3, token?: number) {
           allViewOffset.value = newOffset
         }
 
+        const pageItems: VideoElement[] = []
         response.data.items.forEach((item: MomentItem) => {
           // 如果应该过滤该视频（充电专属视频），则跳过
           if (shouldFilterVideo(item)) {
@@ -792,7 +794,7 @@ async function loadAllViewVideos(maxPages: number = 3, token?: number) {
           }
 
           const major = item.modules?.module_dynamic?.major
-          videoList.value.push({
+          pageItems.push({
             uniqueId: `following-all-${item.id_str}`,
             bvid: major?.archive?.bvid || major?.ugc_season?.bvid,
             item,
@@ -800,6 +802,9 @@ async function loadAllViewVideos(maxPages: number = 3, token?: number) {
             displayData: mapMomentItemToVideo(item, authors),
           })
         })
+        if (pageItems.length > 0) {
+          videoList.value = [...videoList.value, ...pageItems]
+        }
 
         console.log(
           `[Following] ALL view page ${pageCount} loaded. Total videos:`,
@@ -940,6 +945,7 @@ async function loadUserMoments(mid: number, maxPages: number = 3, token?: number
           newOffset === tempOffset ||
           items.length === 0
 
+        const pageItems: VideoElement[] = []
         items.forEach((item: MomentItem) => {
           const uniqueId = `user-moment-${item.id_str}`
           // 置顶或分页重叠可能重复返回动态，重复 key 会破坏卡片窗口的滚动锚点。
@@ -979,7 +985,7 @@ async function loadUserMoments(mid: number, maxPages: number = 3, token?: number
           if (displayData) {
             const time = item.modules.module_author.pub_ts * 1000
 
-            videoList.value.push({
+            pageItems.push({
               uniqueId,
               bvid: major.archive?.bvid || major.ugc_season?.bvid,
               item,
@@ -991,6 +997,9 @@ async function loadUserMoments(mid: number, maxPages: number = 3, token?: number
             allVideoTimes.push(time) // 收集所有视频时间
           }
         })
+        if (pageItems.length > 0) {
+          videoList.value = [...videoList.value, ...pageItems]
+        }
 
         console.log(
           `[Following] User moments page ${pageCount} loaded. Total:`,
@@ -1112,6 +1121,7 @@ async function loadUserVideoSearch(mid: number, token: number) {
     }
 
     const loadedIds = new Set(videoList.value.map((video) => video.uniqueId))
+    const pageItems: VideoElement[] = []
     for (const item of data.list.vlist) {
       const uniqueId = `user-video-${item.aid}`
       if (loadedIds.has(uniqueId)) continue
@@ -1120,12 +1130,15 @@ async function loadUserVideoSearch(mid: number, token: number) {
         (item.is_charging_arc || item.elec_arc_type === 1)
       )
         continue
-      videoList.value.push({
+      pageItems.push({
         uniqueId,
         bvid: item.bvid,
         displayData: mapUserVideoToVideo(item),
       })
       loadedIds.add(uniqueId)
+    }
+    if (pageItems.length > 0) {
+      videoList.value = [...videoList.value, ...pageItems]
     }
 
     // 按接口的原始数量分页，过滤充电视频或去重不应提前结束搜索。
@@ -1273,22 +1286,43 @@ function getSearchAuthorFace(mid: number): Promise<string | undefined> {
 }
 
 async function fillSearchAuthorFaces(token: number) {
-  const missingAuthors = new Map<number, Author[]>()
+  const missingMids = new Set<number>()
   for (const video of videoList.value) {
     const author = video.displayData?.author
     if (!author || Array.isArray(author) || author.authorFace || !author.mid) continue
-    const authors = missingAuthors.get(author.mid) ?? []
-    authors.push(author)
-    missingAuthors.set(author.mid, authors)
+    missingMids.add(author.mid)
   }
 
   // 逐个作者补取，避免联合投稿较多时同时发起大量请求。
-  for (const [mid, authors] of missingAuthors) {
+  for (const mid of missingMids) {
     if (!tabState.isCurrent() || token !== selectionToken.value) return
     const face = await getSearchAuthorFace(mid)
     if (!tabState.isCurrent() || token !== selectionToken.value) return
     if (face) {
-      for (const author of authors) author.authorFace = face
+      let changed = false
+      const nextList = videoList.value.map((video) => {
+        const author = video.displayData?.author
+        if (
+          !video.displayData ||
+          !author ||
+          Array.isArray(author) ||
+          author.mid !== mid ||
+          author.authorFace
+        )
+          return video
+        changed = true
+        return {
+          ...video,
+          displayData: {
+            ...video.displayData,
+            author: {
+              ...author,
+              authorFace: face,
+            },
+          },
+        }
+      })
+      if (changed) videoList.value = nextList
     }
   }
 }
@@ -1525,19 +1559,28 @@ function getItemKey(item: VideoElement) {
 <template>
   <div class="following-layout" flex="~ gap-40px">
     <!-- Left Panel: Uploader List -->
-    <aside class="uploader-sidebar" w-200px shrink-0>
+    <aside class="uploader-sidebar" shrink-0>
       <div class="uploader-scroll bew-page-sidebar">
         <div
-          class="following-display-toggle bew-segment-control bew-segment-control--static"
+          class="following-display-toggle bew-segment-control bew-segment-control--surface"
+          :class="{
+            'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
+            'bew-segment-control--solid': !settings.enableFrostedGlass,
+          }"
           role="group"
           :aria-label="$t('settings.following_sort')"
         >
+          <LiquidSegmentIndicator
+            v-if="settings.enableLiquidSegmentIndicator"
+            :active-key="settings.followingUploaderSort"
+          />
           <button
             v-for="mode in ['updated', 'group'] as const"
             :key="mode"
             type="button"
             class="bew-segment-control__item"
-            :data-active="settings.followingUploaderSort === mode"
+            data-segment-item
+            :data-active="settings.followingUploaderSort === mode ? 'true' : undefined"
             :aria-pressed="settings.followingUploaderSort === mode"
             @click="settings.followingUploaderSort = mode"
           >
@@ -1549,7 +1592,7 @@ function getItemKey(item: VideoElement) {
           </button>
         </div>
         <!-- Search Box -->
-        <div class="bew-toolbar-controls" mb-3>
+        <div class="bew-toolbar-controls">
           <Input
             v-model="searchKeyword"
             type="text"
@@ -1715,7 +1758,7 @@ function getItemKey(item: VideoElement) {
               :disabled="!followingGroupsLoaded || groupsLoading"
               @click="groupMenuRef?.create()"
             >
-              <span class="i-mingcute:folder-add-line" aria-hidden="true" />
+              <span class="i-mingcute:new-folder-line" aria-hidden="true" />
               <span class="group-name">{{ $t('home.following_create_group') }}</span>
             </button>
           </li>
@@ -1877,9 +1920,13 @@ function getItemKey(item: VideoElement) {
       var(--bew-control-height) + var(--bew-space-4)
   );
   position: sticky;
-  top: var(--following-sidebar-top);
+  top: calc(var(--following-sidebar-top) - var(--bew-space-1));
   align-self: flex-start;
-  height: calc(100vh - var(--following-sidebar-top) - var(--bew-space-2));
+  width: calc(200px + var(--bew-space-2) * 2);
+  // 抵消内部防阴影/焦点环裁切的内边距，使侧栏内容与上方标签栏左对齐、与右侧卡片顶对齐。
+  margin: calc(var(--bew-space-1) * -1) calc(var(--bew-space-2) * -1) 0
+    calc(var(--bew-space-2) * -1);
+  height: calc(100vh - var(--following-sidebar-top) - var(--bew-space-2) + var(--bew-space-1));
   transition:
     top var(--bew-duration-moderate) var(--bew-ease-standard),
     height var(--bew-duration-moderate) var(--bew-ease-standard);
@@ -1894,9 +1941,10 @@ function getItemKey(item: VideoElement) {
 .uploader-scroll {
   display: flex;
   flex-direction: column;
+  gap: var(--bew-space-3);
   height: 100%;
   overflow: hidden;
-  padding: 0 var(--bew-space-2) var(--bew-space-2);
+  padding: var(--bew-space-1) var(--bew-space-2) var(--bew-space-2);
 
   > :not(.uploader-list) {
     flex-shrink: 0;
@@ -1908,7 +1956,6 @@ function getItemKey(item: VideoElement) {
 
 .following-display-toggle {
   width: 100%;
-  margin-bottom: var(--bew-space-3);
 
   .bew-segment-control__item {
     flex: 1;
@@ -1921,8 +1968,9 @@ function getItemKey(item: VideoElement) {
   flex: 1;
   min-height: 0;
   overflow: hidden auto;
-  // 始终预留空间，避免滚动条出现时改变侧栏内容宽度。
-  scrollbar-gutter: stable;
+  // 保持与上方切换器、搜索框左右严格对齐，并为键盘焦点环预留上下内边距。
+  margin-inline: calc(var(--bew-space-2) * -1);
+  padding: var(--bew-space-0-5) var(--bew-space-2);
   overscroll-behavior-y: contain;
 
   > li {
@@ -1933,6 +1981,7 @@ function getItemKey(item: VideoElement) {
 .uploader-group {
   display: flex;
   flex-direction: column;
+  gap: var(--bew-space-2);
 
   > .uploader-group-heading {
     flex-shrink: 0;
@@ -1957,10 +2006,6 @@ function getItemKey(item: VideoElement) {
   color: var(--bew-control-surface-muted);
   font-size: var(--bew-font-size-control);
   line-height: var(--bew-line-height-control);
-
-  &:not(:empty) {
-    margin-bottom: var(--bew-space-3);
-  }
 }
 
 .uploader-button {
@@ -1978,11 +2023,10 @@ function getItemKey(item: VideoElement) {
   line-height: var(--bew-line-height-control);
 }
 
-.uploader-group-heading,
 .group-status-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--bew-space-1);
+  gap: var(--bew-space-2);
 }
 
 .video-search-actions {
@@ -1992,18 +2036,27 @@ function getItemKey(item: VideoElement) {
   gap: var(--bew-space-2);
 }
 
+.uploader-group-heading,
 .group-retry {
   display: flex;
   align-items: center;
   gap: var(--bew-space-2);
+  box-sizing: border-box;
   min-height: var(--bew-control-height);
-  padding: var(--bew-space-2);
+  padding: var(--bew-space-2) var(--bew-space-3);
+  border: 0;
   border-radius: var(--bew-interactive-radius);
   color: var(--bew-control-surface-muted);
+  background: transparent;
+  font-family: inherit;
   font-size: var(--bew-font-size-control);
   font-weight: var(--bew-font-weight-semibold);
   line-height: var(--bew-line-height-control);
   cursor: pointer;
+  transition:
+    background-color var(--bew-duration-fast) var(--bew-ease-standard),
+    color var(--bew-duration-fast) var(--bew-ease-standard),
+    border-color var(--bew-duration-fast) var(--bew-ease-standard);
 
   &:hover:not(:disabled) {
     background: var(--bew-fill-2);
@@ -2014,13 +2067,19 @@ function getItemKey(item: VideoElement) {
     background: var(--bew-fill-3);
   }
 
+  &:focus-visible {
+    outline: 2px solid var(--bew-theme-color-auto);
+    outline-offset: var(--bew-space-0-5);
+  }
+
   &:disabled {
     cursor: default;
   }
 }
 
 .create-group-button {
-  border: 1px dashed var(--bew-border-color);
+  border: 1px dashed color-mix(in oklab, var(--bew-text-2), transparent 62%);
+  border-radius: var(--bew-interactive-radius);
 
   &:hover:not(:disabled) {
     border-color: var(--bew-theme-color);
@@ -2034,6 +2093,7 @@ function getItemKey(item: VideoElement) {
 
 .uploader-group-heading {
   width: 100%;
+  flex-wrap: nowrap;
   text-align: start;
 
   > :first-child {
@@ -2044,6 +2104,7 @@ function getItemKey(item: VideoElement) {
 
 .group-name {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2051,6 +2112,11 @@ function getItemKey(item: VideoElement) {
 
 .group-count {
   flex-shrink: 0;
+  font-size: var(--bew-font-size-caption);
+  font-weight: var(--bew-font-weight-medium);
+  line-height: var(--bew-line-height-caption);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
 }
 
 .secondary-text {

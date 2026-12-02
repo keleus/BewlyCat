@@ -78,8 +78,8 @@ const activatedRankingType = computed<RankingType>({
     activatedRankingTypeId.value = type.id
   },
 })
-const videoList = tabState.ref<RankingVideoElement[]>('videoList', [])
-const PgcList = tabState.ref<RankingPgcItem[]>('pgcList', [])
+const videoList = tabState.shallowRef<RankingVideoElement[]>('videoList', [])
+const PgcList = tabState.shallowRef<RankingPgcItem[]>('pgcList', [])
 // Allow moving sidebar up only when the Bewly top bar is enabled and auto-hidden (on scroll or on hover).
 // When the Bewly top bar is disabled (e.g. for Bilibili Evolved) or using the original top bar, keep it below the top bar.
 const shouldMoveAsideUp = computed(
@@ -214,8 +214,8 @@ function initData() {
 
   const version = ++requestVersion
   const selectionId = activatedRankingType.value.id
-  videoList.value.length = 0
-  PgcList.value.length = 0
+  videoList.value = []
+  PgcList.value = []
   requestFailed.value = false
   hasLoaded.value = false
   isLoading.value = true

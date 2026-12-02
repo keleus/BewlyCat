@@ -381,20 +381,26 @@ async function performSearch(loadMore: boolean): Promise<boolean> {
 
   const incomingSections = Array.isArray(normalizedData?.result) ? normalizedData.result : []
 
+  const appendVideoOnly = Boolean(isLoadMore && results.value && paginationMode.value === 'scroll')
+
   if (isLoadMore && results.value) {
     results.value = mergeSections(results.value, normalizedData, {
-      appendVideoOnly: paginationMode.value === 'scroll',
+      appendVideoOnly,
     })
   } else {
     results.value = normalizedData
   }
 
-  const userSection = Array.isArray(results.value?.result)
-    ? results.value.result.find((s: any) => s?.result_type === 'bili_user')
-    : undefined
-  await batchQueryUserRelations(
-    Array.isArray(userSection?.data) ? userSection.data.map((u: any) => u.mid).filter(Boolean) : [],
-  )
+  if (!appendVideoOnly) {
+    const userSection = Array.isArray(results.value?.result)
+      ? results.value.result.find((s: any) => s?.result_type === 'bili_user')
+      : undefined
+    await batchQueryUserRelations(
+      Array.isArray(userSection?.data)
+        ? userSection.data.map((u: any) => u.mid).filter(Boolean)
+        : [],
+    )
+  }
 
   const fallbackLength = incomingSections.reduce((sum: number, section: any) => {
     if (Array.isArray(section?.data)) return sum + section.data.length
@@ -428,6 +434,10 @@ function mergeSections(previous: any, incoming: any, options: { appendVideoOnly?
   const sectionMap = new Map<string, any>()
 
   prevSections.forEach((section: any) => {
+    if (options.appendVideoOnly && section?.result_type !== 'video') {
+      sectionMap.set(section.result_type, section)
+      return
+    }
     const data = Array.isArray(section?.data)
       ? dedupeSectionItems(section.result_type, [...section.data])
       : section.data
@@ -986,7 +996,8 @@ function getVideoListItemKey(item: any) {
           :request-failed="!!error"
           :request-failed-description="error || undefined"
           :show-preview="true"
-          :show-watcher-later="true"
+          :show-watch-later="true"
+          :always-recycle-cards="paginationMode === 'scroll'"
           :empty-description="error ? undefined : t('common.no_data')"
           :show-loading-more-skeleton="false"
           :show-load-more-indicator="paginationMode === 'scroll' && videoList.length > 0 && hasMore"

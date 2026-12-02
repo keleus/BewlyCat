@@ -22,11 +22,12 @@ const { confirm: showConfirmDialog } = useConfirmDialog()
 
 const isLoading = ref<boolean>()
 const noMoreContent = ref<boolean>(false)
-const historyList = reactive<Array<HistoryItem>>([])
+const historyList = shallowRef<Array<HistoryItem>>([])
 const currentPageNum = ref<number>(1)
 const keyword = ref<string>()
 let activeKeyword = ''
 let requestVersion = 0
+let hasFilledViewport = false
 let disposed = false
 const historyStatus = ref<boolean>()
 const { handlePageRefresh, handleReachBottom, haveScrollbar } = useBewlyApp()
@@ -90,10 +91,10 @@ function transformHistoryItem(item: HistoryItem): Video {
 }
 
 const historyGroups = computed(() => {
-  if (historyLayout.value !== 'grid') return [{ date: 'list', items: historyList }]
+  if (historyLayout.value !== 'grid') return [{ date: 'list', items: historyList.value }]
 
   const groups = new Map<string, HistoryItem[]>()
-  for (const item of historyList) {
+  for (const item of historyList.value) {
     const date = formatDate(new Date(item.view_at * 1000), 'YYYY-MM-DD')
     const items = groups.get(date)
     if (items) items.push(item)
@@ -105,12 +106,13 @@ const historyGroups = computed(() => {
 watch(
   historyLayout,
   async () => {
+    hasFilledViewport = false
     await nextTick()
     if (
       getCSRF() &&
       !isLoading.value &&
       !noMoreContent.value &&
-      historyList.length &&
+      historyList.value.length &&
       !(await haveScrollbar())
     ) {
       void loadHistory()
@@ -154,15 +156,22 @@ async function loadHistory(): Promise<void> {
         ? await api.history.searchHistoryList({ pn: currentPageNum.value, keyword: searchKeyword })
         : await api.history.getHistoryList({
             type: 'all',
-            view_at: historyList.at(-1)?.view_at ?? 0,
+            view_at: historyList.value.at(-1)?.view_at ?? 0,
           })
       if (version !== requestVersion || res.code !== 0) return
 
-      historyList.push(...(res.data.list as HistoryItem[]))
+      const incomingItems = res.data.list as HistoryItem[]
+      if (incomingItems.length > 0) {
+        historyList.value = [...historyList.value, ...incomingItems]
+      }
       // 成功后再推进页码，失败重试仍请求同一页。
       if (searchKeyword) currentPageNum.value++
-      noMoreContent.value = res.data.list.length < 20
-      if (noMoreContent.value || (await haveScrollbar())) return
+      noMoreContent.value = incomingItems.length < 20
+      if (noMoreContent.value || hasFilledViewport) return
+      if (await haveScrollbar()) {
+        hasFilledViewport = true
+        return
+      }
     }
   } catch (error) {
     if (version === requestVersion) console.error('加载历史记录失败:', error)
@@ -173,8 +182,9 @@ async function loadHistory(): Promise<void> {
 
 function resetHistory() {
   requestVersion++
+  hasFilledViewport = false
   isLoading.value = false
-  historyList.length = 0
+  historyList.value = []
   currentPageNum.value = 1
   noMoreContent.value = false
   void loadHistory()
@@ -194,8 +204,11 @@ function deleteHistoryItem(historyItem: HistoryItem) {
     })
     .then((res) => {
       if (res.code === 0) {
-        const index = historyList.indexOf(historyItem)
-        if (index !== -1) historyList.splice(index, 1)
+        const index = historyList.value.indexOf(historyItem)
+        if (index !== -1) {
+          historyList.value = historyList.value.filter((_, i) => i !== index)
+          hasFilledViewport = false
+        }
       }
     })
 }
@@ -233,10 +246,11 @@ function clearAllHistory() {
     .then((res) => {
       if (res.code === 0) {
         requestVersion++
+        hasFilledViewport = false
         isLoading.value = false
         noMoreContent.value = true
         currentPageNum.value = 1
-        historyList.length = 0
+        historyList.value = []
       }
     })
 }
@@ -320,6 +334,7 @@ function jumpToLoginPage() {
             :more-btn="false"
             hide-watched-badge
             disable-content-visibility
+            always-recycle-cards
             cover-top-left-always-visible
           >
             <template #coverTopLeft="{ item }">
@@ -565,9 +580,7 @@ function jumpToLoginPage() {
       <Empty v-if="noMoreContent" class="py-4" :description="$t('common.no_more_content')" />
 
       <!-- loading -->
-      <Transition name="fade">
-        <loading v-if="isLoading && historyList.length !== 0 && !noMoreContent" m="-t-4" />
-      </Transition>
+      <loading v-if="isLoading && historyList.length !== 0 && !noMoreContent" m="-t-4" />
     </main>
 
     <aside relative w="full md:40% lg:30% xl:25%" order="1 md:2 lg:2">

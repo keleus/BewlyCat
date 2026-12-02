@@ -68,7 +68,7 @@ function openMoreMenu(item: VideoItem, event: MouseEvent) {
 
 const isLoading = ref<boolean>()
 const noMoreContent = ref<boolean>()
-const currentWatchLaterList = ref<VideoItem[]>([])
+const currentWatchLaterList = shallowRef<VideoItem[]>([])
 const watchLaterCount = ref<number>(0)
 const { handlePageRefresh, handleReachBottom, haveScrollbar } = useBewlyApp()
 const pageSize = ref<number>(20)
@@ -81,6 +81,7 @@ type RemoveStatus = 'removing' | 'removed' | 'restoring'
 const removeStatuses = reactive(new Map<number, RemoveStatus>())
 let consumedCount = 0
 let requestVersion = 0
+let hasFilledViewport = false
 let disposed = false
 
 const layoutIcons = computed<
@@ -117,10 +118,11 @@ onBeforeUnmount(() => {
 
 async function initData() {
   requestVersion++
+  hasFilledViewport = false
   moreMenuItem.value = null
   isLoading.value = false
   noMoreContent.value = false
-  currentWatchLaterList.value.length = 0
+  currentWatchLaterList.value = []
   removeStatuses.clear()
   consumedCount = 0
   await getWatchLaterListByPage()
@@ -153,6 +155,7 @@ function handleListReachBottom() {
 watch(
   watchLaterLayout,
   (layout) => {
+    hasFilledViewport = false
     moreMenuItem.value = null
     handleReachBottom.value = layout === 'list' ? handleListReachBottom : undefined
   },
@@ -187,12 +190,17 @@ async function getWatchLaterListByPage() {
       noMoreContent.value = res.data.list.length < pageSize.value
       consumedCount = Math.max(consumedCount, (page - 1) * pageSize.value + res.data.list.length)
       const existingIds = new Set(currentWatchLaterList.value.map((video) => video.aid))
-      currentWatchLaterList.value.push(
-        ...res.data.list.filter((video) => !existingIds.has(video.aid)),
-      )
+      const addedItems = res.data.list.filter((video) => !existingIds.has(video.aid))
+      if (addedItems.length > 0) {
+        currentWatchLaterList.value = [...currentWatchLaterList.value, ...addedItems]
+      }
 
-      // 保持加载锁直到填满视口，避免递归被 isLoading 拦截或重入。
-      if (noMoreContent.value || (await haveScrollbar())) return
+      // 保持加载锁直到填满视口，避免递归被 isLoading 拦截或重入；已填满后直接返回避免重复布局测量。
+      if (noMoreContent.value || hasFilledViewport) return
+      if (await haveScrollbar()) {
+        hasFilledViewport = true
+        return
+      }
     }
   } catch (error) {
     if (version === requestVersion) console.error('加载稍后再看失败:', error)
@@ -216,8 +224,14 @@ async function deleteWatchLaterItem(aid: number, keepCard = false): Promise<bool
       // 请求期间其他删除或刷新可能改变下标，按视频标识查找当前条目。
       const index = currentWatchLaterList.value.findIndex((video) => video.aid === aid)
       if (index !== -1) {
-        if (keepCard) removeStatuses.set(aid, 'removed')
-        else currentWatchLaterList.value.splice(index, 1)
+        if (keepCard) {
+          removeStatuses.set(aid, 'removed')
+        } else {
+          currentWatchLaterList.value = currentWatchLaterList.value.filter(
+            (video) => video.aid !== aid,
+          )
+          hasFilledViewport = false
+        }
         watchLaterCount.value = Math.max(0, watchLaterCount.value - 1)
         consumedCount = Math.max(0, consumedCount - 1)
       }
@@ -274,8 +288,11 @@ async function restoreWatchLater(item: VideoItem) {
 function dismissRemovedItem(item: VideoItem) {
   if (removeStatuses.get(item.aid) !== 'removed') return
 
-  const index = currentWatchLaterList.value.findIndex((video) => video.aid === item.aid)
-  if (index !== -1) currentWatchLaterList.value.splice(index, 1)
+  const next = currentWatchLaterList.value.filter((video) => video.aid !== item.aid)
+  if (next.length !== currentWatchLaterList.value.length) {
+    currentWatchLaterList.value = next
+    hasFilledViewport = false
+  }
   removeStatuses.delete(item.aid)
 }
 
@@ -451,6 +468,7 @@ function getItemKey(item: VideoItem) {
           :transform-item="transformWatchLaterItem"
           :get-item-key="getItemKey"
           grid-layout="adaptive"
+          always-recycle-cards
           :loading="isLoading"
           :no-more-content="noMoreContent"
           :show-watch-later="false"

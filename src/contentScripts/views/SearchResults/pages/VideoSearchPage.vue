@@ -327,6 +327,7 @@ function getVideoKey(video: any) {
         :show-load-more-indicator="
           paginationMode === 'scroll' && (results?.length || 0) > 0 && hasMore
         "
+        :always-recycle-cards="paginationMode === 'scroll'"
         enable-row-padding
         show-preview
         @load-more="handleLoadMore"

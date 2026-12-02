@@ -40,7 +40,7 @@ tabState.capture(
   'activatedSeriesNumber',
   () => activatedSeries.value?.number ?? restoredSeriesNumber,
 )
-const videoList = tabState.ref<VideoElement[]>('videoList', [])
+const videoList = tabState.shallowRef<VideoElement[]>('videoList', [])
 const noMoreContent = tabState.ref<boolean>('noMoreContent', true) // 每周必看没有分页
 const requestFailed = tabState.ref<boolean>('requestFailed', false)
 const errorReportSource: ApiErrorReportSource = {
@@ -146,7 +146,7 @@ async function initData(preferredSeriesNumber?: number) {
   emit('beforeLoading')
   isLoading.value = true
   const version = ++requestVersion
-  videoList.value.length = 0
+  videoList.value = []
   seriesList.value.length = 0
   activatedSeries.value = null
   requestFailed.value = false
@@ -236,7 +236,7 @@ async function getSeriesOne() {
   isLoading.value = true
   hasLoaded.value = false
   requestFailed.value = false
-  videoList.value.length = 0
+  videoList.value = []
   try {
     const loaded = await fetchSeriesOne(version, selectedNumber)
     if (isRequestCurrent(version, selectedNumber)) {
