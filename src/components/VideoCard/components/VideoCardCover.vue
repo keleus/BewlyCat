@@ -90,6 +90,7 @@ let activePreviewIdentity = ''
 let canSavePreviewTime = false
 const isActive = ref(true)
 const isCoverHovered = ref(false)
+const isCoverImageLoaded = ref(false)
 // 仅在首次悬停或聚焦封面后挂载稍后再看等交互浮层，减少每张常驻卡片的组件实例与 DOM 节点数。
 const hasActivatedCoverOverlay = ref(false)
 const isLoadingStream = ref<boolean>(false)
@@ -433,6 +434,23 @@ function handleCoverFocusIn() {
   hasActivatedCoverOverlay.value = true
 }
 
+function handleCoverImageLoaded() {
+  isCoverImageLoaded.value = true
+  emit('imageLoaded')
+}
+
+function handleCoverImageError() {
+  isCoverImageLoaded.value = true
+}
+
+watch(
+  () => [props.skeleton, props.coverImageUrl] as const,
+  ([skeleton, url]) => {
+    isCoverImageLoaded.value = !skeleton && !url
+  },
+  { immediate: true },
+)
+
 watch(
   () => props.isHover,
   (hovered) => {
@@ -467,15 +485,8 @@ watch(previewIdentity, () => {
     @mouseleave="isCoverHovered = false"
     @focusin="handleCoverFocusIn"
   >
-    <!-- Skeleton mode -->
-    <div
-      v-if="skeleton"
-      w-full
-      h-full
-      bg="$bew-skeleton"
-      rounded="$bew-media-radius"
-      style="aspect-ratio: 16 / 9"
-    />
+    <!-- Skeleton mode（外层容器已提供单层 $bew-skeleton 背景，避免半透明背景双层叠加产生明暗跳变） -->
+    <div v-if="skeleton" w-full h-full rounded="$bew-media-radius" style="aspect-ratio: 16 / 9" />
 
     <!-- Normal mode -->
     <template v-else>
@@ -483,8 +494,9 @@ watch(previewIdentity, () => {
       <LazyPicture
         :src="coverImageUrl"
         loading="lazy"
-        :show-skeleton="true"
-        @loaded="emit('imageLoaded')"
+        :show-skeleton="false"
+        @loaded="handleCoverImageLoaded"
+        @error="handleCoverImageError"
       />
 
       <div
@@ -756,7 +768,7 @@ watch(previewIdentity, () => {
           v-if="layout !== 'old' && hasCoverStats"
           class="video-card-cover-stats video-card-stats"
           :class="{
-            'video-card-cover-stats--hidden': shouldHideCoverStats,
+            'video-card-cover-stats--hidden': shouldHideCoverStats || !isCoverImageLoaded,
           }"
         >
           <div class="video-card-cover-stats__items">

@@ -1570,6 +1570,7 @@ function getUniqueKey(item: T, index: number): string | number {
           skeleton
           :type="skeletonItem.type"
           :horizontal="isHorizontal"
+          :more-btn="moreBtn"
           :hide-author="hideAuthor"
           :hide-watched-badge="hideWatchedBadge"
           :disable-content-visibility="disableContentVisibility || recycleCards"

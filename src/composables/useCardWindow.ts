@@ -437,14 +437,17 @@ export function useCardWindow(options: {
 
     syncLoadingRange(offset, height, count, columns, container)
 
-    // 仅追加尾部数据且当前窗口仍安全覆盖视口时，保留现有挂载起止行，避免追加页时顺带重排上方行。
-    const keepExistingWindowOnAppend =
+    // 仅追加尾部数据且视口上方挂载边界仍稳定时，保留现有顶部起点（必要时仅向下扩展尾部），
+    // 避免尾部骨架切换为真实卡片的同一帧顺带卸载上方行并改动顶部 spacer。
+    const keepTopStableOnAppend =
       appendOnly &&
       options.enabled.value &&
       !restoring &&
       !pendingAnchor &&
-      coversRequired &&
-      topSpacerUnchanged
+      hasMountedWindow &&
+      !isMountedCollapsed &&
+      topSpacerUnchanged &&
+      (requiredEnd <= requiredStart || mountedWindowStartRow <= requiredStart)
     const [targetStart, targetEnd] = options.enabled.value
       ? rowRangeForBand(
           offset - height * RENDER_SCREENS.before,
@@ -456,9 +459,9 @@ export function useCardWindow(options: {
     let start = targetStart
     let end = targetEnd
     let deferredTrim = false
-    if (keepExistingWindowOnAppend) {
+    if (keepTopStableOnAppend) {
       start = mountedWindowStartRow
-      end = mountedWindowEndRow
+      end = coversRequired ? mountedWindowEndRow : Math.max(mountedWindowEndRow, targetEnd)
       deferredTrim = start !== targetStart || end !== targetEnd
     } else if (
       fromScroll &&

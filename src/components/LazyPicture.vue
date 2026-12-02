@@ -52,6 +52,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   loaded: []
+  error: []
 }>()
 
 const pictureRef = ref<HTMLElement>()
@@ -59,6 +60,7 @@ const imageElRef = ref<HTMLImageElement | null>(null)
 const isActive = ref(true)
 const isLoaded = ref(false)
 const skipRevealTransition = ref(hasLoadedPicture(props.src))
+let loadGeneration = 0
 
 function bindImageEl(el: Element | { $el?: unknown } | null) {
   const raw = el && typeof el === 'object' && '$el' in el ? el.$el : el
@@ -95,18 +97,36 @@ function checkAlreadyCompleted() {
 function handleImageLoad(event: Event) {
   const image = event.currentTarget
   if (!(image instanceof HTMLImageElement) || image !== imageElRef.value) return
-  if (image.naturalWidth > 0) markLoaded(false)
+  if (image.naturalWidth <= 0) return
+
+  // decoding="async" 下 load 早于位图异步解码完成触发；先等 decode() 就绪再淡入，避免封面闪白或跳帧。
+  const generation = ++loadGeneration
+  if (typeof image.decode === 'function') {
+    void image
+      .decode()
+      .catch(() => {})
+      .finally(() => {
+        if (!isActive.value || generation !== loadGeneration || imageElRef.value !== image) return
+        markLoaded(false)
+      })
+    return
+  }
+
+  markLoaded(false)
 }
 
 function handleImageError(event: Event) {
   const image = event.currentTarget
   if (!(image instanceof HTMLImageElement) || image !== imageElRef.value) return
+  loadGeneration++
   isLoaded.value = false
+  emit('error')
 }
 
 watch(
   () => props.src,
   (newSrc, oldSrc) => {
+    loadGeneration++
     if (oldSrc && oldSrc !== newSrc) forgetLoadedPicture(oldSrc)
     skipRevealTransition.value = hasLoadedPicture(newSrc)
     isLoaded.value = false
@@ -119,6 +139,7 @@ onMounted(() => {
 })
 
 onActivated(() => {
+  loadGeneration++
   isActive.value = true
   skipRevealTransition.value = hasLoadedPicture(props.src)
   isLoaded.value = false
@@ -126,12 +147,14 @@ onActivated(() => {
 })
 
 onDeactivated(() => {
+  loadGeneration++
   isActive.value = false
   detachImageElement()
   isLoaded.value = false
 })
 
 onBeforeUnmount(() => {
+  loadGeneration++
   isActive.value = false
   detachImageElement()
 })
