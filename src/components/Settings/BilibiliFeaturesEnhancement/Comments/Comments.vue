@@ -16,6 +16,7 @@ import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
 import SettingsSearchContainer from '../../components/SettingsSearchContainer.vue'
 import SettingsToggleTag from '../../components/SettingsToggleTag.vue'
 import CommentAiFilterSettings from './CommentAiFilterSettings.vue'
+import CommentStaticFilterSettings from './CommentStaticFilterSettings.vue'
 
 const { t } = useI18n()
 
@@ -184,6 +185,8 @@ const commentReplyPaginationModeOptions = computed<
       <Radio v-model="settings.imageViewerCloseAtBottom" />
     </SettingsItem>
   </SettingsItemGroup>
+
+  <CommentStaticFilterSettings />
 
   <CommentAiFilterSettings />
 </template>

@@ -1374,6 +1374,40 @@ settings:
   hide_comment_image_scrollbar_desc: Prevent the page scrollbar from appearing beside the preview overlay.
   image_viewer_close_at_bottom: Move the image viewer close button to the bottom center
   image_viewer_close_at_bottom_desc: Applies to comment and moments image viewers.
+  comment_static_filter:
+    group_title: Static Comment Filter
+    group_desc: Filter comments locally with built-in rules, keywords, or regular expressions with zero network requests on native Bilibili pages and Bewly Moments.
+    enable: Enable static comment filter
+    enable_desc: Instantly collapse, mark, or hide matching comments locally. When AI comment filter is also enabled, statically matched comments skip AI requests.
+    include_replies: Include nested replies
+    include_replies_desc: Also apply static rules to expanded sub-replies.
+    display_mode:
+      title: Matched comment display mode
+      desc: Choose how comments matched by static rules are presented.
+    presets:
+      title: Built-in static rules
+      desc: Zero-cost local rules you can toggle individually (always skips comments from the uploader).
+      pure_mention: "Mention-only ({'@'} users)"
+      pure_mention_desc: "Filter comments that only {'@'} other users (with optional emotes or punctuation)"
+      pure_emote: Emotes / symbols only
+      pure_emote_desc: Filter comments containing only Bilibili emotes, emojis, or repeated punctuation
+      check_in_spam: Check-in / repeated digits
+      check_in_spam_desc: Filter "first", sofa, check-in filler, or repeated-digit spam
+    rules: Custom keyword / regex rules
+    rules_desc: 'One rule per line: plain text matches case-insensitively; /pattern/ or /pattern/i matches by RegExp; prefix with author: to match the commenter name.'
+    rules_placeholder: |-
+      One rule per line, e.g.:
+      /^({'@'}\S+\s*)+$/
+      /free\s+gift/i
+      author:bot
+    rules_active_count: '{count} custom rule(s) active'
+    rule_error_line: 'Invalid regex on line {line}: {error}'
+    test_rule: Rule tester
+    test_rule_desc: Enter a sample comment to test your current built-in and custom rules locally.
+    test_text_placeholder: "Sample comment text (e.g. {'@'}friend or [doge])"
+    test_author_placeholder: Sample author name (optional)
+    test_matched: 'Matched: {category} · {reason}'
+    test_not_matched: No static filter rules matched
   comment_ai_filter:
     group_title: AI Comment Filter
     group_desc: Batch-evaluate visible comments with Bilibili's built-in free Index-Translate endpoint on native Bilibili pages and Bewly Moments.
@@ -2198,3 +2232,11 @@ inject:
   ai_filter_item_passed: 'AI checked: looks fine'
   ai_filter_item_flagged: Flagged as low quality by AI
   ai_filter_item_error: AI analysis failed, click to retry
+  static_filter_label: Static Filter
+  static_filter_paused: Static Filter Paused
+  comment_filter_label: Comment Filter
+  comment_filter_paused: Comment Filter Paused
+  static_filter_badge: Filtered
+  static_filter_badge_with_category: 'Filtered · {category}'
+  static_filter_default_reason: Matched local filter rule
+  static_filter_item_flagged: Matched local static filter rule

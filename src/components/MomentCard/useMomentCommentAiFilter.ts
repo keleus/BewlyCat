@@ -2,7 +2,11 @@ import type { Ref } from 'vue'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 
 import { settings } from '~/logic'
-import type { CommentAiFilterInputItem, CommentAiFilterVerdict } from '~/utils/commentAiFilter'
+import type {
+  CommentAiFilterDisplayMode,
+  CommentAiFilterInputItem,
+  CommentAiFilterVerdict,
+} from '~/utils/commentAiFilter'
 import { normalizeCommentTextForAiFilter } from '~/utils/commentAiFilter'
 import {
   classifyCommentsBatch,
@@ -10,6 +14,7 @@ import {
   getCachedCommentVerdict,
   getCommentAiFilterConfigFingerprint,
 } from '~/utils/commentAiFilterClient'
+import { compileCommentStaticFilter, matchStaticCommentFilter } from '~/utils/commentStaticFilter'
 
 import type { CommentPreviewState, PreviewComment } from './commentPreview'
 import type { DisplayMoment } from './types'
@@ -25,12 +30,24 @@ export function useMomentCommentAiFilter(
   state: CommentPreviewState,
   scrollerRef?: Ref<HTMLElement | undefined>,
 ) {
-  const enabled = computed(
+  const aiEnabled = computed(
     () => settings.value.enableCommentEnhancements && settings.value.enableCommentAiFilter,
   )
+  const staticEnabled = computed(
+    () => settings.value.enableCommentEnhancements && settings.value.enableCommentStaticFilter,
+  )
+  const enabled = computed(() => aiEnabled.value || staticEnabled.value)
   const displayMode = computed(() => settings.value.commentAiFilterDisplayMode)
+  const staticDisplayMode = computed(() => settings.value.commentStaticFilterDisplayMode)
   const autoScan = computed(() => settings.value.commentAiFilterAutoScan)
   const includeReplies = computed(() => settings.value.commentAiFilterIncludeReplies)
+  const staticIncludeReplies = computed(() => settings.value.commentStaticFilterIncludeReplies)
+  const compiledStaticFilter = computed(() =>
+    compileCommentStaticFilter(
+      settings.value.commentStaticFilterPresets,
+      settings.value.commentStaticFilterRules,
+    ),
+  )
 
   const paused = ref(false)
   const scanning = ref(false)
@@ -60,7 +77,7 @@ export function useMomentCommentAiFilter(
     if (
       !scroller ||
       !state.expanded ||
-      !enabled.value ||
+      !aiEnabled.value ||
       typeof IntersectionObserver === 'undefined'
     ) {
       disconnectObserver()
@@ -99,7 +116,40 @@ export function useMomentCommentAiFilter(
     return visibleIds.has(id)
   }
 
+  const staticVerdicts = computed<Map<string, CommentAiFilterVerdict>>(() => {
+    const map = new Map<string, CommentAiFilterVerdict>()
+    if (!staticEnabled.value || !compiledStaticFilter.value.hasAnyRule) return map
+
+    const checkComment = (comment: PreviewComment, isReply: boolean) => {
+      if (!comment.id || map.has(comment.id)) return
+      const text = extractCommentText(comment)
+      const hit = matchStaticCommentFilter(
+        {
+          id: comment.id,
+          author: comment.author || undefined,
+          text,
+          isReply,
+          isUp: Boolean(moment.author.mid && comment.mid && moment.author.mid === comment.mid),
+          hasPictures: comment.pictures.length > 0,
+        },
+        compiledStaticFilter.value,
+      )
+      if (hit) map.set(comment.id, hit)
+    }
+
+    for (const root of state.comments) {
+      checkComment(root, false)
+      if (staticIncludeReplies.value) {
+        const replies = root.repliesExpanded && root.replyPage > 0 ? root.replies : root.hotReplies
+        for (const reply of replies) checkComment(reply, true)
+      }
+    }
+
+    return map
+  })
+
   const eligibleComments = computed<CommentAiFilterInputItem[]>(() => {
+    if (!aiEnabled.value) return []
     const items: CommentAiFilterInputItem[] = []
     const seen = new Set<string>()
 
@@ -134,19 +184,31 @@ export function useMomentCommentAiFilter(
 
   const unscannedComments = computed(() =>
     eligibleComments.value.filter(
-      (item) => isCommentVisible(item.id) && !verdicts.has(item.id) && !inFlightIds.has(item.id),
+      (item) =>
+        isCommentVisible(item.id) &&
+        !dismissedIds.has(item.id) &&
+        !staticVerdicts.value.has(item.id) &&
+        !verdicts.has(item.id) &&
+        !inFlightIds.has(item.id),
     ),
   )
 
   const flaggedCount = computed(() => {
     if (!enabled.value || paused.value) return 0
 
-    let count = 0
-    for (const item of eligibleComments.value) {
-      if (dismissedIds.has(item.id)) continue
-      if (verdicts.get(item.id)?.lowQuality) count += 1
+    const flaggedIds = new Set<string>()
+    if (staticEnabled.value) {
+      for (const id of staticVerdicts.value.keys()) {
+        if (!dismissedIds.has(id)) flaggedIds.add(id)
+      }
     }
-    return count
+    if (aiEnabled.value) {
+      for (const item of eligibleComments.value) {
+        if (dismissedIds.has(item.id)) continue
+        if (verdicts.get(item.id)?.lowQuality) flaggedIds.add(item.id)
+      }
+    }
+    return flaggedIds.size
   })
 
   function hydrateFromCache(items: CommentAiFilterInputItem[]) {
@@ -168,7 +230,9 @@ export function useMomentCommentAiFilter(
     commentId: string,
   ): 'analyzing' | 'passed' | 'flagged' | 'error' | null {
     if (!enabled.value || paused.value) return null
-    if (dismissedIds.has(commentId)) return 'passed'
+    if (dismissedIds.has(commentId)) return aiEnabled.value ? 'passed' : null
+    if (staticEnabled.value && staticVerdicts.value.has(commentId)) return 'flagged'
+    if (!aiEnabled.value) return null
     if (inFlightIds.has(commentId)) return 'analyzing'
     const verdict = verdicts.get(commentId)
     if (verdict) return verdict.lowQuality ? 'flagged' : 'passed'
@@ -181,7 +245,8 @@ export function useMomentCommentAiFilter(
   }
 
   async function retryComment(commentId: string) {
-    if (!enabled.value || paused.value) return
+    if (!aiEnabled.value || paused.value) return
+    if (dismissedIds.has(commentId) || staticVerdicts.value.has(commentId)) return
     const target = eligibleComments.value.find((item) => item.id === commentId)
     if (!target || inFlightIds.has(commentId)) return
 
@@ -215,18 +280,29 @@ export function useMomentCommentAiFilter(
 
   function getFlaggedVerdict(commentId: string): CommentAiFilterVerdict | undefined {
     if (!enabled.value || paused.value || dismissedIds.has(commentId)) return undefined
+    if (staticEnabled.value) {
+      const staticHit = staticVerdicts.value.get(commentId)
+      if (staticHit) return staticHit
+    }
+    if (!aiEnabled.value) return undefined
     const verdict = verdicts.get(commentId)
     return verdict?.lowQuality ? verdict : undefined
   }
 
+  function getEffectiveDisplayMode(commentId: string): CommentAiFilterDisplayMode {
+    return getFlaggedVerdict(commentId)?.source === 'static'
+      ? staticDisplayMode.value
+      : displayMode.value
+  }
+
   function isCommentHidden(commentId: string): boolean {
-    return Boolean(getFlaggedVerdict(commentId)) && displayMode.value === 'hide'
+    return Boolean(getFlaggedVerdict(commentId)) && getEffectiveDisplayMode(commentId) === 'hide'
   }
 
   function isCommentCollapsed(commentId: string): boolean {
     return (
       Boolean(getFlaggedVerdict(commentId)) &&
-      displayMode.value === 'collapse' &&
+      getEffectiveDisplayMode(commentId) === 'collapse' &&
       !expandedIds.has(commentId)
     )
   }
@@ -245,7 +321,7 @@ export function useMomentCommentAiFilter(
   }
 
   async function scanNow(forceRescan = false) {
-    if (!enabled.value) return
+    if (!aiEnabled.value) return
     paused.value = false
     error.value = ''
 
@@ -260,7 +336,9 @@ export function useMomentCommentAiFilter(
       hydrateFromCache(eligibleComments.value)
     }
 
-    const visibleTargets = eligibleComments.value.filter((item) => isCommentVisible(item.id))
+    const visibleTargets = eligibleComments.value.filter(
+      (item) => isCommentVisible(item.id) && !staticVerdicts.value.has(item.id),
+    )
     const targets = forceRescan ? visibleTargets : [...unscannedComments.value]
     if (!targets.length) return
 
@@ -317,19 +395,19 @@ export function useMomentCommentAiFilter(
 
   function togglePaused() {
     paused.value = !paused.value
-    if (!paused.value && autoScan.value) void scanNow(false)
+    if (!paused.value && aiEnabled.value && autoScan.value) void scanNow(false)
   }
 
   function scheduleAutoScan() {
     clearTimeout(debounceTimer)
-    if (!state.expanded || !enabled.value || paused.value || !autoScan.value) return
+    if (!state.expanded || !aiEnabled.value || paused.value || !autoScan.value) return
 
     hydrateFromCache(eligibleComments.value)
     if (!unscannedComments.value.length) return
 
     debounceTimer = setTimeout(() => {
       debounceTimer = undefined
-      if (state.expanded && enabled.value && !paused.value && autoScan.value) void scanNow(false)
+      if (state.expanded && aiEnabled.value && !paused.value && autoScan.value) void scanNow(false)
     }, AUTO_SCAN_DEBOUNCE_MS)
   }
 
@@ -345,7 +423,7 @@ export function useMomentCommentAiFilter(
   watch(
     () => [
       state.expanded,
-      enabled.value,
+      aiEnabled.value,
       scrollerRef?.value,
       eligibleComments.value.map((item) => item.id).join(','),
     ],
@@ -358,7 +436,7 @@ export function useMomentCommentAiFilter(
   watch(
     () => [
       state.expanded,
-      enabled.value,
+      aiEnabled.value,
       paused.value,
       autoScan.value,
       unscannedComments.value.map((item) => item.id).join(','),
@@ -376,8 +454,11 @@ export function useMomentCommentAiFilter(
   })
 
   return {
+    aiEnabled,
+    staticEnabled,
     enabled,
     displayMode,
+    staticDisplayMode,
     autoScan,
     paused,
     scanning,
@@ -389,6 +470,7 @@ export function useMomentCommentAiFilter(
     getCommentError,
     retryComment,
     getFlaggedVerdict,
+    getEffectiveDisplayMode,
     isCommentHidden,
     isCommentCollapsed,
     isCommentExpanded,

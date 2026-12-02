@@ -1265,6 +1265,40 @@ settings:
   hide_comment_image_scrollbar_desc: 避免頁面滾動條顯示在預覽遮罩右側。
   image_viewer_close_at_bottom: 圖片檢視器關閉按鈕置於底部居中
   image_viewer_close_at_bottom_desc: 作用於評論區和動態圖片檢視器。
+  comment_static_filter:
+    group_title: 靜態評論過濾
+    group_desc: 在本機依內建規則、關鍵字或正規表示式過濾評論，無需網路請求，支援原站評論區與 Bewly 動態評論區。
+    enable: 啟用靜態評論過濾
+    enable_desc: 開啟後在本機即時依下方內建規則及自訂關鍵字／正規表示式屏蔽或隱藏評論；若同時開啟 AI 評論過濾，命中的評論將跳過 AI 請求。
+    include_replies: 包含樓中樓子回覆
+    include_replies_desc: 一併對展開的樓中樓子回覆套用靜態規則過濾。
+    display_mode:
+      title: 命中評論顯示方式
+      desc: 選擇命中靜態過濾規則後的評論呈現方式。
+    presets:
+      title: 內建靜態規則
+      desc: 零開銷本機快速規則，可按需開關（均自動跳過 UP 主本人評論）。
+      pure_mention: "僅 {'@'} 他人"
+      pure_mention_desc: "過濾僅 {'@'} 好友（含純表情／標點）、不含實質文字的評論"
+      pure_emote: 純表情 / 純符號
+      pure_emote_desc: 過濾僅包含 B 站表情、Emoji 或無意義重複符號的評論
+      check_in_spam: 打卡搶頭香 / 純數字洗版
+      check_in_spam_desc: 過濾第一、沙發、前排、打卡、簽到或連續重複數字等水評
+    rules: 自訂關鍵字 / 正規表示式規則
+    rules_desc: '每行一條：純文字忽略大小寫包含比對；使用 /正規/ 或 /正規/i 進行正規比對；以 author: 開頭可依評論作者暱稱比對。'
+    rules_placeholder: |-
+      每行一條規則，例如：
+      /^({'@'}\S+\s*)+$/
+      /加[v微]/i
+      author:大肥魚
+    rules_active_count: '已生效 {count} 條自訂規則'
+    rule_error_line: '第 {line} 行正規表示式無效：{error}'
+    test_rule: 規則測試
+    test_rule_desc: 輸入範例評論即時測試目前內建規則與自訂規則是否命中。
+    test_text_placeholder: "輸入範例評論內容（如 {'@'}好友 或 [doge]）"
+    test_author_placeholder: 範例作者暱稱（選填）
+    test_matched: '已命中：{category} · {reason}'
+    test_not_matched: 未命中目前靜態過濾規則
   comment_ai_filter:
     group_title: AI 評論過濾
     group_desc: 使用 B 站內建免費 Index-Translate 介面批次偵測並標記評論區中的低品質評論，支援原站評論區與 Bewly 動態評論區。
@@ -2135,3 +2169,11 @@ inject:
   ai_filter_item_passed: AI 已分析：正常評論
   ai_filter_item_flagged: AI 已標記為低品質評論
   ai_filter_item_error: AI 分析失敗，點擊重試
+  static_filter_label: 靜態過濾
+  static_filter_paused: 靜態過濾已暫停
+  comment_filter_label: 評論過濾
+  comment_filter_paused: 評論過濾已暫停
+  static_filter_badge: 規則過濾
+  static_filter_badge_with_category: '規則過濾 · {category}'
+  static_filter_default_reason: 命中本機過濾規則
+  static_filter_item_flagged: 命中本機靜態過濾規則

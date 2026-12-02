@@ -94,12 +94,60 @@ const groups = computed(() =>
     }),
 )
 
+const filterToolbarLabel = computed(() => {
+  const hasAi = aiFilter.aiEnabled.value
+  const hasStatic = aiFilter.staticEnabled.value
+  if (aiFilter.paused.value) {
+    if (hasAi && hasStatic) return t('inject.comment_filter_paused')
+    return hasAi ? t('inject.ai_filter_paused') : t('inject.static_filter_paused')
+  }
+  if (hasAi && !aiFilter.scanning.value && aiFilter.error.value) return t('inject.ai_filter_retry')
+  if (hasAi && hasStatic) return t('inject.comment_filter_label')
+  return hasAi ? t('inject.ai_filter_label') : t('inject.static_filter_label')
+})
+
+function getFilterBannerTag(commentId: string): string {
+  const verdict = aiFilter.getFlaggedVerdict(commentId)
+  const isStatic = verdict?.source === 'static'
+  if (verdict?.category) {
+    return t(
+      isStatic
+        ? 'inject.static_filter_badge_with_category'
+        : 'inject.ai_filter_badge_with_category',
+      { category: verdict.category },
+    )
+  }
+  return t(isStatic ? 'inject.static_filter_badge' : 'inject.ai_filter_badge')
+}
+
+function getFilterBannerReason(commentId: string): string {
+  const verdict = aiFilter.getFlaggedVerdict(commentId)
+  const isStatic = verdict?.source === 'static'
+  return (
+    verdict?.reason ||
+    t(isStatic ? 'inject.static_filter_default_reason' : 'inject.ai_filter_default_reason')
+  )
+}
+
+function getCommentFilterStatusLabel(commentId: string): string {
+  const status = aiFilter.getCommentAiStatus(commentId)
+  if (status === 'flagged' && aiFilter.getFlaggedVerdict(commentId)?.source === 'static')
+    return t('inject.static_filter_item_flagged')
+  return status ? t(`inject.ai_filter_item_${status}`) : ''
+}
+
 function handleAiToolbarClick() {
-  if (!aiFilter.paused.value && !aiFilter.scanning.value && aiFilter.error.value) {
+  if (
+    aiFilter.aiEnabled.value &&
+    !aiFilter.paused.value &&
+    !aiFilter.scanning.value &&
+    aiFilter.error.value
+  ) {
     void aiFilter.scanNow(false)
     return
   }
   if (
+    aiFilter.aiEnabled.value &&
     !aiFilter.paused.value &&
     !aiFilter.autoScan.value &&
     aiFilter.unscannedComments.value.length > 0
@@ -380,27 +428,29 @@ onBeforeUnmount(() => {
           class="moment-comments__ai-chip"
           :class="{
             'is-error':
-              !aiFilter.paused.value && !aiFilter.scanning.value && Boolean(aiFilter.error.value),
+              aiFilter.aiEnabled.value &&
+              !aiFilter.paused.value &&
+              !aiFilter.scanning.value &&
+              Boolean(aiFilter.error.value),
             'is-active':
-              !aiFilter.paused.value && (aiFilter.scanning.value || !aiFilter.error.value),
+              !aiFilter.paused.value &&
+              (!aiFilter.aiEnabled.value || aiFilter.scanning.value || !aiFilter.error.value),
           }"
           :aria-pressed="!aiFilter.paused.value"
-          :title="aiFilter.error.value || undefined"
+          :title="(aiFilter.aiEnabled.value && aiFilter.error.value) || undefined"
           @click="handleAiToolbarClick"
         >
           <span
-            v-if="!aiFilter.paused.value && aiFilter.scanning.value"
+            v-if="aiFilter.aiEnabled.value && !aiFilter.paused.value && aiFilter.scanning.value"
             i-svg-spinners:ring-resize
             aria-hidden="true"
           />
-          <span v-else i-tabler-sparkles aria-hidden="true" />
-          {{
-            aiFilter.paused.value
-              ? t('inject.ai_filter_paused')
-              : !aiFilter.scanning.value && aiFilter.error.value
-                ? t('inject.ai_filter_retry')
-                : t('inject.ai_filter_label')
-          }}
+          <span
+            v-else
+            :class="aiFilter.aiEnabled.value ? 'i-tabler-sparkles' : 'i-tabler-filter'"
+            aria-hidden="true"
+          />
+          {{ filterToolbarLabel }}
         </button>
       </div>
     </header>
@@ -547,10 +597,8 @@ onBeforeUnmount(() => {
                 v-else-if="!row.hideBody && aiFilter.getCommentAiStatus(row.comment.id)"
                 class="moment-comments__ai-status"
                 :class="`is-${aiFilter.getCommentAiStatus(row.comment.id)}`"
-                :title="t(`inject.ai_filter_item_${aiFilter.getCommentAiStatus(row.comment.id)}`)"
-                :aria-label="
-                  t(`inject.ai_filter_item_${aiFilter.getCommentAiStatus(row.comment.id)}`)
-                "
+                :title="getCommentFilterStatusLabel(row.comment.id)"
+                :aria-label="getCommentFilterStatusLabel(row.comment.id)"
               >
                 <span
                   :class="
@@ -570,33 +618,18 @@ onBeforeUnmount(() => {
                 <span class="moment-comments__ai-banner-icon" i-tabler-filter aria-hidden="true" />
                 <span
                   class="moment-comments__ai-banner-summary"
-                  :title="`${
-                    aiFilter.getFlaggedVerdict(row.comment.id)?.category
-                      ? t('inject.ai_filter_badge_with_category', {
-                          category: aiFilter.getFlaggedVerdict(row.comment.id)?.category,
-                        })
-                      : t('inject.ai_filter_badge')
-                  } · ${aiFilter.getFlaggedVerdict(row.comment.id)?.reason || t('inject.ai_filter_default_reason')}`"
+                  :title="`${getFilterBannerTag(row.comment.id)} · ${getFilterBannerReason(row.comment.id)}`"
                 >
                   <span class="moment-comments__ai-banner-tag">
-                    {{
-                      aiFilter.getFlaggedVerdict(row.comment.id)?.category
-                        ? t('inject.ai_filter_badge_with_category', {
-                            category: aiFilter.getFlaggedVerdict(row.comment.id)?.category,
-                          })
-                        : t('inject.ai_filter_badge')
-                    }}
+                    {{ getFilterBannerTag(row.comment.id) }}
                   </span>
                   <span class="moment-comments__ai-banner-reason">
-                    {{
-                      aiFilter.getFlaggedVerdict(row.comment.id)?.reason ||
-                      t('inject.ai_filter_default_reason')
-                    }}
+                    {{ getFilterBannerReason(row.comment.id) }}
                   </span>
                 </span>
                 <span class="moment-comments__ai-banner-actions">
                   <button
-                    v-if="aiFilter.displayMode.value === 'collapse'"
+                    v-if="aiFilter.getEffectiveDisplayMode(row.comment.id) === 'collapse'"
                     type="button"
                     class="moment-comments__ai-banner-btn"
                     @click="aiFilter.toggleExpand(row.comment.id)"

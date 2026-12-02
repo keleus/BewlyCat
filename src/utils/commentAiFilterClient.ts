@@ -16,6 +16,7 @@ import {
   normalizeCommentAiFilterBatchSize,
   normalizeCommentTextForAiFilter,
 } from '~/utils/commentAiFilter'
+import { compileCommentStaticFilter, matchStaticCommentFilter } from '~/utils/commentStaticFilter'
 import { sendMessage } from '~/utils/messaging'
 
 const MAX_CACHE_ENTRIES = 1200
@@ -43,7 +44,10 @@ const verdictCache = new Map<string, CachedVerdict>()
 export function getCommentAiFilterConfigFingerprint(): string {
   const s = settings.value
   const dims = [...(s.commentAiFilterDimensions || [])].sort().join(',')
-  return `${COMMENT_AI_FILTER_PROMPT_VERSION}|${dims}|${s.commentAiFilterCustomPrompt.trim()}`
+  const staticGuard = s.enableCommentStaticFilter
+    ? `S1:${s.commentStaticFilterIncludeReplies ? 'R1' : 'R0'}`
+    : 'S0'
+  return `${COMMENT_AI_FILTER_PROMPT_VERSION}|${dims}|${staticGuard}|${s.commentAiFilterCustomPrompt.trim()}`
 }
 
 interface CacheKeyCommentMeta {
@@ -134,6 +138,15 @@ export async function classifyCommentsBatch(
 
   const dimensions = settings.value.commentAiFilterDimensions || []
   const customPrompt = settings.value.commentAiFilterCustomPrompt.trim()
+  const staticEnabled = settings.value.enableCommentStaticFilter === true
+  const staticIncludeReplies = settings.value.commentStaticFilterIncludeReplies !== false
+  const compiledStaticFilter = staticEnabled
+    ? compileCommentStaticFilter(
+        settings.value.commentStaticFilterPresets,
+        settings.value.commentStaticFilterRules,
+      )
+    : null
+
   if (dimensions.length === 0 && !customPrompt) {
     const passthrough = comments.map((comment) => ({
       id: comment.id,
@@ -147,6 +160,17 @@ export async function classifyCommentsBatch(
   }
 
   for (const comment of comments) {
+    const staticCoversComment = staticEnabled && (!comment.isReply || staticIncludeReplies)
+    // 静态过滤与 AI 过滤同时开启时，始终优先走静态过滤并跳过 AI 检测与本地重复快筛，避免两者冲突。
+    if (staticCoversComment && compiledStaticFilter?.hasAnyRule) {
+      const staticMatch = matchStaticCommentFilter(comment, compiledStaticFilter)
+      if (staticMatch) {
+        resultsById.set(comment.id, staticMatch)
+        initialHits.push(staticMatch)
+        continue
+      }
+    }
+
     const normalized = normalizeCommentTextForAiFilter(comment.text)
     if (!normalized) {
       const verdict: CommentAiFilterVerdict = { id: comment.id, lowQuality: false }
@@ -155,7 +179,12 @@ export async function classifyCommentsBatch(
       continue
     }
 
-    const localMatch = matchLocalCommentAiFilterRule(comment, dimensions)
+    // 静态过滤已接管该评论时，跳过与其重叠的 lowEffort（纯表情/打卡等）本地快筛，
+    // 仍保留 AI 侧独有的 aiSlop 快筛，避免与用户的静态预设开关冲突。
+    const localDimensions = staticCoversComment
+      ? dimensions.filter((dim) => dim !== 'lowEffort')
+      : dimensions
+    const localMatch = matchLocalCommentAiFilterRule(comment, localDimensions)
     if (localMatch) {
       resultsById.set(comment.id, localMatch)
       initialHits.push(localMatch)

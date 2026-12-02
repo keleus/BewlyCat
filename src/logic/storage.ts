@@ -16,6 +16,11 @@ import {
   normalizeCommentAiFilterDimensions,
   normalizeCommentAiFilterDisplayMode,
 } from '~/utils/commentAiFilter'
+import type { CommentStaticFilterPreset } from '~/utils/commentStaticFilter'
+import {
+  COMMENT_STATIC_FILTER_DEFAULT_PRESETS,
+  normalizeCommentStaticFilterPresets,
+} from '~/utils/commentStaticFilter'
 import { MOBILE_LIST_LAYOUT_BREAKPOINT, normalizeListLayoutBreakpoint } from '~/utils/gridLayout'
 import { normalizeKeyboardVolumeStep } from '~/utils/keyboardVolume'
 import {
@@ -363,6 +368,11 @@ export interface Settings {
   adjustCommentImageHeight: boolean // 调整评论区图片高度以匹配实际比例
   hideCommentImageScrollbar: boolean // 评论区图片预览时隐藏页面滚动条
   imageViewerCloseAtBottom: boolean // 图片查看器的关闭按钮放在底部居中
+  enableCommentStaticFilter: boolean // 启用本地静态/正则评论过滤
+  commentStaticFilterDisplayMode: CommentAiFilterDisplayMode // 静态过滤命中评论展示方式
+  commentStaticFilterIncludeReplies: boolean // 静态过滤是否同时检测楼中楼子回复
+  commentStaticFilterPresets: CommentStaticFilterPreset[] // 启用的内置静态过滤规则
+  commentStaticFilterRules: string // 自定义关键词与正则屏蔽规则（每行一条）
   enableCommentAiFilter: boolean // 启用 AI 评论质量过滤
   commentAiFilterAutoScan: boolean // 自动批量检测页面新加载的评论
   commentAiFilterDisplayMode: CommentAiFilterDisplayMode // 低质量评论展示方式
@@ -789,6 +799,11 @@ export const originalSettings: Settings = {
   adjustCommentImageHeight: true, // 默认启用评论图片高度调整
   hideCommentImageScrollbar: false, // 默认不隐藏评论图片预览时的页面滚动条
   imageViewerCloseAtBottom: false, // 默认保留图片查看器顶部的关闭按钮
+  enableCommentStaticFilter: false, // 默认关闭静态评论过滤，由用户按需启用
+  commentStaticFilterDisplayMode: 'collapse', // 默认淡化折叠命中评论，支持切换为直接隐藏
+  commentStaticFilterIncludeReplies: true, // 默认同时检测楼中楼子回复
+  commentStaticFilterPresets: [...COMMENT_STATIC_FILTER_DEFAULT_PRESETS],
+  commentStaticFilterRules: '',
   enableCommentAiFilter: false, // 默认关闭 AI 评论过滤，由用户按需启用
   commentAiFilterAutoScan: true, // 启用后默认自动批量检测新加载评论
   commentAiFilterDisplayMode: 'collapse', // 默认淡化折叠低质量评论，点击可展开
@@ -1970,6 +1985,13 @@ export const settings = useSettingsStorage(originalSettings, {
 
     if (!['1', '2', '3', '4'].includes(record.momentsGridColumns)) record.momentsGridColumns = '2'
 
+    record.commentStaticFilterDisplayMode = normalizeCommentAiFilterDisplayMode(
+      record.commentStaticFilterDisplayMode,
+    )
+    record.commentStaticFilterPresets = normalizeCommentStaticFilterPresets(
+      record.commentStaticFilterPresets,
+    )
+    if (typeof record.commentStaticFilterRules !== 'string') record.commentStaticFilterRules = ''
     record.commentAiFilterDisplayMode = normalizeCommentAiFilterDisplayMode(
       record.commentAiFilterDisplayMode,
     )

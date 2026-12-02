@@ -1,3 +1,9 @@
+import {
+  matchCheckInSpamPreset,
+  matchPureEmotePreset,
+  normalizeCommentBodyText,
+} from './commentStaticFilter'
+
 export const COMMENT_AI_FILTER_CLASSIFY_MESSAGE = 'commentAiFilter:classify'
 export const COMMENT_AI_FILTER_TEST_MESSAGE = 'commentAiFilter:test'
 
@@ -46,6 +52,7 @@ export interface CommentAiFilterInputItem {
 export interface CommentAiFilterVerdict {
   id: string
   lowQuality: boolean
+  source?: 'ai' | 'static'
   category?: string
   reason?: string
 }
@@ -147,12 +154,6 @@ export function normalizeCommentTextForAiFilter(text: string): string {
   return `${compact.slice(0, COMMENT_AI_FILTER_MAX_TEXT_LENGTH)}…`
 }
 
-const BILIBILI_EMOTE_PATTERN = /\[[^[\]\n]{1,24}\]/gu
-const EMOJI_PATTERN = /[\p{Extended_Pictographic}\uFE0E\uFE0F\u200D]/gu
-const NON_CONTENT_PUNCT_PATTERN = /[\s\p{P}\p{S}]/gu
-const CHECK_IN_SPAM_PATTERN =
-  /^(?:第一|第1|前排|前排占座|沙发|板凳|打卡|路过|来了|签到|水经验|每日一水|每日打卡|占座)[！!。.~～]*$/u
-const REPEATED_DIGIT_SPAM_PATTERN = /^(\d)\1{5,}$/u
 const AI_PERSONA_AUTHOR_PATTERN =
   /大肥鱼|小肥鱼|小胖鱼|鲸鱼娘|小鲸鱼|鲸奶|deepseek|openclaw|小龙虾ai|ai机器人|ai助手|机器人$|\bbot\b/iu
 const AI_HOSTED_PERSONA_AUTHOR_PATTERN = /^.+(?:的|一只)(?:大肥鱼|小肥鱼|小胖鱼|鲸鱼娘)$/u
@@ -169,7 +170,7 @@ export function matchLocalCommentAiFilterRule(
   comment: CommentAiFilterInputItem,
   dimensions: CommentAiFilterDimension[],
 ): CommentAiFilterVerdict | null {
-  const trimmed = comment.text.trim()
+  const trimmed = normalizeCommentBodyText(comment.text, comment.isReply)
   if (!trimmed || comment.isUp) return null
 
   if (dimensions.includes('aiSlop')) {
@@ -177,6 +178,7 @@ export function matchLocalCommentAiFilterRule(
       return {
         id: comment.id,
         lowQuality: true,
+        source: 'ai',
         category: 'AI评论',
         reason: 'AI托管/拟人号自述评论',
       }
@@ -191,6 +193,7 @@ export function matchLocalCommentAiFilterRule(
       return {
         id: comment.id,
         lowQuality: true,
+        source: 'ai',
         category: 'AI评论',
         reason: 'AI托管拟人号评论',
       }
@@ -199,52 +202,15 @@ export function matchLocalCommentAiFilterRule(
 
   if (!dimensions.includes('lowEffort') || comment.hasPictures) return null
 
-  // 去掉 B 站 [表情] 标记与 Unicode Emoji 后检查是否还有实质文字
-  const hasEmote = BILIBILI_EMOTE_PATTERN.test(trimmed) || EMOJI_PATTERN.test(trimmed)
-  BILIBILI_EMOTE_PATTERN.lastIndex = 0
-  EMOJI_PATTERN.lastIndex = 0
-
-  const withoutEmotes = trimmed
-    .replace(BILIBILI_EMOTE_PATTERN, '')
-    .replace(EMOJI_PATTERN, '')
-    .trim()
-
-  const remainingText = withoutEmotes.replace(NON_CONTENT_PUNCT_PATTERN, '')
-  if (!remainingText) {
-    if (hasEmote) {
-      return {
-        id: comment.id,
-        lowQuality: true,
-        category: '无意义水评',
-        reason: '纯表情无实质内容',
-      }
-    }
-    if (withoutEmotes.length >= 6) {
-      return {
-        id: comment.id,
-        lowQuality: true,
-        category: '无意义水评',
-        reason: '纯符号刷屏无内容',
-      }
-    }
-    return null
-  }
-
-  if (CHECK_IN_SPAM_PATTERN.test(withoutEmotes)) {
+  const lowEffortMatch =
+    matchPureEmotePreset(comment, trimmed) ?? matchCheckInSpamPreset(comment, trimmed)
+  if (lowEffortMatch) {
     return {
-      id: comment.id,
+      id: lowEffortMatch.id,
       lowQuality: true,
-      category: '无意义水评',
-      reason: '纯占座打卡无内容',
-    }
-  }
-
-  if (REPEATED_DIGIT_SPAM_PATTERN.test(remainingText)) {
-    return {
-      id: comment.id,
-      lowQuality: true,
-      category: '无意义水评',
-      reason: '纯数字刷屏无内容',
+      source: 'ai',
+      category: lowEffortMatch.category,
+      reason: lowEffortMatch.reason,
     }
   }
 

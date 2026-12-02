@@ -1328,6 +1328,40 @@ settings:
   hide_comment_image_scrollbar_desc: 避免页面滚动条显示在预览遮罩右侧。
   image_viewer_close_at_bottom: 图片查看器关闭按钮置于底部居中
   image_viewer_close_at_bottom_desc: 作用于评论区和动态图片查看器。
+  comment_static_filter:
+    group_title: 静态评论过滤
+    group_desc: 在本地按内置规则、关键词或正则表达式过滤评论，无需网络请求，支持原站评论区与 Bewly 动态评论区。
+    enable: 启用静态评论过滤
+    enable_desc: 开启后在本地即时按下方内置规则及自定义关键词/正则屏蔽或隐藏评论；若同时开启 AI 评论过滤，命中的评论将跳过 AI 请求。
+    include_replies: 包含楼中楼子回复
+    include_replies_desc: 一并对展开的楼中楼子回复应用静态规则过滤。
+    display_mode:
+      title: 命中评论展示方式
+      desc: 选择命中静态过滤规则后的评论呈现方式。
+    presets:
+      title: 内置静态规则
+      desc: 零开销本地快速规则，可按需开关（均自动跳过 UP 主本人评论）。
+      pure_mention: "仅 {'@'} 他人"
+      pure_mention_desc: "过滤仅 {'@'} 好友（含纯表情/标点）、不含实质文字的评论"
+      pure_emote: 纯表情 / 纯符号
+      pure_emote_desc: 过滤仅包含 B 站表情、Emoji 或无意义重复符号的评论
+      check_in_spam: 打卡占座 / 纯数字刷屏
+      check_in_spam_desc: 过滤第一、沙发、前排、打卡、签到或连续重复数字等水评
+    rules: 自定义关键词 / 正则规则
+    rules_desc: '每行一条：普通文本忽略大小写包含匹配；使用 /正则/ 或 /正则/i 进行正则匹配；以 author: 开头可按评论作者昵称匹配。'
+    rules_placeholder: |-
+      每行一条规则，例如：
+      /^({'@'}\S+\s*)+$/
+      /加[v微]/i
+      author:大肥鱼
+    rules_active_count: '已生效 {count} 条自定义规则'
+    rule_error_line: '第 {line} 行正则无效：{error}'
+    test_rule: 规则测试
+    test_rule_desc: 输入示例评论即时测试当前内置规则与自定义规则是否命中。
+    test_text_placeholder: "输入示例评论正文（如 {'@'}好友 或 [doge]）"
+    test_author_placeholder: 示例作者昵称（可选）
+    test_matched: '已命中：{category} · {reason}'
+    test_not_matched: 未命中当前静态过滤规则
   comment_ai_filter:
     group_title: AI 评论过滤
     group_desc: 使用 B 站内置免费 Index-Translate 接口批量检测并标记评论区中的低质量评论，支持原站评论区与 Bewly 动态评论区。
@@ -2120,3 +2154,11 @@ inject:
   ai_filter_item_passed: AI 已分析：正常评论
   ai_filter_item_flagged: AI 已标记为低质量评论
   ai_filter_item_error: AI 分析失败，点击重试
+  static_filter_label: 静态过滤
+  static_filter_paused: 静态过滤已暂停
+  comment_filter_label: 评论过滤
+  comment_filter_paused: 评论过滤已暂停
+  static_filter_badge: 规则过滤
+  static_filter_badge_with_category: '规则过滤 · {category}'
+  static_filter_default_reason: 命中本地过滤规则
+  static_filter_item_flagged: 命中本地静态过滤规则

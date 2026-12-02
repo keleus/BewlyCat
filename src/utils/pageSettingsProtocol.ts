@@ -3,6 +3,8 @@ import {
   normalizeCommentAiFilterBatchSize,
   normalizeCommentAiFilterDisplayMode,
 } from '~/utils/commentAiFilter'
+import type { CommentStaticFilterPreset } from '~/utils/commentStaticFilter'
+import { normalizeCommentStaticFilterPresets } from '~/utils/commentStaticFilter'
 
 export type PageCommentReplyTreeMode = 'lineCollapseMain' | 'lineKeepMain' | 'indentOnly'
 export type PageCommentReplyPaginationMode = 'loadMore' | 'pagination'
@@ -23,12 +25,17 @@ export interface PageSettingsPayload {
   commentAiFilterBatchSize: number
   commentAiFilterDisplayMode: CommentAiFilterDisplayMode
   commentAiFilterIncludeReplies: boolean
+  commentStaticFilterDisplayMode: CommentAiFilterDisplayMode
+  commentStaticFilterIncludeReplies: boolean
+  commentStaticFilterPresets: CommentStaticFilterPreset[]
+  commentStaticFilterRules: string
   commentReplyPaginationMode: PageCommentReplyPaginationMode
   commentReplyTreeContainerHeight: number
   commentReplyTreeMode: PageCommentReplyTreeMode
   depersonalizeSearchResults: boolean
   enableCleanShareLink: boolean
   enableCommentAiFilter: boolean
+  enableCommentStaticFilter: boolean
   enableCommentReplyTreeContainer: boolean
   enableCommentReplyTreeDisplay: boolean
   language: string
@@ -109,12 +116,22 @@ export function createPageSettingsPayload(value: unknown): PageSettingsPayload |
       value.commentAiFilterDisplayMode,
     ),
     commentAiFilterIncludeReplies: value.commentAiFilterIncludeReplies !== false,
+    commentStaticFilterDisplayMode: normalizeCommentAiFilterDisplayMode(
+      value.commentStaticFilterDisplayMode,
+    ),
+    commentStaticFilterIncludeReplies: value.commentStaticFilterIncludeReplies !== false,
+    commentStaticFilterPresets: normalizeCommentStaticFilterPresets(
+      value.commentStaticFilterPresets,
+    ),
+    commentStaticFilterRules:
+      typeof value.commentStaticFilterRules === 'string' ? value.commentStaticFilterRules : '',
     commentReplyPaginationMode: value.commentReplyPaginationMode,
     commentReplyTreeContainerHeight: value.commentReplyTreeContainerHeight,
     commentReplyTreeMode: value.commentReplyTreeMode,
     depersonalizeSearchResults: value.depersonalizeSearchResults,
     enableCleanShareLink: value.enableCleanShareLink,
     enableCommentAiFilter: commentsEnabled && value.enableCommentAiFilter === true,
+    enableCommentStaticFilter: commentsEnabled && value.enableCommentStaticFilter === true,
     enableCommentReplyTreeContainer: commentsEnabled && value.enableCommentReplyTreeContainer,
     enableCommentReplyTreeDisplay: commentsEnabled && value.enableCommentReplyTreeDisplay,
     language: value.language,

@@ -5193,7 +5193,8 @@ if (isElectronEnv) {
     if (!rpid) return null
 
     const text = getReplyMessageText(data) ?? getCommentRendererMessageText(component) ?? ''
-    if (!text.trim()) return null
+    const author = getReplyAuthorName(data) ?? getCommentRendererAuthorName(component) ?? undefined
+    if (!text.trim() && !author) return null
 
     const isReply = isReplyHint || Boolean(findCommentRepliesRendererHost(component))
     const userInfo = component.shadowRoot?.querySelector('bili-comment-user-info')
@@ -5209,7 +5210,7 @@ if (isElectronEnv) {
     return {
       rpid,
       text,
-      author: getReplyAuthorName(data) ?? getCommentRendererAuthorName(component) ?? undefined,
+      author,
       isReply,
       isUp,
       isTop,
@@ -5487,6 +5488,11 @@ if (isElectronEnv) {
         displayMode: pageSettings.commentAiFilterDisplayMode,
         includeReplies: pageSettings.commentAiFilterIncludeReplies,
         batchSize: pageSettings.commentAiFilterBatchSize,
+        staticEnabled: pageSettings.enableCommentStaticFilter,
+        staticDisplayMode: pageSettings.commentStaticFilterDisplayMode,
+        staticIncludeReplies: pageSettings.commentStaticFilterIncludeReplies,
+        staticPresets: pageSettings.commentStaticFilterPresets,
+        staticRules: pageSettings.commentStaticFilterRules,
       })
       refreshCommentReplyTrees()
       if (getCommentReplyTreeMode() === null) clearCommentReplyDeepLinkSettlement()

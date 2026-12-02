@@ -9,6 +9,15 @@ import {
   COMMENT_AI_FILTER_PAGE_RESPONSE,
   normalizeCommentTextForAiFilter,
 } from '~/utils/commentAiFilter'
+import type {
+  CommentStaticFilterPreset,
+  CompiledCommentStaticFilter,
+} from '~/utils/commentStaticFilter'
+import {
+  COMMENT_STATIC_FILTER_DEFAULT_PRESETS,
+  compileCommentStaticFilter,
+  matchStaticCommentFilter,
+} from '~/utils/commentStaticFilter'
 
 export interface NativeCommentAiFilterSettings {
   enabled: boolean
@@ -16,6 +25,11 @@ export interface NativeCommentAiFilterSettings {
   displayMode: CommentAiFilterDisplayMode
   includeReplies: boolean
   batchSize: number
+  staticEnabled: boolean
+  staticDisplayMode: CommentAiFilterDisplayMode
+  staticIncludeReplies: boolean
+  staticPresets: CommentStaticFilterPreset[]
+  staticRules: string
 }
 
 export interface NativeCommentMeta {
@@ -50,6 +64,8 @@ const SPARKLES_SM_SVG =
   '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M5 3v4"/><path d="M3 5h4"/><path d="M19 17v4"/><path d="M17 19h4"/></svg>'
 const FILTER_SVG =
   '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M7 12h10"/><path d="M10 18h4"/></svg>'
+const FILTER_TOOLBAR_SVG =
+  '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M7 12h10"/><path d="M10 18h4"/></svg>'
 const REFRESH_SVG =
   '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11A8.1 8.1 0 0 0 4.5 9M4 5v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/></svg>'
 
@@ -367,7 +383,16 @@ export function createNativeCommentAiFilterController(options: {
     displayMode: 'collapse',
     includeReplies: true,
     batchSize: 3,
+    staticEnabled: false,
+    staticDisplayMode: 'collapse',
+    staticIncludeReplies: true,
+    staticPresets: [...COMMENT_STATIC_FILTER_DEFAULT_PRESETS],
+    staticRules: '',
   }
+  let compiledStaticFilter: CompiledCommentStaticFilter = compileCommentStaticFilter(
+    config.staticPresets,
+    config.staticRules,
+  )
 
   const headers = new Set<HTMLElement>()
   const renderers = new Set<HTMLElement>()
@@ -509,6 +534,52 @@ export function createNativeCommentAiFilterController(options: {
     }
   }
 
+  function isAnyFilterEnabled(): boolean {
+    return config.enabled || config.staticEnabled
+  }
+
+  function isStaticEligibleInput(input: {
+    text: string
+    author?: string
+    isReply?: boolean
+  }): boolean {
+    if (!config.staticEnabled || !compiledStaticFilter.hasAnyRule) return false
+    if (input.isReply && !config.staticIncludeReplies) return false
+    return Boolean(input.text.trim() || input.author?.trim())
+  }
+
+  function evaluateStaticVerdictForItem(
+    item: CommentAiFilterInputItem,
+  ): CommentAiFilterVerdict | null {
+    if (!isStaticEligibleInput(item)) return null
+    return matchStaticCommentFilter(
+      {
+        id: item.id,
+        author: item.author,
+        text: item.text,
+        isReply: item.isReply,
+        isUp: item.isUp === true,
+        hasPictures: item.hasPictures === true,
+      },
+      compiledStaticFilter,
+    )
+  }
+
+  function evaluateStaticVerdict(meta: NativeCommentMeta): CommentAiFilterVerdict | null {
+    if (!isStaticEligibleInput(meta)) return null
+    return matchStaticCommentFilter(
+      {
+        id: meta.rpid,
+        author: meta.author,
+        text: meta.text,
+        isReply: meta.isReply,
+        isUp: meta.isUp === true,
+        hasPictures: meta.hasPictures === true,
+      },
+      compiledStaticFilter,
+    )
+  }
+
   function isEligibleMeta(meta: NativeCommentMeta): boolean {
     if (meta.isReply && !config.includeReplies) return false
     return Boolean(normalizeCommentTextForAiFilter(meta.text))
@@ -538,6 +609,7 @@ export function createNativeCommentAiFilterController(options: {
     for (const renderer of renderers) {
       const meta = metaByRenderer.get(renderer)
       if (!meta || !isEligibleMeta(meta) || seen.has(meta.rpid)) continue
+      if (evaluateStaticVerdict(meta)) continue
       seen.add(meta.rpid)
       eligibleCount += 1
 
@@ -569,6 +641,7 @@ export function createNativeCommentAiFilterController(options: {
     meta: NativeCommentMeta,
     state: CommentAiIndicatorState,
     errorMessage?: string,
+    source: 'ai' | 'static' = 'ai',
   ) {
     const root = renderer.shadowRoot
     if (!root) return
@@ -596,7 +669,7 @@ export function createNativeCommentAiFilterController(options: {
       else return
     }
 
-    const sig = `${meta.rpid}|${state}|${errorMessage ?? ''}`
+    const sig = `${meta.rpid}|${state}|${source}|${errorMessage ?? ''}`
     if (el.dataset.bewlyAiStatusSig === sig) return
     el.dataset.bewlyAiStatusSig = sig
 
@@ -611,7 +684,10 @@ export function createNativeCommentAiFilterController(options: {
       el.setAttribute('aria-label', el.title)
     } else if (state === 'flagged') {
       el.innerHTML = FILTER_SVG
-      el.title = pageT('inject.ai_filter_item_flagged')
+      el.title =
+        source === 'static'
+          ? pageT('inject.static_filter_item_flagged')
+          : pageT('inject.ai_filter_item_flagged')
       el.setAttribute('aria-label', el.title)
     } else if (state === 'error') {
       el.innerHTML = REFRESH_SVG
@@ -673,12 +749,20 @@ export function createNativeCommentAiFilterController(options: {
     const rpid = verdict.id
     const isExpanded = expandedIds.has(rpid)
     const showExpandBtn = mode === 'collapse'
+    const isStatic = verdict.source === 'static'
     const tagLabel = verdict.category
-      ? pageT('inject.ai_filter_badge_with_category', { category: verdict.category })
-      : pageT('inject.ai_filter_badge')
-    const reasonText = verdict.reason || pageT('inject.ai_filter_default_reason')
+      ? pageT(
+          isStatic
+            ? 'inject.static_filter_badge_with_category'
+            : 'inject.ai_filter_badge_with_category',
+          { category: verdict.category },
+        )
+      : pageT(isStatic ? 'inject.static_filter_badge' : 'inject.ai_filter_badge')
+    const reasonText =
+      verdict.reason ||
+      pageT(isStatic ? 'inject.static_filter_default_reason' : 'inject.ai_filter_default_reason')
 
-    const signature = `${rpid}|${mode}|${isExpanded ? '1' : '0'}|${tagLabel}|${reasonText}`
+    const signature = `${rpid}|${verdict.source ?? 'ai'}|${mode}|${isExpanded ? '1' : '0'}|${tagLabel}|${reasonText}`
     if (banner.dataset.bewlyAiSig === signature) return
     banner.dataset.bewlyAiSig = signature
 
@@ -741,23 +825,71 @@ export function createNativeCommentAiFilterController(options: {
     banner.appendChild(actions)
   }
 
+  function applyFlaggedVerdict(
+    renderer: HTMLElement,
+    meta: NativeCommentMeta,
+    verdict: CommentAiFilterVerdict,
+    mode: CommentAiFilterDisplayMode,
+  ) {
+    updateStatusIndicator(renderer, meta, 'flagged', undefined, verdict.source ?? 'ai')
+
+    const thread = findEnclosingThreadRenderer(renderer)
+
+    if (mode === 'hide') {
+      renderer.removeAttribute(ATTR_FILTERED)
+      renderer.removeAttribute(ATTR_EXPANDED)
+      renderer.shadowRoot?.querySelector<HTMLElement>(`.${BANNER_CLASS}`)?.remove()
+      if (thread && !meta.isReply) {
+        thread.setAttribute(ATTR_HIDDEN, 'true')
+        renderer.removeAttribute(ATTR_HIDDEN)
+      } else {
+        renderer.setAttribute(ATTR_HIDDEN, 'true')
+      }
+      onLayoutChanged?.(renderer)
+      return
+    }
+
+    const effectiveMode: CommentAiFilterDisplayMode = mode
+    thread?.removeAttribute(ATTR_HIDDEN)
+    renderer.removeAttribute(ATTR_HIDDEN)
+    renderer.setAttribute(ATTR_FILTERED, effectiveMode)
+    if (effectiveMode === 'collapse' && expandedIds.has(meta.rpid))
+      renderer.setAttribute(ATTR_EXPANDED, 'true')
+    else renderer.removeAttribute(ATTR_EXPANDED)
+
+    ensureBanner(renderer, verdict, effectiveMode)
+    onLayoutChanged?.(renderer)
+  }
+
   function applyVerdictToRenderer(renderer: HTMLElement) {
     if (!renderer.isConnected) return
 
-    if (!config.enabled || paused) {
+    if (!isAnyFilterEnabled() || paused) {
       clearRendererDecorations(renderer)
       return
     }
 
     const meta = metaByRenderer.get(renderer)
-    if (!meta || !isEligibleMeta(meta)) {
+    if (!meta) {
       clearRendererDecorations(renderer)
       return
     }
 
     if (dismissedIds.has(meta.rpid)) {
-      clearRendererDecorations(renderer, true)
-      updateStatusIndicator(renderer, meta, 'passed')
+      clearRendererDecorations(renderer, config.enabled)
+      if (config.enabled) updateStatusIndicator(renderer, meta, 'passed')
+      return
+    }
+
+    // 静态/正则规则在本地同步判定，优先于 AI 过滤并跳过不必要的 API 请求。
+    const staticVerdict = evaluateStaticVerdict(meta)
+    if (staticVerdict) {
+      applyFlaggedVerdict(renderer, meta, staticVerdict, config.staticDisplayMode)
+      return
+    }
+
+    if (!config.enabled || !isEligibleMeta(meta)) {
+      clearRendererDecorations(renderer)
       return
     }
 
@@ -781,34 +913,12 @@ export function createNativeCommentAiFilterController(options: {
       return
     }
 
-    updateStatusIndicator(renderer, meta, 'flagged')
-
-    const mode = config.displayMode
-    const thread = findEnclosingThreadRenderer(renderer)
-
-    if (mode === 'hide') {
-      renderer.removeAttribute(ATTR_FILTERED)
-      renderer.removeAttribute(ATTR_EXPANDED)
-      if (thread && !meta.isReply) {
-        thread.setAttribute(ATTR_HIDDEN, 'true')
-        renderer.removeAttribute(ATTR_HIDDEN)
-      } else {
-        renderer.setAttribute(ATTR_HIDDEN, 'true')
-      }
-      onLayoutChanged?.(renderer)
-      return
-    }
-
-    const effectiveMode: CommentAiFilterDisplayMode = mode
-    thread?.removeAttribute(ATTR_HIDDEN)
-    renderer.removeAttribute(ATTR_HIDDEN)
-    renderer.setAttribute(ATTR_FILTERED, effectiveMode)
-    if (effectiveMode === 'collapse' && expandedIds.has(meta.rpid))
-      renderer.setAttribute(ATTR_EXPANDED, 'true')
-    else renderer.removeAttribute(ATTR_EXPANDED)
-
-    ensureBanner(renderer, verdict, effectiveMode)
-    onLayoutChanged?.(renderer)
+    applyFlaggedVerdict(
+      renderer,
+      meta,
+      verdict,
+      verdict.source === 'static' ? config.staticDisplayMode : config.displayMode,
+    )
   }
 
   function refreshAllRenderers() {
@@ -819,9 +929,19 @@ export function createNativeCommentAiFilterController(options: {
   function sendClassifyRequest(items: CommentAiFilterInputItem[], bypassCache = false) {
     if (!items.length || !config.enabled || paused) return
 
+    // 发送给 AI 前再次剔除已命中静态规则或已被用户标记误判的评论，彻底避免两套过滤冲突。
+    const aiTargets = items.filter(
+      (item) => !dismissedIds.has(item.id) && !evaluateStaticVerdictForItem(item),
+    )
+    if (!aiTargets.length) {
+      refreshAllRenderers()
+      refreshToolbars()
+      return
+    }
+
     const currentGen = generation
     const requestId = `bewly-ai-${++requestCounter}-${Date.now()}`
-    const ids = items.map((item) => item.id)
+    const ids = aiTargets.map((item) => item.id)
     for (const id of ids) {
       inFlightIds.add(id)
       failedErrors.delete(id)
@@ -837,7 +957,7 @@ export function createNativeCommentAiFilterController(options: {
         {
           type: COMMENT_AI_FILTER_PAGE_REQUEST,
           requestId,
-          comments: items,
+          comments: aiTargets,
           bypassCache,
           context: {
             title: document.title,
@@ -878,6 +998,7 @@ export function createNativeCommentAiFilterController(options: {
 
   function queueCommentForScan(meta: NativeCommentMeta) {
     if (!config.enabled || paused || !isEligibleMeta(meta)) return
+    if (dismissedIds.has(meta.rpid) || evaluateStaticVerdict(meta)) return
     if (verdicts.has(meta.rpid) || inFlightIds.has(meta.rpid)) return
 
     const existingQueued = pendingQueue.get(meta.rpid)
@@ -928,6 +1049,7 @@ export function createNativeCommentAiFilterController(options: {
       if (!isRendererInViewport(renderer)) continue
       const meta = metaByRenderer.get(renderer)
       if (!meta || !isEligibleMeta(meta) || seen.has(meta.rpid)) continue
+      if (evaluateStaticVerdict(meta)) continue
       if (!forceRescan && (verdicts.has(meta.rpid) || inFlightIds.has(meta.rpid))) continue
       seen.add(meta.rpid)
       toScan.push(toFilterInputItem(meta))
@@ -942,7 +1064,7 @@ export function createNativeCommentAiFilterController(options: {
     if (!root) return
 
     const existing = root.querySelector<HTMLElement>(`.${TOOLBAR_CLASS}`)
-    if (!config.enabled) {
+    if (!isAnyFilterEnabled()) {
       existing?.remove()
       return
     }
@@ -960,14 +1082,33 @@ export function createNativeCommentAiFilterController(options: {
       else root.appendChild(container)
     }
 
-    const stats = getStats()
+    const hasAi = config.enabled
+    const hasStatic = config.staticEnabled
+    const stats = hasAi
+      ? getStats()
+      : { eligibleCount: 0, unscannedCount: 0, flaggedCount: 0, scanning: false }
+    const activeLabel =
+      hasAi && hasStatic
+        ? pageT('inject.comment_filter_label')
+        : hasAi
+          ? pageT('inject.ai_filter_label')
+          : pageT('inject.static_filter_label')
+    const pausedLabel =
+      hasAi && hasStatic
+        ? pageT('inject.comment_filter_paused')
+        : hasAi
+          ? pageT('inject.ai_filter_paused')
+          : pageT('inject.static_filter_paused')
     const sig = [
+      hasAi ? '1' : '0',
+      hasStatic ? '1' : '0',
       paused ? '1' : '0',
       config.autoScan ? '1' : '0',
       stats.scanning ? '1' : '0',
       stats.unscannedCount,
-      lastError,
-      pageT('inject.ai_filter_label'),
+      hasAi ? lastError : '',
+      activeLabel,
+      pausedLabel,
     ].join('|')
 
     if (container.dataset.bewlyAiSig === sig) return
@@ -975,29 +1116,29 @@ export function createNativeCommentAiFilterController(options: {
 
     container.textContent = ''
 
-    // 顶部仅保留单个紧凑 AI 过滤开关按钮（不额外展示重扫与计数徽章）
+    // 顶部仅保留单个紧凑过滤开关按钮（不额外展示重扫与计数徽章）
     const toggleBtn = document.createElement('button')
     toggleBtn.type = 'button'
-    const isError = !paused && !stats.scanning && Boolean(lastError)
+    const isError = hasAi && !paused && !stats.scanning && Boolean(lastError)
     toggleBtn.className = `${TOOLBAR_CLASS}__btn${isError ? ' is-error' : !paused ? ' is-active' : ''}`
     toggleBtn.setAttribute('aria-pressed', String(!paused))
-    if (lastError) toggleBtn.title = lastError
+    if (hasAi && lastError) toggleBtn.title = lastError
 
-    if (!paused && stats.scanning) {
+    if (hasAi && !paused && stats.scanning) {
       const spinner = document.createElement('span')
       spinner.className = `${TOOLBAR_CLASS}__spinner`
       spinner.setAttribute('aria-hidden', 'true')
       toggleBtn.appendChild(spinner)
     } else {
-      toggleBtn.innerHTML = SPARKLES_SVG
+      toggleBtn.innerHTML = hasAi ? SPARKLES_SVG : FILTER_TOOLBAR_SVG
     }
 
     const toggleLabel = document.createElement('span')
     toggleLabel.textContent = paused
-      ? pageT('inject.ai_filter_paused')
+      ? pausedLabel
       : isError
         ? pageT('inject.ai_filter_retry')
-        : pageT('inject.ai_filter_label')
+        : activeLabel
     toggleBtn.appendChild(toggleLabel)
 
     toggleBtn.addEventListener('click', (event) => {
@@ -1007,12 +1148,12 @@ export function createNativeCommentAiFilterController(options: {
         triggerScanAll(false)
         return
       }
-      if (!paused && !config.autoScan && stats.unscannedCount > 0) {
+      if (hasAi && !paused && !config.autoScan && stats.unscannedCount > 0) {
         triggerScanAll(false)
         return
       }
       paused = !paused
-      if (!paused && config.autoScan) triggerScanAll(false)
+      if (!paused && hasAi && config.autoScan) triggerScanAll(false)
       refreshAllRenderers()
       refreshToolbars()
     })
@@ -1088,7 +1229,47 @@ export function createNativeCommentAiFilterController(options: {
       const prevIncludeReplies = config.includeReplies
       const prevAutoScan = config.autoScan
       const prevDisplayMode = config.displayMode
-      config = { ...next }
+      const prevStaticEnabled = config.staticEnabled
+      const prevStaticDisplayMode = config.staticDisplayMode
+      const prevStaticIncludeReplies = config.staticIncludeReplies
+      const prevStaticPresetsKey = config.staticPresets.join(',')
+      const prevStaticRules = config.staticRules
+
+      config = {
+        ...next,
+        staticPresets: [...next.staticPresets],
+      }
+
+      const nextStaticPresetsKey = config.staticPresets.join(',')
+      const staticRulesChanged =
+        prevStaticPresetsKey !== nextStaticPresetsKey || prevStaticRules !== config.staticRules
+      if (staticRulesChanged) {
+        compiledStaticFilter = compileCommentStaticFilter(config.staticPresets, config.staticRules)
+      }
+
+      const staticChanged =
+        prevStaticEnabled !== config.staticEnabled ||
+        prevStaticDisplayMode !== config.staticDisplayMode ||
+        prevStaticIncludeReplies !== config.staticIncludeReplies ||
+        staticRulesChanged
+
+      const staticCoverageChanged =
+        prevStaticEnabled !== config.staticEnabled ||
+        prevStaticIncludeReplies !== config.staticIncludeReplies
+
+      if (staticChanged) {
+        for (const [id, item] of pendingQueue) {
+          if (evaluateStaticVerdictForItem(item)) pendingQueue.delete(id)
+        }
+        // 静态过滤总开关或楼中楼范围变化时，清空旧 AI 判定缓存，避免历史本地快筛结果与当前静态规则冲突。
+        if (staticCoverageChanged) {
+          generation += 1
+          inFlightIds.clear()
+          pendingRequests.clear()
+          verdicts.clear()
+          failedErrors.clear()
+        }
+      }
 
       if (!config.enabled) {
         generation += 1
@@ -1108,14 +1289,18 @@ export function createNativeCommentAiFilterController(options: {
       if (
         !wasEnabled ||
         prevDisplayMode !== config.displayMode ||
-        prevIncludeReplies !== config.includeReplies
+        prevIncludeReplies !== config.includeReplies ||
+        staticChanged
       ) {
         refreshAllRenderers()
       }
 
       if (
         config.autoScan &&
-        (!wasEnabled || !prevAutoScan || (config.includeReplies && !prevIncludeReplies))
+        (!wasEnabled ||
+          !prevAutoScan ||
+          (config.includeReplies && !prevIncludeReplies) ||
+          staticChanged)
       ) {
         triggerScanAll(false)
       } else {
