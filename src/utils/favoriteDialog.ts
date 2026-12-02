@@ -11,21 +11,25 @@ import {
 } from '~/utils/favoriteOrganizer'
 import { i18n } from '~/utils/i18n'
 import {
+  getVideoPageSignature,
   getVideoTargetKey,
   reconcileNativeFavoriteButtonAfterDialogSubmit,
   resolveCurrentVideoTarget,
 } from '~/utils/quickFavorite'
-import { extractVideoIds } from '~/utils/watchLaterButton'
 
 let observer: MutationObserver | null = null
 
 interface AutoCheckSession {
   videoKey: string
-  initialDirectKey: string
+  initialPageSignature: string
   plan?: FavoriteDialogAutoCheckPlan | null
   planLoaded: boolean
-  applied: boolean
+  partialAllowed: boolean
+  isApplying: boolean
+  completed: boolean
   cancelled: boolean
+  processedInputs: WeakSet<HTMLInputElement>
+  processedFolderIds: Set<number>
   fallbackTimer?: number
 }
 
@@ -54,6 +58,9 @@ function createClearButton(container: Element): HTMLElement {
  * 清空所有选中的收藏夹
  */
 function clearAllSelections(container: Element) {
+  const session = dialogAutoCheckSessions.get(container)
+  if (session) cancelAutoCheckSession(session)
+
   const checkboxes = container.querySelectorAll<HTMLInputElement>(
     '.group-list ul li input[type="checkbox"]:checked',
   )
@@ -203,7 +210,8 @@ function bindAutoCheckUserInteractionCancel(dialog: HTMLElement, session: AutoCh
 
   dialog.dataset[AUTO_CHECK_INTERACTION_BOUND_ATTR] = '1'
   const handleUserInteraction = (event: Event) => {
-    if (!event.isTrusted || session.applied || session.cancelled) return
+    if (!event.isTrusted || session.isApplying || session.completed || session.cancelled) return
+    if (event instanceof KeyboardEvent && event.key !== ' ' && event.key !== 'Enter') return
     const target = event.target
     if (!(target instanceof Element)) return
 
@@ -213,11 +221,13 @@ function bindAutoCheckUserInteractionCancel(dialog: HTMLElement, session: AutoCh
 
   dialog.addEventListener('click', handleUserInteraction, true)
   dialog.addEventListener('keydown', handleUserInteraction, true)
+  dialog.addEventListener('change', handleUserInteraction, true)
 }
 
-function findMatchedCheckboxes(
+function collectPendingMatchedCheckboxes(
   listItems: HTMLElement[],
   plan: FavoriteDialogAutoCheckPlan,
+  session: AutoCheckSession,
 ): HTMLInputElement[] {
   const rows = listItems.map((item) => {
     const label = item.querySelector<HTMLElement>('label')
@@ -226,21 +236,53 @@ function findMatchedCheckboxes(
     return { label, input, title }
   })
 
-  const exactOrderMatch =
-    rows.length === plan.folders.length &&
+  const planFolderIds = new Set(plan.folders.map((folder) => folder.id))
+  const prefixOrderMatch =
+    rows.length > 0 &&
+    rows.length <= plan.folders.length &&
     rows.every((row, index) => row.title === plan.folders[index].title.trim())
 
-  const matchedTitles = exactOrderMatch
-    ? null
-    : new Set(
-        plan.folders
-          .filter((folder) => plan.matchedFolderIds.has(folder.id))
-          .map((folder) => folder.title.trim()),
-      )
+  const remainingMatchedIdsByTitle = new Map<string, number[]>()
+  for (const folder of plan.folders) {
+    if (!plan.matchedFolderIds.has(folder.id) || session.processedFolderIds.has(folder.id)) continue
+    const title = folder.title.trim()
+    const bucket = remainingMatchedIdsByTitle.get(title)
+    if (bucket) bucket.push(folder.id)
+    else remainingMatchedIdsByTitle.set(title, [folder.id])
+  }
 
   const targets: HTMLInputElement[] = []
   rows.forEach((row, index) => {
     if (!row.label || !row.input) return
+    if (session.processedInputs.has(row.input)) return
+
+    let resolvedFolderId: number | null = null
+    let matchedFolderId: number | null = null
+    const valueId = Number(row.input.value)
+    if (Number.isSafeInteger(valueId) && valueId > 0 && planFolderIds.has(valueId)) {
+      resolvedFolderId = valueId
+      if (plan.matchedFolderIds.has(valueId)) matchedFolderId = valueId
+    } else if (prefixOrderMatch) {
+      resolvedFolderId = plan.folders[index].id
+      if (plan.matchedFolderIds.has(resolvedFolderId)) matchedFolderId = resolvedFolderId
+    } else if (row.title) {
+      const candidates = remainingMatchedIdsByTitle.get(row.title)
+      while (candidates?.length) {
+        const candidateId = candidates.shift()!
+        if (!session.processedFolderIds.has(candidateId)) {
+          matchedFolderId = candidateId
+          break
+        }
+      }
+    }
+
+    if (resolvedFolderId !== null) session.processedInputs.add(row.input)
+    if (matchedFolderId === null) return
+
+    session.processedInputs.add(row.input)
+    if (session.processedFolderIds.has(matchedFolderId)) return
+    session.processedFolderIds.add(matchedFolderId)
+
     if (
       isFullFolder(row.label) ||
       row.label.classList.contains(FULL_DISABLED_CLASS) ||
@@ -249,17 +291,7 @@ function findMatchedCheckboxes(
     )
       return
 
-    let isMatched = false
-    if (exactOrderMatch) {
-      isMatched = plan.matchedFolderIds.has(plan.folders[index].id)
-    } else {
-      const valueId = Number(row.input.value)
-      if (Number.isSafeInteger(valueId) && valueId > 0)
-        isMatched = plan.matchedFolderIds.has(valueId)
-      else if (matchedTitles && row.title) isMatched = matchedTitles.has(row.title)
-    }
-
-    if (isMatched) targets.push(row.input)
+    targets.push(row.input)
   })
 
   return targets
@@ -267,7 +299,7 @@ function findMatchedCheckboxes(
 
 function tryApplyAutoCheck(dialog: HTMLElement, allowPartial = false) {
   const session = dialogAutoCheckSessions.get(dialog)
-  if (!session || session.applied || session.cancelled || !session.planLoaded) return
+  if (!session || session.completed || session.cancelled || !session.planLoaded) return
   if (!dialog.isConnected || !settings.value.favoriteOrganizerAutoCheckDialog) {
     cancelAutoCheckSession(session)
     return
@@ -275,7 +307,7 @@ function tryApplyAutoCheck(dialog: HTMLElement, allowPartial = false) {
 
   const plan = session.plan
   if (!plan || plan.isAlreadyFavorited || !plan.matchedFolderIds.size) {
-    session.applied = true
+    session.completed = true
     if (session.fallbackTimer !== undefined) {
       window.clearTimeout(session.fallbackTimer)
       session.fallbackTimer = undefined
@@ -283,10 +315,7 @@ function tryApplyAutoCheck(dialog: HTMLElement, allowPartial = false) {
     return
   }
 
-  if (
-    session.initialDirectKey &&
-    getVideoTargetKey(extractVideoIds()) !== session.initialDirectKey
-  ) {
+  if (getVideoPageSignature() !== session.initialPageSignature) {
     cancelAutoCheckSession(session)
     return
   }
@@ -294,7 +323,9 @@ function tryApplyAutoCheck(dialog: HTMLElement, allowPartial = false) {
   const listItems = Array.from(dialog.querySelectorAll<HTMLElement>('.group-list ul li'))
   if (!listItems.length) return
 
-  if (!allowPartial && listItems.length < plan.folders.length) {
+  if (allowPartial) session.partialAllowed = true
+
+  if (!session.partialAllowed && listItems.length < plan.folders.length) {
     if (session.fallbackTimer === undefined) {
       session.fallbackTimer = window.setTimeout(() => {
         session.fallbackTimer = undefined
@@ -310,11 +341,19 @@ function tryApplyAutoCheck(dialog: HTMLElement, allowPartial = false) {
   }
 
   markFullDisabledFolders(dialog)
-  const checkboxes = findMatchedCheckboxes(listItems, plan)
-  session.applied = true
-  checkboxes.forEach((checkbox) => {
-    checkbox.click()
-  })
+  const checkboxes = collectPendingMatchedCheckboxes(listItems, plan, session)
+  session.isApplying = true
+  try {
+    for (const checkbox of checkboxes) {
+      if (session.cancelled || !dialog.isConnected) break
+      if (checkbox.disabled || checkbox.checked) continue
+      checkbox.click()
+    }
+  } finally {
+    session.isApplying = false
+  }
+
+  if (session.processedFolderIds.size >= plan.matchedFolderIds.size) session.completed = true
 }
 
 function startDialogAutoCheck(dialog: Element) {
@@ -325,10 +364,14 @@ function startDialogAutoCheck(dialog: Element) {
   const initialHref = location.href
   const session: AutoCheckSession = {
     videoKey: '',
-    initialDirectKey: getVideoTargetKey(extractVideoIds(initialHref)),
+    initialPageSignature: getVideoPageSignature(initialHref),
     planLoaded: false,
-    applied: false,
+    partialAllowed: false,
+    isApplying: false,
+    completed: false,
     cancelled: false,
+    processedInputs: new WeakSet<HTMLInputElement>(),
+    processedFolderIds: new Set<number>(),
   }
   dialogAutoCheckSessions.set(dialog, session)
   bindAutoCheckUserInteractionCancel(dialog, session)
@@ -455,7 +498,14 @@ export function initFavoriteDialogEnhancement() {
       // 检查新增的节点
       for (let i = 0; i < mutation.addedNodes.length; i++) {
         const node = mutation.addedNodes[i]
-        if (!(node instanceof HTMLElement)) continue
+        if (!(node instanceof HTMLElement)) {
+          const context =
+            mutation.target instanceof Element
+              ? mutation.target.closest<HTMLElement>('.collection-m-exp')
+              : null
+          if (context) scheduleMarkDisabledFolders(context)
+          continue
+        }
 
         if (node.classList.contains('collection-m-exp')) {
           startDialogAutoCheck(node)
