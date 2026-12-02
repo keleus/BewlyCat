@@ -703,6 +703,7 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
   ...createEntries(ambilightRoute, [
     'settings.ambilight.title',
     'settings.ambilight.enable',
+    'settings.ambilight.fullscreen_letterbox',
     'settings.ambilight.preset',
     'settings.ambilight.strength',
     'settings.ambilight.spread',
@@ -1028,6 +1029,7 @@ const fallbackTargetKeysByTitleKey: Record<string, string> = {
   'settings.ambilight.diffusion_quality': 'settings.ambilight.title',
   'settings.ambilight.diffusion_decay': 'settings.ambilight.title',
   'settings.ambilight.fps': 'settings.ambilight.title',
+  'settings.ambilight.fullscreen_letterbox': 'settings.ambilight.title',
   'settings.ambilight.preset': 'settings.ambilight.title',
   'settings.ambilight.saturation': 'settings.ambilight.title',
   'settings.ambilight.smoothing': 'settings.ambilight.title',

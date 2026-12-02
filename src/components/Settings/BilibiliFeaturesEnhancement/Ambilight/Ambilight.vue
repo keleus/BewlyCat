@@ -101,6 +101,7 @@ const currentPreset = computed<AmbilightPreset | ''>({
 function resetAmbilightSettings() {
   settings.value = {
     ...settings.value,
+    ambilightFullscreenLetterbox: originalSettings.ambilightFullscreenLetterbox,
     ambilightPreset: originalSettings.ambilightPreset,
     ambilightDiffusion: originalSettings.ambilightDiffusion,
     ambilightDiffusionQuality: originalSettings.ambilightDiffusionQuality,
@@ -142,6 +143,14 @@ function resetAmbilightSettings() {
     </SettingsItem>
 
     <template v-if="settings.ambilightEnabled">
+      <SettingsItem
+        :title="t('settings.ambilight.fullscreen_letterbox')"
+        :desc="t('settings.ambilight.fullscreen_letterbox_desc')"
+        right-width="auto"
+      >
+        <Radio v-model="settings.ambilightFullscreenLetterbox" />
+      </SettingsItem>
+
       <SettingsItem :title="t('settings.ambilight.preset')" right-width="auto">
         <Select
           v-model="currentPreset"

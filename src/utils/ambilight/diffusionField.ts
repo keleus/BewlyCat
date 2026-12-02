@@ -15,6 +15,9 @@ export interface DiffusionFieldGeometry {
   innerBottom: number
   cellWidth: number
   cellHeight: number
+  // 全屏/网页全屏模式画布即贴合屏幕边界，外边界采用零通量 Neumann 条件且不做强制羽化，
+  // 避免贴边视频在屏幕边缘形成黑沟或窄黑边被提前压黑。
+  openBoundary?: boolean
 }
 
 type Rgb = [number, number, number]
@@ -48,6 +51,7 @@ export class AmbilightDiffusionField {
   private readonly innerBottom: number
   private readonly cellWidth: number
   private readonly cellHeight: number
+  private readonly openBoundary: boolean
   private readonly fixed: Uint8Array
   private readonly state: Float32Array
   private readonly display: Float32Array
@@ -66,6 +70,7 @@ export class AmbilightDiffusionField {
     this.innerBottom = geometry.innerBottom
     this.cellWidth = geometry.cellWidth
     this.cellHeight = geometry.cellHeight
+    this.openBoundary = Boolean(geometry.openBoundary)
 
     const length = this.width * this.height
     this.fixed = new Uint8Array(length)
@@ -113,7 +118,7 @@ export class AmbilightDiffusionField {
         const cx = x + 0.5
         const cy = y + 0.5
         const edge = this.nearestEdge(cx, cy)
-        const alpha = this.fadeAlpha(cx, cy, edge.distance)
+        const alpha = this.openBoundary ? 1 : this.fadeAlpha(cx, cy, edge.distance)
         const base = index * 4
         this.state[base] = edge.color[0] * alpha
         this.state[base + 1] = edge.color[1] * alpha
@@ -238,6 +243,35 @@ export class AmbilightDiffusionField {
             if (this.fixed[index]) continue
 
             const base = index * 4
+            if (this.openBoundary) {
+              const hasLeft = x > 0
+              const hasRight = x < this.width - 1
+              const hasUp = y > 0
+              const hasDown = y < this.height - 1
+              const localDenominator =
+                (hasLeft ? wx : 0) +
+                (hasRight ? wx : 0) +
+                (hasUp ? wy : 0) +
+                (hasDown ? wy : 0) +
+                lambda2
+              if (localDenominator <= 0) continue
+
+              for (let channel = 0; channel < 4; channel++) {
+                let neighborSum = 0
+                if (hasLeft) neighborSum += this.state[base - 4 + channel] * wx
+                if (hasRight) neighborSum += this.state[base + 4 + channel] * wx
+                if (hasUp) neighborSum += this.state[base - rowStride + channel] * wy
+                if (hasDown) neighborSum += this.state[base + rowStride + channel] * wy
+                const target = neighborSum / localDenominator
+                const previous = this.state[base + channel]
+                const next = previous + SOR_OMEGA * (target - previous)
+                this.state[base + channel] = next
+                const delta = Math.abs(next - previous)
+                if (delta > maxDelta) maxDelta = delta
+              }
+              continue
+            }
+
             for (let channel = 0; channel < 4; channel++) {
               const left = x > 0 ? this.state[base - 4 + channel] : 0
               const right = x < this.width - 1 ? this.state[base + 4 + channel] : 0
@@ -317,6 +351,7 @@ export class AmbilightDiffusionField {
   }
 
   private applyEdgeFeather(featherCells: number): void {
+    if (this.openBoundary) return
     const cells = Math.max(0, Math.min(4, featherCells))
     if (cells <= 0) return
 

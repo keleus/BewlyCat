@@ -17,7 +17,7 @@ import type {
   AmbilightEngineOptions,
   AmbilightTone,
 } from '~/utils/ambilight/types'
-import { isBewlyWidescreenActive } from '~/utils/bewlyWidescreen'
+import { BEWLY_WIDESCREEN_APPLIED, isBewlyWidescreenActive } from '~/utils/bewlyWidescreen'
 import { isVideoOrBangumiPage, isVideoPlaybackPage } from '~/utils/main'
 import { getVideoElement } from '~/utils/player'
 
@@ -29,6 +29,7 @@ let observedModeTargets: Element[] = []
 let pageStateObserver: MutationObserver | null = null
 let syncTimer: ReturnType<typeof setTimeout> | null = null
 let pendingTeardownTimer: ReturnType<typeof setTimeout> | null = null
+let pendingPageChromeClearTimer: ReturnType<typeof setTimeout> | null = null
 let pendingResumeFrame: number | null = null
 const MODE_TEARDOWN_DEFER_MS = 350
 // 功能开启期间的视频发现与播放器形态监听；关闭时整体撤销，不在页面上保留任何监听
@@ -412,39 +413,53 @@ function findPlayerContainer(): HTMLElement | null {
   )
 }
 
+function getFullscreenElement(): HTMLElement | null {
+  const el =
+    document.fullscreenElement ||
+    (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement
+  return el instanceof HTMLElement ? el : null
+}
+
 function getModeTargets(): Element[] {
   const targets = new Set<Element>()
   const playerContainer = findPlayerContainer()
   if (playerContainer) targets.add(playerContainer)
-  // 番剧页宽屏与网页全屏可能写在 .home-container.wide 或内层 video_playerFullScreen 上
+  // 番剧页宽屏与网页全屏可能写在 .home-container.wide、#player_module 或内层 video_playerFullScreen 上
   if (isBangumiPage()) {
     const bangumiHome = document.querySelector('.home-container')
     if (bangumiHome) targets.add(bangumiHome)
+    const playerModule = document.getElementById('player_module')
+    if (playerModule) targets.add(playerModule)
     const bangumiWrap = document.getElementById('bilibili-player-wrap')
     const bangumiPlayerInner = bangumiWrap?.querySelector('[class*="video_playerInner"]')
     if (bangumiPlayerInner) targets.add(bangumiPlayerInner)
+    if (bangumiWrap) {
+      for (const btn of Array.from(
+        bangumiWrap.querySelectorAll('.squirtle-video-pagefullscreen, .squirtle-video-fullscreen'),
+      )) {
+        targets.add(btn)
+      }
+    }
   }
   return Array.from(targets)
 }
 
-// 环境光只用于默认与宽屏播放器。全屏、网页全屏时页面其余内容不可见，Bewly 宽屏已重排整页，
-// 均返回 null 并整体停用环境光，页面的透明背景与明暗也随之恢复
-function resolveDisplayMode(): AmbilightDisplayMode | null {
-  if (
-    document.fullscreenElement ||
-    (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement ||
-    document.documentElement.classList.contains('fullscreen-fix') ||
-    isBewlyWidescreenActive()
-  ) {
-    return null
-  }
+function isFullscreenOrWebFullscreen(): boolean {
+  if (getFullscreenElement() || document.documentElement.classList.contains('fullscreen-fix'))
+    return true
 
-  const bangumi = isBangumiPage()
-  if (bangumi) {
+  if (isBangumiPage()) {
     if (document.getElementById('player_module')?.classList.contains('player-fullscreen-fix'))
-      return null
+      return true
     const bangumiWrap = document.getElementById('bilibili-player-wrap')
-    if (bangumiWrap?.querySelector('[class*="video_playerFullScreen"]')) return null
+    if (bangumiWrap?.querySelector('[class*="video_playerFullScreen"]')) return true
+    if (
+      bangumiWrap?.querySelector(
+        '.squirtle-video-pagefullscreen.bpx-state-entered, .squirtle-video-fullscreen.bpx-state-entered',
+      )
+    ) {
+      return true
+    }
   }
 
   const playerContainer = findPlayerContainer()
@@ -456,13 +471,27 @@ function resolveDisplayMode(): AmbilightDisplayMode | null {
       playerContainer.classList.contains('web-fullscreen') ||
       playerContainer.classList.contains('fullscreen')
     ) {
-      return null
+      return true
     }
+  }
+
+  return false
+}
+
+// 默认与宽屏播放器下启用页级环境光；开启黑边适配后，全屏、网页全屏与 Bewly 宽屏均切入舞台模式仅点亮黑边区域。
+// 未开启黑边适配时，这三种模式返回 null 并停用。
+function resolveDisplayMode(): AmbilightDisplayMode | null {
+  if (isFullscreenOrWebFullscreen() || isBewlyWidescreenActive())
+    return settings.value.ambilightFullscreenLetterbox ? 'fullscreen' : null
+
+  const playerContainer = findPlayerContainer()
+  if (playerContainer) {
+    const screen = playerContainer.getAttribute('data-screen')
     if (screen === 'mini') return 'mini'
     if (screen === 'wide') return 'theater'
   }
 
-  if (bangumi && document.querySelector('.home-container.wide')) return 'theater'
+  if (isBangumiPage() && document.querySelector('.home-container.wide')) return 'theater'
 
   return 'normal'
 }
@@ -484,6 +513,44 @@ function getEngineOptions(): AmbilightEngineOptions {
   }
 }
 
+function clearPageAmbilightChrome() {
+  if (pendingPageChromeClearTimer !== null) {
+    clearTimeout(pendingPageChromeClearTimer)
+    pendingPageChromeClearTimer = null
+  }
+  document.documentElement.removeAttribute('data-bewly-ambilight')
+  resetTextContrast()
+}
+
+function schedulePageAmbilightChromeClear() {
+  // Bewly 宽屏下侧栏文字立即可见，需同步还原页面文字与透明变量；
+  // 全屏/网页全屏覆盖整屏，延后到过渡动画结束后再清理避免掉帧。
+  if (isBewlyWidescreenActive() && !isFullscreenOrWebFullscreen()) {
+    clearPageAmbilightChrome()
+    return
+  }
+  if (
+    !document.documentElement.hasAttribute('data-bewly-ambilight') &&
+    !document.documentElement.hasAttribute('data-bewly-ambilight-ink')
+  ) {
+    return
+  }
+  if (pendingPageChromeClearTimer !== null) return
+  pendingPageChromeClearTimer = setTimeout(() => {
+    pendingPageChromeClearTimer = null
+    if (lastDisplayMode === 'fullscreen' || !lastDisplayMode) clearPageAmbilightChrome()
+  }, MODE_TEARDOWN_DEFER_MS)
+}
+
+function ensurePageAmbilightChrome() {
+  if (pendingPageChromeClearTimer !== null) {
+    clearTimeout(pendingPageChromeClearTimer)
+    pendingPageChromeClearTimer = null
+  }
+  if (!document.documentElement.hasAttribute('data-bewly-ambilight'))
+    document.documentElement.setAttribute('data-bewly-ambilight', '')
+}
+
 function updateLayout() {
   if (!engine) return
   const mode = resolveDisplayMode()
@@ -491,6 +558,8 @@ function updateLayout() {
     teardownEngine()
     return
   }
+  if (mode === 'fullscreen') schedulePageAmbilightChromeClear()
+  else ensurePageAmbilightChrome()
   lastDisplayMode = mode
   engine.setDisplayMode(mode)
   engine.invalidate()
@@ -501,6 +570,10 @@ function cancelPendingModeTransitions() {
     clearTimeout(pendingTeardownTimer)
     pendingTeardownTimer = null
   }
+  if (pendingPageChromeClearTimer !== null) {
+    clearTimeout(pendingPageChromeClearTimer)
+    pendingPageChromeClearTimer = null
+  }
   if (pendingResumeFrame !== null) {
     cancelAnimationFrame(pendingResumeFrame)
     pendingResumeFrame = null
@@ -509,7 +582,7 @@ function cancelPendingModeTransitions() {
 
 // 进出全屏、网页全屏、Bewly 宽屏或抽屉时启停环境光；仅在模式或启停状态真正变化时更新布局，
 // 避免播放器悬停、暂停、控制栏显隐等频繁改写 class 时反复触发整页布局重算
-function handlePlayerModeChange() {
+function handlePlayerModeChange(forceInvalidate = false) {
   if (!isFeatureActive()) {
     cancelPendingModeTransitions()
     if (engine) teardownEngine()
@@ -544,9 +617,11 @@ function handlePlayerModeChange() {
     clearTimeout(pendingTeardownTimer)
     pendingTeardownTimer = null
     if (engine) {
+      if (mode === 'fullscreen') schedulePageAmbilightChromeClear()
+      else ensurePageAmbilightChrome()
       lastDisplayMode = mode
       engine.setDisplayMode(mode)
-      engine.invalidate()
+      engine.invalidate(true)
       return
     }
   }
@@ -560,10 +635,16 @@ function handlePlayerModeChange() {
     }
     return
   }
+
   if (mode !== lastDisplayMode) {
+    if (mode === 'fullscreen') schedulePageAmbilightChromeClear()
+    else ensurePageAmbilightChrome()
     lastDisplayMode = mode
     engine.setDisplayMode(mode)
-    engine.invalidate()
+    engine.invalidate(true)
+  } else if (forceInvalidate && mode === 'fullscreen') {
+    // 网页全屏、原生全屏与 Bewly 宽屏互切时 displayMode 同为 fullscreen，仍需重新解析舞台容器与尺寸
+    engine.invalidate(true)
   }
 }
 
@@ -577,7 +658,7 @@ function observePlayerContainer() {
     return
   playerObserver?.disconnect()
   observedModeTargets = targets
-  playerObserver = new MutationObserver(handlePlayerModeChange)
+  playerObserver = new MutationObserver(() => handlePlayerModeChange())
   for (const target of targets) {
     playerObserver.observe(target, {
       attributes: true,
@@ -624,10 +705,13 @@ function attachDiscoveryListeners() {
     document.addEventListener(name, handleMediaDiscovery, { capture: true, signal })
 
   // 停用期间引擎不存在，播放器形态的变化需在此监听，退出全屏等形态后才能恢复
-  document.addEventListener('fullscreenchange', handlePlayerModeChange, { signal })
+  const handleStageModeTransition = () => handlePlayerModeChange(true)
+  document.addEventListener('fullscreenchange', handleStageModeTransition, { signal })
+  document.addEventListener('webkitfullscreenchange', handleStageModeTransition, { signal })
+  window.addEventListener(BEWLY_WIDESCREEN_APPLIED, handleStageModeTransition, { signal })
   // 抽屉宿主标记在 html 上，Bewly 宽屏标记在 body 上；抽屉在内容脚本中改写地址栏，不会触发 pushstate 事件
   pageStateObserver = new MutationObserver(() => {
-    handlePlayerModeChange()
+    handlePlayerModeChange(true)
     handlePageToneChange()
   })
   pageStateObserver.observe(document.documentElement, {
@@ -679,8 +763,7 @@ function teardownEngine() {
     currentVideo = null
   }
   lastDisplayMode = null
-  document.documentElement.removeAttribute('data-bewly-ambilight')
-  resetTextContrast()
+  clearPageAmbilightChrome()
 }
 
 function sync() {
@@ -701,11 +784,12 @@ function sync() {
 
   const target = findTargetVideo()
   if (!target) {
-    document.documentElement.removeAttribute('data-bewly-ambilight')
+    clearPageAmbilightChrome()
     return
   }
 
-  document.documentElement.setAttribute('data-bewly-ambilight', '')
+  if (mode === 'fullscreen') clearPageAmbilightChrome()
+  else ensurePageAmbilightChrome()
 
   if (!engine) {
     engine = new AmbilightEngine(getEngineOptions(), {
@@ -749,6 +833,7 @@ export function initAmbilightControl() {
     watch(
       () => [
         settings.value.ambilightEnabled,
+        settings.value.ambilightFullscreenLetterbox,
         settings.value.ambilightStrength,
         settings.value.ambilightSpread,
         settings.value.ambilightSmoothing,

@@ -24,6 +24,16 @@
     height: 100%;
   }
 
+  &.is-fullscreen-stage {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    z-index: 0 !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+  }
+
   &.is-pending,
   &.is-sleeping {
     opacity: 0 !important;
@@ -35,6 +45,51 @@
     left: 0;
     top: 0;
     pointer-events: none;
+  }
+}
+
+// 全屏、网页全屏与 Bewly 宽屏黑边适配舞台：自身保持纯黑底并建立独立层叠上下文，
+// 环境光宿主作为首个子节点处于 z-index: 0（避免负 z-index 在原生 :fullscreen 顶层被遮挡），
+// 视频包裹链处于其后的 z-index: 0 并透明穿透，让环境光透出至黑边区域且彻底遮挡底层页面 UI。
+html body .bewly-ambilight-stage.bewly-ambilight-stage {
+  isolation: isolate !important;
+  background: #000 !important;
+
+  &.bewly-ambilight-stage--relative {
+    position: relative !important;
+  }
+
+  > .bewly-ambilight-stage-video-layer {
+    position: relative;
+    z-index: 0;
+  }
+
+  .bewly-ambilight-stage-passthrough {
+    background: transparent !important;
+  }
+}
+
+// Bewly 宽屏在宽屏优先 / 居中布局下会收窄 player-frame 内子元素宽度，且对外框使用双 ID 纯黑背景，
+// 这里提高优先级保持环境光宿主铺满整个 player-frame，并透明化播放器外框与兄弟占位层。
+#bewly-widescreen-root .bewly-widescreen-player-frame.bewly-ambilight-stage {
+  > .bewly-ambilight-host.is-fullscreen-stage {
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+  }
+
+  @include surfaces.transparent-player-placeholders;
+
+  :is(
+    #bilibili-player-wrap,
+    #playerWrap,
+    #bilibili-player,
+    #bilibiliPlayer,
+    .bewly-ambilight-stage-passthrough
+  ).bewly-ambilight-stage-passthrough {
+    background: transparent !important;
   }
 }
 
@@ -223,9 +278,9 @@ html[data-bewly-ambilight] {
     }
   }
 
-  .bilibili-player-video-area,
-  .bilibili-player-video-wrap,
-  #player_module:not(.player-fullscreen-fix) {
+  .bilibili-player-video-area:not(.bewly-ambilight-stage),
+  .bilibili-player-video-wrap:not(.bewly-ambilight-stage),
+  #player_module:not(.player-fullscreen-fix):not(.bewly-ambilight-stage) {
     background: transparent !important;
   }
 

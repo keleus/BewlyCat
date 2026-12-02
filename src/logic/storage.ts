@@ -325,6 +325,7 @@ export type AmbilightPreset = 'soft' | 'cinema' | 'vivid'
 
 export interface Settings {
   ambilightEnabled: boolean
+  ambilightFullscreenLetterbox: boolean
   ambilightPreset: AmbilightPreset
   ambilightDiffusion: AmbilightDiffusionMode
   ambilightDiffusionQuality: AmbilightDiffusionQuality
@@ -753,6 +754,7 @@ export const originalLocalSettings: LocalSettings = {
 
 export const originalSettings: Settings = {
   ambilightEnabled: false,
+  ambilightFullscreenLetterbox: false,
   ambilightPreset: 'cinema',
   ambilightDiffusion: 'gaussian',
   ambilightDiffusionQuality: 'medium',
@@ -1517,7 +1519,9 @@ export const settings = useSettingsStorage(originalSettings, {
       record.momentsTabsPosition = originalSettings.momentsTabsPosition
 
     if (typeof record.ambilightEnabled !== 'boolean') record.ambilightEnabled = false
-    // 环境光固定不在全屏、网页全屏与 Bewly 宽屏下运行，旧的全屏开关不再沿用。
+    if (typeof record.ambilightFullscreenLetterbox !== 'boolean')
+      record.ambilightFullscreenLetterbox = originalSettings.ambilightFullscreenLetterbox
+    // 清理旧版无黑边判断的全屏开关，改由 ambilightFullscreenLetterbox 控制。
     Reflect.deleteProperty(record, 'ambilightEnableFullscreen')
 
     const validAmbilightPresets: AmbilightPreset[] = ['soft', 'cinema', 'vivid']

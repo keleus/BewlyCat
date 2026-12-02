@@ -128,7 +128,9 @@ settings:
   ambilight:
     title: 视频环境光
     enable: 启用视频环境光
-    enable_desc: 在视频播放页四周投射随画面变化的柔和环境光，增强观影沉浸感。仅在默认与宽屏播放器下生效，全屏、网页全屏与 Bewly 宽屏时自动关闭。
+    enable_desc: 在视频播放页四周投射随画面变化的柔和环境光，增强观影沉浸感。默认在普通与宽屏播放器下生效，可按需开启全屏、网页全屏与 Bewly 宽屏黑边适配。
+    fullscreen_letterbox: 全屏、网页全屏与 Bewly 宽屏黑边适配
+    fullscreen_letterbox_desc: 全屏、网页全屏或 Bewly 宽屏下视频画面与舞台比例不一致产生黑边时，在黑边区域投射环境光；画面铺满时自动跳过计算。
     preset: 光效预设
     preset_soft: 柔和
     preset_cinema: 影院

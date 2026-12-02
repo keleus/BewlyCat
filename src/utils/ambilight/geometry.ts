@@ -1,10 +1,23 @@
 import type { AmbilightDisplayMode } from './types'
 
+interface Size {
+  width: number
+  height: number
+}
+
 export interface Rect {
   left: number
   top: number
   width: number
   height: number
+}
+
+interface LetterboxMargins {
+  left: number
+  top: number
+  right: number
+  bottom: number
+  max: number
 }
 
 export interface GlowGeometry extends Rect {
@@ -13,11 +26,22 @@ export interface GlowGeometry extends Rect {
   blur: number
 }
 
-export function contentRect(rect: Rect, vw: number, vh: number, fit: string = 'contain'): Rect {
+// 计算视频画面在视口中的实际绘制矩形；传入变换前布局尺寸时，先按 contain 适配再按最终
+// BoundingClientRect 映射到屏幕坐标，兼容播放比例与画面缩放变换。
+export function contentRect(
+  rect: Rect,
+  vw: number,
+  vh: number,
+  fit: string = 'contain',
+  layoutSize?: Size,
+): Rect {
   if (!vw || !vh || fit === 'fill' || fit === 'cover') return { ...rect }
-  const scale = Math.min(rect.width / vw, rect.height / vh)
-  const width = vw * scale
-  const height = vh * scale
+
+  const boxWidth = layoutSize && layoutSize.width > 0 ? layoutSize.width : rect.width
+  const boxHeight = layoutSize && layoutSize.height > 0 ? layoutSize.height : rect.height
+  const scale = Math.min(boxWidth / vw, boxHeight / vh)
+  const width = vw * scale * (rect.width / boxWidth)
+  const height = vh * scale * (rect.height / boxHeight)
   return {
     left: rect.left + (rect.width - width) / 2,
     top: rect.top + (rect.height - height) / 2,
@@ -26,9 +50,23 @@ export function contentRect(rect: Rect, vw: number, vh: number, fit: string = 'c
   }
 }
 
+export function letterboxMargins(stage: Rect, content: Rect): LetterboxMargins {
+  const left = Math.max(0, content.left - stage.left)
+  const top = Math.max(0, content.top - stage.top)
+  const right = Math.max(0, stage.left + stage.width - (content.left + content.width))
+  const bottom = Math.max(0, stage.top + stage.height - (content.top + content.height))
+  return {
+    left,
+    top,
+    right,
+    bottom,
+    max: Math.max(left, top, right, bottom),
+  }
+}
+
 export function glowGeometry(
   rect: Rect,
-  viewport: { width: number; height: number },
+  viewport: Size,
   spread: number,
   blur: number,
   mode: AmbilightDisplayMode = 'normal',

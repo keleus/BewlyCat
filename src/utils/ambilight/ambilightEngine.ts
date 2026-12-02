@@ -1,6 +1,6 @@
 import type { DiffusionFieldGeometry } from './diffusionField'
 import { AmbilightDiffusionField } from './diffusionField'
-import { contentRect, glowGeometry } from './geometry'
+import { contentRect, glowGeometry, letterboxMargins } from './geometry'
 import { blendAlpha, blurredCoverage } from './math'
 import type {
   AmbilightBackdropAnchor,
@@ -13,6 +13,17 @@ import type {
 
 const SAMPLE_WIDTH = 256
 const SAMPLE_HEIGHT = 144
+// 全屏/网页全屏/Bewly 宽屏下画面与容器差值小于该阈值（约 1-2px 舍入误差）时视为铺满舞台，跳过环境光计算。
+const FULLSCREEN_LETTERBOX_MIN_PX = 3
+const FULLSCREEN_STAGE_CLASS = 'bewly-ambilight-stage'
+const FULLSCREEN_STAGE_RELATIVE_CLASS = 'bewly-ambilight-stage--relative'
+const FULLSCREEN_STAGE_PASSTHROUGH_CLASS = 'bewly-ambilight-stage-passthrough'
+const FULLSCREEN_STAGE_VIDEO_LAYER_CLASS = 'bewly-ambilight-stage-video-layer'
+const FULLSCREEN_HOST_CLASS = 'is-fullscreen-stage'
+const BEWLY_WIDESCREEN_STAGE_SELECTOR = '#bewly-widescreen-root .bewly-widescreen-player-frame'
+const FULLSCREEN_STAGE_SELECTOR =
+  '.bpx-player-video-area, .bilibili-player-video-wrap, .squirtle-video-wrap'
+const FULLSCREEN_FALLBACK_STAGE_SELECTOR = '.bpx-player-container, .bilibili-player'
 // 求解精度只改变扩散场网格大小，默认 medium 与原有 160×90 完全一致。
 const DIFFUSION_QUALITY_RESOLUTIONS: Record<
   AmbilightDiffusionQuality,
@@ -61,11 +72,17 @@ interface EngineLayout {
   documentContentTop: number
   viewportContentLeft: number
   viewportContentTop: number
+  openBoundary: boolean
+  fullscreenBleed: number
 }
 
 export class AmbilightEngine {
   private video: HTMLVideoElement | null = null
   private hostElem: HTMLDivElement | null = null
+  private stageElem: HTMLElement | null = null
+  private observedStageElem: HTMLElement | null = null
+  private stageVideoLayerElem: HTMLElement | null = null
+  private stagePassthroughElems: HTMLElement[] = []
   private canvas: HTMLCanvasElement | null = null
   private ctx: CanvasRenderingContext2D | null = null
   private rafId: number | null = null
@@ -88,6 +105,9 @@ export class AmbilightEngine {
   private hostResizeTimer: ReturnType<typeof setTimeout> | null = null
   private isViewportLocked = false
   private videoResizeObserver: ResizeObserver | null = null
+  private stageResizeObserver: ResizeObserver | null = null
+  private widescreenRootObserver: MutationObserver | null = null
+  private videoStyleObserver: MutationObserver | null = null
   private lastBackdropSampleTime = 0
   private backdropSampleTimer: ReturnType<typeof setTimeout> | null = null
   private backdropProbe: AmbilightBackdropProbe | null
@@ -142,7 +162,14 @@ export class AmbilightEngine {
 
   // 滚动由浏览器原生完成；这里只做视口可见性、sticky/fixed 兜底和文字采样。
   public handleScroll() {
-    if (!this.video || !this.canvas || !this.hostElem || this.isHidden) return
+    if (
+      !this.video ||
+      !this.canvas ||
+      !this.hostElem ||
+      this.isHidden ||
+      this.mode === 'fullscreen'
+    )
+      return
     if (this.scrollRafId !== null) return
 
     this.scrollRafId = requestAnimationFrame(() => {
@@ -277,17 +304,35 @@ export class AmbilightEngine {
     this.hostDocumentLeft = 0
     this.hostDocumentTop = 0
     this.hostSized = false
+    this.unmountHostFromStage(true, true)
     this.setViewportLocked(false)
     this.layoutDirty = true
     this.resetDiffusionField()
   }
 
   public setDisplayMode(mode: AmbilightDisplayMode) {
+    const previousMode = this.mode
     this.mode = mode
     if (!this.hostElem) return
 
     if (mode === 'mini') {
+      this.unmountHostFromStage(true, true)
       this.setSleeping(true)
+      return
+    }
+
+    if (previousMode === 'fullscreen' && mode !== 'fullscreen') {
+      this.unmountHostFromStage(true, true)
+      this.layout = null
+      this.diffusionNeedsReset = true
+    } else if (previousMode !== 'fullscreen' && mode === 'fullscreen') {
+      this.layout = null
+      this.diffusionNeedsReset = true
+    }
+
+    if (mode === 'fullscreen') {
+      // 全屏模式须等布局确认存在黑边后再唤醒，避免铺满屏幕时无谓绘制。
+      this.invalidate(true)
       return
     }
 
@@ -300,6 +345,8 @@ export class AmbilightEngine {
     if (hidden) {
       this.stopLoop()
       this.setSleeping(true)
+    } else if (this.mode === 'fullscreen') {
+      this.invalidate(true)
     } else {
       this.setSleeping(false)
       this.invalidate(true)
@@ -315,6 +362,7 @@ export class AmbilightEngine {
       cancelAnimationFrame(this.layoutRafId)
       this.layoutRafId = null
     }
+    this.unmountHostFromStage(false, true)
     if (this.hostElem) {
       this.hostElem.remove()
       this.hostElem = null
@@ -422,7 +470,11 @@ export class AmbilightEngine {
     if (typeof ResizeObserver !== 'undefined') {
       this.videoResizeObserver?.disconnect()
       this.videoResizeObserver = new ResizeObserver(([entry]) => {
-        if (!this.layout || !entry) return
+        if (!entry) return
+        if (!this.layout) {
+          if (this.mode === 'fullscreen') this.invalidate()
+          return
+        }
         const { width, height } = entry.contentRect
         if (
           Math.abs(width - this.layout.videoRectWidth) >= 0.5 ||
@@ -433,11 +485,33 @@ export class AmbilightEngine {
       })
       this.videoResizeObserver.observe(this.video)
     }
+
+    // 播放器设置调整播放比例或画面缩放时可能只改写 style/class（如 transform、object-fit），
+    // ResizeObserver 无法感知 CSS transform 变化，在此补齐监听。
+    this.videoStyleObserver?.disconnect()
+    this.videoStyleObserver = new MutationObserver(() => {
+      this.invalidate()
+    })
+    const styleTargets = new Set<HTMLElement>([this.video])
+    const videoWrap = this.video.closest<HTMLElement>(
+      '.bpx-player-video-wrap, .bilibili-player-video',
+    )
+    if (videoWrap) styleTargets.add(videoWrap)
+    const videoPerch = this.video.closest<HTMLElement>('.bpx-player-video-perch')
+    if (videoPerch) styleTargets.add(videoPerch)
+    for (const target of styleTargets) {
+      this.videoStyleObserver.observe(target, {
+        attributes: true,
+        attributeFilter: ['style', 'class'],
+      })
+    }
   }
 
   private unbindVideoEvents() {
     this.videoResizeObserver?.disconnect()
     this.videoResizeObserver = null
+    this.videoStyleObserver?.disconnect()
+    this.videoStyleObserver = null
     if (!this.video) return
 
     this.video.removeEventListener('play', this.onVideoPlay)
@@ -464,6 +538,320 @@ export class AmbilightEngine {
     )
   }
 
+  private getFullscreenElement(): HTMLElement | null {
+    const el =
+      document.fullscreenElement ||
+      (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement
+    return el instanceof HTMLElement ? el : null
+  }
+
+  private resolveFullscreenStage(): HTMLElement | null {
+    if (!this.video) return null
+
+    const fullscreenEl = this.getFullscreenElement()
+    if (fullscreenEl === this.video) return null
+
+    const candidate =
+      this.video.closest<HTMLElement>(FULLSCREEN_STAGE_SELECTOR) ||
+      this.video.closest<HTMLElement>(FULLSCREEN_FALLBACK_STAGE_SELECTOR) ||
+      this.video.parentElement
+
+    if (fullscreenEl) {
+      if (candidate && fullscreenEl.contains(candidate)) return candidate
+      return fullscreenEl
+    }
+
+    // Bewly 宽屏下收起侧栏或宽屏优先时会收窄 .bpx-player-container，视频两侧黑边属于外层 player-frame。
+    const widescreenFrame = this.video.closest<HTMLElement>(BEWLY_WIDESCREEN_STAGE_SELECTOR)
+    if (widescreenFrame) return widescreenFrame
+
+    return candidate
+  }
+
+  private observeStage(stage: HTMLElement): void {
+    if (this.observedStageElem !== stage) {
+      this.stageResizeObserver?.disconnect()
+      this.stageResizeObserver = null
+      this.observedStageElem = stage
+      if (typeof ResizeObserver !== 'undefined') {
+        this.stageResizeObserver = new ResizeObserver(() => {
+          if (this.mode === 'fullscreen') this.invalidate()
+        })
+        this.stageResizeObserver.observe(stage)
+      }
+    }
+
+    const widescreenRoot = stage.closest<HTMLElement>('#bewly-widescreen-root')
+    if (widescreenRoot) {
+      if (!this.widescreenRootObserver) {
+        this.widescreenRootObserver = new MutationObserver(() => {
+          if (this.mode === 'fullscreen') this.invalidate()
+        })
+        this.widescreenRootObserver.observe(widescreenRoot, {
+          attributes: true,
+          attributeFilter: [
+            'data-center-layout',
+            'data-sidebar-position',
+            'data-wide-video-priority',
+            'class',
+            'style',
+          ],
+        })
+      }
+    } else if (this.widescreenRootObserver) {
+      this.widescreenRootObserver.disconnect()
+      this.widescreenRootObserver = null
+    }
+  }
+
+  private stopObservingStage(): void {
+    this.stageResizeObserver?.disconnect()
+    this.stageResizeObserver = null
+    this.observedStageElem = null
+    this.widescreenRootObserver?.disconnect()
+    this.widescreenRootObserver = null
+  }
+
+  private clearStagePassthrough(): void {
+    if (this.stageVideoLayerElem) {
+      this.stageVideoLayerElem.classList.remove(FULLSCREEN_STAGE_VIDEO_LAYER_CLASS)
+      this.stageVideoLayerElem = null
+    }
+    for (const elem of this.stagePassthroughElems)
+      elem.classList.remove(FULLSCREEN_STAGE_PASSTHROUGH_CLASS)
+    this.stagePassthroughElems = []
+  }
+
+  private applyStagePassthrough(stage: HTMLElement): void {
+    this.clearStagePassthrough()
+    if (!this.video || !stage.contains(this.video)) return
+
+    let current: HTMLElement | null = this.video
+    let directChild: HTMLElement | null = null
+    while (current && current !== stage) {
+      current.classList.add(FULLSCREEN_STAGE_PASSTHROUGH_CLASS)
+      this.stagePassthroughElems.push(current)
+      directChild = current
+      current = current.parentElement
+    }
+    if (directChild) {
+      directChild.classList.add(FULLSCREEN_STAGE_VIDEO_LAYER_CLASS)
+      this.stageVideoLayerElem = directChild
+    }
+  }
+
+  private mountHostToStage(stage: HTMLElement): void {
+    if (!this.hostElem) return
+    if (this.stageElem === stage && this.hostElem.parentElement === stage) {
+      if (this.stageElem.firstChild !== this.hostElem)
+        stage.insertBefore(this.hostElem, stage.firstChild)
+      if (!this.stageVideoLayerElem?.isConnected) this.applyStagePassthrough(stage)
+      return
+    }
+
+    this.unmountHostFromStage(false, false)
+    this.stageElem = stage
+    stage.classList.add(FULLSCREEN_STAGE_CLASS)
+    if (window.getComputedStyle(stage).position === 'static')
+      stage.classList.add(FULLSCREEN_STAGE_RELATIVE_CLASS)
+
+    this.applyStagePassthrough(stage)
+    this.cancelHostResize()
+    this.isViewportLocked = false
+    this.hostSized = false
+    this.hostElem.classList.remove('is-viewport-locked')
+    this.hostElem.classList.add(FULLSCREEN_HOST_CLASS)
+    stage.insertBefore(this.hostElem, stage.firstChild)
+    this.observeStage(stage)
+  }
+
+  private unmountHostFromStage(reattachToBody: boolean, stopObservingStage = false): void {
+    if (stopObservingStage) this.stopObservingStage()
+
+    this.clearStagePassthrough()
+
+    if (this.stageElem) {
+      this.stageElem.classList.remove(FULLSCREEN_STAGE_CLASS, FULLSCREEN_STAGE_RELATIVE_CLASS)
+      this.stageElem = null
+    }
+
+    if (!this.hostElem) return
+    this.hostElem.classList.remove(FULLSCREEN_HOST_CLASS)
+
+    if (reattachToBody && document.body && this.hostElem.parentElement !== document.body) {
+      this.hostElem.style.position = 'absolute'
+      this.hostElem.style.width = '100%'
+      this.hostElem.style.height = '0'
+      this.hostSized = false
+      this.isViewportLocked = false
+      document.body.insertBefore(this.hostElem, document.body.firstChild)
+    }
+  }
+
+  private updateFullscreenLayout(): void {
+    if (!this.video || !this.canvas || !this.hostElem || this.isHidden) return
+
+    const stage = this.resolveFullscreenStage()
+    if (!stage) {
+      this.unmountHostFromStage(true, true)
+      this.setSleeping(true)
+      return
+    }
+
+    // 即使当前帧暂未检测到黑边（例如原生全屏过渡动画中），也持续监听舞台尺寸变化以便过渡完成后唤醒。
+    this.observeStage(stage)
+
+    const stageRect = stage.getBoundingClientRect()
+    const r = this.video.getBoundingClientRect()
+    if (stageRect.width < 160 || stageRect.height < 90 || r.width < 160 || r.height < 90) {
+      this.unmountHostFromStage(true, false)
+      this.setSleeping(true)
+      return
+    }
+
+    const computedStyle = window.getComputedStyle(this.video)
+    this.videoObjectFit = computedStyle.objectFit
+    const layoutSize =
+      this.video.clientWidth > 0 && this.video.clientHeight > 0
+        ? { width: this.video.clientWidth, height: this.video.clientHeight }
+        : undefined
+    const content = contentRect(
+      { left: r.left, top: r.top, width: r.width, height: r.height },
+      this.video.videoWidth,
+      this.video.videoHeight,
+      computedStyle.objectFit,
+      layoutSize,
+    )
+
+    const margins = letterboxMargins(
+      {
+        left: stageRect.left,
+        top: stageRect.top,
+        width: stageRect.width,
+        height: stageRect.height,
+      },
+      content,
+    )
+    if (margins.max < FULLSCREEN_LETTERBOX_MIN_PX) {
+      this.unmountHostFromStage(true, false)
+      this.setSleeping(true)
+      return
+    }
+
+    const visibleLeft = Math.max(stageRect.left, content.left)
+    const visibleTop = Math.max(stageRect.top, content.top)
+    const visibleRight = Math.min(stageRect.right, content.left + content.width)
+    const visibleBottom = Math.min(stageRect.bottom, content.top + content.height)
+    const visibleWidth = Math.max(0, visibleRight - visibleLeft)
+    const visibleHeight = Math.max(0, visibleBottom - visibleTop)
+    if (visibleWidth < 2 || visibleHeight < 2) {
+      this.unmountHostFromStage(true, false)
+      this.setSleeping(true)
+      return
+    }
+
+    this.mountHostToStage(stage)
+    if (this.hostElem.style.clipPath) this.hostElem.style.clipPath = ''
+
+    const usesDiffusion = this.usesDiffusion()
+    const glowBlur = usesDiffusion ? 0 : this.options.blur
+    const effectiveSpread = this.getEffectiveSpread()
+
+    let marginX: number
+    let marginY: number
+    let glowWidth: number
+    let glowHeight: number
+    let visualBlur: number
+    let stageCanvasLeft: number
+    let stageCanvasTop: number
+    let layoutContentWidth: number
+    let layoutContentHeight: number
+    let fullscreenBleed = 0
+
+    if (usesDiffusion) {
+      // 泊松扩散以全屏舞台为网格边界，将视频实际绘制区设为固定区域向四周黑边扩散。
+      marginX = visibleLeft - stageRect.left
+      marginY = visibleTop - stageRect.top
+      layoutContentWidth = visibleWidth
+      layoutContentHeight = visibleHeight
+      glowWidth = stageRect.width
+      glowHeight = stageRect.height
+      visualBlur = 0
+      stageCanvasLeft = 0
+      stageCanvasTop = 0
+    } else {
+      // 全屏高斯模式不放大拉伸视频主体，而是按 1:1 舞台坐标绘制并在四周留出模糊出血区，
+      // 由视频真实边缘色向外延展至黑边，避免画内色块被拉到黑边造成边缘断层与纵向错位。
+      visualBlur = Math.max(10, glowBlur)
+      fullscreenBleed = Math.ceil(visualBlur * 2.5)
+      marginX = content.left - stageRect.left + fullscreenBleed
+      marginY = content.top - stageRect.top + fullscreenBleed
+      layoutContentWidth = content.width
+      layoutContentHeight = content.height
+      glowWidth = stageRect.width + 2 * fullscreenBleed
+      glowHeight = stageRect.height + 2 * fullscreenBleed
+      stageCanvasLeft = -fullscreenBleed
+      stageCanvasTop = -fullscreenBleed
+    }
+
+    const signature = [
+      'fs',
+      Math.round(stageRect.width * 10),
+      Math.round(stageRect.height * 10),
+      Math.round((content.left - stageRect.left) * 10),
+      Math.round((content.top - stageRect.top) * 10),
+      Math.round(content.width * 10),
+      Math.round(content.height * 10),
+      this.video.videoWidth,
+      this.video.videoHeight,
+      computedStyle.objectFit,
+      this.options.diffusion,
+      this.options.diffusionQuality,
+      effectiveSpread,
+      glowBlur,
+      usesDiffusion ? 1 : 0,
+    ].join(':')
+
+    if (this.layout?.signature === signature) {
+      this.canvas.style.left = `${stageCanvasLeft}px`
+      this.canvas.style.top = `${stageCanvasTop}px`
+      this.setSleeping(false)
+      return
+    }
+
+    this.layout = {
+      signature,
+      contentWidth: layoutContentWidth,
+      contentHeight: layoutContentHeight,
+      contentOffsetX: content.left - r.left,
+      contentOffsetY: content.top - r.top,
+      marginX,
+      marginY,
+      glowWidth,
+      glowHeight,
+      visualBlur,
+      videoRectWidth: r.width,
+      videoRectHeight: r.height,
+      videoWidth: this.video.videoWidth,
+      videoHeight: this.video.videoHeight,
+      documentContentLeft: content.left + window.scrollX,
+      documentContentTop: content.top + window.scrollY,
+      viewportContentLeft: content.left,
+      viewportContentTop: content.top,
+      openBoundary: usesDiffusion,
+      fullscreenBleed,
+    }
+
+    this.canvas.style.left = `${stageCanvasLeft}px`
+    this.canvas.style.top = `${stageCanvasTop}px`
+    this.canvas.style.width = `${glowWidth}px`
+    this.canvas.style.height = `${glowHeight}px`
+    this.applyCanvasStyles(visualBlur)
+    this.updateDiffusionLayout()
+    this.needsForceDraw = true
+    this.setSleeping(false)
+  }
+
   // 只在尺寸、播放器模式、spread/blur 等本地参数变化时执行；普通滚动不进入这里。
   private updateLayout() {
     this.layoutDirty = false
@@ -471,9 +859,17 @@ export class AmbilightEngine {
     if (!this.video || !this.canvas || !this.hostElem || this.isHidden) return
 
     if (this.mode === 'mini' || this.video.closest('.bpx-player-container[data-screen="mini"]')) {
+      this.unmountHostFromStage(true, true)
       this.setSleeping(true)
       return
     }
+
+    if (this.mode === 'fullscreen') {
+      this.updateFullscreenLayout()
+      return
+    }
+
+    if (this.stageElem || this.observedStageElem) this.unmountHostFromStage(true, true)
 
     const r = this.video.getBoundingClientRect()
     if (!this.isVideoVisible(r)) {
@@ -483,11 +879,16 @@ export class AmbilightEngine {
 
     const computedStyle = window.getComputedStyle(this.video)
     this.videoObjectFit = computedStyle.objectFit
+    const layoutSize =
+      this.video.clientWidth > 0 && this.video.clientHeight > 0
+        ? { width: this.video.clientWidth, height: this.video.clientHeight }
+        : undefined
     const content = contentRect(
       { left: r.left, top: r.top, width: r.width, height: r.height },
       this.video.videoWidth,
       this.video.videoHeight,
       computedStyle.objectFit,
+      layoutSize,
     )
 
     // 彻底清除 clipPath 挖孔：发光层位于底层 z-index: -1，由视频物理不透明画面自然覆盖
@@ -511,6 +912,8 @@ export class AmbilightEngine {
     const signature = [
       Math.round(r.width * 10),
       Math.round(r.height * 10),
+      Math.round(content.width * 10),
+      Math.round(content.height * 10),
       this.video.videoWidth,
       this.video.videoHeight,
       computedStyle.objectFit,
@@ -559,6 +962,8 @@ export class AmbilightEngine {
       documentContentTop,
       viewportContentLeft: content.left,
       viewportContentTop: content.top,
+      openBoundary: false,
+      fullscreenBleed: 0,
     }
 
     // 画布尺寸由本地光晕决定；left/top 是文档坐标，浏览器滚动会原生移动它。
@@ -714,6 +1119,15 @@ export class AmbilightEngine {
       }
     }
 
+    if (this.mode === 'fullscreen') {
+      try {
+        this.drawFullscreenGaussianFrame(force, blend, now)
+      } catch {
+        // 捕获跨域或未就绪异常
+      }
+      return
+    }
+
     try {
       const sw = this.video.videoWidth || 16
       const sh = this.video.videoHeight || 9
@@ -746,6 +1160,199 @@ export class AmbilightEngine {
     } catch {
       // 捕获跨域或未就绪异常
     }
+  }
+
+  private ensureSourceCanvas(
+    width: number,
+    height: number,
+  ): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
+    if (!this.sourceCanvas) {
+      this.sourceCanvas = document.createElement('canvas')
+      this.sourceCtx = this.sourceCanvas.getContext('2d', {
+        alpha: false,
+        willReadFrequently: true,
+      })
+    }
+    const canvas = this.sourceCanvas
+    const ctx = this.sourceCtx
+    if (!ctx) return null
+    if (canvas.width !== width) canvas.width = width
+    if (canvas.height !== height) canvas.height = height
+    return { canvas, ctx }
+  }
+
+  private getVideoSourceRect(
+    video: HTMLVideoElement,
+    targetWidth: number,
+    targetHeight: number,
+  ): { sx: number; sy: number; sw: number; sh: number } {
+    let sx = 0
+    let sy = 0
+    let sw = video.videoWidth
+    let sh = video.videoHeight
+    if (this.videoObjectFit === 'cover' && targetWidth > 0 && targetHeight > 0) {
+      const scale = Math.max(targetWidth / sw, targetHeight / sh)
+      const cropWidth = targetWidth / scale
+      const cropHeight = targetHeight / scale
+      sx = (sw - cropWidth) / 2
+      sy = (sh - cropHeight) / 2
+      sw = cropWidth
+      sh = cropHeight
+    }
+    return { sx, sy, sw, sh }
+  }
+
+  // 全屏/网页全屏/Bewly 宽屏高斯模式：在离屏画布按 1:1 位置绘制视频主体，
+  // 并取视频最外侧约 1.5% 边缘带延展填满黑边与模糊出血区，保证边缘颜色与纵向位置自然衔接。
+  private drawFullscreenGaussianFrame(force: boolean, blend: number, now: number): void {
+    const video = this.video
+    const canvas = this.canvas
+    const ctx = this.ctx
+    const layout = this.layout
+    if (!video || !canvas || !ctx || !layout || layout.glowWidth <= 0 || layout.glowHeight <= 0)
+      return
+
+    const scale = SAMPLE_WIDTH / Math.max(layout.glowWidth, layout.glowHeight)
+    const cw = Math.max(32, Math.min(SAMPLE_WIDTH, Math.round(layout.glowWidth * scale)))
+    const ch = Math.max(32, Math.min(SAMPLE_WIDTH, Math.round(layout.glowHeight * scale)))
+    let gaussianForce = force
+
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw
+      canvas.height = ch
+      this.hasPainted = false
+      gaussianForce = true
+    }
+    if (!this.hasPainted) gaussianForce = true
+
+    const sourceSurface = this.ensureSourceCanvas(cw, ch)
+    if (!sourceSurface) return
+    const { canvas: sourceCanvas, ctx: sourceCtx } = sourceSurface
+
+    const dx = (layout.marginX / layout.glowWidth) * cw
+    const dy = (layout.marginY / layout.glowHeight) * ch
+    const dw = (layout.contentWidth / layout.glowWidth) * cw
+    const dh = (layout.contentHeight / layout.glowHeight) * ch
+    if (dw <= 0 || dh <= 0) return
+
+    const { sx, sy, sw, sh } = this.getVideoSourceRect(
+      video,
+      layout.contentWidth,
+      layout.contentHeight,
+    )
+    // 跳过极窄的 1-2px 视频编码黑边，同时紧贴真实画面外缘取样。
+    const insetX = Math.min(4, Math.floor(sw * 0.002))
+    const insetY = Math.min(4, Math.floor(sh * 0.002))
+    const stripX = Math.max(1, Math.min(sw - insetX, Math.round(sw * 0.015)))
+    const stripY = Math.max(1, Math.min(sh - insetY, Math.round(sh * 0.015)))
+    const leftStripX = sx + insetX
+    const rightStripX = Math.max(sx, sx + sw - insetX - stripX)
+    const topStripY = sy + insetY
+    const bottomStripY = Math.max(sy, sy + sh - insetY - stripY)
+
+    const leftEdge = Math.max(0, Math.min(cw, Math.ceil(dx)))
+    const rightEdge = Math.max(0, Math.min(cw, Math.floor(dx + dw)))
+    const topEdge = Math.max(0, Math.min(ch, Math.ceil(dy)))
+    const bottomEdge = Math.max(0, Math.min(ch, Math.floor(dy + dh)))
+    const rightWidth = cw - rightEdge
+    const bottomHeight = ch - bottomEdge
+
+    sourceCtx.fillStyle = '#000'
+    sourceCtx.fillRect(0, 0, cw, ch)
+    sourceCtx.imageSmoothingEnabled = true
+    sourceCtx.imageSmoothingQuality = 'low'
+
+    if (leftEdge > 0 && topEdge > 0)
+      sourceCtx.drawImage(video, leftStripX, topStripY, stripX, stripY, 0, 0, leftEdge, topEdge)
+    if (rightWidth > 0 && topEdge > 0)
+      sourceCtx.drawImage(
+        video,
+        rightStripX,
+        topStripY,
+        stripX,
+        stripY,
+        rightEdge,
+        0,
+        rightWidth,
+        topEdge,
+      )
+    if (leftEdge > 0 && bottomHeight > 0)
+      sourceCtx.drawImage(
+        video,
+        leftStripX,
+        bottomStripY,
+        stripX,
+        stripY,
+        0,
+        bottomEdge,
+        leftEdge,
+        bottomHeight,
+      )
+    if (rightWidth > 0 && bottomHeight > 0)
+      sourceCtx.drawImage(
+        video,
+        rightStripX,
+        bottomStripY,
+        stripX,
+        stripY,
+        rightEdge,
+        bottomEdge,
+        rightWidth,
+        bottomHeight,
+      )
+
+    if (leftEdge > 0) sourceCtx.drawImage(video, leftStripX, sy, stripX, sh, 0, dy, leftEdge, dh)
+    if (rightWidth > 0)
+      sourceCtx.drawImage(video, rightStripX, sy, stripX, sh, rightEdge, dy, rightWidth, dh)
+    if (topEdge > 0) sourceCtx.drawImage(video, sx, topStripY, sw, stripY, dx, 0, dw, topEdge)
+    if (bottomHeight > 0)
+      sourceCtx.drawImage(video, sx, bottomStripY, sw, stripY, dx, bottomEdge, dw, bottomHeight)
+
+    sourceCtx.drawImage(video, sx, sy, sw, sh, dx, dy, dw, dh)
+
+    // spread < 100% 时从视频边缘向屏幕外缘平滑压暗，保持紧贴视频一侧满亮度衔接。
+    if (this.options.spread < 100) {
+      const darkness = Math.min(1, Math.max(0, (100 - this.options.spread) / 70))
+      const stageLeftPx = (layout.fullscreenBleed / layout.glowWidth) * cw
+      const stageRightPx = cw - stageLeftPx
+      const stageTopPx = (layout.fullscreenBleed / layout.glowHeight) * ch
+      const stageBottomPx = ch - stageTopPx
+
+      if (dx > stageLeftPx + 0.5) {
+        const grad = sourceCtx.createLinearGradient(dx, 0, stageLeftPx, 0)
+        grad.addColorStop(0, 'rgba(0,0,0,0)')
+        grad.addColorStop(1, `rgba(0,0,0,${darkness})`)
+        sourceCtx.fillStyle = grad
+        sourceCtx.fillRect(0, 0, dx, ch)
+      }
+      if (dx + dw < stageRightPx - 0.5) {
+        const grad = sourceCtx.createLinearGradient(dx + dw, 0, stageRightPx, 0)
+        grad.addColorStop(0, 'rgba(0,0,0,0)')
+        grad.addColorStop(1, `rgba(0,0,0,${darkness})`)
+        sourceCtx.fillStyle = grad
+        sourceCtx.fillRect(dx + dw, 0, cw - (dx + dw), ch)
+      }
+      if (dy > stageTopPx + 0.5) {
+        const grad = sourceCtx.createLinearGradient(0, dy, 0, stageTopPx)
+        grad.addColorStop(0, 'rgba(0,0,0,0)')
+        grad.addColorStop(1, `rgba(0,0,0,${darkness})`)
+        sourceCtx.fillStyle = grad
+        sourceCtx.fillRect(0, 0, cw, dy)
+      }
+      if (dy + dh < stageBottomPx - 0.5) {
+        const grad = sourceCtx.createLinearGradient(0, dy + dh, 0, stageBottomPx)
+        grad.addColorStop(0, 'rgba(0,0,0,0)')
+        grad.addColorStop(1, `rgba(0,0,0,${darkness})`)
+        sourceCtx.fillStyle = grad
+        sourceCtx.fillRect(0, dy + dh, cw, ch - (dy + dh))
+      }
+    }
+
+    ctx.globalAlpha = gaussianForce ? 1 : blend
+    ctx.drawImage(sourceCanvas, 0, 0, cw, ch)
+    this.hasPainted = true
+    this.hostElem?.classList.remove('is-pending')
+    this.lastDrawTime = now
   }
 
   private usesDiffusion(): boolean {
@@ -815,7 +1422,8 @@ export class AmbilightEngine {
 
     const cellWidth = glowWidth / width
     const cellHeight = glowHeight / height
-    const key = `${width}x${height}:${Math.round(innerLeft * 16)}:${Math.round(innerTop * 16)}:${Math.round(innerRight * 16)}:${Math.round(innerBottom * 16)}:${Math.round(cellWidth * 10)}:${Math.round(cellHeight * 10)}`
+    const openBoundary = layout.openBoundary
+    const key = `${width}x${height}:${Math.round(innerLeft * 16)}:${Math.round(innerTop * 16)}:${Math.round(innerRight * 16)}:${Math.round(innerBottom * 16)}:${Math.round(cellWidth * 10)}:${Math.round(cellHeight * 10)}:${openBoundary ? 1 : 0}`
     return {
       key,
       geometry: {
@@ -827,6 +1435,7 @@ export class AmbilightEngine {
         innerBottom,
         cellWidth,
         cellHeight,
+        openBoundary,
       },
     }
   }
@@ -839,7 +1448,19 @@ export class AmbilightEngine {
     const top = geometry.innerTop * geometry.cellHeight
     const right = (geometry.width - geometry.innerRight) * geometry.cellWidth
     const bottom = (geometry.height - geometry.innerBottom) * geometry.cellHeight
-    const margin = Math.max(1, Math.min(left, top, right, bottom))
+    let margin: number
+    if (geometry.openBoundary) {
+      // 全屏黑边通常仅出现在左右或上下两侧，忽略贴合屏幕边界的 0 宽度方向。
+      const activeMargins = [left, top, right, bottom].filter(
+        (value) => value >= FULLSCREEN_LETTERBOX_MIN_PX,
+      )
+      margin =
+        activeMargins.length > 0
+          ? Math.min(...activeMargins)
+          : Math.max(1, left, top, right, bottom)
+    } else {
+      margin = Math.max(1, Math.min(left, top, right, bottom))
+    }
     // 至少保留约 4 个网格单元的衰减长度，避免边缘第一圈 alpha 骤降形成接缝；
     // 远端由 applyEdgeFeather 平滑收尾。泊松模式不依赖高斯模糊。
     const minimumDecay = Math.min(geometry.cellWidth, geometry.cellHeight) * 4
@@ -856,48 +1477,39 @@ export class AmbilightEngine {
     const innerHeight = geometry.innerBottom - geometry.innerTop
     if (innerWidth <= 0 || innerHeight <= 0) return null
 
-    if (!this.sourceCanvas) {
-      this.sourceCanvas = document.createElement('canvas')
-      this.sourceCtx = this.sourceCanvas.getContext('2d', {
-        alpha: false,
-        willReadFrequently: true,
-      })
-    }
-    const canvas = this.sourceCanvas
-    if (canvas.width !== geometry.width) canvas.width = geometry.width
-    if (canvas.height !== geometry.height) canvas.height = geometry.height
-    const ctx = this.sourceCtx
-    if (!ctx) return null
+    const sourceSurface = this.ensureSourceCanvas(geometry.width, geometry.height)
+    if (!sourceSurface) return null
+    const { ctx } = sourceSurface
 
     ctx.fillStyle = '#000'
     ctx.fillRect(0, 0, geometry.width, geometry.height)
 
-    let sourceX = 0
-    let sourceY = 0
-    let sourceWidth = video.videoWidth
-    let sourceHeight = video.videoHeight
-    if (this.videoObjectFit === 'cover') {
-      const scale = Math.max(innerWidth / video.videoWidth, innerHeight / video.videoHeight)
-      const cropWidth = innerWidth / scale
-      const cropHeight = innerHeight / scale
-      sourceX = (video.videoWidth - cropWidth) / 2
-      sourceY = (video.videoHeight - cropHeight) / 2
-      sourceWidth = cropWidth
-      sourceHeight = cropHeight
-    }
+    // 与 AmbilightDiffusionField 固定格判定（cx = x + 0.5 ∈ [innerLeft, innerRight)）对齐到整数像素，
+    // 避免小数边界让最外圈固定格混入黑底 #000，进而在视频边缘扩散出一圈暗边。
+    const leftPixel = Math.max(0, Math.min(geometry.width - 1, Math.ceil(geometry.innerLeft - 0.5)))
+    const rightPixel = Math.max(
+      leftPixel + 1,
+      Math.min(geometry.width, Math.ceil(geometry.innerRight - 0.5)),
+    )
+    const topPixel = Math.max(0, Math.min(geometry.height - 1, Math.ceil(geometry.innerTop - 0.5)))
+    const bottomPixel = Math.max(
+      topPixel + 1,
+      Math.min(geometry.height, Math.ceil(geometry.innerBottom - 0.5)),
+    )
 
+    const { sx, sy, sw, sh } = this.getVideoSourceRect(video, innerWidth, innerHeight)
     ctx.imageSmoothingEnabled = true
     ctx.imageSmoothingQuality = 'low'
     ctx.drawImage(
       video,
-      sourceX,
-      sourceY,
-      sourceWidth,
-      sourceHeight,
-      geometry.innerLeft,
-      geometry.innerTop,
-      innerWidth,
-      innerHeight,
+      sx,
+      sy,
+      sw,
+      sh,
+      leftPixel,
+      topPixel,
+      rightPixel - leftPixel,
+      bottomPixel - topPixel,
     )
     return ctx.getImageData(0, 0, geometry.width, geometry.height)
   }
@@ -960,7 +1572,7 @@ export class AmbilightEngine {
     }
   }
 
-  // 低频估算各文字位置下的光晕，均按 CSS 合成所用的 sRGB 编码值给出；小窗时光晕已休眠，不采样
+  // 低频估算各文字位置下的光晕，均按 CSS 合成所用的 sRGB 编码值给出；全屏与小窗时不采样
   private sampleBackdrop(now: number, force: boolean) {
     if (
       !this.backdropProbe ||
@@ -968,6 +1580,7 @@ export class AmbilightEngine {
       !this.layout ||
       !this.hasPainted ||
       !this.isAllowed() ||
+      this.mode === 'fullscreen' ||
       this.mode === 'mini'
     ) {
       return
