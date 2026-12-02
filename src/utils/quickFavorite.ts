@@ -5,7 +5,7 @@ import { useTopBarStore } from '~/stores/topBarStore'
 import { stripBilibiliLocaleUrl } from '~/utils/bilibiliLocale'
 import { FavoriteOrganizerError, quickFavoriteVideo } from '~/utils/favoriteOrganizer'
 import { i18n } from '~/utils/i18n'
-import { resolvePgcEpisodeVideoIds, resolvePgcSeasonVideoIds } from '~/utils/pgcEpisode'
+import { resolvePgcEpisodeVideoIds } from '~/utils/pgcEpisode'
 import { showState } from '~/utils/player'
 import type { VideoIds } from '~/utils/watchLaterButton'
 import { extractVideoIds } from '~/utils/watchLaterButton'
@@ -22,7 +22,138 @@ export function getVideoTargetKey(target: VideoIds | null | undefined): string {
   return ''
 }
 
+const ACTIVE_PGC_EPISODE_SELECTORS = [
+  '.ep-list-wrapper .ep-item.cursor',
+  '.section-ep-wrapper .ep-item.cursor',
+  '[class*="numberListItem_number_list_item"][class*="numberListItem_select"]',
+  '[class*="imageListItem_"][class*="imageListItem_select"]',
+  '[class*="epitem"][class*="select"]',
+  '[class*="epItem"][class*="select"]',
+  'a[href*="/bangumi/play/ep"][aria-current="page"]',
+].join(', ')
+
+const ACTIVE_PGC_PLAYING_ICON_SELECTOR = '[class*="PlayingIcon_"]'
+
+const PGC_MEDIA_INFO_AV_LINK_SELECTORS = [
+  '.media-info .av-link[href]',
+  '[class*="mediainfo_"] [class*="avLink"][href]',
+  '[class*="mediainfo_"] a.av-link[href]',
+].join(', ')
+
+function parsePositiveInt(value: unknown): number | undefined {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value > 0 ? value : undefined
+  }
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+    const parsed = Number.parseInt(value.trim(), 10)
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined
+  }
+  return undefined
+}
+
+function extractPgcEpisodeIdFromUrl(url: string): number | undefined {
+  const normalizedUrl = stripBilibiliLocaleUrl(url)
+  const epMatch = normalizedUrl.match(/\/bangumi\/play\/ep(\d+)/i)
+  if (epMatch) return parsePositiveInt(epMatch[1])
+
+  if (/\/bangumi\/play\//i.test(normalizedUrl)) {
+    try {
+      return parsePositiveInt(
+        new URL(normalizedUrl, 'https://www.bilibili.com').searchParams.get('ep_id'),
+      )
+    } catch {
+      // ignore invalid URL
+    }
+  }
+
+  return undefined
+}
+
+function collectEpisodeIdsFromElement(element: Element, epids: Set<number>) {
+  const dataEpid = parsePositiveInt(
+    element.getAttribute('data-ep-id') ?? element.getAttribute('data-epid'),
+  )
+  if (dataEpid) epids.add(dataEpid)
+
+  const ownHref = element instanceof HTMLAnchorElement ? element.getAttribute('href') : null
+  if (ownHref) {
+    const epid = extractPgcEpisodeIdFromUrl(ownHref)
+    if (epid) epids.add(epid)
+  }
+
+  element.querySelectorAll<HTMLAnchorElement>('a[href*="/bangumi/play/ep"]').forEach((link) => {
+    const epid = extractPgcEpisodeIdFromUrl(link.getAttribute('href') || link.href)
+    if (epid) epids.add(epid)
+  })
+
+  const ancestorLink = element.closest<HTMLAnchorElement>('a[href*="/bangumi/play/ep"]')
+  if (ancestorLink) {
+    const epid = extractPgcEpisodeIdFromUrl(ancestorLink.getAttribute('href') || ancestorLink.href)
+    if (epid) epids.add(epid)
+  }
+}
+
+function extractSingleEpisodeIdFromElement(element: Element): number | undefined {
+  const localEpids = new Set<number>()
+  collectEpisodeIdsFromElement(element, localEpids)
+  return localEpids.size === 1 ? localEpids.values().next().value : undefined
+}
+
+function extractCurrentPgcEpisodeFromDom(): { epid?: number; ambiguous?: boolean } {
+  if (typeof document === 'undefined') return {}
+
+  const epids = new Set<number>()
+  document.querySelectorAll(ACTIVE_PGC_EPISODE_SELECTORS).forEach((element) => {
+    const epid = extractSingleEpisodeIdFromElement(element)
+    if (epid) epids.add(epid)
+  })
+
+  document.querySelectorAll(ACTIVE_PGC_PLAYING_ICON_SELECTOR).forEach((icon) => {
+    const item = icon.closest(
+      'a[href*="/bangumi/play/ep"], [class*="numberListItem_"], [class*="imageListItem_"], .ep-item',
+    )
+    if (item) {
+      const epid = extractSingleEpisodeIdFromElement(item)
+      if (epid) epids.add(epid)
+    }
+  })
+
+  if (epids.size === 1) return { epid: epids.values().next().value }
+  if (epids.size > 1) return { ambiguous: true }
+  return {}
+}
+
+/**
+ * 提取播放页的视频维度签名，用于在异步请求期间判断是否已切到其他视频或剧集。
+ */
+export function getVideoPageSignature(url: string = location.href): string {
+  const directKey = getVideoTargetKey(extractVideoIds(url))
+  if (directKey) return directKey
+
+  const epId = extractPgcEpisodeIdFromUrl(url)
+  if (epId) return `ep:${epId}`
+
+  return `path:${stripBilibiliLocaleUrl(url).split('?')[0]}`
+}
+
+function extractCurrentPgcVideoIdsFromMediaInfoDom(): VideoIds | null {
+  if (typeof document === 'undefined') return null
+
+  const matches = new Map<string, VideoIds>()
+  document.querySelectorAll<HTMLAnchorElement>(PGC_MEDIA_INFO_AV_LINK_SELECTORS).forEach((link) => {
+    const href = link.href || link.getAttribute('href') || ''
+    if (!href) return
+    const ids = extractVideoIds(href)
+    const key = getVideoTargetKey(ids)
+    if (key) matches.set(key, ids)
+  })
+
+  return matches.size === 1 ? (matches.values().next().value ?? null) : null
+}
+
 function extractVideoIdsFromMeta(): VideoIds {
+  if (typeof document === 'undefined') return {}
+
   const canonicalHref = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href
   if (canonicalHref) {
     const ids = extractVideoIds(canonicalHref)
@@ -48,22 +179,25 @@ export async function resolveCurrentVideoTarget(
   if (directIds.aid || directIds.bvid) return directIds
 
   const normalizedUrl = stripBilibiliLocaleUrl(url)
-  const epMatch = normalizedUrl.match(/\/bangumi\/play\/ep(\d+)/i)
-  if (epMatch) {
-    const epid = Number.parseInt(epMatch[1], 10)
-    if (Number.isSafeInteger(epid) && epid > 0) {
-      const ids = await resolvePgcEpisodeVideoIds(epid)
-      if (ids) return ids
-    }
+  const epIdFromUrl = extractPgcEpisodeIdFromUrl(normalizedUrl)
+  if (epIdFromUrl) {
+    return (await resolvePgcEpisodeVideoIds(epIdFromUrl)) ?? null
   }
 
-  const ssMatch = normalizedUrl.match(/\/bangumi\/play\/ss(\d+)/i)
-  if (ssMatch) {
-    const seasonId = Number.parseInt(ssMatch[1], 10)
-    if (Number.isSafeInteger(seasonId) && seasonId > 0) {
-      const ids = await resolvePgcSeasonVideoIds(seasonId)
+  // /bangumi/play/ss 未指定单集：仅采信当前正在播放分集的可靠 DOM 信息，
+  // 不退回整季首集或静态 meta，无法确认时返回 null 避免错收第一集。
+  if (/\/bangumi\/play\/ss\d+/i.test(normalizedUrl)) {
+    const domEpisode = extractCurrentPgcEpisodeFromDom()
+    if (domEpisode.ambiguous) return null
+    if (domEpisode.epid) {
+      const ids = await resolvePgcEpisodeVideoIds(domEpisode.epid)
       if (ids) return ids
     }
+
+    const mediaInfoIds = extractCurrentPgcVideoIdsFromMediaInfoDom()
+    if (mediaInfoIds) return mediaInfoIds
+
+    return null
   }
 
   const metaIds = extractVideoIdsFromMeta()
@@ -191,7 +325,7 @@ export async function triggerQuickFavoriteCurrentVideo(): Promise<void> {
   if (document.documentElement.classList.contains(BEWLY_IFRAME_DRAWER_HOST_CLASS)) return
 
   const initialHref = location.href
-  const initialDirectKey = getVideoTargetKey(extractVideoIds(initialHref))
+  const initialPageSignature = getVideoPageSignature(initialHref)
   const target = await resolveCurrentVideoTarget(initialHref)
   const videoKey = getVideoTargetKey(target)
   if (!target || !videoKey) {
@@ -221,10 +355,7 @@ export async function triggerQuickFavoriteCurrentVideo(): Promise<void> {
       return
     }
 
-    const isSameVideo = initialDirectKey
-      ? getVideoTargetKey(extractVideoIds()) === initialDirectKey
-      : stripBilibiliLocaleUrl(location.href).split('?')[0] ===
-        stripBilibiliLocaleUrl(initialHref).split('?')[0]
+    const isSameVideo = getVideoPageSignature() === initialPageSignature
     if (!result.wasAlreadyFavorited && isSameVideo) markNativeFavoriteButtonFavorited(videoKey)
 
     notifyQuickFavorite(
