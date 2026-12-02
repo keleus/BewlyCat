@@ -437,8 +437,21 @@ export function useCardWindow(options: {
 
     syncLoadingRange(offset, height, count, columns, container)
 
-    // 仅追加尾部数据且视口上方挂载边界仍稳定时，保留现有顶部起点（必要时仅向下扩展尾部），
-    // 避免尾部骨架切换为真实卡片的同一帧顺带卸载上方行并改动顶部 spacer。
+    // 仅追加尾部数据、当前挂载窗口与目标窗口相交或相邻且视口上方挂载边界仍稳定时，
+    // 保留现有顶部起点（必要时仅向下扩展尾部），避免尾部骨架切换为真实卡片的同一帧顺带卸载上方行并改动顶部 spacer；
+    // 大跨度跳滚后两窗口分离时直接切换到新目标窗口，不把中间全部行一并挂载。
+    const [targetStart, targetEnd] = options.enabled.value
+      ? rowRangeForBand(
+          offset - height * RENDER_SCREENS.before,
+          offset + height * RENDER_SCREENS.after,
+          totalMetricsHeight,
+        )
+      : [0, rowCount]
+    const overlapsOrAdjacentTarget =
+      mountedWindowEndRow > mountedWindowStartRow &&
+      targetEnd > targetStart &&
+      mountedWindowEndRow >= targetStart &&
+      mountedWindowStartRow <= targetEnd
     const keepTopStableOnAppend =
       appendOnly &&
       options.enabled.value &&
@@ -447,14 +460,8 @@ export function useCardWindow(options: {
       hasMountedWindow &&
       !isMountedCollapsed &&
       topSpacerUnchanged &&
-      (requiredEnd <= requiredStart || mountedWindowStartRow <= requiredStart)
-    const [targetStart, targetEnd] = options.enabled.value
-      ? rowRangeForBand(
-          offset - height * RENDER_SCREENS.before,
-          offset + height * RENDER_SCREENS.after,
-          totalMetricsHeight,
-        )
-      : [0, rowCount]
+      overlapsOrAdjacentTarget &&
+      mountedWindowStartRow <= (requiredEnd > requiredStart ? requiredStart : targetStart)
 
     let start = targetStart
     let end = targetEnd
