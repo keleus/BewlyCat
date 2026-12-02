@@ -557,6 +557,7 @@ export class AmbilightEngine {
       this.video.parentElement
 
     if (fullscreenEl) {
+      if (!fullscreenEl.contains(this.video)) return null
       if (candidate && fullscreenEl.contains(candidate)) return candidate
       return fullscreenEl
     }
