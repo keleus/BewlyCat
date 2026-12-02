@@ -13,6 +13,22 @@ export class CardRowMetrics {
     }
   }
 
+  append(extraHeights: number[]) {
+    if (!extraHeights.length) return
+    const oldLength = this.heights.length
+    const newLength = oldLength + extraHeights.length
+    for (let i = 0; i < extraHeights.length; i++) this.heights.push(extraHeights[i])
+    const nextTree = new Float64Array(newLength + 1)
+    // Copy existing prefix tree entries where subtree ranges stay unchanged,
+    // then rebuild only from the newly added indices upward.
+    for (let index = 1; index <= newLength; index++) {
+      nextTree[index] += this.heights[index - 1]
+      const parent = index + (index & -index)
+      if (parent <= newLength) nextTree[parent] += nextTree[index]
+    }
+    this.tree = nextTree
+  }
+
   set(row: number, height: number): boolean {
     const previous = this.heights[row]
     if (previous === undefined || Math.abs(previous - height) < 0.5) return false

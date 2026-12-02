@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T = any">
-import { useDebounceFn, useThrottleFn } from '@vueuse/core'
+import { useDebounceFn } from '@vueuse/core'
 
 import type { Video, VideoCardRemovedState, VideoCardState } from '~/components/VideoCard/types'
 import { createVideoCardState } from '~/components/VideoCard/types'
@@ -282,11 +282,10 @@ const lastItemsCount = ref(0)
 const consecutiveFailures = ref(0)
 const MAX_CONSECUTIVE_FAILURES = 3
 
-// 仅首屏空数据加载时显示骨架屏；滚动加载时直接追加真实卡片。
+// 仅首屏空数据加载时显示骨架屏；先判空列表以在非空场景下避免订阅 props.loading。
 const showInitialSkeleton = computed(() => {
-  if (props.needToLoginFirst) return false
-  if (!props.loading) return false
-  return props.items.length === 0
+  if (props.items.length > 0 || props.needToLoginFirst) return false
+  return props.loading
 })
 
 // Skeletons are keyed by their absolute position in the list. When a page is
@@ -305,32 +304,10 @@ const initialSkeletonItems = computed(() => {
   return Array.from({ length: dynamicSkeletonCount.value }, (_, i) => createSkeletonItem(i))
 })
 
-// 有真实数据时，用与视频卡片相同结构的骨架卡片表示下一批数据正在加载。
-const showLoadingMoreSkeletonItems = computed(() => {
-  return (
-    props.showLoadingMoreSkeleton &&
-    props.loading &&
-    props.items.length > 0 &&
-    !props.needToLoginFirst
-  )
-})
-
-const loadingMoreSkeletonItems = computed(() => {
-  if (!showLoadingMoreSkeletonItems.value) return []
-
-  const minimumSkeletonCount = normalizePositiveInt(props.loadingMoreSkeletonCount, 10)
-  const columns = getRenderedColumnCount()
-  const remainder = (props.items.length + minimumSkeletonCount) % columns
-  const skeletonCount = minimumSkeletonCount + (remainder === 0 ? 0 : columns - remainder)
-  const firstIndex = props.items.length
-  return Array.from({ length: skeletonCount }, (_, i) => createSkeletonItem(firstIndex + i))
-})
-
-// 合并实际数据和骨架屏
+// displayItems 仅承载首屏骨架或真实卡片，不把加载更多尾部骨架混入 cardKeys / useCardWindow，
+// 避免每次 loading 开关切换都触发整张索引表与虚拟窗口重建。
 const displayItems = computed(() => {
   if (showInitialSkeleton.value) return initialSkeletonItems.value
-
-  if (showLoadingMoreSkeletonItems.value) return [...props.items, ...loadingMoreSkeletonItems.value]
 
   return props.items
 })
@@ -569,7 +546,16 @@ function cancelPostFrameTasks() {
 }
 
 // 检查是否需要预加载
-function checkShouldPreload() {
+function hasLargeBottomSpacer(): boolean {
+  const list = cardWindow.ranges.value
+  if (!list.length) return false
+  const last = list[list.length - 1]
+  if (last.height === undefined) return false
+  const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 0
+  return viewportHeight > 0 && last.height > viewportHeight * 1.5
+}
+
+function checkShouldPreload(fromScrollReadPhase = false) {
   if (!isGridActive || !isDocumentVisible()) return
 
   if (props.loading) {
@@ -588,6 +574,14 @@ function checkShouldPreload() {
     return
   }
 
+  // 底部仍有超过 1.5 屏的虚拟占位时，离列表底端尚远，跳过滚动几何 DOM 读取避免强制重排。
+  if (supportsIntersectionObserver && hasLargeBottomSpacer()) return
+
+  if (fromScrollReadPhase) {
+    if (isWithinPreloadDistance()) triggerLoadMore()
+    return
+  }
+
   // observer 回调可能滞后；用滚动几何位置兜底，保证至少提前一页加载。
   if (checkPreloadRAF !== null) return
 
@@ -600,14 +594,19 @@ function checkShouldPreload() {
   })
 }
 
-// 节流的滚动检查：避免滚动每帧重建 debounce timer，停稳后仍会补查一次
-const throttledScrollCheck = useThrottleFn(checkShouldPreload, 200, true, false)
-const debouncedCheck = useDebounceFn(checkShouldPreload, 100)
+// 节流的滚动检查：在 documentScroll 的 read 阶段按 200ms 间隔检查，停稳后补查一次
+let lastScrollPreloadCheckAt = 0
+const debouncedCheck = useDebounceFn(() => checkShouldPreload(false), 180)
 
 // 监听滚动
-// emitter 路径已在 App.vue 的 RAF 内，直接节流检查避免每帧重置定时器
+// emitter 路径已在 App.vue 的 documentScroll read 阶段，直接就地节流避免另起 rAF 写后读重排
 function handleScroll() {
-  throttledScrollCheck()
+  const now = performance.now()
+  if (now - lastScrollPreloadCheckAt >= 200) {
+    lastScrollPreloadCheckAt = now
+    checkShouldPreload(!settings.value.useOriginalBilibiliHomepage)
+  }
+  debouncedCheck()
 }
 
 function handleResize() {
@@ -883,13 +882,13 @@ const renderedGridClass = computed(() => [
   ...(isAutoSwitchSingleColumn.value ? ['grid-list-auto-switch-single'] : []),
 ])
 
-// 判断是否应该显示空状态（确认无更多内容或请求失败，且数据为空）
+// 判断是否应该显示空状态（先判空列表以在非空场景下避免订阅 props.loading）
 const showEmptyState = computed(() => {
   return (
-    !props.loading &&
-    (props.noMoreContent || props.requestFailed) &&
     props.items.length === 0 &&
-    !props.needToLoginFirst
+    !props.needToLoginFirst &&
+    !props.loading &&
+    (props.noMoreContent || props.requestFailed)
   )
 })
 
@@ -1195,6 +1194,43 @@ const renderItems = computed(() => {
   return result
 })
 
+// 仅当虚拟窗口已挂载到列表尾部时才显示加载更多骨架屏；
+// 预加载发生在一屏之外时跳过尾部骨架挂载，且不污染 cardKeys 与 useCardWindow。
+const isTailMounted = computed(() => {
+  const list = cardWindow.ranges.value
+  if (!list.length) return false
+  const last = list[list.length - 1]
+  return last.height === undefined && last.end >= displayItems.value.length
+})
+
+const tailSkeletonItems = computed(() => {
+  if (
+    !props.showLoadingMoreSkeleton ||
+    props.needToLoginFirst ||
+    props.items.length === 0 ||
+    !isTailMounted.value ||
+    !cardWindow.isNearListBottom.value ||
+    !props.loading
+  ) {
+    return []
+  }
+
+  const minimumSkeletonCount = normalizePositiveInt(props.loadingMoreSkeletonCount, 10)
+  const columns = cardColumns.value
+  const remainder = (props.items.length + minimumSkeletonCount) % columns
+  const skeletonCount = minimumSkeletonCount + (remainder === 0 ? 0 : columns - remainder)
+  const firstIndex = props.items.length
+  const fallbackType = props.videoType || 'common'
+  return Array.from({ length: skeletonCount }, (_, i) => {
+    const index = firstIndex + i
+    return {
+      key: `skeleton-${index}`,
+      index,
+      type: fallbackType,
+    }
+  })
+})
+
 function getCardState(key: string | number) {
   let state = cardStates.get(key)
   if (!state) {
@@ -1250,7 +1286,18 @@ const hasCardSlots = () => Object.keys(slots).length > 0
 
 watch(
   cardKeys,
-  (keys) => {
+  (keys, prevKeys) => {
+    // 尾部追加时所有既有 key 均未失效，跳过全表 Set 构建与清理扫描。
+    if (prevKeys && keys.length >= prevKeys.length) {
+      let prefixIntact = true
+      for (let i = 0; i < prevKeys.length; i++) {
+        if (keys[i] !== prevKeys[i]) {
+          prefixIntact = false
+          break
+        }
+      }
+      if (prefixIntact) return
+    }
     const validKeys = new Set(keys)
     for (const key of cardStates.keys()) {
       if (!validKeys.has(key)) cardStates.delete(key)
@@ -1284,9 +1331,12 @@ watch(
 )
 
 watch(
-  () => renderItems.value.flatMap((item) => (item.card ? [item.card.key] : [])),
-  (activeKeys) => {
-    const activeKeySet = new Set(activeKeys)
+  renderItems,
+  (items) => {
+    const activeKeySet = new Set<string | number>()
+    for (const item of items) {
+      if (item.card) activeKeySet.add(item.card.key)
+    }
 
     for (const key of videoTransformCache.keys()) {
       if (!activeKeySet.has(key)) videoTransformCache.delete(key)
@@ -1492,6 +1542,23 @@ function getUniqueKey(item: T, index: number): string | number {
             <slot :name="name" :item="renderItem.card.item" />
           </template>
         </VideoCard>
+      </div>
+
+      <div
+        v-for="skeletonItem in tailSkeletonItems"
+        :key="skeletonItem.key"
+        class="video-card-slot"
+        :data-index="skeletonItem.index"
+      >
+        <VideoCard
+          skeleton
+          :type="skeletonItem.type"
+          :horizontal="isHorizontal"
+          :hide-author="hideAuthor"
+          :hide-watched-badge="hideWatchedBadge"
+          :disable-content-visibility="disableContentVisibility || recycleCards"
+          :manage-relation-scope="false"
+        />
       </div>
 
       <div ref="loadMoreSentinelRef" class="load-more-sentinel" aria-hidden="true" />

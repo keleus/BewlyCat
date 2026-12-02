@@ -102,6 +102,12 @@ const isTopBarAutoHidden = computed(
     !topBarStore.topBarVisible,
 )
 const topBarVisibility = computed(() => !isTopBarAutoHidden.value)
+const activeSubPageNeedsTopBarVisibility = computed(
+  () =>
+    activatedPage.value === HomeSubPage.Following ||
+    activatedPage.value === HomeSubPage.Ranking ||
+    activatedPage.value === HomeSubPage.Weekly,
+)
 const shouldPinHomeHeaderToTop = computed(
   () => settings.value.fixedHomeTabsOnHomePage && isTopBarAutoHidden.value,
 )
@@ -690,7 +696,7 @@ function toggleTabContentLoading(loading: boolean) {
           :key="`${activatedPageCacheKey}:${cacheRevision}`"
           ref="tabPageRef"
           :grid-layout="gridLayout.home"
-          :top-bar-visibility="topBarVisibility"
+          :top-bar-visibility="activeSubPageNeedsTopBarVisibility ? topBarVisibility : undefined"
           @before-loading="toggleTabContentLoading(true)"
           @after-loading="toggleTabContentLoading(false)"
         />

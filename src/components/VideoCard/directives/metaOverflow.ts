@@ -1,7 +1,6 @@
 import type { ObjectDirective } from 'vue'
 
 interface MetaOverflowState {
-  observer: ResizeObserver
   children: Set<HTMLElement>
 }
 
@@ -12,6 +11,21 @@ interface MetaCandidate {
 }
 
 const states = new WeakMap<HTMLElement, MetaOverflowState>()
+const observedTargetToRow = new WeakMap<Element, HTMLElement>()
+let sharedObserver: ResizeObserver | undefined
+
+function getSharedObserver(): ResizeObserver | undefined {
+  if (typeof ResizeObserver === 'undefined') return undefined
+  if (!sharedObserver) {
+    sharedObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const row = observedTargetToRow.get(entry.target)
+        if (row && states.has(row)) scheduleRow(row, true)
+      }
+    })
+  }
+  return sharedObserver
+}
 
 // Rows from every card are measured together: restore all candidates, read all
 // widths, then hide. The pass runs after the browser has laid out the frame,
@@ -121,12 +135,19 @@ function flushPendingRows() {
 }
 
 function observeChildren(row: HTMLElement, state: MetaOverflowState) {
+  const observer = getSharedObserver()
   const children = new Set(Array.from(row.children) as HTMLElement[])
   for (const child of state.children) {
-    if (!children.has(child)) state.observer.unobserve(child)
+    if (!children.has(child)) {
+      observer?.unobserve(child)
+      observedTargetToRow.delete(child)
+    }
   }
   for (const child of children) {
-    if (!state.children.has(child)) state.observer.observe(child)
+    if (!state.children.has(child)) {
+      observedTargetToRow.set(child, row)
+      observer?.observe(child)
+    }
   }
   state.children = children
 }
@@ -134,11 +155,11 @@ function observeChildren(row: HTMLElement, state: MetaOverflowState) {
 export const vMetaOverflow: ObjectDirective<HTMLElement> = {
   mounted(row) {
     const state: MetaOverflowState = {
-      observer: new ResizeObserver(() => scheduleRow(row, true)),
       children: new Set(),
     }
     states.set(row, state)
-    state.observer.observe(row)
+    observedTargetToRow.set(row, row)
+    getSharedObserver()?.observe(row)
     observeChildren(row, state)
     scheduleRow(row)
   },
@@ -148,7 +169,16 @@ export const vMetaOverflow: ObjectDirective<HTMLElement> = {
     scheduleRow(row)
   },
   unmounted(row) {
-    states.get(row)?.observer.disconnect()
+    const state = states.get(row)
+    if (state) {
+      const observer = getSharedObserver()
+      observer?.unobserve(row)
+      observedTargetToRow.delete(row)
+      for (const child of state.children) {
+        observer?.unobserve(child)
+        observedTargetToRow.delete(child)
+      }
+    }
     states.delete(row)
     pendingRows.delete(row)
   },

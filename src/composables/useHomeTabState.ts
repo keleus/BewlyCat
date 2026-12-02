@@ -1,5 +1,5 @@
-import type { InjectionKey, Ref } from 'vue'
-import { inject, onBeforeUnmount, provide, reactive, ref, toRaw } from 'vue'
+import type { InjectionKey, Ref, ShallowRef } from 'vue'
+import { inject, onBeforeUnmount, provide, reactive, ref, shallowRef, toRaw } from 'vue'
 
 type TabSnapshot = Record<string, unknown>
 
@@ -133,6 +133,11 @@ export function useHomeTabState(options: { retainedFields?: readonly string[] } 
     ref<T>(key: string, initial: T): Ref<T> {
       // Transfer ownership so replacing the ref also releases the restored data.
       const value = ref(take(key, initial)) as Ref<T>
+      capture(key, () => value.value)
+      return value
+    },
+    shallowRef<T>(key: string, initial: T): ShallowRef<T> {
+      const value = shallowRef(take(key, initial)) as ShallowRef<T>
       capture(key, () => value.value)
       return value
     },

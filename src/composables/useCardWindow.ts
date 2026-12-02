@@ -28,11 +28,17 @@ export interface CardWindowSnapshot {
 }
 
 // Offsets in viewport heights from the viewport top. Data loading looks ahead
-// and behind; mounted rows cover ~0.75 screen above and ~1.25 below, staying
-// mounted an extra ~0.75 screen in each direction before recycling.
+// and behind; when re-centering, mounted rows cover ~1 screen above and ~1.5
+// screens below the viewport bottom (offset + 2.5 * height). During active
+// scrolling, existing ranges are kept untouched as long as they still cover at
+// least SCROLL_HYSTERESIS_MIN_SCREENS around the viewport and the top spacer
+// height is unchanged; off-screen adjustments settle 150ms after scroll stops.
 const LOADING_SCREENS = { before: 2, after: 3 }
 const RENDER_SCREENS = { before: 0.75, after: 2.25 }
-const RETAIN_SCREENS = { before: 1.5, after: 3 }
+const SCROLL_HYSTERESIS_MIN_SCREENS = { before: 0.25, after: 1.5 }
+const SCROLL_EXPAND_SCREENS = { before: 0.5, after: 1.75 }
+const SCROLL_MAX_RETAIN_SCREENS = { before: 4, after: 5 }
+const NEAR_LIST_BOTTOM_THRESHOLD_PX = 240
 
 interface CardRange {
   start: number
@@ -72,6 +78,7 @@ export function useCardWindow(options: {
 }) {
   const ranges = shallowRef<CardRange[]>([])
   const loadingRange = shallowRef({ start: 0, end: 0 })
+  const isNearListBottom = shallowRef(false)
   const measurements = new Map<CardKey, CardMeasurement>(options.snapshot?.measurements)
   const slots = new Map<CardKey, HTMLElement>()
   const elementKeys = new WeakMap<Element, CardKey>()
@@ -102,9 +109,19 @@ export function useCardWindow(options: {
   let cachedViewportHeight = 0
   let cachedContainerTop: number | null = null
   let cachedContainerVisible = false
-  let lastOffsetRow = -1
   let lastRangeCacheKey = ''
-  let hasExtraMountedRows = false
+  // 当前已发布 ranges 中覆盖视口的连续行区间与顶部 spacer 高度，用于滚动滞回判断。
+  let mountedWindowStartRow = -1
+  let mountedWindowEndRow = -1
+  let publishedTopSpacerHeight: number | null = null
+  let hasPinnedRowsAboveWindow = false
+  let pendingSettleRangeSync = false
+  let pendingOffscreenMetricsSync = false
+  let pendingScrollTrim = false
+  let lastObservedViewportWidth = 0
+  let lastObservedViewportHeight = 0
+  let lastObservedContainerWidth = 0
+  let lastObservedContainerVisible = false
   let previousLayout:
     | {
         keys: CardKey[]
@@ -134,6 +151,16 @@ export function useCardWindow(options: {
     cachedContainerTop = null
     cachedViewportHeight = 0
     lastRangeCacheKey = ''
+  }
+
+  function resetMountedWindowTracking() {
+    mountedWindowStartRow = -1
+    mountedWindowEndRow = -1
+    publishedTopSpacerHeight = null
+    hasPinnedRowsAboveWindow = false
+    pendingSettleRangeSync = false
+    pendingOffscreenMetricsSync = false
+    pendingScrollTrim = false
   }
 
   function refreshGeometryCache() {
@@ -265,42 +292,13 @@ export function useCardWindow(options: {
     })
   }
 
-  function updateRanges(fromScroll = false, knownScrollTop?: number) {
-    const count = options.keys.value.length
-    const columns = options.columns.value
-    const gap = options.gap.value
-    const root = options.root.value
-    const container = options.container.value
-    const anchorIndex = options.snapshot?.anchor && indices.get(options.snapshot.anchor.key)
-    const pendingIndex = pendingAnchor && indices.get(pendingAnchor.key)
-
-    if (!fromScroll || cachedContainerTop === null || cachedViewportHeight <= 0) {
-      refreshGeometryCache()
-    }
-
-    const currentScrollTop = knownScrollTop ?? readScrollTop(root)
-    const height = Math.max(1, cachedViewportHeight || window.innerHeight)
-    const offset =
-      pendingIndex !== undefined && currentScrollTop === pendingScrollTop
-        ? metrics.offset(Math.floor(pendingIndex / columns)) - pendingAnchor!.offset
-        : restoring || !container || cachedContainerTop === null
-          ? metrics.offset(Math.floor((anchorIndex ?? 0) / columns))
-          : currentScrollTop - cachedContainerTop
-
-    // 滚动期间在未跨越行边界且没有待释放的额外挂载行时，直接复用现有区间，避免重复分配和遍历。
-    const offsetRow = metrics.rowAt(Math.max(0, offset))
-    const canShortCircuit =
-      fromScroll &&
-      !restoring &&
-      !pendingAnchor &&
-      !hasExtraMountedRows &&
-      offsetRow === lastOffsetRow &&
-      lastRangeCacheKey === `${count}:${columns}:${gap}:${options.enabled.value}:${height}`
-    if (canShortCircuit) {
-      scheduleBookmark()
-      return
-    }
-
+  function syncLoadingRange(
+    offset: number,
+    height: number,
+    count: number,
+    columns: number,
+    container: HTMLElement | null,
+  ) {
     const loadingStart = metrics.rowAt(Math.max(0, offset - height * LOADING_SCREENS.before))
     const loadingEnd = Math.min(
       rowCount,
@@ -322,37 +320,177 @@ export function useCardWindow(options: {
     } else {
       setLoadingRange()
     }
-    const start = options.enabled.value
+  }
+
+  function updateRanges(
+    fromScroll = false,
+    knownScrollTop?: number,
+    updateOptions?: { preserveGeometryCache?: boolean; appendOnly?: boolean; forceSync?: boolean },
+  ) {
+    const count = options.keys.value.length
+    const columns = options.columns.value
+    const gap = options.gap.value
+    const root = options.root.value
+    const container = options.container.value
+    const anchorIndex = options.snapshot?.anchor && indices.get(options.snapshot.anchor.key)
+    const pendingIndex = pendingAnchor && indices.get(pendingAnchor.key)
+    const preserveGeometryCache = updateOptions?.preserveGeometryCache ?? fromScroll
+    const appendOnly = updateOptions?.appendOnly ?? false
+    const forceSync = updateOptions?.forceSync ?? false
+
+    if (!preserveGeometryCache || cachedContainerTop === null || cachedViewportHeight <= 0) {
+      refreshGeometryCache()
+    }
+
+    const currentScrollTop = knownScrollTop ?? readScrollTop(root)
+    const height = Math.max(1, cachedViewportHeight || window.innerHeight)
+    const offset =
+      pendingIndex !== undefined && currentScrollTop === pendingScrollTop
+        ? metrics.offset(Math.floor(pendingIndex / columns)) - pendingAnchor!.offset
+        : restoring || !container || cachedContainerTop === null
+          ? metrics.offset(Math.floor((anchorIndex ?? 0) / columns))
+          : currentScrollTop - cachedContainerTop
+
+    const rangeCacheKey = `${count}:${columns}:${gap}:${options.enabled.value}:${height}`
+    const totalMetricsHeight = metrics.offset(rowCount)
+    const nextNearListBottom =
+      rowCount > 0 &&
+      (!options.enabled.value ||
+        totalMetricsHeight - (offset + height) <= NEAR_LIST_BOTTOM_THRESHOLD_PX)
+    if (isNearListBottom.value !== nextNearListBottom) isNearListBottom.value = nextNearListBottom
+
+    const requiredStart = options.enabled.value
+      ? metrics.rowAt(Math.max(0, offset - height * SCROLL_HYSTERESIS_MIN_SCREENS.before))
+      : 0
+    const requiredEnd = options.enabled.value
+      ? Math.min(
+          rowCount,
+          metrics.rowAt(Math.max(0, offset + height * SCROLL_HYSTERESIS_MIN_SCREENS.after)) + 1,
+        )
+      : rowCount
+    const hasMountedWindow =
+      mountedWindowStartRow >= 0 &&
+      mountedWindowEndRow > mountedWindowStartRow &&
+      mountedWindowEndRow <= rowCount
+    const coversRequired =
+      hasMountedWindow &&
+      mountedWindowStartRow <= requiredStart &&
+      mountedWindowEndRow >= requiredEnd
+    const expectedTopSpacerHeight =
+      !hasPinnedRowsAboveWindow && mountedWindowStartRow > 0
+        ? Math.max(0, metrics.offset(mountedWindowStartRow) - gap)
+        : !hasPinnedRowsAboveWindow
+          ? 0
+          : null
+    const topSpacerUnchanged =
+      !hasPinnedRowsAboveWindow &&
+      publishedTopSpacerHeight !== null &&
+      expectedTopSpacerHeight !== null &&
+      Math.abs(expectedTopSpacerHeight - publishedTopSpacerHeight) < 0.5
+
+    // 滚动滞回：当前挂载区间仍覆盖安全缓冲且视口上方 spacer 高度未变时，跳过 ranges 赋值与整格 Vue patch；
+    // loadingRange 与屏幕外微调延后至滚动停稳 150ms 后统一合并。
+    if (
+      fromScroll &&
+      !forceSync &&
+      !restoring &&
+      !pendingAnchor &&
+      coversRequired &&
+      topSpacerUnchanged &&
+      lastRangeCacheKey === rangeCacheKey
+    ) {
+      pendingSettleRangeSync = true
+      scheduleBookmark()
+      return
+    }
+
+    syncLoadingRange(offset, height, count, columns, container)
+
+    // 仅追加尾部数据且当前窗口仍安全覆盖视口时，保留现有挂载起止行，避免追加页时顺带重排上方行。
+    const keepExistingWindowOnAppend =
+      appendOnly &&
+      options.enabled.value &&
+      !restoring &&
+      !pendingAnchor &&
+      coversRequired &&
+      topSpacerUnchanged
+    const targetStart = options.enabled.value
       ? metrics.rowAt(Math.max(0, offset - height * RENDER_SCREENS.before))
       : 0
-    const end = options.enabled.value
+    const targetEnd = options.enabled.value
       ? Math.min(rowCount, metrics.rowAt(offset + height * RENDER_SCREENS.after) + 1)
       : rowCount
+
+    let start = targetStart
+    let end = targetEnd
+    let deferredTrim = false
+    if (keepExistingWindowOnAppend) {
+      start = mountedWindowStartRow
+      end = mountedWindowEndRow
+      deferredTrim = start < targetStart || end > targetEnd
+    } else if (
+      fromScroll &&
+      !forceSync &&
+      options.enabled.value &&
+      !restoring &&
+      !pendingAnchor &&
+      hasMountedWindow
+    ) {
+      // 滚动中仅按小步长（约 0.5 屏）向前增量挂载，延后回收屏幕外旧行直到超过上限或滚动停稳 150ms，
+      // 既避免单帧同时挂载/卸载 4 行造成 30ms 尖峰，又避免滚动中反复修改视口上方 spacer。
+      const expandStart = metrics.rowAt(Math.max(0, offset - height * SCROLL_EXPAND_SCREENS.before))
+      const expandEnd = Math.min(
+        rowCount,
+        metrics.rowAt(offset + height * SCROLL_EXPAND_SCREENS.after) + 1,
+      )
+      const retainMinRow = metrics.rowAt(
+        Math.max(0, offset - height * SCROLL_MAX_RETAIN_SCREENS.before),
+      )
+      const retainMaxRow = Math.min(
+        rowCount,
+        metrics.rowAt(offset + height * SCROLL_MAX_RETAIN_SCREENS.after) + 1,
+      )
+      const overlapsRetain =
+        mountedWindowEndRow > retainMinRow && mountedWindowStartRow < retainMaxRow
+      if (overlapsRetain) {
+        start = Math.max(retainMinRow, Math.min(mountedWindowStartRow, expandStart))
+        end = Math.min(retainMaxRow, Math.max(mountedWindowEndRow, expandEnd))
+        if (start > requiredStart) start = Math.min(expandStart, requiredStart)
+        if (end < requiredEnd) end = Math.max(expandEnd, requiredEnd)
+        deferredTrim = start < targetStart || end > targetEnd
+      }
+    }
     const rows = new Set<number>()
     for (let row = start; row < end; row++) rows.add(row)
 
     let hasPinnedRows = false
-    let retainedOutsideWindow = false
+    let pinnedAboveWindow = false
     for (const [key, element] of slots) {
       const index = indices.get(key)
       if (index === undefined) continue
       const row = Math.floor(index / columns)
       if (rows.has(row)) continue
-      // Hysteresis keeps recently mounted rows around for direction changes.
-      const nearby =
-        metrics.offset(row + 1) > offset - height * RETAIN_SCREENS.before &&
-        metrics.offset(row) < offset + height * RETAIN_SCREENS.after
       const focused = (element.getRootNode() as Document | ShadowRoot).activeElement
       const pinned = !options.canRelease(key) || (!!focused && element.contains(focused))
-      if (nearby || pinned) {
+      if (pinned) {
         rows.add(row)
-        retainedOutsideWindow = true
+        if (row < start) pinnedAboveWindow = true
       }
       hasPinnedRows ||= pinned
     }
-    hasExtraMountedRows = retainedOutsideWindow
-    lastOffsetRow = offsetRow
-    lastRangeCacheKey = `${count}:${columns}:${gap}:${options.enabled.value}:${height}`
+    mountedWindowStartRow = rowCount > 0 ? start : -1
+    mountedWindowEndRow = rowCount > 0 ? end : -1
+    hasPinnedRowsAboveWindow = pinnedAboveWindow
+    publishedTopSpacerHeight =
+      rowCount > 0 && !pinnedAboveWindow
+        ? start > 0
+          ? Math.max(0, metrics.offset(start) - gap)
+          : 0
+        : null
+    pendingSettleRangeSync = false
+    pendingOffscreenMetricsSync = false
+    pendingScrollTrim = deferredTrim
+    lastRangeCacheKey = rangeCacheKey
     clearTimeout(sweepTimer)
     sweepTimer = active && hasPinnedRows ? setTimeout(scheduleUpdate, 2000) : undefined
 
@@ -396,7 +534,7 @@ export function useCardWindow(options: {
     scheduleBookmark()
   }
 
-  // 仅在滚动停稳后记录一次可见锚点，避免滚动每帧遍历全部已挂载卡片触发强制重排。
+  // 仅在滚动停稳后记录一次可见锚点并合并屏幕外状态，避免滚动每帧遍历全部已挂载卡片触发强制重排。
   const BOOKMARK_SETTLE_DELAY_MS = 150
   let lastBookmarkRequestedAt = 0
 
@@ -415,7 +553,27 @@ export function useCardWindow(options: {
         const root = options.root.value
         if (active && !anchorPending && root) {
           refreshGeometryCache()
-          bookmark = { root, scrollTop: readScrollTop(root), anchor: visibleAnchor() }
+          const scrollTop = readScrollTop(root)
+          if (pendingOffscreenMetricsSync || pendingScrollTrim) {
+            pendingOffscreenMetricsSync = false
+            pendingScrollTrim = false
+            pendingSettleRangeSync = false
+            updateRanges(true, scrollTop, { preserveGeometryCache: true, forceSync: true })
+          } else if (pendingSettleRangeSync) {
+            pendingSettleRangeSync = false
+            const height = Math.max(1, cachedViewportHeight || window.innerHeight)
+            const container = options.container.value
+            const offset =
+              container && cachedContainerTop !== null ? scrollTop - cachedContainerTop : 0
+            syncLoadingRange(
+              offset,
+              height,
+              options.keys.value.length,
+              options.columns.value,
+              container,
+            )
+          }
+          bookmark = { root, scrollTop, anchor: visibleAnchor() }
         }
       })
     }
@@ -515,10 +673,11 @@ export function useCardWindow(options: {
   function rebuildRows() {
     const keys = options.keys.value
     const columns = options.columns.value
+    const gap = options.gap.value
     const layout = {
       keys,
       columns,
-      gap: options.gap.value,
+      gap,
       estimatedHeight: options.estimatedHeight.value,
       layout: options.layout.value,
       enabled: options.enabled.value,
@@ -526,6 +685,7 @@ export function useCardWindow(options: {
     // Appending a page keeps every earlier row in place; anything else may
     // change row heights from the top.
     let firstChangedRow = 0
+    let isAppendOnly = false
     const previous = previousLayout
     if (
       previous &&
@@ -542,14 +702,73 @@ export function useCardWindow(options: {
         previous.keys[index] === keys[index]
       )
         index++
-      firstChangedRow =
-        index === previous.keys.length && index === keys.length
-          ? Infinity
-          : Math.floor(index / columns)
+      if (index === previous.keys.length && index === keys.length) {
+        previousLayout = layout
+        return
+      }
+      isAppendOnly =
+        previous.keys.length > 0 &&
+        index === previous.keys.length &&
+        keys.length > previous.keys.length
+      firstChangedRow = Math.floor(index / columns)
     }
     previousLayout = layout
-    if (firstChangedRow < Infinity && changesRowsAboveViewport(firstChangedRow)) keepScrollAnchor()
     measuredColumns = columns
+
+    // 纯尾部追加快路径：增量登记新 key 与新行，不重建整张索引表，也不强制重读容器几何（避免强制重排）。
+    if (isAppendOnly && previous) {
+      const oldCount = previous.keys.length
+      const oldRowCount = rowCount
+      const newRowCount = Math.ceil(keys.length / columns)
+      rowCount = newRowCount
+
+      for (let index = oldCount; index < keys.length; index++) {
+        indices.set(keys[index], index)
+      }
+
+      // 若原末行未满列，更新该行高度
+      const partialLastRow = oldCount % columns !== 0 ? oldRowCount - 1 : -1
+      if (partialLastRow >= 0) {
+        const start = partialLastRow * columns
+        const end = Math.min(keys.length, start + columns)
+        let rowHeight = 0
+        let exact = true
+        for (let index = start; index < end; index++) {
+          const key = keys[index]
+          rowHeight = Math.max(rowHeight, measuredHeight(key))
+          if (exact && !hasExactMeasurement(key)) exact = false
+        }
+        if (!exact) estimatedRows.add(partialLastRow)
+        metrics.set(partialLastRow, rowHeight + gap)
+      }
+
+      if (newRowCount > oldRowCount) {
+        const extraHeights: number[] = []
+        for (let row = oldRowCount; row < newRowCount; row++) {
+          const start = row * columns
+          const end = Math.min(keys.length, start + columns)
+          let rowHeight = 0
+          let exact = true
+          for (let index = start; index < end; index++) {
+            const key = keys[index]
+            rowHeight = Math.max(rowHeight, measuredHeight(key))
+            if (exact && !hasExactMeasurement(key)) exact = false
+          }
+          if (!exact) estimatedRows.add(row)
+          extraHeights.push(rowHeight + gap)
+        }
+        metrics.append(extraHeights)
+      }
+
+      updateRanges(false, undefined, {
+        preserveGeometryCache: cachedContainerTop !== null && cachedViewportHeight > 0,
+        appendOnly: true,
+      })
+      return
+    }
+
+    if (firstChangedRow < Infinity && changesRowsAboveViewport(firstChangedRow)) keepScrollAnchor()
+    resetMountedWindowTracking()
     indices.clear()
     rowCount = Math.ceil(keys.length / columns)
     const heights = Array.from({ length: rowCount }, () => 0)
@@ -563,7 +782,7 @@ export function useCardWindow(options: {
     for (const key of measurements.keys()) {
       if (!indices.has(key)) measurements.delete(key)
     }
-    metrics.reset(heights.map((height) => height + options.gap.value))
+    metrics.reset(heights.map((height) => height + gap))
     updateRanges()
   }
 
@@ -613,8 +832,14 @@ export function useCardWindow(options: {
     let changed = false
     for (const [row, height] of finalRowHeights)
       changed = metrics.set(row, height + options.gap.value) || changed
-    // 仅当视口上方高度变化（或尚未完成首屏初始化）时才立即重算区间，避免新行测量完毕后再读 scrollY 触发额外重排。
-    if (changed && (affectsAboveViewport || ranges.value.length === 0)) updateRanges(true)
+    // 仅当视口上方高度变化（或尚未完成首屏初始化）时才立即重算区间；屏幕外下方行高微调延后至滚动停稳合并。
+    if (changed) {
+      if (affectsAboveViewport || ranges.value.length === 0) updateRanges(true)
+      else {
+        pendingOffscreenMetricsSync = true
+        scheduleBookmark()
+      }
+    }
   }
 
   function measureMounted() {
@@ -677,6 +902,11 @@ export function useCardWindow(options: {
     generation++
     setLoadingRange()
     invalidateGeometryCache()
+    resetMountedWindowTracking()
+    lastObservedViewportWidth = 0
+    lastObservedViewportHeight = 0
+    lastObservedContainerWidth = 0
+    lastObservedContainerVisible = false
     if (frame !== undefined) cancelAnimationFrame(frame)
     frame = undefined
     scrollPending = false
@@ -708,7 +938,8 @@ export function useCardWindow(options: {
     disconnect()
     if (!active) return
     const root = options.root.value
-    if (!root || isDocumentScrollRoot(root)) {
+    const isDocRoot = !root || isDocumentScrollRoot(root)
+    if (isDocRoot) {
       // 文档滚动复用统一单源每帧读取的 scrollY，并在 write 阶段执行，避免写-读交错触发强制重排。
       stopDocumentScroll = subscribeDocumentScroll((scrollY) => {
         if (!active || restoring) return
@@ -725,8 +956,33 @@ export function useCardWindow(options: {
         measureResizeEntries(entries)
       })
       slots.forEach((element) => resizeObserver?.observe(element))
-      viewportObserver = new ResizeObserver(handleResizeUpdate)
-      viewportObserver.observe(root || document.documentElement)
+      // 忽略容器或文档因追加卡片导致的高增长，仅在视口尺寸、容器宽度或显隐状态变化时失效几何缓存。
+      viewportObserver = new ResizeObserver((entries) => {
+        let shouldRefresh = false
+        for (const entry of entries) {
+          const { width, height } = entry.contentRect
+          if (entry.target === options.container.value) {
+            const visible = width > 0 && height > 0
+            if (
+              Math.abs(width - lastObservedContainerWidth) > 0.5 ||
+              visible !== lastObservedContainerVisible
+            ) {
+              lastObservedContainerWidth = width
+              lastObservedContainerVisible = visible
+              shouldRefresh = true
+            }
+          } else if (
+            Math.abs(width - lastObservedViewportWidth) > 0.5 ||
+            Math.abs(height - lastObservedViewportHeight) > 0.5
+          ) {
+            lastObservedViewportWidth = width
+            lastObservedViewportHeight = height
+            shouldRefresh = true
+          }
+        }
+        if (shouldRefresh) handleResizeUpdate()
+      })
+      if (!isDocRoot && root) viewportObserver.observe(root)
       if (options.container.value) viewportObserver.observe(options.container.value)
     }
     scheduleUpdate()
@@ -775,5 +1031,5 @@ export function useCardWindow(options: {
     slots.clear()
     measurements.clear()
   })
-  return { ranges, loadingRange, setElement, captureSnapshot }
+  return { ranges, loadingRange, isNearListBottom, setElement, captureSnapshot }
 }

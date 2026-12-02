@@ -110,9 +110,9 @@ const {
   scrollViewportRef,
 } = useBewlyApp()
 
-// 先声明数据变量
-const videoList = tabState.ref<VideoElement[]>('videoList', [])
-const appVideoList = tabState.ref<AppVideoElement[]>('appVideoList', [])
+// 先声明数据变量（列表项内部只读不原地修改，使用 shallowRef 避免数百条原始响应对象被深层 Proxy 包装）
+const videoList = tabState.shallowRef<VideoElement[]>('videoList', [])
+const appVideoList = tabState.shallowRef<AppVideoElement[]>('appVideoList', [])
 
 const isWebRecommendationMode = computed(() => settings.value.recommendationMode !== 'app')
 // App 推荐的单列 / 双列返回不同卡片，切换任一都需要重新加载推荐流
@@ -217,23 +217,23 @@ const hasInitializedData = tabState.ref<boolean>('hasInitializedData', false)
 const selectedDislikeReason = ref<number>(1)
 
 // 修改缓存数据变量，添加前进状态变量
-const cachedVideoList = tabState.ref<VideoElement[]>('cachedVideoList', [])
+const cachedVideoList = tabState.shallowRef<VideoElement[]>('cachedVideoList', [])
 const cachedRefreshIdx = tabState.ref<number>('cachedRefreshIdx', 1)
 
 // 添加前进状态变量
-const forwardVideoList = tabState.ref<VideoElement[]>('forwardVideoList', [])
+const forwardVideoList = tabState.shallowRef<VideoElement[]>('forwardVideoList', [])
 const forwardRefreshIdx = tabState.ref<number>('forwardRefreshIdx', 1)
 
 // APP 模式的缓存和前进状态变量
-const cachedAppVideoList = tabState.ref<AppVideoElement[]>('cachedAppVideoList', [])
-const forwardAppVideoList = tabState.ref<AppVideoElement[]>('forwardAppVideoList', [])
+const cachedAppVideoList = tabState.shallowRef<AppVideoElement[]>('cachedAppVideoList', [])
+const forwardAppVideoList = tabState.shallowRef<AppVideoElement[]>('forwardAppVideoList', [])
 // APP 推荐分页游标：与 PiliPlus 一致，刷新从 0 开始并带 pull=true，之后每次成功请求递增。
 // 不再取列表末尾卡片的 idx，避免整批被过滤或去重时反复请求同一页。
 const appFeedIdx = tabState.ref<number>('appFeedIdx', 0)
 const cachedAppFeedIdx = tabState.ref<number>('cachedAppFeedIdx', 0)
 const forwardAppFeedIdx = tabState.ref<number>('forwardAppFeedIdx', 0)
 // 之前刷新已展示过的 APP 推荐，刷新后不再重复展示
-const appRecentShownKeys = tabState.ref<string[]>('appRecentShownKeys', [])
+const appRecentShownKeys = tabState.shallowRef<string[]>('appRecentShownKeys', [])
 
 // 添加状态标记
 const hasBackState = tabState.ref<boolean>('hasBackState', false)
@@ -311,20 +311,20 @@ let webRecommendationUniqId = tabState.read(
   createWebRecommendationUniqId(),
 )
 tabState.capture('webRecommendationUniqId', () => webRecommendationUniqId)
-const webShowlistGroups = tabState.ref<string[]>('webShowlistGroups', [])
-const webLastClicklist = tabState.ref<string[]>('webLastClicklist', [])
+const webShowlistGroups = tabState.shallowRef<string[]>('webShowlistGroups', [])
+const webLastClicklist = tabState.shallowRef<string[]>('webLastClicklist', [])
 
 const cachedWebFetchRow = tabState.ref<number>('cachedWebFetchRow', 1)
 const cachedWebFreshIdx1h = tabState.ref<number>('cachedWebFreshIdx1h', 1)
 const cachedWebRefreshBrush = tabState.ref<number>('cachedWebRefreshBrush', 0)
 const cachedWebLoadMoreBrush = tabState.ref<number>('cachedWebLoadMoreBrush', 1)
-const cachedWebShowlistGroups = tabState.ref<string[]>('cachedWebShowlistGroups', [])
+const cachedWebShowlistGroups = tabState.shallowRef<string[]>('cachedWebShowlistGroups', [])
 
 const forwardWebFetchRow = tabState.ref<number>('forwardWebFetchRow', 1)
 const forwardWebFreshIdx1h = tabState.ref<number>('forwardWebFreshIdx1h', 1)
 const forwardWebRefreshBrush = tabState.ref<number>('forwardWebRefreshBrush', 0)
 const forwardWebLoadMoreBrush = tabState.ref<number>('forwardWebLoadMoreBrush', 1)
-const forwardWebShowlistGroups = tabState.ref<string[]>('forwardWebShowlistGroups', [])
+const forwardWebShowlistGroups = tabState.shallowRef<string[]>('forwardWebShowlistGroups', [])
 
 const filteredFeedCandidateCount = tabState.ref('filteredFeedCandidateCount', 0)
 const filteredFeedKeptCount = tabState.ref('filteredFeedKeptCount', 0)
@@ -1277,12 +1277,22 @@ async function getData(webRequestType: WebRecommendRequestType = 'refresh') {
   requestFailed.value = false
   lastRecommendFailure.value = null
 
+  let finishedLoading = false
+  const finishLoading = () => {
+    if (finishedLoading) return
+    if (tabState.isCurrent() && version === requestVersion) {
+      finishedLoading = true
+      isLoading.value = false
+      emit('afterLoading')
+    }
+  }
+
   try {
     if (isWebRecommendationMode.value) {
-      await getRecommendVideos(version, webRequestType)
+      await getRecommendVideos(version, webRequestType, finishLoading)
     } else {
       try {
-        await getAppRecommendVideos(version, webRequestType)
+        await getAppRecommendVideos(version, webRequestType, finishLoading)
       } catch (error) {
         if (
           !tabState.isCurrent() ||
@@ -1323,10 +1333,7 @@ async function getData(webRequestType: WebRecommendRequestType = 'refresh') {
       noMoreContent.value = true
     }
   } finally {
-    if (tabState.isCurrent() && version === requestVersion) {
-      isLoading.value = false
-      emit('afterLoading')
-    }
+    finishLoading()
   }
 }
 
@@ -1548,6 +1555,7 @@ function initPageAction() {
 async function getRecommendVideos(
   version = requestVersion,
   requestType: WebRecommendRequestType = 'refresh',
+  onFinishLoading?: () => void,
 ) {
   if (!tabState.isCurrent() || version !== requestVersion) return
 
@@ -1813,40 +1821,28 @@ async function getRecommendVideos(
       const showlistGroup = buildLastShowlistGroup(response.data.item)
       webShowlistGroups.value = showlistGroup ? [showlistGroup] : []
 
-      // when videoList has length property, it means it is the first time to load
+      // 一次性构建新卡片并整体替换 shallowRef 数组，避免逐条 push 触发多次响应式通知。
+      const newElements: VideoElement[] = resData.map((item) => ({
+        uniqueId: getWebVideoKey(item),
+        item,
+        displayData: transformWebVideo(item),
+      }))
       if (!beforeLoadCount) {
-        videoList.value = resData.map((item) => ({
-          uniqueId: getWebVideoKey(item),
-          item,
-          displayData: transformWebVideo(item),
-        }))
-      } else {
-        resData.forEach((item) => {
-          // If the `filterFunc` is unset, indicating that the user hasn't specified the filter,
-          // skep the `findFirstEmptyItemIndex` check to enhance the performance
-          if (!filterFunc.value) {
-            videoList.value.push({
-              uniqueId: getWebVideoKey(item),
-              item,
-              displayData: transformWebVideo(item),
-            })
-          } else {
-            const findFirstEmptyItemIndex = videoList.value.findIndex((video) => !video.item)
-            if (findFirstEmptyItemIndex !== -1) {
-              videoList.value[findFirstEmptyItemIndex] = {
-                uniqueId: getWebVideoKey(item),
-                item,
-                displayData: transformWebVideo(item),
-              }
-            } else {
-              videoList.value.push({
-                uniqueId: getWebVideoKey(item),
-                item,
-                displayData: transformWebVideo(item),
-              })
-            }
+        videoList.value = newElements
+      } else if (newElements.length > 0) {
+        const currentList = videoList.value
+        const hasEmptySlot = Boolean(filterFunc.value) && currentList.some((video) => !video.item)
+        if (!hasEmptySlot) {
+          videoList.value = [...currentList, ...newElements]
+        } else {
+          const nextList = [...currentList]
+          for (const element of newElements) {
+            const findFirstEmptyItemIndex = nextList.findIndex((video) => !video.item)
+            if (findFirstEmptyItemIndex !== -1) nextList[findFirstEmptyItemIndex] = element
+            else nextList.push(element)
           }
-        })
+          videoList.value = nextList
+        }
       }
 
       saveNoCookieRecommendationState(
@@ -1856,7 +1852,10 @@ async function getRecommendVideos(
       )
 
       // 检查是否成功添加了新内容
-      const afterLoadCount = videoList.value.filter((video) => video.item).length
+      let afterLoadCount = 0
+      for (const video of videoList.value) {
+        if (video.item) afterLoadCount++
+      }
       if (afterLoadCount > beforeLoadCount) {
         // 成功加载了新内容，重置空加载计数器
         consecutiveEmptyLoads.value = 0
@@ -1887,10 +1886,21 @@ async function getRecommendVideos(
       version === requestVersion &&
       recommendationMode === settings.value.recommendationMode
     ) {
-      const filledItems = videoList.value.filter((video) => video.item)
-      videoList.value = filledItems
+      const hasEmptySlot = videoList.value.some((video) => !video.item)
+      const filledItems = hasEmptySlot
+        ? videoList.value.filter((video) => video.item)
+        : videoList.value
+      if (hasEmptySlot) videoList.value = filledItems
 
-      if (!needToLoginFirst.value && !noMoreContent.value) {
+      // 首屏已填满且条数已达到 PAGE_SIZE 时，loadMore 无需等待下一帧重读 scrollHeight，
+      // 同步结束 loading 状态，避免跨 await 微任务边界把列表更新与 isLoading=false 拆成两次重渲染。
+      const needsViewportFillCheck =
+        !needToLoginFirst.value &&
+        !noMoreContent.value &&
+        (!hasFilledRecommendationViewport.value || filledItems.length < PAGE_SIZE)
+      if (!needsViewportFillCheck) {
+        onFinishLoading?.()
+      } else {
         await nextTick()
 
         const hasScrollbar = await haveScrollbar()
@@ -1925,6 +1935,7 @@ async function getRecommendVideos(
 async function getAppRecommendVideos(
   version = requestVersion,
   requestType: WebRecommendRequestType = 'refresh',
+  onFinishLoading?: () => void,
 ) {
   if (!tabState.isCurrent() || version !== requestVersion) return
 
@@ -2093,6 +2104,7 @@ async function getAppRecommendVideos(
         appFeedIdx.value = idx + 1
         const activeAppFilter = hasActiveAppRecommendationFilter.value ? appFilterFunc.value : null
 
+        const batchItems: AppVideoElement[] = []
         response.data.items.forEach((rawItem: AppVideoItem) => {
           const item = normalizeAppVideoItem(rawItem)
           // 移除横幅、广告与无效卡片
@@ -2113,12 +2125,15 @@ async function getAppRecommendVideos(
             if (!passesSettingsFilter) return
           }
 
-          appVideoList.value.push({
+          batchItems.push({
             uniqueId: videoKeys[0],
             item,
             displayData: transformAppVideo(item),
           })
         })
+        if (batchItems.length > 0) {
+          appVideoList.value = [...appVideoList.value, ...batchItems]
+        }
       } else if (response.code === 62011) {
         logRecommendRequestFailure(requestLog, {
           code: response.code,
@@ -2169,15 +2184,17 @@ async function getAppRecommendVideos(
   }
 
   if (!needToLoginFirst.value) {
-    await nextTick()
-
     let shouldContinue = false
-    const hasScrollbar = await haveScrollbar()
-    if (!tabState.isCurrent() || version !== requestVersion) return
-    markRecommendationViewportFilled(hasScrollbar)
+    if (!hasFilledRecommendationViewport.value || appVideoList.value.length < PAGE_SIZE) {
+      await nextTick()
 
-    if (!hasScrollbar || appVideoList.value.length < PAGE_SIZE) {
-      shouldContinue = true
+      const hasScrollbar = await haveScrollbar()
+      if (!tabState.isCurrent() || version !== requestVersion) return
+      markRecommendationViewportFilled(hasScrollbar)
+
+      if (!hasScrollbar || appVideoList.value.length < PAGE_SIZE) {
+        shouldContinue = true
+      }
     } else if (scrollLoadStartLength.value > 0) {
       const loadedCount = appVideoList.value.length - scrollLoadStartLength.value
       if (loadedCount < PAGE_SIZE) {
@@ -2205,6 +2222,9 @@ async function getAppRecommendVideos(
       appConsecutiveEmptyLoads.value >= MAX_EMPTY_LOADS
     ) {
       noMoreContent.value = true
+      onFinishLoading?.()
+    } else {
+      onFinishLoading?.()
     }
   }
 }
