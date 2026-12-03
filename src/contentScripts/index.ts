@@ -1551,6 +1551,9 @@ if (isElectronEnv) {
   })
 
   // B 站原生视频卡片会在多个页面复用，统一监听稍后再看操作并同步顶栏状态。
+  const nativeWatchLaterButtonSelector =
+    '.bili-watch-later, .bili-watch-later--wrap, .bili-watch-later__icon'
+  const nativeVideoCardInteractiveControlSelector = `${nativeWatchLaterButtonSelector}, [class*="bili-watch-later"], button`
   const nativeWatchLaterListSelector =
     '.watch-later-list, .watchlater-list, [class*="watch-later-list"], [class*="watchlater-list"], bili-watch-later-list'
   const nativeWatchLaterItemSelector =
@@ -1626,8 +1629,7 @@ if (isElectronEnv) {
         const eventPath = event.composedPath()
         const watchLaterButton = eventPath.find(
           (target): target is Element =>
-            target instanceof Element &&
-            target.matches('.bili-watch-later, .bili-watch-later--wrap, .bili-watch-later__icon'),
+            target instanceof Element && target.matches(nativeWatchLaterButtonSelector),
         )
         const isWatchLaterDelete =
           isWatchLaterListPage(location.href) &&
@@ -1682,24 +1684,44 @@ if (isElectronEnv) {
       (event) => {
         // 打开方式属于 Bewly 页面的设置，关闭后设置项已隐藏，交还给原生搜索页处理。
         if (settings.value.useOriginalBilibiliHomepage) return
+        // 原生搜索页视频卡片 <a> 本身在新标签页打开，仅后台打开模式需要捕获接管。
+        if (settings.value.videoCardLinkOpenMode !== 'background') return
+        if (
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.altKey ||
+          event.shiftKey
+        )
+          return
 
-        const target = event.target as HTMLElement
+        const eventPath = event.composedPath()
+        const targetElement =
+          event.target instanceof Element
+            ? event.target
+            : eventPath.find((node): node is Element => node instanceof Element)
+        if (!targetElement) return
 
-        const linkElement = target.closest('.bili-video-card a, .bili-video-card__wrap a')
+        // 稍后再看按钮等控件位于封面 <a> 内部，捕获阶段必须放行给 B 站原生事件处理（#1531）。
+        const isInteractiveControl =
+          eventPath.some(
+            (node) =>
+              node instanceof Element && node.matches(nativeVideoCardInteractiveControlSelector),
+          ) || Boolean(targetElement.closest(nativeVideoCardInteractiveControlSelector))
+        if (isInteractiveControl) return
 
-        if (linkElement instanceof HTMLAnchorElement) {
+        const linkElement =
+          eventPath.find(
+            (node): node is HTMLAnchorElement =>
+              node instanceof HTMLAnchorElement &&
+              node.matches('.bili-video-card a[href], .bili-video-card__wrap a[href]'),
+          ) ?? targetElement.closest('.bili-video-card a[href], .bili-video-card__wrap a[href]')
+
+        if (linkElement instanceof HTMLAnchorElement && linkElement.href) {
           event.preventDefault()
-
-          const href = linkElement.href
-          const videoCardLinkOpenMode = settings.value.videoCardLinkOpenMode
-
-          if (videoCardLinkOpenMode === 'background') {
-            // 后台打开标签页
-            openLinkInBackground(href)
-          } else {
-            // 默认新标签页打开
-            window.open(href, '_blank')
-          }
+          // 后台打开标签页
+          openLinkInBackground(linkElement.href)
         }
       },
       true,
