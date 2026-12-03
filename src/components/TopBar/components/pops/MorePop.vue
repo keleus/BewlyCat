@@ -54,8 +54,8 @@ const list = computed((): { name: string; url: string; icon: string; bewlyKey?: 
     w="180px"
     bg="$bew-elevated"
     flex="~ col"
-    shadow="$bew-shadow-3"
-    border="1 $bew-popover-border-color"
+    shadow="[var(--bew-shadow-edge-glow-1),var(--bew-shadow-3)]"
+    border="1 $bew-border-color"
     class="more-pop bew-popover bew-popover-inset"
     data-key="more"
   >
