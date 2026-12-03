@@ -31,7 +31,12 @@ import {
   parseTopBarPublicationTime,
   recordUploaderLatestVideoTimes,
 } from '~/logic/uploaderLatestVideoTimes'
-import { markWatchLater, noteWatchLaterCount } from '~/logic/watchLaterState'
+import {
+  hasActiveOrFreshWatchLaterState,
+  markWatchLater,
+  noteWatchLaterCount,
+  resolveWatchLaterCount,
+} from '~/logic/watchLaterState'
 import type { List as VideoItem } from '~/models/video/watchLater'
 import api from '~/utils/api'
 import { stripBilibiliLocaleUrl } from '~/utils/bilibiliLocale'
@@ -686,26 +691,54 @@ export const useTopBarStore = defineStore('topBar', () => {
     )
   }
 
+  function applyWatchLaterCount(count: number, syncSharedWatchLaterState = true) {
+    const countChanged = watchLaterCount.value !== count
+    watchLaterCount.value = count
+    if (countChanged && syncSharedWatchLaterState) noteWatchLaterCount(count)
+
+    // 数量变化意味着服务器列表已换代，旧列表与游标不能继续混用。
+    if (shouldRefreshWatchLaterList(countChanged, count)) {
+      invalidateWatchLaterList()
+      void getAllWatchLaterList()
+    }
+  }
+
   // 获取稍后再看列表数量
-  async function getWatchLaterCount() {
+  async function getWatchLaterCount(
+    options: { force?: boolean; bypassSharedState?: boolean } = {},
+  ) {
     const accountId = userInfo.mid
     if (!isCurrentAccount(accountId)) return
 
+    const { force = false, bypassSharedState = false } = options
+
     try {
+      // 卡片/视频页稍后再看按钮启用，或共享状态已在加载/有效期内时，复用同一份
+      // /x/v2/history/toview 请求与跨标签页缓存，避免与 /toview/web 并发重复拉取。
+      const shouldReuseSharedState =
+        !bypassSharedState &&
+        (settings.value.showVideoCardWatchLater ||
+          settings.value.externalWatchLaterButton ||
+          hasActiveOrFreshWatchLaterState({ accountId, maxAge: updateInterval }))
+
+      if (shouldReuseSharedState) {
+        const sharedCount = await resolveWatchLaterCount({
+          accountId,
+          maxAge: updateInterval,
+          force,
+        })
+        if (sharedCount !== undefined) {
+          if (isCurrentAccount(accountId)) applyWatchLaterCount(sharedCount, false)
+          return
+        }
+      }
+
       const res = await api.watchlater.getWatchLaterListByPage({
         pn: 1,
         ps: 10,
       })
       if (res.code === 0 && isCurrentAccount(accountId)) {
-        const countChanged = watchLaterCount.value !== res.data.count
-        watchLaterCount.value = res.data.count
-        if (countChanged) noteWatchLaterCount(res.data.count)
-
-        // 数量变化意味着服务器列表已换代，旧列表与游标不能继续混用。
-        if (shouldRefreshWatchLaterList(countChanged, res.data.count)) {
-          invalidateWatchLaterList()
-          void getAllWatchLaterList()
-        }
+        applyWatchLaterCount(res.data.count, true)
       }
     } catch (error) {
       console.error(error)
@@ -733,7 +766,9 @@ export const useTopBarStore = defineStore('topBar', () => {
         isCurrentAccount(accountId) &&
         refreshGeneration === watchLaterRefreshGeneration
       ) {
+        const countChanged = watchLaterCount.value !== res.data.count
         watchLaterCount.value = res.data.count
+        if (countChanged) noteWatchLaterCount(res.data.count)
         watchLaterList.splice(0)
         Object.assign(watchLaterList, res.data.list)
         watchLaterCursor.value = res.data.list.length
@@ -1382,10 +1417,10 @@ export const useTopBarStore = defineStore('topBar', () => {
   // 他处登录/登出/会话过期导致会话 Cookie 变化时，后台广播此消息（见 issue #921）
   onMessage(TOP_BAR_STATE_MESSAGE.LOGIN_STATE_CHANGED, reconcileLocalLoginState)
 
-  async function refreshSharedData() {
+  async function refreshSharedData(force = false) {
     await Promise.all([
       ...(needsSharedCounts.value
-        ? [getUnreadMessageCount(), getTopBarNewMomentsCount(), getWatchLaterCount()]
+        ? [getUnreadMessageCount(), getTopBarNewMomentsCount(), getWatchLaterCount({ force })]
         : []),
       refreshVipRewardStatus(),
     ])
@@ -1431,7 +1466,7 @@ export const useTopBarStore = defineStore('topBar', () => {
         return
       }
 
-      await (options.refresh?.() ?? refreshSharedData())
+      await (options.refresh?.() ?? refreshSharedData(options.force))
       if (!isCurrentAccount(accountId)) {
         await sendMessage<TopBarStateRelease>(TOP_BAR_STATE_MESSAGE.RELEASE_REFRESH, {
           accountId,
@@ -1482,7 +1517,9 @@ export const useTopBarStore = defineStore('topBar', () => {
   function syncWatchLaterState(includeList = false) {
     return syncSharedData({
       force: true,
-      refresh: includeList ? getAllWatchLaterList : getWatchLaterCount,
+      refresh: includeList
+        ? getAllWatchLaterList
+        : () => getWatchLaterCount({ bypassSharedState: true }),
     })
   }
 

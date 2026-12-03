@@ -55,6 +55,7 @@ const ready = shallowRef(false)
 let accountId = 0
 let baseSnapshot: WatchLaterSnapshot | undefined
 let updatedAt = 0
+let liveSnapshotVersion = 0
 let overlay: OverlayChange[] = []
 let indexedSnapshot: WatchLaterSnapshot | undefined
 let index: WatchLaterIndex = { aid: new Map(), bvid: new Map(), epid: new Map() }
@@ -102,6 +103,7 @@ function resetForAccount(nextAccountId: number) {
   pendingLoad = undefined
   lastLoadStartedAt = 0
   ready.value = false
+  peerWaiters.splice(0).forEach((resolve) => resolve())
   render()
 }
 
@@ -111,7 +113,7 @@ function syncAccount() {
   return currentAccountId
 }
 
-function setBaseSnapshot(snapshot: WatchLaterSnapshot, time: number) {
+function setBaseSnapshot(snapshot: WatchLaterSnapshot, time: number, fromFreshPublish = true) {
   const next = applyOverlay(snapshot)
   // 内容未变时保留原对象：各标签页定期收到的刷新广播不会让所有卡片重新计算和渲染
   if (!baseSnapshot || !isSameSnapshot(baseSnapshot, next)) {
@@ -120,7 +122,10 @@ function setBaseSnapshot(snapshot: WatchLaterSnapshot, time: number) {
   }
   updatedAt = time
   ready.value = true
-  peerWaiters.splice(0).forEach((resolve) => resolve())
+  if (fromFreshPublish) {
+    liveSnapshotVersion++
+    peerWaiters.splice(0).forEach((resolve) => resolve())
+  }
 }
 
 function addOverlayChange(change: WatchLaterChange) {
@@ -202,11 +207,11 @@ async function load(id: number, maxAge: number, force: boolean) {
 
   // 已有缓存先用于展示；force 时仍以接下来的请求结果为准
   if (claim.snapshot && (!force || !ready.value))
-    setBaseSnapshot(claim.snapshot, claim.updatedAt ?? 0)
+    setBaseSnapshot(claim.snapshot, claim.updatedAt ?? 0, false)
 
   if (!claim.shouldRefresh || claim.refreshId === undefined) {
-    // 其他标签页正在拉取，等待其广播
-    if (!ready.value) await waitForPeerRefresh()
+    // 其他标签页正在拉取，等待其广播（本页缓存未就绪或已超出 maxAge 时等待最新快照）
+    if (!ready.value || Date.now() - updatedAt >= maxAge) await waitForPeerRefresh()
     return
   }
 
@@ -254,6 +259,35 @@ export function ensureWatchLaterState(
     })
   pendingLoad = request
   return request
+}
+
+/** 当前账号是否有正在进行或仍在有效期内的稍后再看状态加载 */
+export function hasActiveOrFreshWatchLaterState(
+  options: { accountId?: number; maxAge?: number } = {},
+): boolean {
+  const { accountId: expectedAccountId, maxAge = DEFAULT_MAX_AGE } = options
+  const id = syncAccount()
+  if (!id || (expectedAccountId !== undefined && id !== expectedAccountId)) return false
+  return Boolean(pendingLoad) || (ready.value && Date.now() - updatedAt < maxAge)
+}
+
+/**
+ * 复用共享稍后再看状态解析当前账号的总数量；仅在账号匹配且拿到有效快照时返回数字，
+ * 失败或状态陈旧时返回 undefined，供顶栏按需降级。
+ */
+export async function resolveWatchLaterCount(
+  options: { accountId?: number; maxAge?: number; force?: boolean } = {},
+): Promise<number | undefined> {
+  const { accountId: expectedAccountId, maxAge = DEFAULT_MAX_AGE, force = false } = options
+  const id = syncAccount()
+  if (!id || (expectedAccountId !== undefined && id !== expectedAccountId)) return undefined
+
+  const versionBefore = liveSnapshotVersion
+  await ensureWatchLaterState({ maxAge, force })
+  if (syncAccount() !== id || !ready.value) return undefined
+  if (force && liveSnapshotVersion === versionBefore) return undefined
+  if (!force && Date.now() - updatedAt >= maxAge) return undefined
+  return view.value.count
 }
 
 /** 其他来源（如顶栏数量）显示列表已变化时，按需让已加载的状态重新比对 */

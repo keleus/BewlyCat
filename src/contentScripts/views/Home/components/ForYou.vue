@@ -239,7 +239,7 @@ const appRecentShownKeys = tabState.shallowRef<string[]>('appRecentShownKeys', [
 const hasBackState = tabState.ref<boolean>('hasBackState', false)
 const hasForwardState = tabState.ref<boolean>('hasForwardState', false)
 
-const PAGE_SIZE = 30
+const APP_SCROLL_LOAD_PAGE_SIZE = 30
 const WEB_REFRESH_PAGE_SIZE = 10
 const WEB_LOAD_MORE_PAGE_SIZE = 12
 const WEB_REFRESH_FRESH_TYPE = 3
@@ -510,6 +510,53 @@ function markRecommendationViewportFilled(hasScrollbar: boolean) {
   }
 }
 
+async function checkRecommendationViewportFilled(realItemCount: number): Promise<boolean> {
+  const hasScrollbar = await haveScrollbar()
+  if (realItemCount < 1) return false
+
+  const viewport = scrollViewportRef.value
+  const root = forYouRootRef.value
+  if (!viewport || !root) return hasScrollbar
+
+  const isDocScroll =
+    viewport === document.scrollingElement ||
+    viewport === document.documentElement ||
+    viewport === document.body
+  const viewportBottom = isDocScroll ? window.innerHeight : viewport.getBoundingClientRect().bottom
+  if (viewportBottom <= 0) return false
+
+  const gridEl = root.querySelector<HTMLElement>('.video-card-grid-container')
+  if (!gridEl) return hasScrollbar
+
+  const gridRect = gridEl.getBoundingClientRect()
+  if (gridRect.width <= 0) return false
+
+  // 仅基于真实卡片位置判定首屏是否已填满，排除加载期间尾部骨架屏对 scrollHeight 的临时撑高。
+  const lastRealSlot = gridEl.querySelector<HTMLElement>(
+    `.video-card-slot[data-index="${realItemCount - 1}"]`,
+  )
+  if (!lastRealSlot) {
+    // 末张真实卡片未挂载时，若已有更早的真实卡片在 DOM 中，说明虚拟窗口已将其折叠进底部 spacer（远超视口）。
+    const hasMountedRealSlot = Array.from(
+      gridEl.querySelectorAll<HTMLElement>('.video-card-slot[data-index]'),
+    ).some((slot) => {
+      const index = Number(slot.dataset.index)
+      return Number.isInteger(index) && index >= 0 && index < realItemCount
+    })
+    return hasMountedRealSlot && hasScrollbar
+  }
+
+  const lastRealRect = lastRealSlot.getBoundingClientRect()
+  // 要求真实卡片底边严格越过视口底边，确保尾部骨架卸载后仍存在可滚动溢出且首屏底部无留白。
+  if (lastRealRect.bottom <= viewportBottom) return false
+
+  // 若最后一行真实卡片已进入可见视口，则该行必须满列，避免大屏右下角出现残缺空位。
+  const isLastRowVisible = lastRealRect.top < viewportBottom - 2
+  if (isLastRowVisible && gridRect.right - lastRealRect.right > 4) return false
+
+  return hasScrollbar
+}
+
 function recordFilteredFeedBatch(candidateCount: number, keptCount: number) {
   const fullyFiltered = candidateCount > 0 && keptCount === 0
   if (
@@ -640,8 +687,10 @@ onMounted(() => {
     hasInitializedData.value = true
     isLoading.value = false
     void nextTick(async () => {
-      const hasScrollbar = await haveScrollbar()
-      if (tabState.isCurrent()) markRecommendationViewportFilled(hasScrollbar)
+      const viewportFilled =
+        Boolean(savedState.scrollTop && savedState.scrollTop > 0) ||
+        (await checkRecommendationViewportFilled(currentVideoList.value.length))
+      if (tabState.isCurrent()) markRecommendationViewportFilled(viewportFilled)
     })
 
     // Store 只负责跨卸载恢复。数据已交还给当前组件后立即释放快照，
@@ -1892,21 +1941,21 @@ async function getRecommendVideos(
         : videoList.value
       if (hasEmptySlot) videoList.value = filledItems
 
-      // 首屏已填满且条数已达到 PAGE_SIZE 时，loadMore 无需等待下一帧重读 scrollHeight，
+      // 首屏已填满且已有真实卡片时，后续 loadMore 无需等待下一帧重读布局，
       // 同步结束 loading 状态，避免跨 await 微任务边界把列表更新与 isLoading=false 拆成两次重渲染。
       const needsViewportFillCheck =
         !needToLoginFirst.value &&
         !noMoreContent.value &&
-        (!hasFilledRecommendationViewport.value || filledItems.length < PAGE_SIZE)
+        (!hasFilledRecommendationViewport.value || filledItems.length < 1)
       if (!needsViewportFillCheck) {
         onFinishLoading?.()
       } else {
         await nextTick()
 
-        const hasScrollbar = await haveScrollbar()
+        const viewportFilled = await checkRecommendationViewportFilled(filledItems.length)
         if (tabState.isCurrent() && version === requestVersion) {
-          markRecommendationViewportFilled(hasScrollbar)
-          if (!hasScrollbar || filledItems.length < PAGE_SIZE || filledItems.length < 1) {
+          markRecommendationViewportFilled(viewportFilled)
+          if (!viewportFilled || filledItems.length < 1) {
             if (
               !hasActiveRecommendationFilter.value &&
               isDocumentVisible() &&
@@ -2185,19 +2234,19 @@ async function getAppRecommendVideos(
 
   if (!needToLoginFirst.value) {
     let shouldContinue = false
-    if (!hasFilledRecommendationViewport.value || appVideoList.value.length < PAGE_SIZE) {
+    if (!hasFilledRecommendationViewport.value || appVideoList.value.length < 1) {
       await nextTick()
 
-      const hasScrollbar = await haveScrollbar()
+      const viewportFilled = await checkRecommendationViewportFilled(appVideoList.value.length)
       if (!tabState.isCurrent() || version !== requestVersion) return
-      markRecommendationViewportFilled(hasScrollbar)
+      markRecommendationViewportFilled(viewportFilled)
 
-      if (!hasScrollbar || appVideoList.value.length < PAGE_SIZE) {
+      if (!viewportFilled || appVideoList.value.length < 1) {
         shouldContinue = true
       }
     } else if (scrollLoadStartLength.value > 0) {
       const loadedCount = appVideoList.value.length - scrollLoadStartLength.value
-      if (loadedCount < PAGE_SIZE) {
+      if (loadedCount < APP_SCROLL_LOAD_PAGE_SIZE) {
         shouldContinue = true
       } else {
         scrollLoadStartLength.value = 0

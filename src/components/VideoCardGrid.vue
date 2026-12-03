@@ -20,6 +20,7 @@ import { useUserRelationStore } from '~/stores/userRelationStore'
 import type { ApiErrorReportSource } from '~/utils/apiDiagnostics'
 import { hasMissingHostPermissionFailure } from '~/utils/apiDiagnostics'
 import { getAdaptiveGridColumnCount, getListGridColumnCount } from '~/utils/gridLayout'
+import { isProgrammaticScrollActive } from '~/utils/main'
 import emitter from '~/utils/mitt'
 
 import SmoothLoading from './SmoothLoading.vue'
@@ -385,6 +386,11 @@ let cardExposureObserver: IntersectionObserver | null = null
 let isGridActive = false
 let cachedScrollElement: HTMLElement | null = null
 let scrollListenersActive = false
+// 未发生用户向下滚动前仅在哨兵进入可见视口时补满首屏，
+// 避免首屏已有内容溢出却在静止状态下继续按 1 视口提前量串行预取多页。
+const SCROLL_PRELOAD_ACTIVATION_THRESHOLD_PX = 4
+let hasUserScrolled = false
+let scrollActivationBaselineTop: number | null = null
 const cardExposureElements = new Map<string | number, HTMLElement>()
 const cardExposureItems = new WeakMap<HTMLElement, T>()
 const cardExposureKeys = new WeakMap<HTMLElement, string | number>()
@@ -491,7 +497,7 @@ function setupIntersectionObserver() {
   if (!sentinel) return
 
   const scrollElement = findScrollElement()
-  const preloadDistance = getPreloadDistance(scrollElement)
+  const preloadDistance = getEffectivePreloadDistance(scrollElement)
 
   intersectionObserver = new IntersectionObserver(
     (entries) => {
@@ -608,9 +614,11 @@ const debouncedCheck = useDebounceFn(() => checkShouldPreload(false), 180)
 
 // 监听滚动
 // emitter 路径已在 App.vue 的 documentScroll read 阶段，直接就地节流避免另起 rAF 写后读重排
-function handleScroll() {
+function handleScroll(scrollTopOrEvent?: number | Event) {
+  const knownScrollTop = typeof scrollTopOrEvent === 'number' ? scrollTopOrEvent : undefined
+  const justActivatedPreload = markUserScrolledIfNeeded(knownScrollTop)
   const now = performance.now()
-  if (now - lastScrollPreloadCheckAt >= 200) {
+  if (justActivatedPreload || now - lastScrollPreloadCheckAt >= 200) {
     lastScrollPreloadCheckAt = now
     checkShouldPreload(!settings.value.useOriginalBilibiliHomepage)
   }
@@ -702,7 +710,11 @@ watch(
 
         // 首页保留一页预加载缓冲。上一批结束后仍处于缓冲区时继续预取，
         // 直到新内容把列表底部推出这一页范围。
-        if (stayedInPreloadArea && props.showLoadingMoreSkeleton && isWithinPreloadDistance()) {
+        if (
+          stayedInPreloadArea &&
+          props.showLoadingMoreSkeleton &&
+          (isLoadMoreSentinelIntersecting.value || isWithinPreloadDistance())
+        ) {
           checkShouldPreload()
           return
         }
@@ -731,6 +743,7 @@ watch(
       lastItemsCount.value = 0
       reachedLoadMoreDuringLoading.value = false
       exposedCardKeys.clear()
+      resetScrollPreloadState()
       return
     }
 
@@ -770,6 +783,8 @@ watch(
   (switching) => {
     if (!switching && isGridActive) {
       nextTick(() => {
+        if (!isGridActive) return
+        afterNextFrame(captureScrollActivationBaseline)
         checkShouldPreload()
       })
     }
@@ -792,6 +807,7 @@ function activateGrid() {
   nextTick(() => {
     if (!isGridActive) return
 
+    afterNextFrame(captureScrollActivationBaseline)
     setupIntersectionObserver()
     setupCardExposureObserver()
     checkShouldPreload()
@@ -985,11 +1001,61 @@ function findScrollElement(): HTMLElement | null {
   return null
 }
 
+function getScrollTop(scrollElement: HTMLElement | null): number {
+  if (!scrollElement) return 0
+  if (isDocumentScrollElement(scrollElement)) return window.scrollY || 0
+  return scrollElement.scrollTop
+}
+
+function captureScrollActivationBaseline() {
+  if (!isGridActive || hasUserScrolled || bewlyApp?.isHomeTabSwitching.value) return
+  scrollActivationBaselineTop = getScrollTop(findScrollElement())
+}
+
+function resetScrollPreloadState() {
+  hasUserScrolled = false
+  scrollActivationBaselineTop = null
+  if (isGridActive) {
+    setupIntersectionObserver()
+    afterNextFrame(captureScrollActivationBaseline)
+  }
+}
+
+function markUserScrolledIfNeeded(knownScrollTop?: number): boolean {
+  if (hasUserScrolled || bewlyApp?.isHomeTabSwitching.value) return false
+
+  const scrollElement = findScrollElement()
+  const currentScrollTop = knownScrollTop ?? getScrollTop(scrollElement)
+  if (scrollElement && isProgrammaticScrollActive(scrollElement)) {
+    scrollActivationBaselineTop = currentScrollTop
+    return false
+  }
+
+  if (scrollActivationBaselineTop === null || currentScrollTop < scrollActivationBaselineTop) {
+    scrollActivationBaselineTop = currentScrollTop
+    return false
+  }
+
+  if (currentScrollTop - scrollActivationBaselineTop > SCROLL_PRELOAD_ACTIVATION_THRESHOLD_PX) {
+    hasUserScrolled = true
+    setupIntersectionObserver()
+    return true
+  }
+
+  return false
+}
+
 function getPreloadDistance(scrollElement: HTMLElement | null = findScrollElement()): number {
   return Math.max(
     1,
     scrollElement?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 0),
   )
+}
+
+function getEffectivePreloadDistance(
+  scrollElement: HTMLElement | null = findScrollElement(),
+): number {
+  return hasUserScrolled ? getPreloadDistance(scrollElement) : 0
 }
 
 function getRemainingScroll(scrollElement: HTMLElement): number {
@@ -1010,7 +1076,8 @@ function isWithinPreloadDistance(): boolean {
   const scrollElement = findScrollElement()
   if (!isUsableScrollElement(scrollElement)) return false
 
-  return getRemainingScroll(scrollElement) <= getPreloadDistance(scrollElement)
+  const preloadDistance = getEffectivePreloadDistance(scrollElement)
+  return getRemainingScroll(scrollElement) <= (preloadDistance > 0 ? preloadDistance : 2)
 }
 
 function isScrollAtBottom(): boolean {
