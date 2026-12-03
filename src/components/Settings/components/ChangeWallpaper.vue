@@ -16,17 +16,16 @@ import {
   hasLocalWallpaper,
   isLocalWallpaperUrl,
   isWallpaperDataUrl,
-  localWallpapersLoaded,
+  localWallpapersIndexLoaded,
   removeLocalWallpaper,
-  resolveWallpaperUrl,
   storeLocalWallpaper,
   storeLocalWallpaperDataUrl,
 } from '~/utils/localWallpaper'
 import { compressAndResizeImage } from '~/utils/main'
 import type { LocalWallpaperSlotKey, WallpaperSettingKey } from '~/utils/wallpaper'
 import {
+  acquireWallpaperSource,
   LOCAL_WALLPAPER_SLOT_KEYS,
-  resolveWallpaperSource,
   WALLPAPER_SETTING_KEYS,
 } from '~/utils/wallpaper'
 import {
@@ -212,40 +211,169 @@ const wallpaperCacheModeOptions = computed<{ label: string; value: WallpaperCach
   { label: t('settings.wallpaper_cache_mode_opt.custom'), value: 'custom' },
 ])
 
+const isPreviewActive = ref(true)
+onActivated(() => {
+  isPreviewActive.value = true
+})
+onDeactivated(() => {
+  isPreviewActive.value = false
+})
+
+const localIndexReady = ref(false)
+void localWallpapersIndexLoaded.then(() => {
+  localIndexReady.value = true
+})
+
 const resolvedUrlWallpaperPreview = ref('')
+let urlPreviewRelease: (() => void) | null = null
+let urlPreviewFallback = ''
+
+function commitUrlWallpaperPreview(
+  nextUrl: string,
+  nextRelease: (() => void) | null,
+  nextFallback = '',
+) {
+  const previousRelease = urlPreviewRelease
+  urlPreviewRelease = nextRelease
+  urlPreviewFallback = nextFallback
+  resolvedUrlWallpaperPreview.value = nextUrl
+  if (previousRelease && previousRelease !== nextRelease) {
+    previousRelease()
+  }
+}
+
+function handleUrlWallpaperPreviewLoad() {
+  urlPreviewFallback = ''
+}
+
+function handleUrlWallpaperPreviewError(event: Event) {
+  if (urlPreviewFallback) {
+    const fallbackUrl = urlPreviewFallback
+    commitUrlWallpaperPreview(fallbackUrl, null, '')
+    return
+  }
+
+  const target = event.target as HTMLImageElement | null
+  if (target) target.style.display = 'none'
+}
+
 watch(
-  [currentWallpaper, currentCacheTime, isBuildInWallpaper],
-  ([url, cacheTime, isBuildIn], _oldValue, onCleanup) => {
+  [currentWallpaper, currentCacheTime, isBuildInWallpaper, isPreviewActive],
+  ([url, cacheTime, isBuildIn, active], _oldValue, onCleanup) => {
     let aborted = false
     onCleanup(() => {
       aborted = true
     })
 
-    if (isBuildIn || !url) {
-      resolvedUrlWallpaperPreview.value = ''
+    if (!active || isBuildIn || !url) {
+      commitUrlWallpaperPreview('', null)
       return
     }
 
-    void resolveWallpaperSource(url, cacheTime)
-      .then((resolvedUrl) => {
-        if (!aborted) resolvedUrlWallpaperPreview.value = resolvedUrl || url
+    void acquireWallpaperSource(url, cacheTime)
+      .then((handle) => {
+        if (aborted) {
+          handle.release()
+          return
+        }
+
+        if (!handle.url) {
+          handle.release()
+          commitUrlWallpaperPreview(isLocalWallpaper(url) ? '' : url, null)
+          return
+        }
+
+        commitUrlWallpaperPreview(
+          handle.url,
+          handle.release,
+          handle.isObjectUrl ? handle.fallbackUrl : '',
+        )
       })
       .catch(() => {
-        if (!aborted) resolvedUrlWallpaperPreview.value = url
+        if (!aborted) commitUrlWallpaperPreview(isLocalWallpaper(url) ? '' : url, null)
       })
   },
   { immediate: true },
 )
 
-// 计算本地壁纸的实际显示URL
-const localWallpaperDisplayUrl = computed(() => {
-  const localWallpaper = activeLocalWallpaper.value
-  if (!localWallpaper?.url) {
-    return null
-  }
+// 按需加载并托管本地壁纸缩略图的 Blob URL，切换或卸载时自动释放。
+const localWallpaperDisplayUrl = ref('')
+let localPreviewRelease: (() => void) | null = null
+let localPreviewFallback = ''
 
-  // 使用新的解析函数
-  return resolveWallpaperUrl(localWallpaper.url)
+function commitLocalWallpaperPreview(
+  nextUrl: string,
+  nextRelease: (() => void) | null,
+  nextFallback = '',
+) {
+  const previousRelease = localPreviewRelease
+  localPreviewRelease = nextRelease
+  localPreviewFallback = nextFallback
+  localWallpaperDisplayUrl.value = nextUrl
+  if (previousRelease && previousRelease !== nextRelease) {
+    previousRelease()
+  }
+}
+
+function handleLocalWallpaperPreviewLoad() {
+  localPreviewFallback = ''
+}
+
+function handleLocalWallpaperPreviewError() {
+  if (!localPreviewFallback) return
+  const fallbackUrl = localPreviewFallback
+  commitLocalWallpaperPreview(fallbackUrl, null, '')
+}
+
+const activeLocalWallpaperUrl = computed(() => activeLocalWallpaper.value?.url || '')
+const activeLocalWallpaperAvailable = computed(() => {
+  const id = extractWallpaperId(activeLocalWallpaperUrl.value)
+  if (!id || !localIndexReady.value) return true
+  return hasLocalWallpaper(id)
+})
+
+watch(
+  [activeLocalWallpaperUrl, activeLocalWallpaperAvailable, isPreviewActive],
+  ([url, isAvailable, active], _oldValue, onCleanup) => {
+    let aborted = false
+    onCleanup(() => {
+      aborted = true
+    })
+
+    if (!active || !url || !isAvailable) {
+      commitLocalWallpaperPreview('', null)
+      return
+    }
+
+    void acquireWallpaperSource(url, 0)
+      .then((handle) => {
+        if (aborted) {
+          handle.release()
+          return
+        }
+
+        if (!handle.url) {
+          handle.release()
+          commitLocalWallpaperPreview(isLocalWallpaper(url) ? '' : url, null)
+          return
+        }
+
+        commitLocalWallpaperPreview(
+          handle.url,
+          handle.release,
+          handle.isObjectUrl ? handle.fallbackUrl : '',
+        )
+      })
+      .catch(() => {
+        if (!aborted) commitLocalWallpaperPreview(isLocalWallpaper(url) ? '' : url, null)
+      })
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  commitUrlWallpaperPreview('', null)
+  commitLocalWallpaperPreview('', null)
 })
 
 // 检查是否为本地壁纸URL
@@ -427,7 +555,7 @@ async function validateLocalWallpaper() {
   const [, , wallpapersLoaded] = await Promise.all([
     settingsReady,
     localSettingsReady,
-    localWallpapersLoaded,
+    localWallpapersIndexLoaded,
   ])
   if (!wallpapersLoaded) return
 
@@ -639,12 +767,14 @@ onMounted(() => {
                   <div i-tabler:photo-up text="size-$bew-icon-size-xl $bew-text-3" />
                 </div>
                 <img
-                  v-else
-                  :src="localWallpaperDisplayUrl || activeLocalWallpaper.url"
+                  v-else-if="localWallpaperDisplayUrl"
+                  :src="localWallpaperDisplayUrl"
                   :alt="activeLocalWallpaper.name"
                   w-full
                   h-full
                   object-cover
+                  @load="handleLocalWallpaperPreviewLoad"
+                  @error="handleLocalWallpaperPreviewError"
                 />
               </picture>
             </Tooltip>
@@ -665,7 +795,12 @@ onMounted(() => {
               w="xl:1/5 lg:1/4 md:1/3"
             >
               <img
-                v-if="resolvedUrlWallpaperPreview || currentWallpaper"
+                v-if="
+                  resolvedUrlWallpaperPreview ||
+                  (!isLocalWallpaper(currentWallpaper) &&
+                    !currentWallpaper.startsWith('data:') &&
+                    currentWallpaper)
+                "
                 :key="resolvedUrlWallpaperPreview || currentWallpaper"
                 :src="resolvedUrlWallpaperPreview || currentWallpaper"
                 alt=""
@@ -673,10 +808,8 @@ onMounted(() => {
                 w-full
                 h-full
                 object-cover
-                onerror="
-                  this.style.display = 'none'
-                  this.onerror = null
-                "
+                @load="handleUrlWallpaperPreviewLoad"
+                @error="handleUrlWallpaperPreviewError"
               />
             </picture>
             <div>
