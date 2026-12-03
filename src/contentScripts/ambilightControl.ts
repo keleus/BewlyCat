@@ -3,12 +3,15 @@ import { watch } from 'vue'
 import { BEWLY_IFRAME_DRAWER_HOST_CLASS } from '~/constants/globalEvents'
 import { settings, settingsReady } from '~/logic'
 import { AmbilightEngine } from '~/utils/ambilight/ambilightEngine'
-import type { AmbilightBackdrop, AmbilightBaseValues } from '~/utils/ambilight/textContrast'
+import type { AmbilightBaseColors } from '~/utils/ambilight/textContrast'
 import {
-  DEFAULT_BASE_VALUES,
-  getAmbilightTextColors,
-  getBackdrop,
-  parseBaseValue,
+  DEFAULT_BASE_COLORS,
+  evaluateRegionBackdrop,
+  getAmbilightTextColorsForTier,
+  getPageFallbackTextColors,
+  parseBaseRgb,
+  resolveAmbilightTier,
+  resolveDominantGlowTone,
 } from '~/utils/ambilight/textContrast'
 import type {
   AmbilightBackdropAnchor,
@@ -44,6 +47,8 @@ interface BackdropRegion {
   name: string
   selector: string
   bangumiSelector?: string
+  optional?: boolean
+  heavyWhenLargeCollection?: boolean
   points: (rect: DOMRect, video: DOMRect | null) => Array<[number, number]>
 }
 
@@ -74,14 +79,40 @@ function getVisibleSpans(rect: DOMRect, video: DOMRect | null): Array<[number, n
   return spans
 }
 
+function sampleVisibleSpanPoints(
+  rect: DOMRect,
+  video: DOMRect | null,
+  xs: readonly number[],
+): Array<[number, number]> {
+  return getVisibleSpans(rect, video).flatMap(([spanTop, spanBottom]) => {
+    // 区段足够高时避开上下边缘，否则只取中线
+    const inset = Math.min(60, (spanBottom - spanTop) / 4)
+    const top = spanTop + inset
+    const bottom = spanBottom - inset
+    const ys = bottom - top < 1 ? [top] : [top, (top + bottom) / 2, bottom]
+    return xs.flatMap((x) => ys.map((y) => [x, y] as [number, number]))
+  })
+}
+
+function sampleBlockPoints(rect: DOMRect, video: DOMRect | null): Array<[number, number]> {
+  return sampleVisibleSpanPoints(rect, video, [
+    rect.left + rect.width * 0.15,
+    rect.left + rect.width * 0.5,
+    rect.left + rect.width * 0.85,
+  ])
+}
+
+// 右侧栏将 UP 信息、弹幕列表与合集作为同一块（side）统一配色，推荐列表（side-rec）单独采样，
+// 避免右侧栏上半区内部颜色割裂，又防止下方延伸到裸白底的推荐列表被误翻为浅字。
 const BACKDROP_REGIONS: readonly BackdropRegion[] = [
   {
     // 标题与播放量、日期等信息行
     name: 'top',
     selector: '.video-info-container, #viewbox_report',
-    // 光晕沿视频上缘的颜色横向变化（泊松扩散几乎不模糊），左右各取一列
+    optional: true,
+    // 光晕沿视频上缘的颜色横向变化（泊松扩散几乎不模糊），沿宽度取三列
     points: (rect) =>
-      [0.25, 0.75].flatMap(
+      [0.15, 0.5, 0.85].flatMap(
         (fx) =>
           [
             [rect.left + rect.width * fx, rect.top + rect.height * 0.35],
@@ -90,22 +121,33 @@ const BACKDROP_REGIONS: readonly BackdropRegion[] = [
       ),
   },
   {
-    // UP 主信息、弹幕列表、合集/选集与推荐列表（含番剧右侧栏）
+    // 右侧栏上半区（UP 主信息、弹幕列表、合集/选集等）；若有独立推荐列表则仅采其上方区段
     name: 'side',
     selector: '.right-container, .playlist-container--right',
     bangumiSelector: '.plp-r',
-    points: (rect, video) =>
-      getVisibleSpans(rect, video).flatMap(([spanTop, spanBottom]) => {
-        // 区段足够高时避开上下边缘，否则只取中线
-        const inset = Math.min(60, (spanBottom - spanTop) / 4)
-        const top = spanTop + inset
-        const bottom = spanBottom - inset
-        const ys = bottom - top < 1 ? [top] : [top, (top + bottom) / 2, bottom]
-        // 靠近视频的左缘光晕最浓，与栏内中部一起采样
-        return [rect.left + 24, rect.left + rect.width * 0.5].flatMap((x) =>
-          ys.map((y) => [x, y] as [number, number]),
-        )
-      }),
+    heavyWhenLargeCollection: true,
+    points: (rect, video) => {
+      const recTop = regionElements.get('side-rec')?.[0]?.getBoundingClientRect().top
+      const upperBottom =
+        recTop !== undefined && recTop > rect.top + 40 && recTop < rect.bottom
+          ? recTop
+          : rect.bottom
+      const upperRect = new DOMRect(
+        rect.left,
+        rect.top,
+        rect.width,
+        Math.max(0, upperBottom - rect.top),
+      )
+      return sampleBlockPoints(upperRect, video)
+    },
+  },
+  {
+    // 推荐视频列表（可能跨越光晕边缘延伸到裸底色，独立采样避免与上半栏互相拖累）
+    name: 'side-rec',
+    selector: '.recommend-list-v1, .recommend-list-container, #reco_list',
+    bangumiSelector: '[class*="recommend_wrap"], .recommend-list',
+    optional: true,
+    points: sampleBlockPoints,
   },
   {
     // 播放器下方的弹幕发送栏与三连工具栏（含番剧播放页）
@@ -120,6 +162,14 @@ const BACKDROP_REGIONS: readonly BackdropRegion[] = [
         (fx) => [rect.left + rect.width * fx, rect.top + rect.height / 2] as [number, number],
       ),
   },
+  {
+    // 简介与标签栏（含番剧简介区）
+    name: 'desc',
+    selector: '.video-desc-container, .video-tag-container',
+    bangumiSelector: '[class*="mediainfo_mediaInfo"], .main-container .media-info',
+    optional: true,
+    points: sampleBlockPoints,
+  },
 ]
 
 function isInside(rect: DOMRect | null, x: number, y: number): boolean {
@@ -131,9 +181,12 @@ let regionElements = new Map<string, HTMLElement[]>()
 let lastRegionQueryTime = 0
 let sideHasLargeCollection = false
 
-const PAGE_INK_UPDATE_DELTA = 0.06
-const PAGE_INK_UPDATE_INTERVAL = 5000
-const REGION_INK_UPDATE_DELTA = 0.03
+const PAGE_BASE_READ_INTERVAL = 5000
+// 播放中翻转文字极性需持续满足一段时间，过滤镜头晃动、闪白与短时天空切镜
+const POLARITY_SETTLE_MS = 1800
+// 同极性内切换离散灰阶档位的最小冷却时间，超长合集右侧栏进一步拉长
+const TIER_UPDATE_INTERVAL_MS = 1600
+const HEAVY_TIER_UPDATE_INTERVAL_MS = 5000
 const LARGE_COLLECTION_ITEM_THRESHOLD = 60
 const LARGE_COLLECTION_SCROLL_HEIGHT_THRESHOLD = 3000
 const COLLECTION_LIST_SELECTOR =
@@ -152,13 +205,23 @@ function detectLargeCollection(sideElements: readonly HTMLElement[]): boolean {
   return false
 }
 
+function collectTopLevelMatches(selector: string): HTMLElement[] {
+  const matched = Array.from(document.querySelectorAll<HTMLElement>(selector))
+  if (matched.length <= 1) return matched
+  return matched.filter(
+    (element) => !matched.some((other) => other !== element && other.contains(element)),
+  )
+}
+
 function refreshRegionElements(now: number): void {
   const needsRefresh =
-    now - lastRegionQueryTime >= PAGE_INK_UPDATE_INTERVAL ||
+    now - lastRegionQueryTime >= PAGE_BASE_READ_INTERVAL ||
     regionElements.size !== BACKDROP_REGIONS.length ||
     BACKDROP_REGIONS.some((region) => {
       const elements = regionElements.get(region.name)
-      return !elements || elements.length === 0 || elements.some((el) => !el.isConnected)
+      if (!elements) return true
+      if (!region.optional && elements.length === 0) return true
+      return elements.some((el) => !el.isConnected)
     })
 
   if (!needsRefresh) return
@@ -168,7 +231,7 @@ function refreshRegionElements(now: number): void {
   const next = new Map<string, HTMLElement[]>()
   for (const region of BACKDROP_REGIONS) {
     const selector = bangumi && region.bangumiSelector ? region.bangumiSelector : region.selector
-    next.set(region.name, Array.from(document.querySelectorAll<HTMLElement>(selector)))
+    next.set(region.name, collectTopLevelMatches(selector))
   }
   regionElements = next
   sideHasLargeCollection = detectLargeCollection(next.get('side') ?? [])
@@ -199,9 +262,12 @@ function getBackdropAnchors(): AmbilightBackdropAnchor[] {
   return anchors
 }
 
-// 页面底色的实际亮度，随采样低频读取（跟随深色基准色设置）。环境光只按用户当前的明暗调整文字灰阶，
-// 不随画面亮度切换整页主题
-let baseValues: AmbilightBaseValues = { ...DEFAULT_BASE_VALUES }
+// 页面底色的实际 RGB，随采样低频读取（跟随深色基准色设置）。整页保持用户主题明暗，
+// 仅对透明环境光文字区域按局部背景亮度自适应文字灰阶与明暗极性
+let baseColors: AmbilightBaseColors = {
+  light: [...DEFAULT_BASE_COLORS.light],
+  dark: [...DEFAULT_BASE_COLORS.dark],
+}
 let lastPageBaseReadTime = 0
 let lastSamples: AmbilightBackdropSample[] | null = null
 
@@ -212,27 +278,42 @@ function getPageTone(): AmbilightTone {
     : 'light'
 }
 
-// 改动 html 上的变量会让整页重算样式（实测 B 站播放页约 2300 个元素、40ms，每次都会掉帧），
-// html 上只放全部采样点的综合灰阶，供区域以外、离光晕较远的文字使用，只在背景亮度有明显变化时低频更新；
+// 改动 html 上的变量会让整页重算样式（实测 B 站播放页约 2600 个元素、40ms），
+// html 上仅按当前页面主题写一次页面级兜底灰阶，播放期间不再反复改写 html 变量；
 // 用户切换明暗时立即更新
-let appliedPageInk: { tone: AmbilightTone; backdrop: AmbilightBackdrop } | null = null
-let lastPageInkUpdateTime = 0
-let pageInkUpdateTimer: ReturnType<typeof setTimeout> | null = null
-// 各文字区域的灰阶写在区域元素自身上，只重算区域内的样式（约 10ms），随光晕采样（每秒至多 2 次）小步更新。
-// 记录各区域最近写入的文字色与背景亮度，避免微小亮度抖动或超长合集右侧栏高频全子树重算样式
-const appliedRegionColors = new Map<string, string[]>()
-const appliedRegionBackdrops = new Map<
-  string,
-  { tone: AmbilightTone; backdrop: AmbilightBackdrop }
->()
-const lastRegionInkUpdateTime = new Map<string, number>()
+let appliedPageTone: AmbilightTone | null = null
+// 各文字区域按离散灰阶档位与极性防抖写入，稳定播放时零样式写入，避免高频全子树重算样式
+interface AppliedRegionState {
+  pageTone: AmbilightTone
+  inkTone: AmbilightTone
+  tier: number
+  colors: readonly string[]
+}
+interface PendingPolarityFlip {
+  tone: AmbilightTone
+  since: number
+}
+const appliedRegionStates = new Map<string, AppliedRegionState>()
+const pendingPolarityFlips = new Map<string, PendingPolarityFlip>()
+let pendingPolarityTimer: ReturnType<typeof setTimeout> | null = null
+const lastRegionTierUpdateTime = new Map<string, number>()
 // 已写入区域灰阶的元素，B 站重新渲染出的新元素也需补写
 const inkedRegionElements = new Set<HTMLElement>()
 
 function setTextColors(element: HTMLElement, colors: readonly string[]) {
-  colors.forEach((color, index) =>
-    element.style.setProperty(`--bew-ambilight-text-${index + 1}`, color),
-  )
+  colors.forEach((color, index) => {
+    const prop = `--bew-ambilight-text-${index + 1}`
+    if (element.style.getPropertyValue(prop) !== color) element.style.setProperty(prop, color)
+  })
+}
+
+function setPageTextColors(root: HTMLElement, colors: readonly string[]) {
+  colors.forEach((color, index) => {
+    const prop = `--bew-ambilight-text-${index + 1}`
+    const pageProp = `--bew-ambilight-page-text-${index + 1}`
+    if (root.style.getPropertyValue(prop) !== color) root.style.setProperty(prop, color)
+    if (root.style.getPropertyValue(pageProp) !== color) root.style.setProperty(pageProp, color)
+  })
 }
 
 function removeTextColors(element: HTMLElement) {
@@ -240,142 +321,234 @@ function removeTextColors(element: HTMLElement) {
     element.style.removeProperty(`--bew-ambilight-text-${level}`)
 }
 
-function applyPageInk(tone: AmbilightTone, backdrop: AmbilightBackdrop, immediate: boolean) {
-  if (
-    appliedPageInk?.tone === tone &&
-    Math.abs(backdrop.typical - appliedPageInk.backdrop.typical) < PAGE_INK_UPDATE_DELTA &&
-    Math.abs(backdrop.worst - appliedPageInk.backdrop.worst) < PAGE_INK_UPDATE_DELTA
-  ) {
-    return
-  }
-
-  const wait = PAGE_INK_UPDATE_INTERVAL - (performance.now() - lastPageInkUpdateTime)
-  if (!immediate && wait > 0) {
-    pageInkUpdateTimer ??= setTimeout(() => {
-      pageInkUpdateTimer = null
-      applyTextContrast()
-    }, wait)
-    return
-  }
-  if (pageInkUpdateTimer) {
-    clearTimeout(pageInkUpdateTimer)
-    pageInkUpdateTimer = null
-  }
-
-  appliedPageInk = { tone, backdrop }
-  lastPageInkUpdateTime = performance.now()
-  const root = document.documentElement
-  setTextColors(root, getAmbilightTextColors(tone, backdrop))
-  root.setAttribute('data-bewly-ambilight-ink', '')
+function removePageTextColors(root: HTMLElement) {
+  removeTextColors(root)
+  for (let level = 1; level <= 4; level++)
+    root.style.removeProperty(`--bew-ambilight-page-text-${level}`)
 }
 
-// 区域元素上的文字色覆盖 html 上的综合灰阶，由子元素继承；新出现的元素在下次采样前沿用综合灰阶
-function applyRegionInk(
+function applyPageInk(tone: AmbilightTone) {
+  if (appliedPageTone === tone) return
+  appliedPageTone = tone
+  const root = document.documentElement
+  setPageTextColors(root, getPageFallbackTextColors(tone))
+  if (!root.hasAttribute('data-bewly-ambilight-ink'))
+    root.setAttribute('data-bewly-ambilight-ink', '')
+}
+
+function writeRegionElement(
+  element: HTMLElement,
   tone: AmbilightTone,
+  colors: readonly string[],
+): void {
+  setTextColors(element, colors)
+  if (element.getAttribute('data-bewly-ambilight-tone') !== tone)
+    element.setAttribute('data-bewly-ambilight-tone', tone)
+  inkedRegionElements.add(element)
+}
+
+function syncPendingPolarityTimer(now: number): void {
+  if (pendingPolarityTimer !== null) {
+    clearTimeout(pendingPolarityTimer)
+    pendingPolarityTimer = null
+  }
+  if (pendingPolarityFlips.size === 0) return
+
+  let earliestWait = Infinity
+  for (const pending of pendingPolarityFlips.values()) {
+    const remaining = Math.max(0, POLARITY_SETTLE_MS - (now - pending.since))
+    if (remaining < earliestWait) earliestWait = remaining
+  }
+  if (!Number.isFinite(earliestWait)) return
+
+  pendingPolarityTimer = setTimeout(() => {
+    pendingPolarityTimer = null
+    applyTextContrast()
+  }, earliestWait + 16)
+}
+
+function clearRegionElement(element: HTMLElement): void {
+  if (!inkedRegionElements.has(element)) return
+  removeTextColors(element)
+  element.removeAttribute('data-bewly-ambilight-tone')
+  inkedRegionElements.delete(element)
+}
+
+// 区域元素上的文字色与极性覆盖 html 上的综合灰阶，由子元素继承；
+// 极性翻转需要持续满足 POLARITY_SETTLE_MS（极端不可读时立即翻转），同极性仅按少量离散档位更新。
+function applyRegionInk(
+  pageTone: AmbilightTone,
   samples: readonly AmbilightBackdropSample[],
-  globalBackdrop: AmbilightBackdrop,
   immediate: boolean,
 ) {
   const now = performance.now()
+  const dominantGlowTone = resolveDominantGlowTone(samples, pageTone, baseColors)
+
   for (const region of BACKDROP_REGIONS) {
     const elements = regionElements.get(region.name) ?? []
     if (elements.length === 0) continue
+
     const regionSamples = samples.filter((sample) => sample.region === region.name)
-    // 区域不在视口内时沿用综合结果，滚动回来时不会带着过期颜色
-    const backdrop = regionSamples.length
-      ? getBackdrop(regionSamples, tone, baseValues)
-      : globalBackdrop
-    const prevBackdrop = appliedRegionBackdrops.get(region.name)
-    const isHeavySide = region.name === 'side' && sideHasLargeCollection
-    const minDelta = isHeavySide ? PAGE_INK_UPDATE_DELTA : REGION_INK_UPDATE_DELTA
-    const minInterval = isHeavySide ? PAGE_INK_UPDATE_INTERVAL : 0
-    const lastUpdate = lastRegionInkUpdateTime.get(region.name) ?? 0
+    const prevState = appliedRegionStates.get(region.name)
+    const samePageTone = prevState?.pageTone === pageTone
 
-    const withinDelta =
-      prevBackdrop?.tone === tone &&
-      Math.abs(backdrop.typical - prevBackdrop.backdrop.typical) < minDelta &&
-      Math.abs(backdrop.worst - prevBackdrop.backdrop.worst) < minDelta
-    const throttled =
-      !immediate && minInterval > 0 && prevBackdrop?.tone === tone && now - lastUpdate < minInterval
+    let nextTone: AmbilightTone
+    let nextTier: number
+    if (regionSamples.length === 0) {
+      // 区域不在视口内时取消待定翻转；尚未在视口内采样过则暂不锁定状态，等真正滚入视口时再立即首帧定调
+      pendingPolarityFlips.delete(region.name)
+      if (!samePageTone) continue
+      nextTone = prevState.inkTone
+      nextTier = prevState.tier
+    } else {
+      const decision = evaluateRegionBackdrop(
+        regionSamples,
+        pageTone,
+        baseColors,
+        samePageTone ? prevState.inkTone : undefined,
+        dominantGlowTone,
+      )
+      if (!samePageTone || immediate || decision.desiredTone === prevState.inkTone) {
+        pendingPolarityFlips.delete(region.name)
+        nextTone = decision.desiredTone
+      } else if (decision.urgent) {
+        pendingPolarityFlips.delete(region.name)
+        nextTone = decision.desiredTone
+      } else {
+        const pending = pendingPolarityFlips.get(region.name)
+        if (!pending || pending.tone !== decision.desiredTone) {
+          pendingPolarityFlips.set(region.name, { tone: decision.desiredTone, since: now })
+          nextTone = prevState.inkTone
+        } else if (now - pending.since >= POLARITY_SETTLE_MS) {
+          pendingPolarityFlips.delete(region.name)
+          nextTone = decision.desiredTone
+        } else {
+          nextTone = prevState.inkTone
+        }
+      }
 
-    let colors = appliedRegionColors.get(region.name)
-    let changed = false
-    if (!colors || immediate || (!withinDelta && !throttled)) {
-      const nextColors = getAmbilightTextColors(tone, backdrop)
-      changed = !colors || nextColors.some((color, index) => color !== colors![index])
-      if (changed) {
-        colors = nextColors
-        appliedRegionColors.set(region.name, colors)
-        appliedRegionBackdrops.set(region.name, { tone, backdrop })
-        lastRegionInkUpdateTime.set(region.name, now)
-      } else if (!prevBackdrop || prevBackdrop.tone !== tone) {
-        appliedRegionBackdrops.set(region.name, { tone, backdrop })
-        lastRegionInkUpdateTime.set(region.name, now)
+      const candidateTier = resolveAmbilightTier(
+        nextTone,
+        decision.backdrops[nextTone],
+        samePageTone && prevState.inkTone === nextTone ? prevState.tier : undefined,
+      )
+      const isHeavyRegion = Boolean(region.heavyWhenLargeCollection && sideHasLargeCollection)
+      const minInterval = isHeavyRegion ? HEAVY_TIER_UPDATE_INTERVAL_MS : TIER_UPDATE_INTERVAL_MS
+      const lastUpdate = lastRegionTierUpdateTime.get(region.name) ?? 0
+      const polarityChanged = !samePageTone || prevState.inkTone !== nextTone
+      if (
+        !samePageTone ||
+        immediate ||
+        polarityChanged ||
+        candidateTier === prevState.tier ||
+        now - lastUpdate >= minInterval
+      ) {
+        nextTier = candidateTier
+      } else {
+        nextTier = prevState.tier
       }
     }
 
-    if (!colors) continue
+    const nextColors = getAmbilightTextColorsForTier(nextTone, nextTier)
+    const changed =
+      !prevState ||
+      prevState.pageTone !== pageTone ||
+      prevState.inkTone !== nextTone ||
+      prevState.tier !== nextTier
+
+    if (changed) {
+      appliedRegionStates.set(region.name, {
+        pageTone,
+        inkTone: nextTone,
+        tier: nextTier,
+        colors: nextColors,
+      })
+      lastRegionTierUpdateTime.set(region.name, now)
+    }
+
+    // side-rec 位于 side（.right-container）内部：当两者极性与档位完全一致时直接继承 side，
+    // 省去对 700+ 推荐卡片子节点的重复属性写入与样式重算
+    const sideState = region.name === 'side-rec' ? appliedRegionStates.get('side') : undefined
+    const canInheritFromSide =
+      Boolean(sideState) &&
+      sideState!.pageTone === pageTone &&
+      sideState!.inkTone === nextTone &&
+      sideState!.tier === nextTier
+
+    if (canInheritFromSide) {
+      for (const element of elements) clearRegionElement(element)
+      continue
+    }
+
     for (const element of elements) {
-      // 未变化时只为新出现的元素补写
       if (!changed && inkedRegionElements.has(element)) continue
-      setTextColors(element, colors)
-      inkedRegionElements.add(element)
+      writeRegionElement(element, nextTone, nextColors)
     }
   }
+
+  // 视频暂停或静止滚回时不会继续触发新采样，为待确认的极性翻转安排一次到期复检
+  syncPendingPolarityTimer(now)
 }
 
-// 文字灰阶跟随光晕实时亮度，按区域分别计算
+// 文字灰阶跟随光晕实时亮度，按区域分别计算并在对比度不足时自适应翻转局部文字极性
 function applyTextContrast(immediate = false) {
   if (!lastSamples) return
-  const tone = getPageTone()
-  const globalBackdrop = getBackdrop(lastSamples, tone, baseValues)
-  applyPageInk(tone, globalBackdrop, immediate)
+  const pageTone = getPageTone()
+  applyPageInk(pageTone)
   // 区域灰阶依赖 html 上的标记生效，整页灰阶写入后再写
-  if (appliedPageInk) applyRegionInk(tone, lastSamples, globalBackdrop, immediate)
+  if (appliedPageTone) applyRegionInk(pageTone, lastSamples, immediate)
 }
 
 function clearTextContrast() {
-  if (pageInkUpdateTimer) {
-    clearTimeout(pageInkUpdateTimer)
-    pageInkUpdateTimer = null
+  if (pendingPolarityTimer !== null) {
+    clearTimeout(pendingPolarityTimer)
+    pendingPolarityTimer = null
   }
   const root = document.documentElement
   root.removeAttribute('data-bewly-ambilight-ink')
-  removeTextColors(root)
-  for (const element of inkedRegionElements) removeTextColors(element)
+  removePageTextColors(root)
+  for (const element of inkedRegionElements) {
+    removeTextColors(element)
+    element.removeAttribute('data-bewly-ambilight-tone')
+  }
   inkedRegionElements.clear()
-  appliedRegionColors.clear()
-  appliedRegionBackdrops.clear()
-  lastRegionInkUpdateTime.clear()
+  appliedRegionStates.clear()
+  pendingPolarityFlips.clear()
+  lastRegionTierUpdateTime.clear()
   regionElements = new Map()
   lastRegionQueryTime = 0
   sideHasLargeCollection = false
-  appliedPageInk = null
+  appliedPageTone = null
   lastSamples = null
 }
 
 function readPageBase() {
   lastPageBaseReadTime = performance.now()
-  const pageBase = parseBaseValue(getComputedStyle(document.body).backgroundColor)
-  if (pageBase !== null) baseValues[getPageTone()] = pageBase
+  const pageBase =
+    parseBaseRgb(getComputedStyle(document.body).backgroundColor) ??
+    parseBaseRgb(getComputedStyle(document.documentElement).backgroundColor)
+  if (pageBase !== null) baseColors[getPageTone()] = pageBase
 }
 
 function handleBackdropSample(samples: AmbilightBackdropSample[]) {
   lastSamples = samples
-  // 读取计算样式会强制同步重算样式，底色只随设置变化，与整页灰阶同频读取即可
-  if (performance.now() - lastPageBaseReadTime >= PAGE_INK_UPDATE_INTERVAL) readPageBase()
+  // 读取计算样式会强制同步重算样式，底色只随设置变化，低频读取即可
+  if (performance.now() - lastPageBaseReadTime >= PAGE_BASE_READ_INTERVAL) readPageBase()
   applyTextContrast()
 }
 
 // 用户切换明暗后立即按新主题重算文字灰阶，暂停时也不必等下一次采样
 function handlePageToneChange() {
-  if (!appliedPageInk || appliedPageInk.tone === getPageTone()) return
+  if (!appliedPageTone || appliedPageTone === getPageTone()) return
   readPageBase()
   applyTextContrast(true)
 }
 
 function resetTextContrast() {
-  baseValues = { ...DEFAULT_BASE_VALUES }
+  baseColors = {
+    light: [...DEFAULT_BASE_COLORS.light],
+    dark: [...DEFAULT_BASE_COLORS.dark],
+  }
   lastPageBaseReadTime = 0
   clearTextContrast()
 }
@@ -813,6 +986,7 @@ function sync() {
     engine = new AmbilightEngine(getEngineOptions(), {
       getAnchors: getBackdropAnchors,
       onSample: handleBackdropSample,
+      onSleep: clearTextContrast,
     })
     attachEngineListeners()
     if (document.hidden) engine.setHidden(true)

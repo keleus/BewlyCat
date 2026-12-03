@@ -173,9 +173,9 @@ export class AmbilightDiffusionField {
 
   /**
    * 按光晕矩形内的归一化坐标双线性采样当前显示的场，用于估算文字背景。
-   * 在预乘空间插值后再除回 alpha，返回非预乘颜色的 sRGB 编码亮度与 alpha。
+   * 在预乘空间插值后再除回 alpha，返回非预乘颜色的 sRGB 通道（0..1）与 alpha。
    */
-  public sample(u: number, v: number): { luma: number; alpha: number } {
+  public sample(u: number, v: number): { r: number; g: number; b: number; alpha: number } {
     const fx = clamp(u * this.width - 0.5, 0, this.width - 1)
     const fy = clamp(v * this.height - 0.5, 0, this.height - 1)
     const x0 = Math.floor(fx)
@@ -185,15 +185,15 @@ export class AmbilightDiffusionField {
     const tx = fx - x0
     const ty = fy - y0
 
-    let luma = 0
+    let r = 0
+    let g = 0
+    let b = 0
     let alpha = 0
     const accumulate = (x: number, y: number, weight: number) => {
       const base = (y * this.width + x) * 4
-      luma +=
-        weight *
-        (0.2126 * this.display[base] +
-          0.7152 * this.display[base + 1] +
-          0.0722 * this.display[base + 2])
+      r += weight * this.display[base]
+      g += weight * this.display[base + 1]
+      b += weight * this.display[base + 2]
       alpha += weight * this.display[base + 3]
     }
     accumulate(x0, y0, (1 - tx) * (1 - ty))
@@ -201,8 +201,11 @@ export class AmbilightDiffusionField {
     accumulate(x0, y1, (1 - tx) * ty)
     accumulate(x1, y1, tx * ty)
 
+    if (alpha <= MIN_ALPHA_FOR_COLOR) return { r: 0, g: 0, b: 0, alpha: 0 }
     return {
-      luma: alpha > MIN_ALPHA_FOR_COLOR ? clamp(luma / alpha, 0, 1) : 0,
+      r: clamp(r / alpha, 0, 1),
+      g: clamp(g / alpha, 0, 1),
+      b: clamp(b / alpha, 0, 1),
       alpha: clamp(alpha, 0, 1),
     }
   }

@@ -301,6 +301,7 @@ function getEffectiveThemeVars(
   // 因此以锚点计算结果为准，再回落到文档根。
   const anchorStyle = getComputedStyle(anchor)
   const rootStyle = getComputedStyle(document.documentElement)
+  const inAmbilightRegion = Boolean(anchor.closest('[data-bewly-ambilight-tone]'))
   const readVar = (name: string) =>
     anchorStyle.getPropertyValue(name).trim() || rootStyle.getPropertyValue(name).trim()
   // 当页面仅有 B 站原生 bili_dark（无插件 .dark）时，:root 上仍挂着浅色 --bew-* 变量，
@@ -311,9 +312,19 @@ function getEffectiveThemeVars(
     if (skipRootSurfaceVars) return anchorVal && anchorVal !== rootVal ? anchorVal : ''
     return anchorVal || rootVal
   }
+  // 浮层底色遵循页面明暗主题（--bew-elevated），若触发器处于环境光自适应反色区域内，
+  // 不能继承触发器上的反色 --bew-text-1，改为读取文档根的页面主题文字色。
+  const readMenuTextVar = () => {
+    if (!inAmbilightRegion) return readSurfaceVar('--bew-text-1')
+    if (skipRootSurfaceVars) return ''
+    return (
+      rootStyle.getPropertyValue('--bew-ambilight-page-text-1').trim() ||
+      rootStyle.getPropertyValue('--bew-text-1').trim()
+    )
+  }
   return {
     elevated: readSurfaceVar('--bew-elevated'),
-    text1: readSurfaceVar('--bew-text-1'),
+    text1: readMenuTextVar(),
     borderColor: readSurfaceVar('--bew-popover-border-color'),
     fill2: readSurfaceVar('--bew-fill-2'),
     themeColor: readVar('--bew-theme-color'),

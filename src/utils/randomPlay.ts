@@ -626,6 +626,19 @@ function ensureRandomPlayDropdownStyle(): void {
       background: var(--bew-fill-1, var(--bg2, #f6f7f8));
       border-color: var(--bew-theme-color-40, var(--line_regular, #e3e5e7));
     }
+    .random-play-edit-btn {
+      transition:
+        color var(--bew-duration-fast, 150ms) var(--bew-ease-standard, ease),
+        background-color var(--bew-duration-fast, 150ms) var(--bew-ease-standard, ease);
+    }
+    .random-play-edit-btn:not(.is-editing):hover {
+      color: var(--bew-theme-color, #00aeec);
+      background: var(--bew-fill-1, rgba(131, 131, 145, 0.15));
+    }
+    .random-play-edit-btn:focus-visible {
+      outline: var(--bew-space-0-5, 2px) solid var(--bew-theme-color, #00aeec);
+      outline-offset: var(--bew-space-0-5, 2px);
+    }
   `
   document.head.appendChild(randomPlayDropdownStyle)
 }
@@ -836,7 +849,7 @@ export function createRandomPlayUI(): HTMLElement | null {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 14px;
+    font-size: var(--bew-font-size-control, 13px);
     color: var(--text3, #9499a0);
     user-select: none;
   `
@@ -921,7 +934,7 @@ export function createRandomPlayUI(): HTMLElement | null {
     color: var(--text3, #9499a0);
     background: transparent;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--bew-radius-half, 6px);
   `
   editButton.appendChild(createEditIcon())
   randomPlayContainer.appendChild(editButton)
@@ -964,8 +977,8 @@ function mountCustomPlayControls(controls: HTMLElement, host: HTMLElement): void
   const isHeader = host.matches('.video-pod__header')
   controls.style.justifyContent = isHeader ? 'flex-end' : ''
   controls.style.marginLeft = isHeader ? '0' : 'var(--bew-space-3, 12px)'
-  // 原生 header-bottom 已有底部留白，标题区不再叠加顶距。
-  controls.style.marginTop = '0'
+  // 挂载在合集标题区底部分隔线下方时留出 8px 间距，避免下拉框紧贴分隔线。
+  controls.style.marginTop = isHeader ? 'var(--bew-space-2, 8px)' : '0'
   if (controls.parentElement !== host) host.appendChild(controls)
 }
 

@@ -9,6 +9,7 @@ import type {
   AmbilightDiffusionQuality,
   AmbilightDisplayMode,
   AmbilightEngineOptions,
+  AmbilightRgb,
 } from './types'
 
 const SAMPLE_WIDTH = 256
@@ -41,11 +42,11 @@ const POISSON_SPREAD = 100
 const DIFFUSION_INITIAL_ITERATIONS = 32
 const DIFFUSION_MIN_ITERATIONS = 4
 // 亮度采样从已缩小的光晕画布再缩到 16×9 读回，读回量极小且只在 CPU 画布上进行。
-// 只在环境光已绘制的帧上顺带进行，频率不超过环境光帧率，并进一步限制为每秒 2 次：
-// 每次采样都要读取文字区域位置，并可能改写文字灰阶，逐帧进行会让页面持续重算样式
+// 只在环境光已绘制的帧上顺带进行，限频为 800ms 一次以降低高斯模式下 GPU->CPU 读回与样式检查开销；
+// 首帧、滚动停下或唤醒后会立即补采一次
 const BACKDROP_SAMPLE_WIDTH = 16
 const BACKDROP_SAMPLE_HEIGHT = 9
-const BACKDROP_SAMPLE_INTERVAL = 500
+const BACKDROP_SAMPLE_INTERVAL = 800
 
 interface DiffusionLayout {
   key: string
@@ -97,7 +98,7 @@ export class AmbilightEngine {
   private mode: AmbilightDisplayMode = 'normal'
   private needsForceDraw = false
   private backdropCtx: CanvasRenderingContext2D | null = null
-  private backdropLuma = new Float32Array(BACKDROP_SAMPLE_WIDTH * BACKDROP_SAMPLE_HEIGHT)
+  private backdropRgb = new Float32Array(BACKDROP_SAMPLE_WIDTH * BACKDROP_SAMPLE_HEIGHT * 3)
   private layout: EngineLayout | null = null
   private scrollRafId: number | null = null
   private hostDocumentLeft = 0
@@ -194,7 +195,7 @@ export class AmbilightEngine {
 
       const r = this.video.getBoundingClientRect()
       if (!this.isVideoVisible(r)) {
-        this.setSleeping(true)
+        this.setSleeping(true, true)
         return
       }
       if (this.isSleeping) {
@@ -249,7 +250,12 @@ export class AmbilightEngine {
     }, 250)
   }
 
-  public setSleeping(sleeping: boolean) {
+  public setSleeping(sleeping: boolean, clearBackdrop = false) {
+    if (sleeping && clearBackdrop && this.mode !== 'fullscreen') {
+      this.cancelBackdropSample()
+      this.lastBackdropSampleTime = 0
+      this.backdropProbe?.onSleep?.()
+    }
     if (this.isSleeping === sleeping) return
     this.isSleeping = sleeping
 
@@ -258,6 +264,7 @@ export class AmbilightEngine {
     if (sleeping) {
       this.hostElem.classList.add('is-sleeping')
       this.cancelScrollRefresh()
+      this.cancelBackdropSample()
       this.stopLoop()
     } else {
       this.hostElem.classList.remove('is-sleeping')
@@ -330,7 +337,7 @@ export class AmbilightEngine {
 
     if (mode === 'mini') {
       this.unmountHostFromStage(true, true)
-      this.setSleeping(true)
+      this.setSleeping(true, true)
       return
     }
 
@@ -885,7 +892,7 @@ export class AmbilightEngine {
 
     if (this.mode === 'mini' || this.video.closest('.bpx-player-container[data-screen="mini"]')) {
       this.unmountHostFromStage(true, true)
-      this.setSleeping(true)
+      this.setSleeping(true, true)
       return
     }
 
@@ -898,7 +905,7 @@ export class AmbilightEngine {
 
     const r = this.video.getBoundingClientRect()
     if (!this.isVideoVisible(r)) {
-      this.setSleeping(true)
+      this.setSleeping(true, true)
       return
     }
 
@@ -1643,12 +1650,29 @@ export class AmbilightEngine {
   }
 
   // 与 applyCanvasStyles 一致：强度超过 100% 时以 brightness 提亮，否则以透明度减弱
-  private getStrengthFactors(): { brightness: number; opacity: number } {
-    const { strength } = this.options
+  private getStrengthFactors(): { brightness: number; opacity: number; saturation: number } {
+    const { strength, saturation } = this.options
     return {
       brightness: Math.max(1, strength / 100),
       opacity: Math.min(1, Math.max(0, strength / 100)),
+      saturation: Math.max(0, saturation / 100),
     }
+  }
+
+  // 与 CSS filter 的 saturate() -> brightness() 顺序一致，还原画布实际呈现的 sRGB 通道
+  private applyCanvasColorFilter(
+    r: number,
+    g: number,
+    b: number,
+    saturation: number,
+    brightness: number,
+  ): AmbilightRgb {
+    const clamp = (value: number) => Math.min(1, Math.max(0, value))
+    const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    const sr = clamp(luma + (r - luma) * saturation)
+    const sg = clamp(luma + (g - luma) * saturation)
+    const sb = clamp(luma + (b - luma) * saturation)
+    return [clamp(sr * brightness), clamp(sg * brightness), clamp(sb * brightness)]
   }
 
   // 扩散场没有 CSS 模糊，显示的就是场本身：直接在文字位置插值取色，不经缩小读回。
@@ -1658,18 +1682,24 @@ export class AmbilightEngine {
     canvasRect: DOMRect,
     anchors: readonly AmbilightBackdropAnchor[],
   ): AmbilightBackdropSample[] {
-    const { brightness, opacity } = this.getStrengthFactors()
+    const { brightness, opacity, saturation } = this.getStrengthFactors()
+    const zeroRgb: AmbilightRgb = [0, 0, 0]
     return anchors.map(({ region, x, y }) => {
       const u = (x - canvasRect.left) / canvasRect.width
       const v = (y - canvasRect.top) / canvasRect.height
-      if (u < 0 || u > 1 || v < 0 || v > 1) return { region, glow: 0, alpha: 0 }
-      const { luma, alpha } = field.sample(u, v)
-      return { region, glow: Math.min(1, brightness * luma), alpha: opacity * alpha }
+      if (u < 0 || u > 1 || v < 0 || v > 1) return { region, glow: zeroRgb, alpha: 0 }
+      const { r, g, b, alpha } = field.sample(u, v)
+      if (alpha <= 0) return { region, glow: zeroRgb, alpha: 0 }
+      return {
+        region,
+        glow: this.applyCanvasColorFilter(r, g, b, saturation, brightness),
+        alpha: opacity * alpha,
+      }
     })
   }
 
   // 高斯模式的画布内容是未模糊的视频缩略图，模糊由 CSS 完成：
-  // 覆盖率由画布模糊衰减求得，颜色取缩小读回后的附近格子
+  // 覆盖率由画布模糊衰减求得，颜色取缩小读回后的附近格子再套用 saturate/brightness 滤镜
   private sampleGaussianBackdrop(
     canvasRect: DOMRect,
     anchors: readonly AmbilightBackdropAnchor[],
@@ -1693,18 +1723,21 @@ export class AmbilightEngine {
       BACKDROP_SAMPLE_HEIGHT,
     )
 
-    const { brightness, opacity } = this.getStrengthFactors()
-    for (let i = 0; i < this.backdropLuma.length; i++) {
+    const { brightness, opacity, saturation } = this.getStrengthFactors()
+    for (let i = 0; i < this.backdropAlpha.length; i++) {
       const p = i * 4
+      const rgb = i * 3
       const alpha = data[p + 3] / 255
       this.backdropAlpha[i] = alpha
-      this.backdropLuma[i] =
-        alpha > 0
-          ? Math.min(
-              1,
-              (brightness * (0.2126 * data[p] + 0.7152 * data[p + 1] + 0.0722 * data[p + 2])) / 255,
-            )
-          : 0
+      if (alpha > 0) {
+        this.backdropRgb[rgb] = data[p] / 255
+        this.backdropRgb[rgb + 1] = data[p + 1] / 255
+        this.backdropRgb[rgb + 2] = data[p + 2] / 255
+      } else {
+        this.backdropRgb[rgb] = 0
+        this.backdropRgb[rgb + 1] = 0
+        this.backdropRgb[rgb + 2] = 0
+      }
     }
 
     const glow = {
@@ -1714,6 +1747,7 @@ export class AmbilightEngine {
       height: canvasRect.height,
       blur: this.layout.visualBlur || this.options.blur,
     }
+    const zeroRgb: AmbilightRgb = [0, 0, 0]
     const samples: AmbilightBackdropSample[] = []
     for (const { region, x, y } of anchors) {
       const coverage =
@@ -1733,8 +1767,10 @@ export class AmbilightEngine {
         Math.min(1, Math.max(0, (y - glow.top) / glow.height)) * (BACKDROP_SAMPLE_HEIGHT - 1),
       )
 
-      // 模糊半径远大于单个格子，取 3×3 邻域均值；亮度按 alpha 加权，避免透明格子的颜色干扰
-      let luma = 0
+      // 模糊半径远大于单个格子，取 3×3 邻域均值；颜色按 alpha 加权，避免透明格子的颜色干扰
+      let rSum = 0
+      let gSum = 0
+      let bSum = 0
       let alphaSum = 0
       let count = 0
       for (let dy = -1; dy <= 1; dy++) {
@@ -1745,8 +1781,11 @@ export class AmbilightEngine {
             continue
           const index = cy * BACKDROP_SAMPLE_WIDTH + cx
           const alpha = this.backdropAlpha[index]
+          const rgb = index * 3
           alphaSum += alpha
-          luma += this.backdropLuma[index] * alpha
+          rSum += this.backdropRgb[rgb] * alpha
+          gSum += this.backdropRgb[rgb + 1] * alpha
+          bSum += this.backdropRgb[rgb + 2] * alpha
           count++
         }
       }
@@ -1754,7 +1793,16 @@ export class AmbilightEngine {
       const averageAlpha = count > 0 ? alphaSum / count : 0
       samples.push({
         region,
-        glow: alphaSum > 0 ? luma / alphaSum : 0,
+        glow:
+          alphaSum > 0
+            ? this.applyCanvasColorFilter(
+                rSum / alphaSum,
+                gSum / alphaSum,
+                bSum / alphaSum,
+                saturation,
+                brightness,
+              )
+            : zeroRgb,
         alpha: opacity * coverage * averageAlpha,
       })
     }
