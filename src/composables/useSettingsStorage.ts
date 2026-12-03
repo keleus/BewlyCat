@@ -23,8 +23,8 @@ import {
   createTopLevelSettingsStoragePatch,
   isSettingsStoragePatchEmpty,
   mergeSettingsStoragePatches,
-  normalizeSettingsStorageWriteMeta,
   parseStoredSettings,
+  readSettingsStorageMetaHeader,
   SETTINGS_STORAGE_IMPORT_MESSAGE,
   SETTINGS_STORAGE_KEY,
   SETTINGS_STORAGE_META_KEY,
@@ -307,7 +307,7 @@ export function useSettingsStorage<T extends object>(
       ])
       if (ready || disposed || generation !== storageGeneration) return
 
-      const meta = normalizeSettingsStorageWriteMeta(stored[SETTINGS_STORAGE_META_KEY])
+      const meta = readSettingsStorageMetaHeader(stored[SETTINGS_STORAGE_META_KEY])
       if (meta.epoch && !currentEpoch) currentEpoch = meta.epoch
       const sameEpoch = !meta.epoch || meta.epoch === currentEpoch
       // 缺少 epoch 时只渲染，写入仍等协调器补全元数据后再提交。
@@ -372,7 +372,7 @@ export function useSettingsStorage<T extends object>(
       return
     }
 
-    const meta = metaChange ? normalizeSettingsStorageWriteMeta(metaChange.newValue) : null
+    const meta = metaChange ? readSettingsStorageMetaHeader(metaChange.newValue) : null
     const epochChanged = Boolean(meta?.epoch && currentEpoch && meta.epoch !== currentEpoch)
     if (epochChanged) resetStorageGeneration(meta!.epoch, !settingsChange)
     else if (meta?.epoch && !currentEpoch) currentEpoch = meta.epoch

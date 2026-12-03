@@ -12,27 +12,37 @@ import {
   isSettingsCloudSyncEnabled,
   isSettingsCloudSyncField,
   normalizeSettingsCloudSyncEntry,
-  parseSettingsCloudSyncKey,
+  parseSettingsCloudSyncSnapshot,
   SETTINGS_CLOUD_SYNC_ENABLED_KEY,
 } from '~/utils/settingsCloudSyncProtocol'
 import type {
+  SettingsCloudSyncMeta,
   SettingsStoragePatchResponse,
   SettingsStorageWriteMeta,
 } from '~/utils/settingsStorageProtocol'
 import {
   applySettingsStoragePatch,
   createTopLevelSettingsStoragePatch,
+  hasLegacyCloudSyncMeta,
+  isCompactSettingsCloudSyncMeta,
+  isCompactSettingsStorageWriteMeta,
+  isSettingsStorageOperationProcessed,
   isSettingsStoragePatchEmpty,
+  normalizeSettingsCloudSyncMeta,
   normalizeSettingsStorageImportRequest,
   normalizeSettingsStoragePatchRequest,
   normalizeSettingsStorageWriteMeta,
   parseStoredSettings,
+  readSettingsStorageMetaHeader,
+  recordSettingsStorageClientOperation,
+  serializeSettingsCloudSyncMeta,
+  serializeSettingsStorageWriteMeta,
+  SETTINGS_CLOUD_SYNC_META_KEY,
   SETTINGS_STORAGE_IMPORT_MESSAGE,
   SETTINGS_STORAGE_KEY,
   SETTINGS_STORAGE_META_KEY,
   SETTINGS_STORAGE_PATCH_MESSAGE,
   SETTINGS_STORAGE_READ_MESSAGE,
-  SETTINGS_STORAGE_RECENT_OPERATION_LIMIT,
 } from '~/utils/settingsStorageProtocol'
 
 export interface SettingsCloudSyncReconcileResult {
@@ -48,23 +58,36 @@ function createStorageId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 }
 
-function completeStorageMeta(value: unknown) {
-  const meta = normalizeSettingsStorageWriteMeta(value)
-  let changed = false
+function completeStorageMeta(rawWriteMeta: unknown, rawCloudSyncMeta: unknown) {
+  const writeMeta = normalizeSettingsStorageWriteMeta(rawWriteMeta)
+  let writeMetaChanged = !isCompactSettingsStorageWriteMeta(rawWriteMeta)
 
-  if (!meta.epoch) {
-    meta.epoch = createStorageId()
-    changed = true
-  }
-  if (!meta.deviceId) {
-    meta.deviceId = createStorageId()
-    changed = true
+  if (!writeMeta.epoch) {
+    writeMeta.epoch = createStorageId()
+    writeMetaChanged = true
   }
 
-  for (const version of Object.values(meta.fieldVersions))
-    meta.cloudClock = Math.max(meta.cloudClock, version.counter)
+  const cloudMetaSource =
+    rawCloudSyncMeta !== undefined
+      ? rawCloudSyncMeta
+      : hasLegacyCloudSyncMeta(rawWriteMeta)
+        ? rawWriteMeta
+        : undefined
+  const cloudMeta = normalizeSettingsCloudSyncMeta(cloudMetaSource)
+  let cloudMetaChanged =
+    rawCloudSyncMeta === undefined || !isCompactSettingsCloudSyncMeta(rawCloudSyncMeta)
 
-  return { changed, meta }
+  if (!cloudMeta.deviceId) {
+    cloudMeta.deviceId = createStorageId()
+    cloudMetaChanged = true
+  }
+
+  const previousClock = cloudMeta.cloudClock
+  for (const version of Object.values(cloudMeta.fieldVersions))
+    cloudMeta.cloudClock = Math.max(cloudMeta.cloudClock, version.counter)
+  if (cloudMeta.cloudClock !== previousClock) cloudMetaChanged = true
+
+  return { cloudMeta, cloudMetaChanged, writeMeta, writeMetaChanged }
 }
 
 function enqueueSettingsWrite<T>(operation: () => Promise<T>): Promise<T> {
@@ -80,7 +103,7 @@ function incrementRevision(meta: SettingsStorageWriteMeta) {
   if (meta.revision < Number.MAX_SAFE_INTEGER) meta.revision++
 }
 
-function createNextCloudVersion(meta: SettingsStorageWriteMeta): SettingsCloudSyncVersion {
+function createNextCloudVersion(meta: SettingsCloudSyncMeta): SettingsCloudSyncVersion {
   if (meta.cloudClock < Number.MAX_SAFE_INTEGER) meta.cloudClock++
 
   return {
@@ -101,21 +124,18 @@ function applyCloudEntry(
 function createUpload(
   uploads: Record<string, SettingsCloudSyncEntry>,
   settings: Record<string, unknown>,
-  meta: SettingsStorageWriteMeta,
+  meta: SettingsCloudSyncMeta,
   field: string,
 ) {
   const version = meta.fieldVersions[field]
   if (version) uploads[field] = createSettingsCloudSyncEntry(settings, field, version)
 }
 
-async function alignCloudClockWithCurrentSnapshot(meta: SettingsStorageWriteMeta) {
+async function alignCloudClockWithCurrentSnapshot(meta: SettingsCloudSyncMeta) {
   const cloudItems = await browser.storage.sync.get(null)
-  for (const [key, value] of Object.entries(cloudItems)) {
-    if (!parseSettingsCloudSyncKey(key)) continue
-
-    const entry = normalizeSettingsCloudSyncEntry(value)
-    if (entry) meta.cloudClock = Math.max(meta.cloudClock, entry.version.counter)
-  }
+  const entries = parseSettingsCloudSyncSnapshot(cloudItems)
+  for (const entry of Object.values(entries))
+    meta.cloudClock = Math.max(meta.cloudClock, entry.version.counter)
 }
 
 async function importSettings(value: unknown): Promise<SettingsStoragePatchResponse> {
@@ -126,9 +146,13 @@ async function importSettings(value: unknown): Promise<SettingsStoragePatchRespo
     SETTINGS_CLOUD_SYNC_ENABLED_KEY,
     SETTINGS_STORAGE_KEY,
     SETTINGS_STORAGE_META_KEY,
+    SETTINGS_CLOUD_SYNC_META_KEY,
   ])
   const currentValue = parseStoredSettings(stored[SETTINGS_STORAGE_KEY])
-  const { meta } = completeStorageMeta(stored[SETTINGS_STORAGE_META_KEY])
+  const { cloudMeta, cloudMetaChanged, writeMeta, writeMetaChanged } = completeStorageMeta(
+    stored[SETTINGS_STORAGE_META_KEY],
+    stored[SETTINGS_CLOUD_SYNC_META_KEY],
+  )
   const nextValue = {
     ...currentValue,
     ...request.settings,
@@ -142,32 +166,37 @@ async function importSettings(value: unknown): Promise<SettingsStoragePatchRespo
   // A manual import is authoritative even when a field already has the same
   // rendered value. Once cloud sync has initialized, advance past the current
   // remote clock before assigning one version to the complete imported snapshot.
-  if (syncEnabled && meta.cloudSyncInitialized && syncFields.length > 0)
-    await alignCloudClockWithCurrentSnapshot(meta)
+  if (syncEnabled && cloudMeta.cloudSyncInitialized && syncFields.length > 0)
+    await alignCloudClockWithCurrentSnapshot(cloudMeta)
 
-  if (settingsChanged) incrementRevision(meta)
+  let nextWriteMetaChanged = writeMetaChanged
+  let nextCloudMetaChanged = cloudMetaChanged
+  if (settingsChanged) {
+    incrementRevision(writeMeta)
+    nextWriteMetaChanged = true
+  }
 
   // Same as applyPatch: imported values keep versions even while sync is
   // disabled, so a later bootstrap uploads them instead of losing them to
   // older cloud values.
   if (syncFields.length > 0) {
-    const version = createNextCloudVersion(meta)
-    for (const field of syncFields) meta.fieldVersions[field] = version
+    const version = createNextCloudVersion(cloudMeta)
+    for (const field of syncFields) cloudMeta.fieldVersions[field] = version
+    nextCloudMetaChanged = true
   }
 
-  await browser.storage.local.set(
-    settingsChanged
-      ? {
-          [SETTINGS_STORAGE_KEY]: serializedValue,
-          [SETTINGS_STORAGE_META_KEY]: meta,
-        }
-      : { [SETTINGS_STORAGE_META_KEY]: meta },
-  )
+  const updates: Record<string, unknown> = {}
+  if (settingsChanged) updates[SETTINGS_STORAGE_KEY] = serializedValue
+  if (nextWriteMetaChanged)
+    updates[SETTINGS_STORAGE_META_KEY] = serializeSettingsStorageWriteMeta(writeMeta)
+  if (nextCloudMetaChanged)
+    updates[SETTINGS_CLOUD_SYNC_META_KEY] = serializeSettingsCloudSyncMeta(cloudMeta)
+  if (Object.keys(updates).length > 0) await browser.storage.local.set(updates)
 
   return {
     accepted: true,
-    epoch: meta.epoch,
-    revision: meta.revision,
+    epoch: writeMeta.epoch,
+    revision: writeMeta.revision,
     storedValue: serializedValue,
   }
 }
@@ -177,32 +206,38 @@ async function applyPatch(value: unknown): Promise<SettingsStoragePatchResponse>
   if (!request) throw new TypeError('Invalid settings storage patch')
 
   const stored = await browser.storage.local.get([
-    SETTINGS_CLOUD_SYNC_ENABLED_KEY,
     SETTINGS_STORAGE_KEY,
     SETTINGS_STORAGE_META_KEY,
+    SETTINGS_CLOUD_SYNC_META_KEY,
   ])
   const currentValue = parseStoredSettings(stored[SETTINGS_STORAGE_KEY])
-  const { changed: metaWasCompleted, meta: currentMeta } = completeStorageMeta(
+  const { cloudMeta, cloudMetaChanged, writeMeta, writeMetaChanged } = completeStorageMeta(
     stored[SETTINGS_STORAGE_META_KEY],
+    stored[SETTINGS_CLOUD_SYNC_META_KEY],
   )
-  if (metaWasCompleted)
-    await browser.storage.local.set({ [SETTINGS_STORAGE_META_KEY]: currentMeta })
+  if (writeMetaChanged || cloudMetaChanged) {
+    const bootstrapUpdates: Record<string, unknown> = {}
+    if (writeMetaChanged)
+      bootstrapUpdates[SETTINGS_STORAGE_META_KEY] = serializeSettingsStorageWriteMeta(writeMeta)
+    if (cloudMetaChanged)
+      bootstrapUpdates[SETTINGS_CLOUD_SYNC_META_KEY] = serializeSettingsCloudSyncMeta(cloudMeta)
+    await browser.storage.local.set(bootstrapUpdates)
+  }
 
-  if (request.epoch !== currentMeta.epoch) {
+  if (request.epoch !== writeMeta.epoch) {
     return {
       accepted: false,
-      epoch: currentMeta.epoch,
-      revision: currentMeta.revision,
+      epoch: writeMeta.epoch,
+      revision: writeMeta.revision,
       storedValue: JSON.stringify(currentValue),
     }
   }
 
-  const operationKey = `${request.clientId}:${request.operationId}`
-  if (currentMeta.recentOperationIds.includes(operationKey)) {
+  if (isSettingsStorageOperationProcessed(writeMeta, request.clientId, request.operationId)) {
     return {
       accepted: true,
-      epoch: currentMeta.epoch,
-      revision: currentMeta.revision,
+      epoch: writeMeta.epoch,
+      revision: writeMeta.revision,
       storedValue: JSON.stringify(currentValue),
     }
   }
@@ -211,48 +246,64 @@ async function applyPatch(value: unknown): Promise<SettingsStoragePatchResponse>
   const serializedValue = JSON.stringify(nextValue)
   const actualPatch = createTopLevelSettingsStoragePatch(currentValue, nextValue)
   const settingsChanged = !isSettingsStoragePatchEmpty(actualPatch)
+  let cloudMetaUpdated = false
 
   if (settingsChanged) {
-    incrementRevision(currentMeta)
-    // Version every real change even while sync is disabled. Removals made
-    // before sync initializes must survive the bootstrap snapshot as
+    incrementRevision(writeMeta)
+    // Version every real syncable change even while sync is disabled. Removals
+    // made before sync initializes must survive the bootstrap snapshot as
     // tombstones instead of being resurrected by older cloud values.
-    const version = createNextCloudVersion(currentMeta)
-    for (const field of [...Object.keys(actualPatch.set), ...actualPatch.remove]) {
-      if (isSettingsCloudSyncField(field)) currentMeta.fieldVersions[field] = version
+    const syncChangedFields = [...Object.keys(actualPatch.set), ...actualPatch.remove].filter(
+      isSettingsCloudSyncField,
+    )
+    if (syncChangedFields.length > 0) {
+      const version = createNextCloudVersion(cloudMeta)
+      for (const field of syncChangedFields) cloudMeta.fieldVersions[field] = version
+      cloudMetaUpdated = true
     }
   }
 
-  currentMeta.recentOperationIds = [...currentMeta.recentOperationIds, operationKey].slice(
-    -SETTINGS_STORAGE_RECENT_OPERATION_LIMIT,
-  )
+  recordSettingsStorageClientOperation(writeMeta, request.clientId, request.operationId)
 
-  await browser.storage.local.set(
-    settingsChanged
-      ? {
-          [SETTINGS_STORAGE_KEY]: serializedValue,
-          [SETTINGS_STORAGE_META_KEY]: currentMeta,
-        }
-      : { [SETTINGS_STORAGE_META_KEY]: currentMeta },
-  )
+  const updates: Record<string, unknown> = {
+    [SETTINGS_STORAGE_META_KEY]: serializeSettingsStorageWriteMeta(writeMeta),
+  }
+  if (settingsChanged) updates[SETTINGS_STORAGE_KEY] = serializedValue
+  if (cloudMetaUpdated)
+    updates[SETTINGS_CLOUD_SYNC_META_KEY] = serializeSettingsCloudSyncMeta(cloudMeta)
+  await browser.storage.local.set(updates)
 
   return {
     accepted: true,
-    epoch: currentMeta.epoch,
-    revision: currentMeta.revision,
+    epoch: writeMeta.epoch,
+    revision: writeMeta.revision,
     storedValue: serializedValue,
   }
 }
 
 async function readSettings(): Promise<SettingsStoragePatchResponse> {
-  const stored = await browser.storage.local.get([SETTINGS_STORAGE_KEY, SETTINGS_STORAGE_META_KEY])
-  const { changed, meta } = completeStorageMeta(stored[SETTINGS_STORAGE_META_KEY])
-  if (changed) await browser.storage.local.set({ [SETTINGS_STORAGE_META_KEY]: meta })
+  const stored = await browser.storage.local.get([
+    SETTINGS_STORAGE_KEY,
+    SETTINGS_STORAGE_META_KEY,
+    SETTINGS_CLOUD_SYNC_META_KEY,
+  ])
+  const { cloudMeta, cloudMetaChanged, writeMeta, writeMetaChanged } = completeStorageMeta(
+    stored[SETTINGS_STORAGE_META_KEY],
+    stored[SETTINGS_CLOUD_SYNC_META_KEY],
+  )
+  if (writeMetaChanged || cloudMetaChanged) {
+    const updates: Record<string, unknown> = {}
+    if (writeMetaChanged)
+      updates[SETTINGS_STORAGE_META_KEY] = serializeSettingsStorageWriteMeta(writeMeta)
+    if (cloudMetaChanged)
+      updates[SETTINGS_CLOUD_SYNC_META_KEY] = serializeSettingsCloudSyncMeta(cloudMeta)
+    await browser.storage.local.set(updates)
+  }
 
   return {
     accepted: true,
-    epoch: meta.epoch,
-    revision: meta.revision,
+    epoch: writeMeta.epoch,
+    revision: writeMeta.revision,
     storedValue: serializeStoredSettings(stored[SETTINGS_STORAGE_KEY]),
   }
 }
@@ -265,18 +316,21 @@ function serializeStoredSettings(value: unknown) {
 
 /**
  * 单次 get 读取的设置与元数据是一致快照，不必排在云同步等较慢的写入之后；
- * 多标签页同时启动时首屏读取因此不会被写入队列阻塞。只有需要补全元数据时
+ * 多标签页同时启动时首屏读取因此不会被写入队列阻塞。只有需要补全或迁移元数据时
  * 才进入队列，避免并发生成不同的 epoch。
  */
 async function readSettingsWithoutQueue(): Promise<SettingsStoragePatchResponse> {
   const stored = await browser.storage.local.get([SETTINGS_STORAGE_KEY, SETTINGS_STORAGE_META_KEY])
-  const { changed, meta } = completeStorageMeta(stored[SETTINGS_STORAGE_META_KEY])
-  if (changed) return enqueueSettingsWrite(readSettings)
+  const rawWriteMeta = stored[SETTINGS_STORAGE_META_KEY]
+  if (!isCompactSettingsStorageWriteMeta(rawWriteMeta)) return enqueueSettingsWrite(readSettings)
+
+  const header = readSettingsStorageMetaHeader(rawWriteMeta)
+  if (!header.epoch) return enqueueSettingsWrite(readSettings)
 
   return {
     accepted: true,
-    epoch: meta.epoch,
-    revision: meta.revision,
+    epoch: header.epoch,
+    revision: header.revision,
     storedValue: serializeStoredSettings(stored[SETTINGS_STORAGE_KEY]),
   }
 }
@@ -292,7 +346,7 @@ function normalizeCloudEntries(entries: Record<string, SettingsCloudSyncEntry>) 
 
 function applyRemoteWinner(
   settings: Record<string, unknown>,
-  meta: SettingsStorageWriteMeta,
+  meta: SettingsCloudSyncMeta,
   field: string,
   remote: SettingsCloudSyncEntry,
 ) {
@@ -304,24 +358,30 @@ function applyRemoteWinner(
 async function writeCloudMergeResult(
   previousSettings: Record<string, unknown>,
   settings: Record<string, unknown>,
-  previousMeta: string,
-  meta: SettingsStorageWriteMeta,
+  writeMeta: SettingsStorageWriteMeta,
+  writeMetaChanged: boolean,
+  previousCloudMetaSerialized: string,
+  cloudMeta: SettingsCloudSyncMeta,
+  cloudMetaChanged: boolean,
 ) {
-  const serializedSettings = JSON.stringify(settings)
-  const settingsChanged = serializedSettings !== JSON.stringify(previousSettings)
-  const metaChanged = JSON.stringify(meta) !== previousMeta
-
-  if (settingsChanged) incrementRevision(meta)
-  if (!settingsChanged && !metaChanged) return
-
-  await browser.storage.local.set(
-    settingsChanged
-      ? {
-          [SETTINGS_STORAGE_KEY]: serializedSettings,
-          [SETTINGS_STORAGE_META_KEY]: meta,
-        }
-      : { [SETTINGS_STORAGE_META_KEY]: meta },
+  const settingsChanged = !isSettingsStoragePatchEmpty(
+    createTopLevelSettingsStoragePatch(previousSettings, settings),
   )
+  const serializedCloudMeta = serializeSettingsCloudSyncMeta(cloudMeta)
+  const nextCloudMetaChanged =
+    cloudMetaChanged || JSON.stringify(serializedCloudMeta) !== previousCloudMetaSerialized
+  const nextWriteMetaChanged = writeMetaChanged || settingsChanged
+
+  if (settingsChanged) incrementRevision(writeMeta)
+  if (!settingsChanged && !nextWriteMetaChanged && !nextCloudMetaChanged) return
+
+  const updates: Record<string, unknown> = {}
+  if (settingsChanged) updates[SETTINGS_STORAGE_KEY] = JSON.stringify(settings)
+  if (nextWriteMetaChanged)
+    updates[SETTINGS_STORAGE_META_KEY] = serializeSettingsStorageWriteMeta(writeMeta)
+  if (nextCloudMetaChanged) updates[SETTINGS_CLOUD_SYNC_META_KEY] = serializedCloudMeta
+
+  await browser.storage.local.set(updates)
 }
 
 /**
@@ -341,29 +401,33 @@ export function reconcileSettingsCloudSyncSnapshot(
       SETTINGS_CLOUD_SYNC_ENABLED_KEY,
       SETTINGS_STORAGE_KEY,
       SETTINGS_STORAGE_META_KEY,
+      SETTINGS_CLOUD_SYNC_META_KEY,
     ])
     if (!isSettingsCloudSyncEnabled(stored[SETTINGS_CLOUD_SYNC_ENABLED_KEY])) return { uploads: {} }
 
     const previousSettings = parseStoredSettings(stored[SETTINGS_STORAGE_KEY])
     const settings = { ...previousSettings }
-    const { meta } = completeStorageMeta(stored[SETTINGS_STORAGE_META_KEY])
-    const previousMeta = JSON.stringify(meta)
+    const { cloudMeta, cloudMetaChanged, writeMeta, writeMetaChanged } = completeStorageMeta(
+      stored[SETTINGS_STORAGE_META_KEY],
+      stored[SETTINGS_CLOUD_SYNC_META_KEY],
+    )
+    const previousCloudMetaSerialized = JSON.stringify(serializeSettingsCloudSyncMeta(cloudMeta))
     const cloudEntries = normalizeCloudEntries(entries)
     const cloudFields = new Set(Object.keys(cloudEntries))
     const uploads: Record<string, SettingsCloudSyncEntry> = {}
 
-    if (!meta.cloudSyncInitialized) {
+    if (!cloudMeta.cloudSyncInitialized) {
       // Local edits made after the user enabled sync but before the first cloud
       // read completed are marked by applyPatch and must not be overwritten by
       // the bootstrap snapshot.
-      const bootstrapDirtyFields = new Set(Object.keys(meta.fieldVersions))
+      const bootstrapDirtyFields = new Set(Object.keys(cloudMeta.fieldVersions))
       for (const remote of Object.values(cloudEntries))
-        meta.cloudClock = Math.max(meta.cloudClock, remote.version.counter)
+        cloudMeta.cloudClock = Math.max(cloudMeta.cloudClock, remote.version.counter)
 
       for (const [field, remote] of Object.entries(cloudEntries)) {
         if (mode === 'push') continue
         if (mode === 'pull' || !bootstrapDirtyFields.has(field))
-          applyRemoteWinner(settings, meta, field, remote)
+          applyRemoteWinner(settings, cloudMeta, field, remote)
       }
 
       // An existing cloud snapshot is authoritative when a device joins for
@@ -389,54 +453,66 @@ export function reconcileSettingsCloudSyncSnapshot(
         // concurrently, the version/device tie-breaker then selects one
         // consistent device for all overlapping fields instead of producing a
         // field-by-field mixture.
-        const bootstrapVersion = createNextCloudVersion(meta)
+        const bootstrapVersion = createNextCloudVersion(cloudMeta)
         for (const field of fieldsToUpload) {
-          meta.fieldVersions[field] = bootstrapVersion
-          createUpload(uploads, settings, meta, field)
+          cloudMeta.fieldVersions[field] = bootstrapVersion
+          createUpload(uploads, settings, cloudMeta, field)
         }
       } else {
         for (const field of fieldsToUpload) {
-          meta.fieldVersions[field] = createNextCloudVersion(meta)
-          createUpload(uploads, settings, meta, field)
+          cloudMeta.fieldVersions[field] = createNextCloudVersion(cloudMeta)
+          createUpload(uploads, settings, cloudMeta, field)
         }
       }
-      meta.cloudSyncInitialized = true
+      cloudMeta.cloudSyncInitialized = true
     } else {
       // Align the local clock with the snapshot before creating any version.
       // `push` skips applying remote entries entirely, so without this scan a
       // stale local clock would produce versions below current cloud entries
       // and every pushed upload would be dropped as outdated.
       for (const remote of Object.values(cloudEntries))
-        meta.cloudClock = Math.max(meta.cloudClock, remote.version.counter)
+        cloudMeta.cloudClock = Math.max(cloudMeta.cloudClock, remote.version.counter)
 
       for (const [field, remote] of Object.entries(cloudEntries)) {
         if (mode === 'push') continue
         const comparison = compareSettingsCloudSyncVersions(
-          meta.fieldVersions[field],
+          cloudMeta.fieldVersions[field],
           remote.version,
         )
-        if (mode === 'pull' || comparison <= 0) applyRemoteWinner(settings, meta, field, remote)
-        else createUpload(uploads, settings, meta, field)
+        if (mode === 'pull' || comparison <= 0)
+          applyRemoteWinner(settings, cloudMeta, field, remote)
+        else createUpload(uploads, settings, cloudMeta, field)
       }
 
-      const localFields = new Set([...Object.keys(settings), ...Object.keys(meta.fieldVersions)])
+      const localFields = new Set([
+        ...Object.keys(settings),
+        ...Object.keys(cloudMeta.fieldVersions),
+      ])
       // A push stamps the whole local snapshot with one shared version so a
       // concurrent push resolves to a single consistent device.
-      const pushVersion = mode === 'push' ? createNextCloudVersion(meta) : undefined
+      const pushVersion = mode === 'push' ? createNextCloudVersion(cloudMeta) : undefined
       for (const field of [...localFields].sort()) {
         if (!isSettingsCloudSyncField(field)) continue
         if (mode !== 'push' && cloudFields.has(field)) continue
 
         if (pushVersion) {
-          meta.fieldVersions[field] = pushVersion
-        } else if (!meta.fieldVersions[field]) {
-          meta.fieldVersions[field] = createNextCloudVersion(meta)
+          cloudMeta.fieldVersions[field] = pushVersion
+        } else if (!cloudMeta.fieldVersions[field]) {
+          cloudMeta.fieldVersions[field] = createNextCloudVersion(cloudMeta)
         }
-        createUpload(uploads, settings, meta, field)
+        createUpload(uploads, settings, cloudMeta, field)
       }
     }
 
-    await writeCloudMergeResult(previousSettings, settings, previousMeta, meta)
+    await writeCloudMergeResult(
+      previousSettings,
+      settings,
+      writeMeta,
+      writeMetaChanged,
+      previousCloudMetaSerialized,
+      cloudMeta,
+      cloudMetaChanged,
+    )
     return { uploads }
   })
 }
@@ -450,15 +526,19 @@ export function applySettingsCloudSyncChanges(
       SETTINGS_CLOUD_SYNC_ENABLED_KEY,
       SETTINGS_STORAGE_KEY,
       SETTINGS_STORAGE_META_KEY,
+      SETTINGS_CLOUD_SYNC_META_KEY,
     ])
     if (!isSettingsCloudSyncEnabled(stored[SETTINGS_CLOUD_SYNC_ENABLED_KEY])) return { uploads: {} }
 
     const previousSettings = parseStoredSettings(stored[SETTINGS_STORAGE_KEY])
     const settings = { ...previousSettings }
-    const { meta } = completeStorageMeta(stored[SETTINGS_STORAGE_META_KEY])
-    if (!meta.cloudSyncInitialized) return { uploads: {} }
+    const { cloudMeta, cloudMetaChanged, writeMeta, writeMetaChanged } = completeStorageMeta(
+      stored[SETTINGS_STORAGE_META_KEY],
+      stored[SETTINGS_CLOUD_SYNC_META_KEY],
+    )
+    if (!cloudMeta.cloudSyncInitialized) return { uploads: {} }
 
-    const previousMeta = JSON.stringify(meta)
+    const previousCloudMetaSerialized = JSON.stringify(serializeSettingsCloudSyncMeta(cloudMeta))
     const uploads: Record<string, SettingsCloudSyncEntry> = {}
 
     for (const [field, value] of Object.entries(changes)) {
@@ -466,18 +546,32 @@ export function applySettingsCloudSyncChanges(
 
       const remote = value == null ? null : normalizeSettingsCloudSyncEntry(value)
       if (!remote) {
-        if (!meta.fieldVersions[field] && Object.prototype.hasOwnProperty.call(settings, field))
-          meta.fieldVersions[field] = createNextCloudVersion(meta)
-        createUpload(uploads, settings, meta, field)
+        if (
+          !cloudMeta.fieldVersions[field] &&
+          Object.prototype.hasOwnProperty.call(settings, field)
+        )
+          cloudMeta.fieldVersions[field] = createNextCloudVersion(cloudMeta)
+        createUpload(uploads, settings, cloudMeta, field)
         continue
       }
 
-      const comparison = compareSettingsCloudSyncVersions(meta.fieldVersions[field], remote.version)
-      if (comparison <= 0) applyRemoteWinner(settings, meta, field, remote)
-      else createUpload(uploads, settings, meta, field)
+      const comparison = compareSettingsCloudSyncVersions(
+        cloudMeta.fieldVersions[field],
+        remote.version,
+      )
+      if (comparison <= 0) applyRemoteWinner(settings, cloudMeta, field, remote)
+      else createUpload(uploads, settings, cloudMeta, field)
     }
 
-    await writeCloudMergeResult(previousSettings, settings, previousMeta, meta)
+    await writeCloudMergeResult(
+      previousSettings,
+      settings,
+      writeMeta,
+      writeMetaChanged,
+      previousCloudMetaSerialized,
+      cloudMeta,
+      cloudMetaChanged,
+    )
     return { uploads }
   })
 }
@@ -488,15 +582,19 @@ export function collectSettingsCloudSyncEntries(fields: string[]) {
     const stored = await browser.storage.local.get([
       SETTINGS_STORAGE_KEY,
       SETTINGS_STORAGE_META_KEY,
+      SETTINGS_CLOUD_SYNC_META_KEY,
     ])
     const settings = parseStoredSettings(stored[SETTINGS_STORAGE_KEY])
-    const { meta } = completeStorageMeta(stored[SETTINGS_STORAGE_META_KEY])
+    const { cloudMeta } = completeStorageMeta(
+      stored[SETTINGS_STORAGE_META_KEY],
+      stored[SETTINGS_CLOUD_SYNC_META_KEY],
+    )
     const entries: Record<string, SettingsCloudSyncEntry> = {}
 
-    if (!meta.cloudSyncInitialized) return entries
+    if (!cloudMeta.cloudSyncInitialized) return entries
 
     for (const field of new Set(fields)) {
-      if (isSettingsCloudSyncField(field)) createUpload(entries, settings, meta, field)
+      if (isSettingsCloudSyncField(field)) createUpload(entries, settings, cloudMeta, field)
     }
     return entries
   })
@@ -513,14 +611,29 @@ function handleStorageReset(
 
   const settingsWereRemoved =
     changes[SETTINGS_STORAGE_KEY]?.newValue == null && SETTINGS_STORAGE_KEY in changes
+  const cloudMetaWasRemoved =
+    changes[SETTINGS_CLOUD_SYNC_META_KEY]?.oldValue != null &&
+    changes[SETTINGS_CLOUD_SYNC_META_KEY]?.newValue == null
 
   void enqueueSettingsWrite(async () => {
     // Run after any write that raced with clear, so an old in-flight patch cannot
     // recreate the cleared settings or its epoch.
     if (settingsWereRemoved) await browser.storage.local.remove(SETTINGS_STORAGE_KEY)
 
-    const { meta } = completeStorageMeta(undefined)
-    await browser.storage.local.set({ [SETTINGS_STORAGE_META_KEY]: meta })
+    const existingCloudMeta =
+      settingsWereRemoved || cloudMetaWasRemoved
+        ? undefined
+        : (await browser.storage.local.get(SETTINGS_CLOUD_SYNC_META_KEY))[
+            SETTINGS_CLOUD_SYNC_META_KEY
+          ]
+    const { cloudMeta, writeMeta } = completeStorageMeta(undefined, existingCloudMeta)
+    const updates: Record<string, unknown> = {
+      [SETTINGS_STORAGE_META_KEY]: serializeSettingsStorageWriteMeta(writeMeta),
+    }
+    if (settingsWereRemoved || cloudMetaWasRemoved || existingCloudMeta === undefined)
+      updates[SETTINGS_CLOUD_SYNC_META_KEY] = serializeSettingsCloudSyncMeta(cloudMeta)
+
+    await browser.storage.local.set(updates)
   }).catch((error) => console.error('[BewlyCat] Failed to rotate settings storage epoch:', error))
 }
 
