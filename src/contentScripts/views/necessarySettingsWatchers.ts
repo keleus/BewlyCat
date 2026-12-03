@@ -19,6 +19,9 @@ export function setupNecessarySettingsWatchers() {
   useAppearanceSettings()
 
   let lastBewlyDesignHref = location.href
+  let lastHasBiliIframe = false
+  let cachedWrapperEl: Element | null = null
+  let cachedShadowIframes: HTMLCollectionOf<HTMLIFrameElement> | null = null
 
   let danmakuFontStyleEl: HTMLStyleElement | null = null
   watch(
@@ -37,22 +40,26 @@ export function setupNecessarySettingsWatchers() {
     { immediate: true },
   )
 
-  const removeTheIndentFromChinesePunctuationStyleEl = injectCSS(`
-    .video-info-container .special-text-indent[data-title^='“'],a[title^='“'],p[title^='“'],h3[title^='“'],
-    .video-info-container .special-text-indent[data-title^='《'],a[title^='《'],p[title^='《'],h3[title^='《'],
-    .video-info-container .special-text-indent[data-title^='「'],a[title^='「'],p[title^='「'],h3[title^='「'],
-    .video-info-container .special-text-indent[data-title^='『'],a[title^='『'],p[title^='『'],h3[title^='『'],
-    .video-info-container .special-text-indent[data-title^='【'],a[title^='【'],p[title^='【'],h3[title^='【'] {
-      text-indent: 0 !important;
-    }
-  `)
+  let removeTheIndentFromChinesePunctuationStyleEl: HTMLStyleElement | null = null
   watch(
     () => settings.value.removeTheIndentFromChinesePunctuation,
-    () => {
-      if (settings.value.removeTheIndentFromChinesePunctuation) {
-        document.documentElement.appendChild(removeTheIndentFromChinesePunctuationStyleEl)
+    (enabled) => {
+      if (enabled) {
+        if (!removeTheIndentFromChinesePunctuationStyleEl) {
+          removeTheIndentFromChinesePunctuationStyleEl = injectCSS(`
+            .video-info-container .special-text-indent[data-title^='“'],a[title^='“'],p[title^='“'],h3[title^='“'],
+            .video-info-container .special-text-indent[data-title^='《'],a[title^='《'],p[title^='《'],h3[title^='《'],
+            .video-info-container .special-text-indent[data-title^='「'],a[title^='「'],p[title^='「'],h3[title^='「'],
+            .video-info-container .special-text-indent[data-title^='『'],a[title^='『'],p[title^='『'],h3[title^='『'],
+            .video-info-container .special-text-indent[data-title^='【'],a[title^='【'],p[title^='【'],h3[title^='【'] {
+              text-indent: 0 !important;
+            }
+          `)
+        } else if (!removeTheIndentFromChinesePunctuationStyleEl.isConnected) {
+          document.documentElement.appendChild(removeTheIndentFromChinesePunctuationStyleEl)
+        }
       } else {
-        document.documentElement.removeChild(removeTheIndentFromChinesePunctuationStyleEl)
+        removeTheIndentFromChinesePunctuationStyleEl?.remove()
       }
     },
     { immediate: true },
@@ -116,17 +123,23 @@ export function setupNecessarySettingsWatchers() {
   /**
    * 搜尋結果的上方的廣告，但有時是年末總結、年度報告這些
    */
-  const blockTopSearchPageAdsStyleEl = injectCSS(`
-    .activity-game-list {
-      display: none !important;
-    }
-  `)
+  let blockTopSearchPageAdsStyleEl: HTMLStyleElement | null = null
   watch(
     () => settings.value.blockTopSearchPageAds,
-    () => {
-      if (settings.value.blockTopSearchPageAds)
-        document.documentElement.appendChild(blockTopSearchPageAdsStyleEl)
-      else document.documentElement.removeChild(blockTopSearchPageAdsStyleEl)
+    (enabled) => {
+      if (enabled) {
+        if (!blockTopSearchPageAdsStyleEl) {
+          blockTopSearchPageAdsStyleEl = injectCSS(`
+            .activity-game-list {
+              display: none !important;
+            }
+          `)
+        } else if (!blockTopSearchPageAdsStyleEl.isConnected) {
+          document.documentElement.appendChild(blockTopSearchPageAdsStyleEl)
+        }
+      } else {
+        blockTopSearchPageAdsStyleEl?.remove()
+      }
     },
     { immediate: true },
   )
@@ -268,13 +281,45 @@ export function setupNecessarySettingsWatchers() {
     { immediate: true },
   )
 
+  function getShadowIframes(): HTMLCollectionOf<HTMLIFrameElement> | null {
+    if (cachedWrapperEl?.isConnected && cachedShadowIframes) return cachedShadowIframes
+    const shadow = document.getElementById('bewly')?.shadowRoot
+    const wrapper = shadow?.querySelector('.bewly-wrapper') ?? null
+    if (!wrapper) {
+      cachedWrapperEl = null
+      cachedShadowIframes = null
+      return null
+    }
+    cachedWrapperEl = wrapper
+    cachedShadowIframes = wrapper.getElementsByTagName('iframe')
+    return cachedShadowIframes
+  }
+
   // In the homepage "original Bili page in iframe" mode, the iframe may appear after async settings load.
   // Observe shadow DOM changes so we can hide/show the outer `.bili-header` reliably without requiring refresh.
   if (!isInIframe() && isHomePage()) {
     const bewlyHost = document.getElementById('bewly')
     const shadow = bewlyHost?.shadowRoot
     if (shadow) {
-      const observer = new MutationObserver(() => {
+      lastHasBiliIframe = hasBiliIframePage()
+      const observer = new MutationObserver((mutations) => {
+        const iframes = getShadowIframes()
+        // 卡片滚动回收、图片 src 更新、浮层开合等常规 DOM 变更不涉及 iframe，O(1) 跳过避免反复遍历整棵 Shadow DOM。
+        if (iframes) {
+          if (iframes.length === 0 && !lastHasBiliIframe) return
+        } else if (
+          !mutations.some(
+            (m) =>
+              m.type === 'childList' ||
+              (m.type === 'attributes' && m.target instanceof HTMLIFrameElement),
+          )
+        ) {
+          return
+        }
+
+        const nextHasBiliIframe = hasBiliIframePage()
+        if (nextHasBiliIframe === lastHasBiliIframe) return
+        lastHasBiliIframe = nextHasBiliIframe
         applyOuterTopBarPolicy()
       })
       observer.observe(shadow, {
@@ -392,6 +437,13 @@ export function setupNecessarySettingsWatchers() {
   )
 
   function hasBiliIframePage(): boolean {
+    const iframes = getShadowIframes()
+    if (iframes) {
+      for (let i = 0; i < iframes.length; i++) {
+        if ((iframes[i].getAttribute('src') ?? '').includes('bilibili.com')) return true
+      }
+      return false
+    }
     const bewlyHost = document.getElementById('bewly')
     const shadow = bewlyHost?.shadowRoot
     if (!shadow) return false
@@ -413,6 +465,7 @@ export function setupNecessarySettingsWatchers() {
       // When the homepage is showing an original Bilibili page inside our iframe (dock item "useOriginalBiliPage"),
       // we should keep the *outer* document's Bilibili top bar hidden to avoid double headers.
       const shouldHideOuterBiliTopBar = hasBiliIframePage()
+      lastHasBiliIframe = shouldHideOuterBiliTopBar
       const shouldShowOriginal = isOriginalTopBarEnabled()
 
       // 自定义首页下原版顶栏只挂在 body，不再回填 #app 做保活。

@@ -180,6 +180,9 @@ export function useCardWindow(options: {
     const viewportTop = root && !isDocRoot ? root.getBoundingClientRect().top + root.clientTop : 0
     cachedContainerTop = containerRect.top - viewportTop + readScrollTop(root)
     cachedContainerVisible = containerRect.width > 0 && containerRect.height > 0
+    // 同步已观测的容器宽度与显隐，避免首次 ResizeObserver 回调误判尺寸变化并重复刷新几何缓存。
+    lastObservedContainerWidth = containerRect.width
+    lastObservedContainerVisible = cachedContainerVisible
   }
 
   function setLoadingRange(start = 0, end = 0) {
@@ -199,11 +202,15 @@ export function useCardWindow(options: {
     return { top, height }
   }
 
-  function visibleAnchor() {
-    const { top, height } = viewport()
+  function findAnchorInKeys(
+    candidateKeys: Iterable<CardKey>,
+    top: number,
+    height: number,
+  ): CardWindowSnapshot['anchor'] {
     let anchor: CardWindowSnapshot['anchor']
-    for (const [key, element] of slots) {
-      if (!element.isConnected) continue
+    for (const key of candidateKeys) {
+      const element = slots.get(key)
+      if (!element?.isConnected) continue
       const rect = element.getBoundingClientRect()
       const offset = rect.top - top
       const precedesAnchor =
@@ -211,10 +218,31 @@ export function useCardWindow(options: {
         offset < anchor.offset ||
         (Math.abs(offset - anchor.offset) < 0.5 &&
           (indices.get(key) ?? Infinity) < (indices.get(anchor.key) ?? Infinity))
-      if (rect.bottom > top && rect.top < top + height && precedesAnchor)
-        anchor = { key, offset: rect.top - top }
+      if (rect.bottom > top && rect.top < top + height && precedesAnchor) anchor = { key, offset }
     }
     return anchor
+  }
+
+  function visibleAnchor() {
+    const { top, height } = viewport()
+    const columns = options.columns.value
+    const keys = options.keys.value
+    if (cachedContainerTop !== null && rowCount > 0 && columns > 0 && keys.length > 0) {
+      // 先按行偏移只测量视口顶行附近（前后留容差），避免遍历全部 40+ 已挂载卡片触发大量 rect 读取。
+      const offset = readScrollTop(options.root.value) - cachedContainerTop
+      const startRow = Math.max(0, metrics.rowAt(Math.max(0, offset)) - 1)
+      const endRow = Math.min(rowCount - 1, startRow + 3)
+      const candidateKeys: CardKey[] = []
+      const startIndex = startRow * columns
+      const endIndex = Math.min(keys.length, (endRow + 1) * columns)
+      for (let i = startIndex; i < endIndex; i++) {
+        const key = keys[i]
+        if (slots.has(key)) candidateKeys.push(key)
+      }
+      const fastAnchor = findAnchorInKeys(candidateKeys, top, height)
+      if (fastAnchor) return fastAnchor
+    }
+    return findAnchorInKeys(slots.keys(), top, height)
   }
 
   function restoreAnchor(anchor: CardWindowSnapshot['anchor']) {
@@ -605,7 +633,8 @@ export function useCardWindow(options: {
         bookmarkFrame = undefined
         const root = options.root.value
         if (active && !anchorPending && root) {
-          refreshGeometryCache()
+          // 几何缓存未失效时无需重复调用 container.getBoundingClientRect()；ResizeObserver 与 resize 会主动置空缓存。
+          if (cachedContainerTop === null || cachedViewportHeight <= 0) refreshGeometryCache()
           const scrollTop = readScrollTop(root)
           if (pendingOffscreenMetricsSync || pendingScrollTrim) {
             pendingOffscreenMetricsSync = false
