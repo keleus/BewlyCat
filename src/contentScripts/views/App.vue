@@ -1559,16 +1559,7 @@ watch(
 // Setup necessary settings watchers
 setupNecessarySettingsWatchers()
 let scrollingEmitted = false
-let stopHomeKeyStroke: (() => void) | null = null
 let stopLoadMoreIntersectionObserver: (() => void) | null = null
-
-function handleMetaHomeKeydown(e: KeyboardEvent) {
-  if (e.key === 'ArrowUp' && e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-    handleThrottledBackToTop()
-    focusScrollViewport({ force: true })
-    e.preventDefault()
-  }
-}
 
 let lastOriginalTopBarScrolled: boolean | null = null
 let stopDocumentScrollSubscription: (() => void) | null = null
@@ -1609,17 +1600,6 @@ watch(
 
 onMounted(() => {
   window.dispatchEvent(new CustomEvent(BEWLY_MOUNTED))
-
-  if (isHomePage() && !settings.value.useOriginalBilibiliHomepage) {
-    // Windows/Linux: 监听 Home 键
-    stopHomeKeyStroke = onKeyStroke('Home', (e) => {
-      handleThrottledBackToTop()
-      e.preventDefault()
-    })
-
-    // macOS: 使用原生事件监听 Command+↑ 组合键
-    document.addEventListener('keydown', handleMetaHomeKeydown)
-  }
 
   stopDocumentScrollSubscription = subscribeDocumentScroll(handleDocumentScrollFrame, 'read')
   // 刷新后停在半页时，首帧就要有正确的滚动状态（reachTop 与遮罩强度）
@@ -1747,13 +1727,10 @@ function handleUnifiedBewlyScrollFrame(frameScrollTop: number) {
 }
 
 onUnmounted(() => {
-  stopHomeKeyStroke?.()
-  stopHomeKeyStroke = null
   stopLoadMoreIntersectionObserver?.()
   stopLoadMoreIntersectionObserver = null
   stopDocumentScrollSubscription?.()
   stopDocumentScrollSubscription = null
-  document.removeEventListener('keydown', handleMetaHomeKeydown)
   document.documentElement.classList.remove('bewly-scroll-locked', 'bewly-repainted-scrollbar')
 
   if (scrollStateTimer) {
