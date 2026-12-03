@@ -820,9 +820,14 @@ watch(previewIdentity, () => {
         <div
           v-if="playbackProgress !== undefined"
           class="video-card-playback-progress"
+          :class="{ 'video-card-playback-progress--complete': playbackProgress >= 100 }"
           aria-hidden="true"
         >
-          <Progress :percentage="playbackProgress" height="var(--bew-space-0-5)" />
+          <Progress
+            class="video-card-playback-progress__bar"
+            :percentage="playbackProgress"
+            height="var(--bew-space-0-5)"
+          />
         </div>
       </template>
     </template>
@@ -846,13 +851,27 @@ watch(previewIdentity, () => {
 }
 
 .video-card-playback-progress {
+  // 从底角圆弧与进度条等高（h = --bew-space-0-5 = 2px，R = --bew-media-radius = 12px）的交点起止：
+  // x = R - sqrt(2Rh - h²) = R * (1 - sqrt(11) / 6) ≈ R * 0.4472，
+  // 贴合封面圆角裁切以消除左侧突兀高度，同时保留小进度可见。
+  --video-card-playback-progress-inset: calc(var(--bew-media-radius) * 0.4472);
+
   position: absolute;
-  // 以圆角之间的底部直线段为完整进度范围，避免小进度被封面裁切。
-  right: var(--bew-media-radius);
+  right: var(--video-card-playback-progress-inset);
   bottom: 0;
-  left: var(--bew-media-radius);
+  left: var(--video-card-playback-progress-inset);
   z-index: 3;
   pointer-events: none;
+}
+
+.video-card-playback-progress .video-card-playback-progress__bar {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.video-card-playback-progress--complete .video-card-playback-progress__bar {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
 .video-card-preview--scrubbable {
