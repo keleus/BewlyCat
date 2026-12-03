@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useElementSize, useEventListener, useWindowSize } from '@vueuse/core'
+import { useEventListener, useResizeObserver, useWindowSize } from '@vueuse/core'
 import type { CSSProperties } from 'vue'
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -629,7 +629,20 @@ function isDockItemActivated(dockItem: DockItem): boolean {
 }
 
 const { width: windowWidth, height: windowHeight } = useWindowSize()
-const { width: dockWidth, height: dockHeight } = useElementSize(dockContentRef)
+// 直接通过 ResizeObserver 获取 Dock 尺寸，避免 useElementSize 在 onMounted 同步读 offsetWidth 触发强制回流。
+const dockWidth = ref(0)
+const dockHeight = ref(0)
+useResizeObserver(dockContentRef, ([entry]) => {
+  if (!entry) return
+  const boxSize = entry.contentBoxSize?.[0]
+  if (boxSize) {
+    dockWidth.value = boxSize.inlineSize
+    dockHeight.value = boxSize.blockSize
+  } else {
+    dockWidth.value = entry.contentRect.width
+    dockHeight.value = entry.contentRect.height
+  }
+})
 
 // The initial 0 -> measured scale must render without a transition; later
 // responsive scale changes can keep the existing smooth behavior.

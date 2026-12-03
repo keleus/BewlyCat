@@ -22,14 +22,52 @@ interface HslColor {
   lightness: number
 }
 
+const HEX_COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
+const STRICT_RGB_COLOR_RE = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*[\d.]+\s*)?\)$/i
+const MAX_COLOR_CACHE_SIZE = 64
+const resolvedColorCache = new Map<string, RgbColor | null>()
+
+function parseHexColor(value: string): RgbColor | null {
+  if (!HEX_COLOR_RE.test(value)) return null
+
+  const hex = value.slice(1)
+  if (hex.length === 3 || hex.length === 4) {
+    return {
+      r: Number.parseInt(hex[0] + hex[0], 16) / 255,
+      g: Number.parseInt(hex[1] + hex[1], 16) / 255,
+      b: Number.parseInt(hex[2] + hex[2], 16) / 255,
+    }
+  }
+
+  return {
+    r: Number.parseInt(hex.slice(0, 2), 16) / 255,
+    g: Number.parseInt(hex.slice(2, 4), 16) / 255,
+    b: Number.parseInt(hex.slice(4, 6), 16) / 255,
+  }
+}
+
 function parseRgbColor(value: string): RgbColor | null {
   const match = value.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
   if (!match) return null
 
   return {
-    r: Number(match[1]) / 255,
-    g: Number(match[2]) / 255,
-    b: Number(match[3]) / 255,
+    r: clamp(Number(match[1]), 0, 255) / 255,
+    g: clamp(Number(match[2]), 0, 255) / 255,
+    b: clamp(Number(match[3]), 0, 255) / 255,
+  }
+}
+
+function parseDirectCssColor(value: string): RgbColor | null {
+  const hex = parseHexColor(value)
+  if (hex) return hex
+
+  const rgbMatch = value.match(STRICT_RGB_COLOR_RE)
+  if (!rgbMatch) return null
+
+  return {
+    r: clamp(Number(rgbMatch[1]), 0, 255) / 255,
+    g: clamp(Number(rgbMatch[2]), 0, 255) / 255,
+    b: clamp(Number(rgbMatch[3]), 0, 255) / 255,
   }
 }
 
@@ -60,19 +98,33 @@ function rgbToHsl({ r, g, b }: RgbColor): HslColor {
 }
 
 function resolveCssColor(value: string): RgbColor | null {
-  if (!value) return null
+  const normalized = value.trim()
+  if (!normalized) return null
 
+  if (resolvedColorCache.has(normalized)) return resolvedColorCache.get(normalized) ?? null
+
+  const direct = parseDirectCssColor(normalized)
+  if (direct) {
+    if (resolvedColorCache.size >= MAX_COLOR_CACHE_SIZE) resolvedColorCache.clear()
+    resolvedColorCache.set(normalized, direct)
+    return direct
+  }
+
+  // 仅对命名色、hsl()/oklch() 等非常规格式回退到临时节点解析，避免常见十六进制主题色在首屏触发强制样式重算。
   const probe = document.createElement('span')
   probe.style.position = 'fixed'
   probe.style.pointerEvents = 'none'
   probe.style.opacity = '0'
-  probe.style.color = value
+  probe.style.color = normalized
   const container = document.body ?? document.documentElement
   container.appendChild(probe)
   const resolved = getComputedStyle(probe).color
   probe.remove()
 
-  return parseRgbColor(resolved)
+  const parsed = parseRgbColor(resolved)
+  if (resolvedColorCache.size >= MAX_COLOR_CACHE_SIZE) resolvedColorCache.clear()
+  resolvedColorCache.set(normalized, parsed)
+  return parsed
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -85,10 +137,16 @@ function isSameRgbColor(a: RgbColor, b: RgbColor): boolean {
 
 /** 生成让 B 站动效画布跟随主题色的 CSS 滤镜；主题色为插件默认主题色时返回 `none`。 */
 export function createActionAnimationFilter(themeColor: string): string {
-  const rgb = resolveCssColor(themeColor || originalSettings.themeColor)
-  if (!rgb) return 'none'
+  const rawThemeColor = (themeColor || originalSettings.themeColor).trim()
+  if (!rawThemeColor) return 'none'
 
   // 默认主题色 #00a1d6 与 SVGA 资源的 #00aeec 色相只差约 1°，但明度更低，按差值计算会让原生动效整体变暗，这里保持原样
+  if (rawThemeColor.toLowerCase() === originalSettings.themeColor.trim().toLowerCase())
+    return 'none'
+
+  const rgb = resolveCssColor(rawThemeColor)
+  if (!rgb) return 'none'
+
   const defaultRgb = resolveCssColor(originalSettings.themeColor)
   if (defaultRgb && isSameRgbColor(rgb, defaultRgb)) return 'none'
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useElementBounding, useMutationObserver, useWindowSize } from '@vueuse/core'
+import { useElementBounding, useMutationObserver, useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 
 import Tooltip from '~/components/Tooltip.vue'
@@ -32,7 +32,13 @@ const nativeObserverTarget = computed(() => (props.native ? document.body : null
 // Only the bar's right edge is used, which scrolling never changes; skip the
 // default capturing scroll listener that re-read the rect on every scroll.
 const { right: nativeBarRight } = useElementBounding(nativeBar, { windowScroll: false })
-const { width: viewportWidth } = useWindowSize({ includeScrollbar: false })
+// 仅在原生顶栏已挂载时通过 ResizeObserver 追踪视口宽，避免在非原生模式或首屏挂载时触发 documentElement.clientWidth 强制回流。
+const viewportWidth = shallowRef(0)
+const viewportObserverTarget = computed(() => (nativeBar.value ? document.documentElement : null))
+useResizeObserver(viewportObserverTarget, ([entry]) => {
+  if (!entry) return
+  viewportWidth.value = entry.contentRect.width
+})
 let nativeTargetCandidate: Element | null = null
 let nativeTargetCandidateSince = 0
 let nativeTargetObserved = false
@@ -103,7 +109,7 @@ watch(() => props.native, updateNativeTarget, { immediate: true })
 
 watchEffect((onCleanup) => {
   const bar = nativeBar.value
-  if (!bar) return
+  if (!bar || viewportWidth.value <= 0) return
 
   // 原生栏体可能有最小宽度；将按钮及其预留空间一起收回可见视口内。
   const property = '--bew-native-top-bar-overflow'
