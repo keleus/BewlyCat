@@ -42,6 +42,9 @@ const CORE_ASSET_PATTERNS = [
   /(?:^|\/)options\/index\.js$/,
   /(?:^|\/)options\/host\.css$/,
   /(?:^|\/)chunks\/shadowStyles\.js$/,
+  /(?:^|\/)chunks\/contentShadowStyles\.js$/,
+  /(?:^|\/)chunks\/optionsShadowStyles\.js$/,
+  /(?:^|\/)chunks\/shadowSharedIcons\.js$/,
   /(?:^|\/)chunks\/contentHostStyles\.js$/,
   /(?:^|\/)chunks\/vendor\.js$/,
 ]
@@ -65,7 +68,9 @@ function classifyArtifact(output: BundleOutputEntry): ArtifactCategory {
   const fileName = output.fileName.replaceAll('\\', '/')
   if (
     fileName.endsWith('.css') ||
-    /(?:^|\/)chunks\/(?:shadowStyles|contentHostStyles)\.js$/.test(fileName)
+    /(?:^|\/)chunks\/(?:shadowStyles|contentShadowStyles|optionsShadowStyles|shadowSharedIcons|contentHostStyles)\.js$/.test(
+      fileName,
+    )
   ) {
     return 'css'
   }

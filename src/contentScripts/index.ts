@@ -116,6 +116,7 @@ import {
   openSearchResults,
   shouldUsePluginSearchResultsPage,
 } from '~/utils/searchNavigation'
+import { mountShadowStyles } from '~/utils/shadowStyles'
 import { installShortcutListener, setupShortcutHandlers } from '~/utils/shortcuts'
 import { loadSvgIcons } from '~/utils/svgIconsLoader'
 import { openLinkInBackground } from '~/utils/tabs'
@@ -172,7 +173,6 @@ function disposeBewlyHost(element: Element) {
 }
 
 const contentScriptGlobal = globalThis as typeof globalThis & {
-  __BEWLYCAT_BUNDLED_STYLE_TEXT__: string
   __BEWLYCAT_HOST_STYLE_TEXT__: string
   __BEWLYCAT_CONTENT_SCRIPT_INITIALIZED__?: boolean
   __BEWLYCAT_PAGE_LOADING__?: PageLoadingGuard
@@ -180,7 +180,6 @@ const contentScriptGlobal = globalThis as typeof globalThis & {
 // 直播站及其内嵌框架中不执行任何页面处理。
 const shouldInitializeContentScript =
   !contentScriptGlobal.__BEWLYCAT_CONTENT_SCRIPT_INITIALIZED__ && !isInBilibiliLiveContext()
-const bundledShadowStyleText = contentScriptGlobal.__BEWLYCAT_BUNDLED_STYLE_TEXT__
 const bundledHostStyleText = contentScriptGlobal.__BEWLYCAT_HOST_STYLE_TEXT__
 const contentScriptManifest = browser.runtime.getManifest()
 const contentScriptRuntimeUrl = browser.runtime.getURL('')
@@ -1853,12 +1852,8 @@ if (isElectronEnv) {
     const resetStyleEl = document.createElement('style')
     resetStyleEl.textContent = `${RESET_BEWLY_CSS}`
     shadowDOM.appendChild(resetStyleEl)
-    if ((shadowDOM as Node) !== container) {
-      const styleEl = document.createElement('style')
-      styleEl.setAttribute('data-bewly-bundled-styles', '')
-      styleEl.textContent = bundledShadowStyleText
-      shadowDOM.appendChild(styleEl)
-    }
+    const disposeShadowStyles =
+      (shadowDOM as Node) !== container ? mountShadowStyles(shadowDOM as ShadowRoot) : undefined
     shadowDOM.appendChild(root)
 
     // startShadowDOMStyleInjection()
@@ -1886,6 +1881,7 @@ if (isElectronEnv) {
     container.__bewlyCatDisposeApp__ = () => {
       if (appDisposed) return
       appDisposed = true
+      disposeShadowStyles?.()
       app.unmount()
       delete container.__bewlyCatDisposeApp__
     }

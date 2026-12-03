@@ -41,6 +41,8 @@ export function createUiConfig(): UserConfig {
             ? 'extension-safari/dist'
             : 'extension/dist',
       ),
+      // 关闭 Vite 默认 cssCodeSplit（其 __vitePreload 会向宿主 document.head 注入相对路径 <link> 导致 Shadow DOM 失效与 404）；
+      // 改为由 bundleUiStyles() 按 chunk 与图标依赖做 Shadow DOM 专用拆包与同步注入。
       cssCodeSplit: false,
       // 内容脚本运行在 B 站页面上下文：禁止向宿主 document.head 注入指向错误源站的 modulepreload 标签。
       modulePreload: false,

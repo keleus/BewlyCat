@@ -14,6 +14,7 @@ import { localSettingsReady, settings, settingsReady } from '~/logic'
 import { setupApp } from '~/logic/common-setup'
 import { setActiveLocale } from '~/utils/i18n'
 import { setBilibiliCookieSnapshot } from '~/utils/main'
+import { mountShadowStyles } from '~/utils/shadowStyles'
 
 import Options from './Options.vue'
 import { registerSettingsComponents } from './settingsComponents'
@@ -21,9 +22,6 @@ import { registerSettingsComponents } from './settingsComponents'
 import RESET_BEWLY_CSS from '~/styles/reset.css?raw'
 
 const BILIBILI_URL = 'https://www.bilibili.com/'
-const optionsGlobal = globalThis as typeof globalThis & {
-  __BEWLYCAT_BUNDLED_STYLE_TEXT__: string
-}
 
 // 扩展页的 document.cookie 读不到 B 站登录态，收藏夹整理等功能依赖这份快照。
 async function syncBilibiliCookies() {
@@ -36,21 +34,19 @@ async function syncBilibiliCookies() {
 }
 
 function mountOptionsPage() {
-  // 与内容脚本共享同一份打包后的 Shadow DOM 样式（由 chunks/shadowStyles.js 同步注入），
-  // 宿主页面仅通过 ./host.css 加载页面壳与 toast 样式，避免双份输出 shadow.css。
+  // 与内容脚本共享 Shadow DOM 基础样式（chunks/shadowStyles.js），
+  // 入口与懒加载分块样式按需注册并同步注入 shadowRoot；宿主页面仅通过 ./host.css 加载页面壳与 toast 样式。
   const host = document.createElement('div')
   host.id = 'bewly'
 
   const shadowRoot = host.attachShadow({ mode: 'open' })
   const resetStyle = document.createElement('style')
   resetStyle.textContent = RESET_BEWLY_CSS
-
-  const bundledStyle = document.createElement('style')
-  bundledStyle.setAttribute('data-bewly-bundled-styles', '')
-  bundledStyle.textContent = optionsGlobal.__BEWLYCAT_BUNDLED_STYLE_TEXT__
+  shadowRoot.appendChild(resetStyle)
+  mountShadowStyles(shadowRoot)
 
   const root = document.createElement('div')
-  shadowRoot.append(resetStyle, bundledStyle, root)
+  shadowRoot.appendChild(root)
   document.body.appendChild(host)
 
   const app = createApp(Options)
