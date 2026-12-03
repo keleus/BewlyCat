@@ -1744,24 +1744,41 @@ if (isElectronEnv) {
       initVideoScreenshotControl()
       initVideoPipButtonControl()
       initLocalLoudnessControl()
-      const loadAmbilightControl = () => {
+      let ambilightControlLoaded = false
+      const maybeLoadAmbilightControl = () => {
+        if (ambilightControlLoaded || !settings.value.ambilightEnabled) return
+        // 环境光仅在视频/番剧播放页生效，避免在首页、搜索页、动态页等非播放页下载与执行 80KB+ 分块。
+        if (!isVideoPlaybackPage() && !isVideoOrBangumiPage()) return
+        ambilightControlLoaded = true
         void import('./ambilightControl')
           .then(({ initAmbilightControl }) => initAmbilightControl())
           .catch((error) => {
+            ambilightControlLoaded = false
             console.error('[BewlyCat] 加载环境光模块失败:', error)
           })
       }
-      if (settings.value.ambilightEnabled) {
-        loadAmbilightControl()
-      } else {
-        const stopAmbilightLoader = watch(
+      maybeLoadAmbilightControl()
+      if (!ambilightControlLoaded) {
+        const stopAmbilightWatch = watch(
           () => settings.value.ambilightEnabled,
           (enabled) => {
             if (!enabled) return
-            stopAmbilightLoader()
-            loadAmbilightControl()
+            maybeLoadAmbilightControl()
+            if (ambilightControlLoaded) stopAmbilightWatch()
           },
         )
+        const onAmbilightRouteChange = () => {
+          queueMicrotask(() => {
+            maybeLoadAmbilightControl()
+            if (ambilightControlLoaded) {
+              stopAmbilightWatch()
+              window.removeEventListener('pushstate', onAmbilightRouteChange)
+              window.removeEventListener('popstate', onAmbilightRouteChange)
+            }
+          })
+        }
+        window.addEventListener('pushstate', onAmbilightRouteChange)
+        window.addEventListener('popstate', onAmbilightRouteChange)
       }
       runWhenNativeVideoHeaderStable(initBewlyWidescreenControl)
       initTouchPlayerGestures()

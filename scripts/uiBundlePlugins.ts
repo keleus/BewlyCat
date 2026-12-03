@@ -68,12 +68,10 @@ const SHADOW_ONLY_STYLES = new Set([
 
 // 仅作用于 B 站宿主文档的样式，不注入 #bewly Shadow DOM 与独立设置页
 const CONTENT_HOST_ONLY_STYLES = new Set([
+  'styles/hostVariables.scss',
   'styles/hostIcons.scss',
   'styles/blockAds.scss',
   'styles/removeTopBar.scss',
-  'styles/ambilight.scss',
-  'styles/videoPageGlass.scss',
-  'styles/roundedPlayer.scss',
 ])
 
 // 仅作用于独立设置页宿主文档的壳样式，严禁注入 B 站宿主文档与 Shadow DOM

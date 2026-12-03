@@ -18,6 +18,7 @@ import type {
   AmbilightTone,
 } from '~/utils/ambilight/types'
 import { BEWLY_WIDESCREEN_APPLIED, isBewlyWidescreenActive } from '~/utils/bewlyWidescreen'
+import { syncHostFeatureStyle } from '~/utils/hostFeatureStyles'
 import { isVideoOrBangumiPage, isVideoPlaybackPage } from '~/utils/main'
 import { getVideoElement } from '~/utils/player'
 
@@ -783,10 +784,13 @@ function teardownEngine() {
 function sync() {
   cancelPendingModeTransitions()
   if (!isFeatureActive()) {
+    syncHostFeatureStyle('ambilight', false)
     stopObservingPlayerContainer()
     teardownEngine()
     return
   }
+
+  syncHostFeatureStyle('ambilight', true)
 
   lastRegionQueryTime = 0
   observePlayerContainer()
@@ -836,8 +840,10 @@ export function initAmbilightControl() {
       () => settings.value.ambilightEnabled,
       (enabled) => {
         if (enabled) {
+          if (isFeatureActive()) syncHostFeatureStyle('ambilight', true)
           attachDiscoveryListeners()
         } else {
+          syncHostFeatureStyle('ambilight', false)
           detachDiscoveryListeners()
           teardownEngine()
         }
