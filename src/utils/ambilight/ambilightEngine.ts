@@ -243,8 +243,8 @@ export class AmbilightEngine {
         !this.isHidden &&
         !this.isSleeping
       ) {
-        this.resizeHostToDocument()
-        this.applyCanvasPosition(this.video.getBoundingClientRect(), true)
+        const videoRect = this.resizeHostToDocument()
+        if (videoRect) this.applyCanvasPosition(videoRect, true)
       }
     }, 250)
   }
@@ -656,7 +656,7 @@ export class AmbilightEngine {
     }
   }
 
-  private mountHostToStage(stage: HTMLElement): void {
+  private mountHostToStage(stage: HTMLElement, stagePosition?: string): void {
     if (!this.hostElem) return
     if (this.stageElem === stage && this.hostElem.parentElement === stage) {
       if (this.stageElem.firstChild !== this.hostElem)
@@ -665,11 +665,12 @@ export class AmbilightEngine {
       return
     }
 
+    // 在修改舞台 class 或卸载旧舞台前读取 position，避免写后读触发强制同步重排。
+    const resolvedStagePosition = stagePosition ?? window.getComputedStyle(stage).position
     this.unmountHostFromStage(false, false)
     this.stageElem = stage
     stage.classList.add(FULLSCREEN_STAGE_CLASS)
-    if (window.getComputedStyle(stage).position === 'static')
-      stage.classList.add(FULLSCREEN_STAGE_RELATIVE_CLASS)
+    if (resolvedStagePosition === 'static') stage.classList.add(FULLSCREEN_STAGE_RELATIVE_CLASS)
 
     this.applyStagePassthrough(stage)
     this.cancelHostResize()
@@ -731,8 +732,10 @@ export class AmbilightEngine {
       return
     }
 
-    const computedStyle = window.getComputedStyle(this.video)
-    this.videoObjectFit = computedStyle.objectFit
+    // 一次性提取计算样式字符串，避免 DOM 变更后再读取活 CSSStyleDeclaration 触发强制重排。
+    const videoObjectFit = window.getComputedStyle(this.video).objectFit
+    const stagePosition = window.getComputedStyle(stage).position
+    this.videoObjectFit = videoObjectFit
     const layoutSize =
       this.video.clientWidth > 0 && this.video.clientHeight > 0
         ? { width: this.video.clientWidth, height: this.video.clientHeight }
@@ -741,7 +744,7 @@ export class AmbilightEngine {
       { left: r.left, top: r.top, width: r.width, height: r.height },
       this.video.videoWidth,
       this.video.videoHeight,
-      computedStyle.objectFit,
+      videoObjectFit,
       layoutSize,
     )
 
@@ -772,7 +775,7 @@ export class AmbilightEngine {
       return
     }
 
-    this.mountHostToStage(stage)
+    this.mountHostToStage(stage, stagePosition)
     if (this.hostElem.style.clipPath) this.hostElem.style.clipPath = ''
 
     const usesDiffusion = this.usesDiffusion()
@@ -826,7 +829,7 @@ export class AmbilightEngine {
       Math.round(content.height * 10),
       this.video.videoWidth,
       this.video.videoHeight,
-      computedStyle.objectFit,
+      videoObjectFit,
       this.options.diffusion,
       this.options.diffusionQuality,
       effectiveSpread,
@@ -899,8 +902,8 @@ export class AmbilightEngine {
       return
     }
 
-    const computedStyle = window.getComputedStyle(this.video)
-    this.videoObjectFit = computedStyle.objectFit
+    const videoObjectFit = window.getComputedStyle(this.video).objectFit
+    this.videoObjectFit = videoObjectFit
     const layoutSize =
       this.video.clientWidth > 0 && this.video.clientHeight > 0
         ? { width: this.video.clientWidth, height: this.video.clientHeight }
@@ -909,7 +912,7 @@ export class AmbilightEngine {
       { left: r.left, top: r.top, width: r.width, height: r.height },
       this.video.videoWidth,
       this.video.videoHeight,
-      computedStyle.objectFit,
+      videoObjectFit,
       layoutSize,
     )
 
@@ -939,7 +942,7 @@ export class AmbilightEngine {
       Math.round(content.height * 10),
       this.video.videoWidth,
       this.video.videoHeight,
-      computedStyle.objectFit,
+      videoObjectFit,
       this.mode,
       this.options.diffusion,
       this.options.diffusionQuality,
@@ -1001,20 +1004,22 @@ export class AmbilightEngine {
 
   // 让文档层的裁剪范围贴合视口宽度与整篇文档高度，避免画布自身扩大页面滚动区域。
   // 宽度使用 100% 而非写死 clientWidth 像素值，防止垂直滚动条出现滞后或非整数缩放取整撑出空水平滚动条。
-  private resizeHostToDocument(): void {
+  private resizeHostToDocument(): DOMRect | null {
     const host = this.hostElem
-    if (!host) return
+    if (!host) return null
 
     // 宿主自身也计入 scrollHeight，先收起再测量，否则文档内容变短后滚动区域无法回缩；
-    // 在同一次布局读阶段一并读取 hostRect，避免写入高度后再次强制同步重排。
+    // 在同一次布局读阶段一并读取 hostRect 与 videoRect，避免写入高度后再次强制同步重排。
     host.style.height = '0px'
     const height = Math.max(document.documentElement.scrollHeight, window.innerHeight)
     const hostRect = host.getBoundingClientRect()
+    const videoRect = this.video ? this.video.getBoundingClientRect() : null
     this.hostDocumentLeft = hostRect.left + window.scrollX
     this.hostDocumentTop = hostRect.top + window.scrollY
     host.style.width = '100%'
     host.style.height = `${height}px`
     this.hostSized = true
+    return videoRect
   }
 
   // 检测视频祖先是否处于 fixed 或已触发吸顶/吸底停驻的 sticky 状态。

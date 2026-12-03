@@ -49,6 +49,7 @@ interface BewlyWidescreenState {
   metadataListener?: () => void
   resizeSyncFrame?: number
   layoutSyncFrame?: number
+  sidebarScrollSyncFrame?: number
   pendingDescriptionSync?: boolean
   lastDescriptionLayoutKey?: string
   lastPlayerWidth?: number
@@ -544,7 +545,7 @@ function createPanelEmpty(label: string) {
   return empty
 }
 
-function setActiveTab(nextTab: BewlyWidescreenTab) {
+function setActiveTab(nextTab: BewlyWidescreenTab, deferScrollSync = false) {
   if (!state) return
 
   state.activeTab = nextTab
@@ -559,7 +560,7 @@ function setActiveTab(nextTab: BewlyWidescreenTab) {
   }
 
   if (nextTab === 'danmaku') expandDanmakuTab(state)
-  syncSidebarScrollState(state)
+  if (!deferScrollSync) scheduleSidebarScrollStateSync(state)
 }
 
 function getCollapsedSidebarMode(): BewlyWidescreenSidebarMode {
@@ -3468,6 +3469,24 @@ function schedulePlayerResizeSync(currentState: BewlyWidescreenState) {
   })
 }
 
+function clearSidebarScrollSyncFrame(currentState: BewlyWidescreenState) {
+  if (currentState.sidebarScrollSyncFrame !== undefined) {
+    cancelAnimationFrame(currentState.sidebarScrollSyncFrame)
+    currentState.sidebarScrollSyncFrame = undefined
+  }
+}
+
+function scheduleSidebarScrollStateSync(currentState: BewlyWidescreenState) {
+  if (state !== currentState || currentState.sidebarScrollSyncFrame !== undefined) return
+
+  // 切 tab / 切集后在下一帧读取 scrollTop，避免紧跟面板显隐或 DOM 搬运触发强制同步重排。
+  currentState.sidebarScrollSyncFrame = requestAnimationFrame(() => {
+    currentState.sidebarScrollSyncFrame = undefined
+    if (state !== currentState) return
+    syncSidebarScrollState(currentState)
+  })
+}
+
 function syncSidebarScrollState(currentState: BewlyWidescreenState) {
   const scrollTop = currentState.sidebarEl.scrollTop
   const scrolled = scrollTop > 1
@@ -3490,9 +3509,8 @@ function syncSidebarScrollState(currentState: BewlyWidescreenState) {
 function syncWidescreenLayout(currentState: BewlyWidescreenState, syncDesc = false) {
   if (state !== currentState) return
 
-  if (syncDesc) syncDescription(currentState)
-
-  // 批处理所有几何读取，再集中写入 CSS 变量与 dataset，避免单帧内反复触发强制同步重排。
+  // 批处理所有几何读取（含简介折叠探测），再集中写入 DOM、CSS 变量与 dataset，
+  // 避免单帧内写后即读反复触发强制同步重排。
   const { sidebarEl, sidebarTop, sidebarDetails, tabButtons, danmakuDock, playerFrame } =
     currentState
   const danmakuHeight =
@@ -3503,6 +3521,9 @@ function syncWidescreenLayout(currentState: BewlyWidescreenState, syncDesc = fal
   const tabsHeight = tabButtons.comment.parentElement?.getBoundingClientRect().height ?? 0
   const rightInset = sidebarEl.offsetWidth - sidebarEl.clientWidth - sidebarEl.clientLeft
   const scrollTop = sidebarEl.scrollTop
+  const descriptionMeasurement = syncDesc ? measureDescription(currentState) : null
+
+  if (descriptionMeasurement) applyDescriptionMeasurement(currentState, descriptionMeasurement)
 
   currentState.detailsHeight = detailsHeight
   syncAspectRatioVars(currentState)
@@ -3534,6 +3555,7 @@ function syncWidescreenLayout(currentState: BewlyWidescreenState, syncDesc = fal
   } else if ('tabsStuck' in currentState.root.dataset) {
     delete currentState.root.dataset.tabsStuck
   }
+  clearSidebarScrollSyncFrame(currentState)
 
   schedulePlayerResizeSync(currentState)
 }
@@ -3578,7 +3600,9 @@ function setupAspectObservers(currentState: BewlyWidescreenState) {
   currentState.resizeObserver.observe(currentState.sidebarDetails, { box: 'border-box' })
   const tablist = currentState.tabButtons.comment.parentElement
   if (tablist) currentState.resizeObserver.observe(tablist, { box: 'border-box' })
-  syncWidescreenLayout(currentState, true)
+  // applyNow 刚完成大规模 DOM 搬运与样式注入，先无回流写入宽高比，再在首帧 rAF 统一测量布局。
+  syncAspectRatioVars(currentState)
+  scheduleWidescreenLayoutSync(currentState, true)
 }
 
 function isSidebarEditableElement(element: Element) {
@@ -4221,10 +4245,57 @@ function expandDanmakuTab(currentState: BewlyWidescreenState) {
   }, 120)
 }
 
-function syncDescription(currentState: BewlyWidescreenState, force = false) {
+type DescriptionMeasurement =
+  | { kind: 'empty' }
+  | { kind: 'unchanged' }
+  | { kind: 'update'; layoutKey: string; hasContent: boolean; canExpand: boolean }
+
+function measureDescription(
+  currentState: BewlyWidescreenState,
+  force = false,
+): DescriptionMeasurement {
   const { descriptionSlot } = currentState
   const description = findFirst(selectors.description, descriptionSlot)
-  if (!description) {
+  if (!description) return { kind: 'empty' }
+
+  const basicDescription = description.querySelector<HTMLElement>('.basic-desc-info') || description
+  const subtitleList = description.querySelector<HTMLElement>('.subtitle-maker-list')
+  const descriptionText = basicDescription.textContent?.replace(/\s+/g, ' ').trim() || ''
+  const hasDescription =
+    !!descriptionText && !/^[-–—]+$/.test(descriptionText) && descriptionText !== '暂无简介'
+  const hasSubtitle = !!subtitleList?.childElementCount
+  const hasContent = hasDescription || hasSubtitle
+  const slotWidth = Math.round(descriptionSlot.clientWidth)
+  const layoutKey = `${descriptionText.length}:${hasSubtitle ? 1 : 0}:${currentState.descriptionExpanded ? 1 : 0}:${slotWidth}`
+  if (!force && currentState.lastDescriptionLayoutKey === layoutKey) return { kind: 'unchanged' }
+
+  let canExpand = false
+  if (hasContent) {
+    if (hasSubtitle) {
+      canExpand = true
+    } else {
+      if (
+        descriptionSlot.classList.contains('is-collapsed') ||
+        descriptionSlot.classList.contains('is-expanded')
+      ) {
+        descriptionSlot.classList.remove('is-collapsed', 'is-expanded')
+      }
+      const lineHeight = Number.parseFloat(getComputedStyle(basicDescription).lineHeight) || 20
+      canExpand = basicDescription.scrollHeight > lineHeight * 2 + 1
+    }
+  }
+
+  return { kind: 'update', layoutKey, hasContent, canExpand }
+}
+
+function applyDescriptionMeasurement(
+  currentState: BewlyWidescreenState,
+  measurement: DescriptionMeasurement,
+) {
+  const { descriptionSlot } = currentState
+  if (measurement.kind === 'unchanged') return
+
+  if (measurement.kind === 'empty') {
     currentState.lastDescriptionLayoutKey = undefined
     descriptionSlot.classList.add('is-empty')
     descriptionSlot
@@ -4233,7 +4304,9 @@ function syncDescription(currentState: BewlyWidescreenState, force = false) {
     return
   }
 
-  const basicDescription = description.querySelector<HTMLElement>('.basic-desc-info') || description
+  currentState.lastDescriptionLayoutKey = measurement.layoutKey
+  const { hasContent, canExpand } = measurement
+
   let toggleButton = descriptionSlot.querySelector<HTMLButtonElement>(
     '.bewly-widescreen-description-toggle',
   )
@@ -4258,28 +4331,6 @@ function syncDescription(currentState: BewlyWidescreenState, force = false) {
     }
   }
 
-  const subtitleList = description.querySelector<HTMLElement>('.subtitle-maker-list')
-  const descriptionText = basicDescription.textContent?.replace(/\s+/g, ' ').trim() || ''
-  const hasDescription =
-    !!descriptionText && !/^[-–—]+$/.test(descriptionText) && descriptionText !== '暂无简介'
-  const hasSubtitle = !!subtitleList?.childElementCount
-  const hasContent = hasDescription || hasSubtitle
-  const slotWidth = Math.round(descriptionSlot.clientWidth)
-  const layoutKey = `${descriptionText.length}:${hasSubtitle ? 1 : 0}:${currentState.descriptionExpanded ? 1 : 0}:${slotWidth}`
-  if (!force && currentState.lastDescriptionLayoutKey === layoutKey) return
-  currentState.lastDescriptionLayoutKey = layoutKey
-
-  let canExpand = false
-  if (hasContent) {
-    if (hasSubtitle) {
-      canExpand = true
-    } else {
-      descriptionSlot.classList.remove('is-collapsed', 'is-expanded')
-      const lineHeight = Number.parseFloat(getComputedStyle(basicDescription).lineHeight) || 20
-      canExpand = basicDescription.scrollHeight > lineHeight * 2 + 1
-    }
-  }
-
   if (!hasContent || !canExpand) currentState.descriptionExpanded = false
 
   descriptionSlot.classList.toggle('is-empty', !hasContent)
@@ -4295,6 +4346,10 @@ function syncDescription(currentState: BewlyWidescreenState, force = false) {
   )
   descriptionSlot.classList.toggle('is-collapsed', canExpand && !currentState.descriptionExpanded)
   descriptionSlot.classList.toggle('is-expanded', canExpand && currentState.descriptionExpanded)
+}
+
+function syncDescription(currentState: BewlyWidescreenState, force = false) {
+  applyDescriptionMeasurement(currentState, measureDescription(currentState, force))
 }
 
 function syncSidebarTitle(currentState: BewlyWidescreenState) {
@@ -4570,6 +4625,7 @@ function cleanupState(currentState: BewlyWidescreenState) {
   currentState.followMenuObserver?.disconnect()
   currentState.descriptionCleanup?.()
   clearLayoutSyncFrame(currentState)
+  clearSidebarScrollSyncFrame(currentState)
   clearPlayerResizeSync(currentState)
   clearSidebarRefreshTimer()
 
@@ -4690,7 +4746,8 @@ function applyNow(sidebarPosition: 'left' | 'right' = 'right') {
 
   moveNode(player, playerFrame, movedNodes)
   fillSidebar(nextState, true)
-  setActiveTab(playlistOverride ? 'playlist' : 'comment')
+  // setupAspectObservers 紧随其后统一批量同步侧栏布局与滚动状态，此处跳过同步读 scrollTop。
+  setActiveTab(playlistOverride ? 'playlist' : 'comment', true)
   setupAspectObservers(nextState)
   setupDomRefreshObserver(nextState)
   setupSidebarInteractionTracking(nextState)
@@ -4848,7 +4905,7 @@ export function refreshBewlyWidescreenForNavigation() {
   currentState.descriptionExpanded = false
   fillSidebar(currentState)
   updateAspectRatio()
-  syncSidebarScrollState(currentState)
+  scheduleSidebarScrollStateSync(currentState)
   return true
 }
 

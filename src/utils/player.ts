@@ -1027,25 +1027,33 @@ const PLAYER_ENDING_PANEL_SELECTOR = [
 ].join(',')
 
 export function isPlayerEndingPanelVisible(): boolean {
-  return Array.from(document.querySelectorAll<HTMLElement>(PLAYER_ENDING_PANEL_SELECTOR)).some(
-    (panel) => {
-      if (panel.classList.contains('bpx-state-hidden') || !panel.getClientRects().length)
-        return false
-      const style = getComputedStyle(panel)
-      return (
-        style.display !== 'none' && style.visibility !== 'hidden' && style.visibility !== 'collapse'
-      )
-    },
-  )
+  const panels = document.querySelectorAll<HTMLElement>(PLAYER_ENDING_PANEL_SELECTOR)
+  for (let i = 0; i < panels.length; i += 1) {
+    const panel = panels[i]
+    if (panel.hidden || panel.classList.contains('bpx-state-hidden')) continue
+    if (panel.style.display === 'none' || panel.style.visibility === 'hidden') continue
+    // B 站播完面板在播放中默认 display: block + visibility: hidden，先检查计算样式再调用 getClientRects，
+    // 避免播放期间每次检测都强制触发整页布局计算。
+    const style = getComputedStyle(panel)
+    if (
+      style.display === 'none' ||
+      style.visibility === 'hidden' ||
+      style.visibility === 'collapse'
+    ) {
+      continue
+    }
+    if (panel.getClientRects().length > 0) return true
+  }
+  return false
 }
 
 /** 播放器是否停在播完推荐页。此时不要再点全屏或搬宽屏，否则会把推荐页打回最后一帧。 */
 export function isPlayerShowingEndingRecommendation(): boolean {
   if (isPlayerShowingAdvertisement()) return false
 
-  if (isPlayerEndingPanelVisible()) return true
+  if (getVideoElement()?.ended) return true
 
-  return !!getVideoElement()?.ended
+  return isPlayerEndingPanelVisible()
 }
 
 /** 关闭 B 站原生的续播行为，让自定义播放独占视频结束后的切集。 */
