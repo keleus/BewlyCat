@@ -653,7 +653,7 @@ export interface Settings {
   followingFilterChargingVideos: boolean // 过滤充电专属视频
   followingFilterDynamicVideos: boolean // 过滤动态视频
   useFollowingNewLayout: boolean
-  followingUploaderSort: 'updated' | 'group'
+  followingUploaderSort: 'updated' | 'group' | 'groupAggregate'
   collectedSeasonPlayAllMode: CollectedSeasonPlayAllMode // 订阅合集「播放全部」起播：开头 / 最新 / 上次观看
 
   homePageTabVisibilityList: { page: HomeSubPage; visible: boolean }[]

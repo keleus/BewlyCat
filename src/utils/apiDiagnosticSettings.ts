@@ -63,7 +63,12 @@ export function getFollowingSettingsDiagnostics(): ApiErrorReportItems {
   const value = settings.value
 
   return {
-    UP列表展示: value.followingUploaderSort === 'group' ? '按分组' : '按更新时间',
+    UP列表展示:
+      value.followingUploaderSort === 'groupAggregate'
+        ? '按分组聚合'
+        : value.followingUploaderSort === 'group'
+          ? '按分组显示'
+          : '按更新时间',
     显示直播中: value.followingTabShowLivestreamingVideos,
     过滤充电专属视频: value.followingFilterChargingVideos,
     过滤动态视频: value.followingFilterDynamicVideos,

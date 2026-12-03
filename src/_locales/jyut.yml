@@ -208,7 +208,8 @@ settings:
       error: 音訊處理失敗，已經退返原聲。重新整理頁面之後可以再試。
   following_sort: 新版關注列表排序
   following_sort_updated: 按更新時間
-  following_sort_group: 按分組
+  following_sort_group: 按分組顯示
+  following_sort_group_aggregate: 按分組聚合
   title: 設定
   open_in_new_tab: 喺新分頁開啟設定
   menu_general: 一般
@@ -1586,8 +1587,16 @@ video_card:
   browsed: 開過
   visited_recently: 近一個月內睇過
 home:
-  following_display_flat: 不分組
-  following_display_grouped: 按分組
+  following_display_flat: 時間
+  following_display_grouped: 分組
+  following_display_group_aggregate: 聚合
+  following_group_member_count: '{count} 位 UP 主'
+  following_group_meta_with_updates: '{count} 位 · {unread} 更新'
+  following_group_empty_members: 呢個分組暫時冇關注嘅 UP 主
+  following_group_no_videos: 呢個分組暫時冇影片動態
+  following_group_no_recent_videos: 最近動態入面暫時搵唔到呢個分組嘅影片
+  following_group_no_more_recent_videos: 已經掃描近期動態，可以繼續載入更早內容
+  following_group_load_older: 繼續載入更早動態
   following_search_videos: '搜尋 {name} 嘅影片投稿'
   following_clear_video_search: 清空投稿搜尋
   following_no_search_results: 搵唔到符合嘅影片投稿

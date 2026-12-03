@@ -65,6 +65,7 @@ const followingUploaderSortOptions = computed<
 >(() => [
   { label: t('settings.following_sort_updated'), value: 'updated' },
   { label: t('settings.following_sort_group'), value: 'group' },
+  { label: t('settings.following_sort_group_aggregate'), value: 'groupAggregate' },
 ])
 
 const homeTabsPositionOptions = computed<{ label: string; value: TabsPosition }[]>(() => [
@@ -645,7 +646,7 @@ function handleToggleHomeTab(tab: Settings['homePageTabVisibilityList'][number],
           v-model="settings.followingUploaderSort"
           :aria-label="$t('settings.following_sort')"
           :options="followingUploaderSortOptions"
-          w="160px"
+          w="180px"
         />
       </SettingsItem>
       <SettingsItem

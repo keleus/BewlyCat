@@ -209,6 +209,7 @@ settings:
   following_sort: Uploader order in the new Following layout
   following_sort_updated: By update time
   following_sort_group: By group
+  following_sort_group_aggregate: Aggregate by group
   title: Settings
   open_in_new_tab: Open settings in a new tab
   menu_general: General
@@ -1644,8 +1645,16 @@ video_card:
   browsed: Opened
   visited_recently: Visited within the past month
 home:
-  following_display_flat: List
+  following_display_flat: Recent
   following_display_grouped: Groups
+  following_display_group_aggregate: Merged
+  following_group_member_count: '{count} uploaders'
+  following_group_meta_with_updates: '{count} · {unread} new'
+  following_group_empty_members: No uploaders in this group
+  following_group_no_videos: No video updates in this group
+  following_group_no_recent_videos: No recent videos found for this group
+  following_group_no_more_recent_videos: Scanned recent updates. Load older updates to keep searching.
+  following_group_load_older: Load older updates
   following_search_videos: 'Search videos by {name}'
   following_clear_video_search: Clear video search
   following_no_search_results: No matching video submissions

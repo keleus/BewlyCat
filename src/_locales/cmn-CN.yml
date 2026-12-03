@@ -208,7 +208,8 @@ settings:
       error: 音频处理失败，已回退到原声。刷新页面后可重试。
   following_sort: 新版关注列表排序
   following_sort_updated: 按更新时间
-  following_sort_group: 按分组
+  following_sort_group: 按分组显示
+  following_sort_group_aggregate: 按分组聚合
   title: 设置
   open_in_new_tab: 在新标签页打开设置
   menu_general: 通用
@@ -1571,8 +1572,16 @@ video_card:
   browsed: 已浏览
   visited_recently: 近一个月内浏览过
 home:
-  following_display_flat: 不分组
-  following_display_grouped: 按分组
+  following_display_flat: 时间
+  following_display_grouped: 分组
+  following_display_group_aggregate: 聚合
+  following_group_member_count: '{count} 位 UP 主'
+  following_group_meta_with_updates: '{count} 位 · {unread} 更新'
+  following_group_empty_members: 该分组暂无关注的 UP 主
+  following_group_no_videos: 该分组暂无视频动态
+  following_group_no_recent_videos: 最近动态中暂未找到该分组的视频
+  following_group_no_more_recent_videos: 已扫描近期动态，可继续加载更早内容
+  following_group_load_older: 继续加载更早动态
   following_search_videos: '搜索 {name} 的视频投稿'
   following_clear_video_search: 清空投稿搜索
   following_no_search_results: 未找到匹配的视频投稿

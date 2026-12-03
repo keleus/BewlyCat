@@ -367,7 +367,11 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
   }),
 
   ...createEntries(homeRoute, ['settings.following_sort'], {
-    keywordKeys: ['settings.following_sort_updated', 'settings.following_sort_group'],
+    keywordKeys: [
+      'settings.following_sort_updated',
+      'settings.following_sort_group',
+      'settings.following_sort_group_aggregate',
+    ],
   }),
   ...createEntries(homeRoute, [
     'settings.plugin.home',

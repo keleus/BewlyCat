@@ -3,9 +3,10 @@
  * Following Component - 正在关注页面
  *
  * ## 功能概述
- * 显示用户关注的UP主列表及其视频动态流。支持两种视图模式：
+ * 显示用户关注的UP主列表及其视频动态流。支持三种视图与侧栏模式：
  * 1. ALL视图：显示所有关注UP主的混合视频流
- * 2. 单UP主视图：显示特定UP主的视频动态，支持通过关键词搜索其视频投稿
+ * 2. 单UP主视图（按更新时间 / 按分组显示）：显示特定UP主的视频动态，支持通过关键词搜索其视频投稿
+ * 3. 分组聚合视图（按分组聚合）：直接选中关注分组查看组内全部UP主的聚合视频流（小分组按成员并发拉取归并，大分组基于全部动态流按 mid 过滤分页补齐）
  *
  * UP主列表优先使用页面已加载到的历史投稿时间排序，来源包括：
  * 1. ALL视图的关注动态流中实际加载到的视频时间
@@ -81,6 +82,29 @@ import emitter from '~/utils/mitt'
 import { resolveMomentAuthor } from '~/utils/momentAuthor'
 
 import { getHomeContentScrollTop, isWithinHomeContentStart } from '../homeScroll'
+import type {
+  FollowingVideoElement as VideoElement,
+  GroupAggregateState,
+  GroupAggregateStrategy,
+  SmallGroupMemberCursor,
+} from './followingGroupAggregate'
+import {
+  compareCandidatesDesc,
+  createGroupAggregateState,
+  createSmallGroupMemberCursor,
+  extractNonPinnedTailTs,
+  getMomentDedupKey,
+  LARGE_GROUP_MAX_PAGES_PER_LOAD,
+  LARGE_GROUP_TARGET_ITEMS_PER_LOAD,
+  runWithConcurrency,
+  shouldRefillSmallGroupCursor,
+  SMALL_GROUP_BATCH_SIZE,
+  SMALL_GROUP_MAX_EMPTY_PAGES_PER_MEMBER,
+  SMALL_GROUP_MAX_PAGES_PER_MEMBER_PER_LOAD,
+  SMALL_GROUP_MEMBER_THRESHOLD,
+  SMALL_GROUP_MIN_AUTO_LOAD_MORE_ITEMS,
+  SMALL_GROUP_REQUEST_CONCURRENCY,
+} from './followingGroupAggregate'
 import FollowingGroupMenu from './FollowingGroupMenu.vue'
 import FollowingUploaderMenu from './FollowingUploaderMenu.vue'
 
@@ -111,15 +135,31 @@ type UploaderRow =
     }
   | { key: string; type: 'uploader'; uploader: UploaderInfo }
 
-interface VideoElement {
-  uniqueId: string
-  bvid?: string
-  item?: MomentItem
-  liveItem?: FollowingLiveItem
-  authorList?: Author[]
-  displayData?: Video
-  isLive?: boolean
+interface AggregateGroupRow {
+  key: string
+  id: number
+  name: string
+  memberCount: number
+  unreadCount: number
 }
+
+const SIDEBAR_DISPLAY_MODES = [
+  {
+    value: 'updated',
+    labelKey: 'home.following_display_flat',
+    titleKey: 'settings.following_sort_updated',
+  },
+  {
+    value: 'group',
+    labelKey: 'home.following_display_grouped',
+    titleKey: 'settings.following_sort_group',
+  },
+  {
+    value: 'groupAggregate',
+    labelKey: 'home.following_display_group_aggregate',
+    titleKey: 'settings.following_sort_group_aggregate',
+  },
+] as const
 
 withDefaults(defineProps<Props>(), {
   gridLayout: 'adaptive',
@@ -137,6 +177,7 @@ const tabState = useHomeTabState({
   retainedFields: [
     'expandedGroupIds',
     'selectedUploader',
+    'selectedGroupId',
     'searchKeyword',
     'videoSearchInput',
     'videoSearchKeyword',
@@ -160,13 +201,29 @@ const groupsLoading = ref(false)
 const groupsRequestFailed = ref(false)
 const uploaderMenuRef = ref<InstanceType<typeof FollowingUploaderMenu>>()
 const groupMenuRef = ref<InstanceType<typeof FollowingGroupMenu>>()
-const selectedUploader = tabState.ref<number | null>('selectedUploader', null) // null means "All"
+const selectedUploader = tabState.ref<number | null>('selectedUploader', null) // null means "All" or Group Aggregate
+const selectedGroupId = tabState.ref<number | null>('selectedGroupId', null)
 const previousSelectedUploader = tabState.ref<number | null>('previousSelectedUploader', null)
 const selectionToken = ref<number>(0) // 用于防止竞态条件的令牌
 // 切回栏目时保持当前位置，只跳过这次进入加载的固定滚动；之后主动切换或刷新仍回到信息流起点。
 let preservedEntryToken: number | null = null
 const suppressUploaderAutoLoadMore = ref(false)
 const liveListLoaded = tabState.ref<boolean>('liveListLoaded', false) // 标记直播列表是否已加载（防止重复加载）
+const groupLoadMorePaused = ref<boolean>(false)
+const groupAggregateStrategy = ref<GroupAggregateStrategy>('empty')
+let groupAggregateState: GroupAggregateState = createGroupAggregateState()
+
+const isGroupMode = computed(
+  () =>
+    settings.value.followingUploaderSort === 'group' ||
+    settings.value.followingUploaderSort === 'groupAggregate',
+)
+const isGroupAggregateMode = computed(
+  () => settings.value.followingUploaderSort === 'groupAggregate',
+)
+const isAllViewSelected = computed(
+  () => selectedUploader.value === null && selectedGroupId.value === null,
+)
 
 // Provide selectedUploader to child components for preview loading control
 provide('moments-selected-uploader', selectedUploader)
@@ -211,7 +268,12 @@ const errorReportSource: ApiErrorReportSource = {
   getContext: () => ({
     关注页设置: getFollowingSettingsDiagnostics(),
     关注页状态: {
-      当前视图: selectedUploader.value === null ? '全部' : '单个UP主',
+      当前视图:
+        selectedUploader.value !== null
+          ? '单个UP主'
+          : selectedGroupId.value !== null
+            ? `分组聚合(${groupAggregateStrategy.value})`
+            : '全部',
       正在搜索投稿: Boolean(videoSearchKeyword.value),
       已加载视频: videoList.value.length,
       已加载UP主: uploaderList.value.length,
@@ -227,6 +289,39 @@ const errorReportSource: ApiErrorReportSource = {
 // 搜索结果已有内容时由下方分页区域提示失败并保留列表，网格不再显示第二个失败提示。
 const gridRequestFailed = computed(
   () => requestFailed.value && !(videoSearchKeyword.value && videoList.value.length > 0),
+)
+
+const gridEmptyDescription = computed(() => {
+  if (requestFailed.value) return undefined
+  if (videoSearchKeyword.value) return t('home.following_no_search_results')
+  if (selectedGroupId.value !== null) {
+    return groupAggregateStrategy.value === 'empty'
+      ? t('home.following_group_empty_members')
+      : t('home.following_group_no_videos')
+  }
+  return undefined
+})
+
+const showGroupPausedEmpty = computed(
+  () =>
+    selectedGroupId.value !== null &&
+    groupLoadMorePaused.value &&
+    !isLoading.value &&
+    !noMoreContent.value &&
+    !needToLoginFirst.value &&
+    !requestFailed.value &&
+    videoList.value.length === 0,
+)
+
+const showGroupPausedPagination = computed(
+  () =>
+    selectedGroupId.value !== null &&
+    groupLoadMorePaused.value &&
+    !isLoading.value &&
+    !noMoreContent.value &&
+    !needToLoginFirst.value &&
+    !requestFailed.value &&
+    videoList.value.length > 0,
 )
 
 function syncRefreshAvailability() {
@@ -391,6 +486,32 @@ const displayedUploaderList = computed(() => {
   return list
 })
 
+const groupedFollowingUploaders = computed(() => {
+  if (!followingGroupsLoaded.value) return []
+  return groupFollowingUploaders(uploaderList.value, followingGroups.value, (id) => {
+    if (id === 0) return t('home.following_default_group')
+    if (id === -10) return t('home.following_special_group')
+    return t('home.following_group_name', { id })
+  })
+})
+
+const aggregateGroupRows = computed<AggregateGroupRow[]>(() => {
+  if (!isGroupAggregateMode.value || !followingGroupsLoaded.value) return []
+  const keyword = searchKeyword.value.trim().toLowerCase()
+  return groupedFollowingUploaders.value
+    .filter((group) => !keyword || group.name.toLowerCase().includes(keyword))
+    .map((group) => ({
+      key: `agg-group-${group.tagid}`,
+      id: group.tagid,
+      name: group.name,
+      // 关注列表全量加载完毕后以本地实时成员数为准（立即反映移组/取关），加载中先用接口 count 兜底避免闪 0。
+      memberCount: followingListLoaded.value
+        ? group.uploaders.length
+        : Math.max(group.uploaders.length, group.count),
+      unreadCount: group.uploaders.filter((uploader) => uploader.hasUpdate).length,
+    }))
+})
+
 const uploaderRows = computed<UploaderRow[]>(() => {
   if (settings.value.followingUploaderSort !== 'group' || !followingGroupsLoaded.value) {
     return displayedUploaderList.value.map((uploader) => ({
@@ -401,14 +522,9 @@ const uploaderRows = computed<UploaderRow[]>(() => {
   }
 
   // 先保留完整的分组结构，再过滤成员，以区分空分组与没有搜索命中的分组。
-  const groups = groupFollowingUploaders(uploaderList.value, followingGroups.value, (id) => {
-    if (id === 0) return t('home.following_default_group')
-    if (id === -10) return t('home.following_special_group')
-    return t('home.following_group_name', { id })
-  })
   const keyword = searchKeyword.value.trim().toLowerCase()
   const searching = Boolean(keyword)
-  return groups.flatMap((group): UploaderRow[] => {
+  return groupedFollowingUploaders.value.flatMap((group): UploaderRow[] => {
     const members = searching
       ? group.uploaders.filter((uploader) => uploader.name.toLowerCase().includes(keyword))
       : group.uploaders
@@ -427,6 +543,13 @@ const uploaderRows = computed<UploaderRow[]>(() => {
       },
     ]
   })
+})
+
+const sidebarSearchEmpty = computed(() => {
+  if (!searchKeyword.value.trim()) return false
+  if (isGroupAggregateMode.value)
+    return followingGroupsLoaded.value && aggregateGroupRows.value.length === 0
+  return displayedUploaderList.value.length === 0
 })
 
 function toggleGroup(id: number) {
@@ -475,6 +598,7 @@ function handleGroupDeleted(id: number) {
         0,
       )
   }
+  if (selectedGroupId.value === id) selectUploader(null)
 }
 
 async function loadFollowingGroups(force = false) {
@@ -499,14 +623,32 @@ async function loadFollowingGroups(force = false) {
 
 watch(
   () => settings.value.followingUploaderSort,
-  (sort) => {
-    if (sort === 'group') void loadFollowingGroups(true)
+  (sort, prevSort) => {
+    if (sort === 'group' || sort === 'groupAggregate') void loadFollowingGroups(true)
+    if (!tabState.isCurrent()) return
+
+    // 在 UP 搜索与分组搜索两种模式间切换时清空搜索词，避免残留关键字导致侧栏空白。
+    if ((sort === 'groupAggregate') !== (prevSort === 'groupAggregate') && searchKeyword.value) {
+      searchKeyword.value = ''
+    }
+
+    if (sort === 'groupAggregate') {
+      if (selectedUploader.value !== null) selectUploader(null)
+    } else if (selectedGroupId.value !== null) {
+      if (sort === 'group' && !expandedGroupIds.value.includes(selectedGroupId.value)) {
+        expandedGroupIds.value = [...expandedGroupIds.value, selectedGroupId.value]
+      }
+      selectUploader(null)
+    }
   },
 )
 
-const gridKey = computed(
-  () => `following-grid-${selectedUploader.value ?? 'all'}-${videoSearchKeyword.value}`,
-)
+const gridKey = computed(() => {
+  if (selectedUploader.value !== null)
+    return `following-grid-up-${selectedUploader.value}-${videoSearchKeyword.value}`
+  if (selectedGroupId.value !== null) return `following-grid-group-${selectedGroupId.value}`
+  return 'following-grid-all'
+})
 
 // 获取当前用户信息以获取关注列表。返回 0 表示未登录，null 表示请求失败（如风控），二者需要不同的提示。
 async function getCurrentUserInfo(): Promise<number | null> {
@@ -551,118 +693,214 @@ function mapFollowingUploader(user: FollowingRelationUser): UploaderInfo {
   }
 }
 
-let followingListLoading = false
+let followingListLoadPromise: Promise<void> | null = null
 
 // 加载关注列表（独立API）- 渐进式加载所有关注的UP主
 async function loadFollowingList() {
-  if (!tabState.isCurrent() || followingListLoading || followingListLoaded.value) return
-  followingListLoading = true
-  console.log('[Following] Loading all following list...')
-  uploaderListRequestFailed.value = false
+  if (!tabState.isCurrent() || followingListLoaded.value) return
+  if (followingListLoadPromise) return followingListLoadPromise
 
-  try {
-    if (!currentUserMid.value) {
-      const mid = await getCurrentUserInfo()
-      if (!tabState.isCurrent()) return
-      if (mid === null) {
-        uploaderListRequestFailed.value = true
-        return
-      }
-      if (!mid) {
-        needToLoginFirst.value = true
-        return
-      }
-    }
+  let task: Promise<void> | undefined
+  task = (async () => {
+    console.log('[Following] Loading all following list...')
+    uploaderListRequestFailed.value = false
 
-    await uploaderLatestVideoTimesReady
-    if (!tabState.isCurrent()) return
-    const pageSize = 50
-    const flushBatchPages = 4
-    let hasMore = true
-    let pagesSinceFlush = 0
-    const recordedTimes = uploaderLatestVideoTimes.value
-    const existingMids = new Set(uploaderList.value.map((uploader) => uploader.mid))
-    const pendingUploaders: UploaderInfo[] = []
-
-    const flushPendingUploaders = () => {
-      if (pendingUploaders.length === 0) return
-      uploaderList.value = [...uploaderList.value, ...pendingUploaders]
-      pendingUploaders.length = 0
-      pagesSinceFlush = 0
-      updateUploaderStatus()
-    }
-
-    // 持续加载所有关注的UP主：首屏第 1 页立即可见，后续分批合并以减少全量拷贝、排序与重渲染。
-    while (hasMore && tabState.isCurrent()) {
-      console.log(`[Following] Loading following list page ${followingPage.value}...`)
-
-      const response: any = await api.user.getUserFollowings({
-        vmid: currentUserMid.value.toString(),
-        ps: pageSize,
-        pn: followingPage.value,
-      })
-      if (!tabState.isCurrent()) return
-
-      console.log(
-        `[Following] Following list page ${followingPage.value} response:`,
-        response.code,
-        'count:',
-        response.data?.list?.length,
-      )
-
-      if (response.code === -101) {
-        needToLoginFirst.value = true
-        return
-      }
-
-      if (response.code === 0 && response.data?.list) {
-        const followings = response.data.list as FollowingRelationUser[]
-
-        for (const user of followings) {
-          if (existingMids.has(user.mid) || changedUploaderMids.has(user.mid)) continue
-          existingMids.add(user.mid)
-          pendingUploaders.push(mapFollowingUploader(user))
+    try {
+      if (!currentUserMid.value) {
+        const mid = await getCurrentUserInfo()
+        if (!tabState.isCurrent()) return
+        if (mid === null) {
+          uploaderListRequestFailed.value = true
+          return
         }
-        pagesSinceFlush++
-
-        if (uploaderList.value.length === 0 || pagesSinceFlush >= flushBatchPages) {
-          flushPendingUploaders()
+        if (!mid) {
+          needToLoginFirst.value = true
+          return
         }
+      }
+
+      await uploaderLatestVideoTimesReady
+      if (!tabState.isCurrent()) return
+      const pageSize = 50
+      const flushBatchPages = 4
+      let hasMore = true
+      let pagesSinceFlush = 0
+      const recordedTimes = uploaderLatestVideoTimes.value
+      const existingMids = new Set(uploaderList.value.map((uploader) => uploader.mid))
+      const pendingUploaders: UploaderInfo[] = []
+
+      const flushPendingUploaders = () => {
+        if (pendingUploaders.length === 0) return
+        uploaderList.value = [...uploaderList.value, ...pendingUploaders]
+        pendingUploaders.length = 0
+        pagesSinceFlush = 0
+        updateUploaderStatus()
+      }
+
+      // 持续加载所有关注的UP主：首屏第 1 页立即可见，后续分批合并以减少全量拷贝、排序与重渲染。
+      while (hasMore && tabState.isCurrent()) {
+        console.log(`[Following] Loading following list page ${followingPage.value}...`)
+
+        const response: any = await api.user.getUserFollowings({
+          vmid: currentUserMid.value.toString(),
+          ps: pageSize,
+          pn: followingPage.value,
+        })
+        if (!tabState.isCurrent()) return
 
         console.log(
-          `[Following] Page ${followingPage.value} loaded. Current total:`,
-          uploaderList.value.length + pendingUploaders.length,
+          `[Following] Following list page ${followingPage.value} response:`,
+          response.code,
+          'count:',
+          response.data?.list?.length,
         )
 
-        // 检查是否还有更多
-        const total = response.data.total
-        if (followingPage.value * pageSize >= total || followings.length < pageSize) {
-          hasMore = false
-          followingListLoaded.value = true
-          flushPendingUploaders()
-          console.log('[Following] All followings loaded. Total:', uploaderList.value.length)
-        } else {
-          followingPage.value++
+        if (response.code === -101) {
+          needToLoginFirst.value = true
+          return
         }
-      } else {
-        hasMore = false
-        flushPendingUploaders()
-        uploaderListRequestFailed.value = true
-        console.log('[Following] API returned error code:', response.code)
+
+        if (response.code === 0 && response.data?.list) {
+          const followings = response.data.list as FollowingRelationUser[]
+
+          for (const user of followings) {
+            if (existingMids.has(user.mid) || changedUploaderMids.has(user.mid)) continue
+            existingMids.add(user.mid)
+            pendingUploaders.push(mapFollowingUploader(user))
+          }
+          pagesSinceFlush++
+
+          if (uploaderList.value.length === 0 || pagesSinceFlush >= flushBatchPages) {
+            flushPendingUploaders()
+          }
+
+          console.log(
+            `[Following] Page ${followingPage.value} loaded. Current total:`,
+            uploaderList.value.length + pendingUploaders.length,
+          )
+
+          // 检查是否还有更多
+          const total = response.data.total
+          if (followingPage.value * pageSize >= total || followings.length < pageSize) {
+            hasMore = false
+            followingListLoaded.value = true
+            flushPendingUploaders()
+            console.log('[Following] All followings loaded. Total:', uploaderList.value.length)
+          } else {
+            followingPage.value++
+          }
+        } else {
+          hasMore = false
+          flushPendingUploaders()
+          uploaderListRequestFailed.value = true
+          console.log('[Following] API returned error code:', response.code)
+        }
       }
-    }
 
-    flushPendingUploaders()
+      flushPendingUploaders()
 
-    if (uploaderList.value.length > 0) {
-      console.log('[Following] Successfully loaded', uploaderList.value.length, 'followings')
-      console.log('[Following] Loaded recorded uploader times:', Object.keys(recordedTimes).length)
+      if (uploaderList.value.length > 0) {
+        console.log('[Following] Successfully loaded', uploaderList.value.length, 'followings')
+        console.log(
+          '[Following] Loaded recorded uploader times:',
+          Object.keys(recordedTimes).length,
+        )
+      }
+    } catch (error) {
+      if (tabState.isCurrent()) uploaderListRequestFailed.value = true
+      console.error('[Following] Failed to load following list:', error)
+    } finally {
+      if (followingListLoadPromise === task) followingListLoadPromise = null
     }
-  } catch (error) {
-    if (tabState.isCurrent()) uploaderListRequestFailed.value = true
-    console.error('[Following] Failed to load following list:', error)
-  } finally {
-    followingListLoading = false
+  })()
+
+  followingListLoadPromise = task
+  return task
+}
+
+function extractMomentAuthors(item: MomentItem): Author[] {
+  const authors: Author[] = []
+  const archive = item.modules?.module_dynamic?.major?.archive
+  if ((archive?.stat as any)?.coop_num) {
+    ;(archive as any).coop_info?.forEach((coop: any) => {
+      authors.push({
+        name: coop.name,
+        authorFace: coop.face,
+        mid: coop.mid,
+      })
+    })
+  } else {
+    const resolvedAuthor = resolveMomentAuthor(item)
+    authors.push({
+      name: item.modules?.module_author?.name,
+      authorFace: item.modules?.module_author?.face,
+      mid: resolvedAuthor.userMid,
+      authorUrl: resolvedAuthor.url || undefined,
+    })
+  }
+  return authors
+}
+
+function applyObservedUploaderTimes(
+  observedTimes: Map<number, number>,
+  source: 'following-all' | 'following-selected',
+) {
+  if (observedTimes.size === 0) return
+
+  void recordUploaderLatestVideoTimes(
+    Array.from(observedTimes, ([mid, time]) => ({ mid, time })),
+    source,
+  )
+
+  // 批量读取一次已查看记录并用 Map 索引 UP 主，避免循环内反复 JSON.parse / localStorage 写入与 O(N) 扫描。
+  let updatedCount = 0
+  let markedAsViewedCount = 0
+  const viewed = getViewedUploaders()
+  let viewedChanged = false
+  const uploaderByMid = new Map<number, UploaderInfo>()
+  for (const uploader of uploaderList.value) uploaderByMid.set(uploader.mid, uploader)
+
+  observedTimes.forEach((time, mid) => {
+    const uploader = uploaderByMid.get(mid)
+    const lastViewedTime = viewed[mid] || 0
+
+    if (uploader) {
+      const knownPostTime = uploader.hasPostTime ? uploader.lastUpdateTime : 0
+
+      if (time > knownPostTime) {
+        uploader.lastUpdateTime = time
+        uploader.hasPostTime = true
+        updatedCount++
+      }
+
+      // 如果当前看到的时间等于或晚于已知的最新时间，批量记录为已查看
+      if (time >= uploader.lastUpdateTime && time > lastViewedTime) {
+        viewed[mid] = time
+        viewedChanged = true
+        uploader.hasUpdate = false
+        markedAsViewedCount++
+      } else {
+        // 即使不标记为已查看，也需要重新计算 hasUpdate
+        uploader.hasUpdate = calculateHasUpdate(uploader.lastUpdateTime, lastViewedTime)
+      }
+    } else if (time > lastViewedTime) {
+      // 关注列表并行加载尚未包含该 UP 时先落盘已查看时间，待该页载入后自动对齐红点状态。
+      viewed[mid] = time
+      viewedChanged = true
+      markedAsViewedCount++
+    }
+  })
+
+  if (viewedChanged) {
+    try {
+      localStorage.setItem(VIEWED_UPLOADERS_KEY, JSON.stringify(viewed))
+    } catch {
+      // 忽略存储配额等异常
+    }
+  }
+
+  if (updatedCount > 0 || markedAsViewedCount > 0) {
+    sortUploaderList(selectedUploader.value)
   }
 }
 
@@ -793,25 +1031,7 @@ async function loadAllViewVideos(maxPages: number = 3, token?: number) {
             return
           }
 
-          const authors: Author[] = []
-
-          if ((item.modules?.module_dynamic?.major?.archive?.stat as any)?.coop_num) {
-            ;(item.modules.module_dynamic.major.archive as any).coop_info?.forEach((coop: any) => {
-              authors.push({
-                name: coop.name,
-                authorFace: coop.face,
-                mid: coop.mid,
-              })
-            })
-          } else {
-            const resolvedAuthor = resolveMomentAuthor(item)
-            authors.push({
-              name: item.modules?.module_author?.name,
-              authorFace: item.modules?.module_author?.face,
-              mid: resolvedAuthor.userMid,
-              authorUrl: resolvedAuthor.url || undefined,
-            })
-          }
+          const authors = extractMomentAuthors(item)
 
           // 提取视频发布时间，更新UP主最新时间
           const pubTs = item.modules?.module_author?.pub_ts
@@ -860,70 +1080,8 @@ async function loadAllViewVideos(maxPages: number = 3, token?: number) {
       return
     }
 
-    // 记录从ALL视图中提取的最新投稿时间
-    void recordUploaderLatestVideoTimes(
-      Array.from(uploaderLatestTimes, ([mid, time]) => ({ mid, time })),
-      'following-all',
-    )
-
-    // 批量读取一次已查看记录并用 Map 索引 UP 主，避免循环内反复 JSON.parse / localStorage 写入与 O(N) 扫描。
-    let updatedCount = 0
-    let markedAsViewedCount = 0
-    if (uploaderLatestTimes.size > 0) {
-      const viewed = getViewedUploaders()
-      let viewedChanged = false
-      const uploaderByMid = new Map<number, UploaderInfo>()
-      for (const u of uploaderList.value) uploaderByMid.set(u.mid, u)
-
-      uploaderLatestTimes.forEach((time, mid) => {
-        const uploader = uploaderByMid.get(mid)
-        const lastViewedTime = viewed[mid] || 0
-
-        if (uploader) {
-          const knownPostTime = uploader.hasPostTime ? uploader.lastUpdateTime : 0
-
-          if (time > knownPostTime) {
-            uploader.lastUpdateTime = time
-            uploader.hasPostTime = true
-            updatedCount++
-          }
-
-          // 如果当前看到的时间等于或晚于已知的最新时间，批量记录为已查看
-          if (time >= uploader.lastUpdateTime && time > lastViewedTime) {
-            viewed[mid] = time
-            viewedChanged = true
-            uploader.hasUpdate = false
-            markedAsViewedCount++
-          } else {
-            // 即使不标记为已查看，也需要重新计算hasUpdate
-            uploader.hasUpdate = calculateHasUpdate(uploader.lastUpdateTime, lastViewedTime)
-          }
-        } else if (time > lastViewedTime) {
-          // 关注列表并行加载尚未包含该 UP 时先落盘已查看时间，待该页载入后自动对齐红点状态。
-          viewed[mid] = time
-          viewedChanged = true
-          markedAsViewedCount++
-        }
-      })
-
-      if (viewedChanged) {
-        try {
-          localStorage.setItem(VIEWED_UPLOADERS_KEY, JSON.stringify(viewed))
-        } catch {
-          // 忽略存储配额等异常
-        }
-      }
-    }
-
-    if (updatedCount > 0) {
-      console.log(`[Following] Updated ${updatedCount} uploader times from ALL view`)
-    }
-    if (markedAsViewedCount > 0) {
-      console.log(`[Following] Marked ${markedAsViewedCount} uploaders as viewed from ALL view`)
-    }
-    if (updatedCount > 0 || markedAsViewedCount > 0) {
-      sortUploaderList(selectedUploader.value)
-    }
+    // 记录并同步从 ALL 视图提取到的最新投稿时间与已读红点状态
+    applyObservedUploaderTimes(uploaderLatestTimes, 'following-all')
 
     // 如果一条视频都没加载到，设置 noMoreContent
     if (videoList.value.length === 0) {
@@ -940,6 +1098,428 @@ async function loadAllViewVideos(maxPages: number = 3, token?: number) {
       hasLoaded.value = true
       isLoading.value = false
       emit('afterLoading')
+    }
+  }
+}
+
+function recordGroupObservedVideoTime(
+  observedTimes: Map<number, number>,
+  memberMids: Set<number>,
+  videoTime: number,
+  mainMid?: number,
+  authors?: Author[],
+) {
+  const updateMid = (mid?: number) => {
+    if (!mid || !memberMids.has(mid)) return
+    const currentLatest = observedTimes.get(mid) || 0
+    if (videoTime > currentLatest) observedTimes.set(mid, videoTime)
+  }
+  updateMid(mainMid)
+  if (authors) {
+    for (const author of authors) updateMid(author.mid)
+  }
+}
+
+async function fetchSmallGroupMemberPage(
+  cursor: SmallGroupMemberCursor,
+  isFirstPage: boolean,
+  token: number,
+): Promise<'ok' | 'failed' | 'login_required' | 'aborted'> {
+  try {
+    const response: MomentResult = await api.moment.getUserMoments({
+      host_mid: cursor.mid.toString(),
+      offset: cursor.offset || undefined,
+      features: 'itemOpusStyle',
+    })
+
+    if (!tabState.isCurrent() || token !== selectionToken.value) return 'aborted'
+    if (response.code === -101) {
+      needToLoginFirst.value = true
+      return 'login_required'
+    }
+    if (response.code !== 0 || !response.data) {
+      cursor.failed = true
+      return 'failed'
+    }
+
+    const newOffset = response.data.offset
+    const items = response.data.items || []
+    const reachedEnd =
+      !response.data.has_more ||
+      !newOffset ||
+      newOffset === '0' ||
+      newOffset === cursor.offset ||
+      items.length === 0
+
+    const pageTailTs = extractNonPinnedTailTs(items, isFirstPage)
+    if (pageTailTs > 0) {
+      cursor.frontierTs =
+        cursor.frontierTs > 0 ? Math.min(cursor.frontierTs, pageTailTs) : pageTailTs
+    }
+
+    let addedCount = 0
+    for (const item of items) {
+      if (cursor.seenIds.has(item.id_str)) continue
+      const major = item.modules?.module_dynamic?.major
+      if (!major?.archive && !major?.ugc_season) continue
+      if (shouldFilterVideo(item)) continue
+
+      const authors = extractMomentAuthors(item)
+      const displayData = mapMomentItemToVideo(item, authors, cursor.mid)
+      if (!displayData) continue
+
+      const bvid = major.archive?.bvid || major.ugc_season?.bvid
+      const pubTs = Number(item.modules?.module_author?.pub_ts || 0)
+
+      cursor.seenIds.add(item.id_str)
+      cursor.buffer.push({
+        element: {
+          uniqueId: `following-group-${item.id_str}`,
+          bvid,
+          item,
+          authorList: authors,
+          displayData,
+        },
+        dedupKey: getMomentDedupKey(item, bvid),
+        pubTs,
+        idStr: item.id_str,
+      })
+      addedCount++
+    }
+
+    if (addedCount > 0) {
+      cursor.buffer.sort(compareCandidatesDesc)
+      cursor.consecutiveEmptyPages = 0
+    } else {
+      cursor.consecutiveEmptyPages++
+    }
+
+    if (reachedEnd || cursor.consecutiveEmptyPages >= SMALL_GROUP_MAX_EMPTY_PAGES_PER_MEMBER) {
+      cursor.hasMore = false
+    } else {
+      cursor.offset = newOffset
+    }
+
+    return 'ok'
+  } catch (error) {
+    if (!tabState.isCurrent() || token !== selectionToken.value) return 'aborted'
+    console.error(`[Following] Failed to load moments for group member ${cursor.mid}:`, error)
+    cursor.failed = true
+    return 'failed'
+  }
+}
+
+async function loadSmallGroupBatch(token: number, observedUploaderTimes: Map<number, number>) {
+  const state = groupAggregateState
+  const pagesFetchedThisLoad = new Map<number, number>()
+  let succeededRequests = 0
+  let failedRequests = 0
+  let loginRequired = false
+
+  const isAborted = () => !tabState.isCurrent() || token !== selectionToken.value || loginRequired
+
+  const refillCursors = async (targets: SmallGroupMemberCursor[]) => {
+    const eligible = targets.filter(
+      (cursor) =>
+        shouldRefillSmallGroupCursor(cursor) &&
+        (pagesFetchedThisLoad.get(cursor.mid) ?? 0) < SMALL_GROUP_MAX_PAGES_PER_MEMBER_PER_LOAD,
+    )
+    if (eligible.length === 0) return
+
+    await runWithConcurrency(
+      eligible,
+      SMALL_GROUP_REQUEST_CONCURRENCY,
+      async (cursor) => {
+        while (
+          !isAborted() &&
+          shouldRefillSmallGroupCursor(cursor) &&
+          (pagesFetchedThisLoad.get(cursor.mid) ?? 0) < SMALL_GROUP_MAX_PAGES_PER_MEMBER_PER_LOAD
+        ) {
+          const isFirstPage = cursor.offset === ''
+          pagesFetchedThisLoad.set(cursor.mid, (pagesFetchedThisLoad.get(cursor.mid) ?? 0) + 1)
+          const status = await fetchSmallGroupMemberPage(cursor, isFirstPage, token)
+          if (status === 'login_required') {
+            loginRequired = true
+            return
+          }
+          if (status === 'aborted') return
+          if (status === 'failed') {
+            failedRequests++
+            return
+          }
+          succeededRequests++
+        }
+      },
+      isAborted,
+    )
+  }
+
+  // 1. 先按受控并发补齐所有缓冲为空或队首落后于时间前沿的成员。
+  await refillCursors(state.cursors)
+  if (isAborted()) return
+
+  // 2. k 路归并：始终挑选队首发布时间最新的视频去重输出，保证跨页严格按时间倒序。
+  const batchItems: VideoElement[] = []
+  while (batchItems.length < SMALL_GROUP_BATCH_SIZE && !isAborted()) {
+    let bestCursor: SmallGroupMemberCursor | null = null
+    for (const cursor of state.cursors) {
+      // 队首落后于时间前沿（如首页旧置顶视频）且仍有未拉取页面时暂不输出，待后续翻页推进前沿后再按时间自然排出。
+      if (cursor.buffer.length === 0 || shouldRefillSmallGroupCursor(cursor)) continue
+      if (
+        bestCursor === null ||
+        compareCandidatesDesc(cursor.buffer[0], bestCursor.buffer[0]) < 0
+      ) {
+        bestCursor = cursor
+      }
+    }
+
+    if (!bestCursor) {
+      const canRefillMore = state.cursors.some(
+        (cursor) =>
+          shouldRefillSmallGroupCursor(cursor) &&
+          (pagesFetchedThisLoad.get(cursor.mid) ?? 0) < SMALL_GROUP_MAX_PAGES_PER_MEMBER_PER_LOAD,
+      )
+      if (!canRefillMore) break
+      await refillCursors(state.cursors)
+      continue
+    }
+
+    const candidate = bestCursor.buffer.shift()!
+    if (!state.seenKeys.has(candidate.dedupKey)) {
+      state.seenKeys.add(candidate.dedupKey)
+      batchItems.push(candidate.element)
+      if (candidate.pubTs > 0) {
+        recordGroupObservedVideoTime(
+          observedUploaderTimes,
+          state.memberMids,
+          candidate.pubTs * 1000,
+          bestCursor.mid,
+          candidate.element.authorList,
+        )
+      }
+    }
+
+    // 该成员被取空后若还有下一页，在挑选下一条前先按单次翻页预算补拉，防止后续页的新视频倒挂。
+    if (
+      batchItems.length < SMALL_GROUP_BATCH_SIZE &&
+      shouldRefillSmallGroupCursor(bestCursor) &&
+      (pagesFetchedThisLoad.get(bestCursor.mid) ?? 0) < SMALL_GROUP_MAX_PAGES_PER_MEMBER_PER_LOAD
+    ) {
+      await refillCursors([bestCursor])
+    }
+  }
+
+  if (isAborted()) return
+
+  if (batchItems.length > 0) {
+    videoList.value = [...videoList.value, ...batchItems]
+  }
+
+  const allExhausted = state.cursors.every(
+    (cursor) => cursor.buffer.length === 0 && (!cursor.hasMore || cursor.failed),
+  )
+
+  if (failedRequests > 0 && succeededRequests === 0 && batchItems.length === 0) {
+    requestFailed.value = true
+    if (videoList.value.length === 0) noMoreContent.value = true
+  } else if (allExhausted) {
+    noMoreContent.value = true
+  } else if (batchItems.length < SMALL_GROUP_MIN_AUTO_LOAD_MORE_ITEMS) {
+    // 产出稀疏且达到本轮单成员翻页上限时暂停自动加载，改由用户手动继续翻页。
+    groupLoadMorePaused.value = true
+  }
+}
+
+async function loadLargeGroupBatch(token: number, observedUploaderTimes: Map<number, number>) {
+  const state = groupAggregateState
+  let tempOffset = state.allFeedOffset || undefined
+  let fetchedPages = 0
+  let addedCount = 0
+  let reachedEnd = false
+
+  while (
+    addedCount < LARGE_GROUP_TARGET_ITEMS_PER_LOAD &&
+    fetchedPages < LARGE_GROUP_MAX_PAGES_PER_LOAD &&
+    tabState.isCurrent()
+  ) {
+    fetchedPages++
+    const response: MomentResult = await api.moment.getMoments({
+      type: 'video',
+      offset: tempOffset,
+      update_baseline: state.allFeedUpdateBaseline || undefined,
+    })
+
+    if (!tabState.isCurrent() || token !== selectionToken.value) return
+
+    if (response.code === -101) {
+      needToLoginFirst.value = true
+      return
+    }
+
+    if (response.code !== 0 || !response.data) {
+      requestFailed.value = true
+      if (videoList.value.length === 0) noMoreContent.value = true
+      return
+    }
+
+    const newOffset = response.data.offset
+    state.allFeedUpdateBaseline = response.data.update_baseline || ''
+    const items = response.data.items || []
+    reachedEnd =
+      !response.data.has_more ||
+      !newOffset ||
+      newOffset === '0' ||
+      newOffset === tempOffset ||
+      items.length === 0
+
+    const pageItems: VideoElement[] = []
+    for (const item of items) {
+      if (shouldFilterVideo(item)) continue
+
+      const authors = extractMomentAuthors(item)
+      const mainMid = item.modules?.module_author?.mid
+      const belongsToGroup =
+        (mainMid !== undefined && state.memberMids.has(mainMid)) ||
+        authors.some((author) => author.mid !== undefined && state.memberMids.has(author.mid))
+      if (!belongsToGroup) continue
+
+      const major = item.modules?.module_dynamic?.major
+      const bvid = major?.archive?.bvid || major?.ugc_season?.bvid
+      const dedupKey = getMomentDedupKey(item, bvid)
+      if (state.seenKeys.has(dedupKey)) continue
+
+      const displayData = mapMomentItemToVideo(item, authors)
+      if (!displayData) continue
+
+      const pubTs = Number(item.modules?.module_author?.pub_ts || 0)
+      if (pubTs > 0) {
+        recordGroupObservedVideoTime(
+          observedUploaderTimes,
+          state.memberMids,
+          pubTs * 1000,
+          mainMid,
+          authors,
+        )
+      }
+
+      state.seenKeys.add(dedupKey)
+      pageItems.push({
+        uniqueId: `following-group-${item.id_str}`,
+        bvid,
+        item,
+        authorList: authors,
+        displayData,
+      })
+    }
+
+    if (pageItems.length > 0) {
+      videoList.value = [...videoList.value, ...pageItems]
+      addedCount += pageItems.length
+    }
+
+    if (reachedEnd) {
+      noMoreContent.value = true
+      break
+    }
+
+    tempOffset = newOffset
+    state.allFeedOffset = newOffset
+  }
+
+  if (!tabState.isCurrent() || token !== selectionToken.value) return
+
+  if (!reachedEnd && addedCount < LARGE_GROUP_TARGET_ITEMS_PER_LOAD) {
+    // 连续翻页达到上限后暂停自动加载，防止低活跃大分组触底死循环，同时允许用户手动继续加载更早动态。
+    groupLoadMorePaused.value = true
+  }
+}
+
+// 加载分组聚合视频流：小分组按成员并发拉取归并，大分组基于全部动态流按 mid 过滤分页补齐
+async function loadGroupAggregateVideos(groupId: number, token: number, isInitial: boolean) {
+  if (!tabState.isCurrent() || token !== selectionToken.value) return
+  emit('beforeLoading')
+  isLoading.value = true
+  requestFailed.value = false
+  groupLoadMorePaused.value = false
+  const pinScrollToStart = isInitial && videoList.value.length === 0
+  const observedUploaderTimes = new Map<number, number>()
+
+  try {
+    if (isInitial) {
+      // 依赖完整关注列表确定分组成员（含特别关注与默认分组）；若列表仍在渐进拉取则先等待完成。
+      if (!followingListLoaded.value) {
+        await loadFollowingList()
+        if (!tabState.isCurrent() || token !== selectionToken.value) return
+        if (needToLoginFirst.value) return
+        if (!followingListLoaded.value) {
+          requestFailed.value = true
+          noMoreContent.value = true
+          return
+        }
+      }
+
+      const members = uploaderList.value.filter((uploader) => uploader.groupIds.includes(groupId))
+      const memberMids = new Set(members.map((uploader) => uploader.mid))
+      groupAggregateState = createGroupAggregateState()
+      groupAggregateState.groupId = groupId
+      groupAggregateState.memberMids = memberMids
+
+      if (members.length === 0) {
+        groupAggregateState.strategy = 'empty'
+        groupAggregateStrategy.value = 'empty'
+        noMoreContent.value = true
+        return
+      }
+
+      if (members.length <= SMALL_GROUP_MEMBER_THRESHOLD) {
+        groupAggregateState.strategy = 'small'
+        groupAggregateStrategy.value = 'small'
+        groupAggregateState.cursors = members.map((member) =>
+          createSmallGroupMemberCursor(member.mid),
+        )
+      } else {
+        groupAggregateState.strategy = 'large'
+        groupAggregateStrategy.value = 'large'
+      }
+
+      if (!liveListLoaded.value && settings.value.followingTabShowLivestreamingVideos) {
+        const liveItems = await loadFollowingLiveList()
+        if (!tabState.isCurrent() || token !== selectionToken.value) return
+        const groupLiveItems = liveItems.filter(
+          (item) => item.liveItem && memberMids.has(item.liveItem.uid),
+        )
+        if (groupLiveItems.length > 0) {
+          videoList.value = [...groupLiveItems, ...videoList.value]
+        }
+        liveListLoaded.value = true
+      }
+    }
+
+    if (groupAggregateState.groupId !== groupId) return
+
+    if (groupAggregateState.strategy === 'empty') {
+      noMoreContent.value = true
+    } else if (groupAggregateState.strategy === 'small') {
+      await loadSmallGroupBatch(token, observedUploaderTimes)
+    } else {
+      await loadLargeGroupBatch(token, observedUploaderTimes)
+    }
+
+    if (!tabState.isCurrent() || token !== selectionToken.value) return
+
+    applyObservedUploaderTimes(observedUploaderTimes, 'following-selected')
+    if (pinScrollToStart) pinFeedScrollToStart()
+  } catch (error) {
+    if (!tabState.isCurrent() || token !== selectionToken.value) return
+    console.error(`[Following] Failed to load group ${groupId} aggregate videos:`, error)
+    requestFailed.value = true
+    if (videoList.value.length === 0) noMoreContent.value = true
+  } finally {
+    if (tabState.isCurrent() && token === selectionToken.value) {
+      hasLoaded.value = true
+      isLoading.value = false
+      emit('afterLoading')
+      if (pinScrollToStart) pinFeedScrollToStart()
     }
   }
 }
@@ -1245,6 +1825,49 @@ function loadMoreSearchVideos() {
   void loadUserVideoSearch(selectedUploader.value, selectionToken.value)
 }
 
+function loadMoreGroupAggregateVideos() {
+  if (
+    selectedGroupId.value === null ||
+    isLoading.value ||
+    noMoreContent.value ||
+    needToLoginFirst.value
+  )
+    return
+  void loadGroupAggregateVideos(selectedGroupId.value, selectionToken.value, false)
+}
+
+function selectGroup(groupId: number) {
+  if (!tabState.isCurrent()) return
+  hasLoaded.value = false
+  console.log('[Following] Selecting group aggregate:', groupId)
+
+  const currentToken = ++selectionToken.value
+  pinFeedScrollToStart()
+
+  if (previousSelectedUploader.value !== null) {
+    sortUploaderList(null)
+  }
+
+  selectedUploader.value = null
+  previousSelectedUploader.value = null
+  selectedGroupId.value = groupId
+  suppressUploaderAutoLoadMore.value = false
+
+  videoList.value = []
+  noMoreContent.value = false
+  needToLoginFirst.value = false
+  requestFailed.value = false
+  liveListLoaded.value = false
+  groupLoadMorePaused.value = false
+  groupAggregateStrategy.value = 'empty'
+  groupAggregateState = createGroupAggregateState()
+  videoSearchInput.value = ''
+  videoSearchKeyword.value = ''
+  userVideosPage.value = 1
+
+  void loadGroupAggregateVideos(groupId, currentToken, true)
+}
+
 // 切换UP主
 function selectUploader(mid: number | null) {
   if (!tabState.isCurrent()) return
@@ -1261,6 +1884,11 @@ function selectUploader(mid: number | null) {
   videoList.value = []
   noMoreContent.value = false
   needToLoginFirst.value = false
+  requestFailed.value = false
+  selectedGroupId.value = null
+  groupLoadMorePaused.value = false
+  groupAggregateStrategy.value = 'empty'
+  groupAggregateState = createGroupAggregateState()
   videoSearchInput.value = ''
   videoSearchKeyword.value = ''
   userVideosPage.value = 1
@@ -1496,14 +2124,17 @@ async function handleLoadMore() {
   if (isLoading.value || noMoreContent.value) return
   if (videoSearchKeyword.value && (requestFailed.value || needToLoginFirst.value)) return
   if (suppressUploaderAutoLoadMore.value && selectedUploader.value !== null) return
+  if (selectedGroupId.value !== null && (groupLoadMorePaused.value || requestFailed.value)) return
 
   console.log('[Following] Loading more...')
 
-  if (selectedUploader.value === null) {
+  if (selectedUploader.value !== null) {
+    await loadSelectedUploaderVideos(selectedUploader.value, 1, selectionToken.value)
+  } else if (selectedGroupId.value !== null) {
+    await loadGroupAggregateVideos(selectedGroupId.value, selectionToken.value, false)
+  } else {
     // ALL视图：继续加载视频
     await loadAllViewVideos(1, selectionToken.value)
-  } else {
-    await loadSelectedUploaderVideos(selectedUploader.value, 1, selectionToken.value)
   }
 }
 
@@ -1516,8 +2147,9 @@ function initData() {
   // 生成新的令牌，确保旧的加载请求被取消
   const token = ++selectionToken.value
 
-  // 保存当前选中的UP主
+  // 保存当前选中的UP主或分组
   const currentSelectedUploader = selectedUploader.value
+  const currentSelectedGroupId = selectedGroupId.value
 
   videoList.value = []
   allViewOffset.value = ''
@@ -1528,13 +2160,21 @@ function initData() {
   needToLoginFirst.value = false
   requestFailed.value = false
   liveListLoaded.value = false // 重置直播加载标志
+  groupLoadMorePaused.value = false
+  groupAggregateStrategy.value = 'empty'
+  groupAggregateState = createGroupAggregateState()
 
   // 如果当前已经选中了某个UP主，刷新该UP主的动态
   if (currentSelectedUploader !== null) {
     console.log('[Following] Refreshing moments for UP', currentSelectedUploader)
     suppressUploaderAutoLoadMore.value = true
     pinFeedScrollToStart()
-    loadSelectedUploaderVideos(currentSelectedUploader, 3, selectionToken.value)
+    loadSelectedUploaderVideos(currentSelectedUploader, 3, token)
+  } else if (currentSelectedGroupId !== null) {
+    console.log('[Following] Refreshing aggregate feed for group', currentSelectedGroupId)
+    suppressUploaderAutoLoadMore.value = false
+    pinFeedScrollToStart()
+    void loadGroupAggregateVideos(currentSelectedGroupId, token, true)
   } else {
     // 关注列表与全部动态流并行拉取，避免多页关注接口串行阻塞首屏视频展示。
     if (!followingListLoaded.value) {
@@ -1551,13 +2191,24 @@ function jumpToLoginPage() {
 onMounted(() => {
   emitter.on(OVERLAY_SCROLL_BAR_SCROLL, handleFeedScroll)
   if (!tabState.isCurrent()) return
-  if (settings.value.followingUploaderSort === 'group') void loadFollowingGroups(true)
+  if (isGroupMode.value) void loadFollowingGroups(true)
+  // 若设置在外侧切换，恢复页签时对齐选中状态与当前侧栏模式。
+  if (isGroupAggregateMode.value && selectedUploader.value !== null) {
+    selectedUploader.value = null
+  } else if (!isGroupAggregateMode.value && selectedGroupId.value !== null) {
+    selectedGroupId.value = null
+  }
+  if (selectedUploader.value === null) {
+    previousSelectedUploader.value = null
+    videoSearchInput.value = ''
+    videoSearchKeyword.value = ''
+  }
   isRefreshContextActive.value = true
   syncRefreshAvailability()
   initPageAction()
-  // A restored UP selection still needs a fresh sidebar. The All view loads
+  // A restored UP or group selection still needs a fresh sidebar. The All view loads
   // the sidebar inside initData before requesting its feed.
-  if (selectedUploader.value !== null) void loadFollowingList()
+  if (selectedUploader.value !== null || selectedGroupId.value !== null) void loadFollowingList()
   if (tabState.preserveScrollOnEntry) preservedEntryToken = selectionToken.value + 1
   initData()
 })
@@ -1607,20 +2258,17 @@ function getItemKey(item: VideoElement) {
             :active-key="settings.followingUploaderSort"
           />
           <button
-            v-for="mode in ['updated', 'group'] as const"
-            :key="mode"
+            v-for="mode in SIDEBAR_DISPLAY_MODES"
+            :key="mode.value"
             type="button"
             class="bew-segment-control__item"
             data-segment-item
-            :data-active="settings.followingUploaderSort === mode ? 'true' : undefined"
-            :aria-pressed="settings.followingUploaderSort === mode"
-            @click="settings.followingUploaderSort = mode"
+            :data-active="settings.followingUploaderSort === mode.value ? 'true' : undefined"
+            :aria-pressed="settings.followingUploaderSort === mode.value"
+            :title="$t(mode.titleKey)"
+            @click="settings.followingUploaderSort = mode.value"
           >
-            {{
-              $t(
-                mode === 'group' ? 'home.following_display_grouped' : 'home.following_display_flat',
-              )
-            }}
+            <span class="following-display-toggle__label">{{ $t(mode.labelKey) }}</span>
           </button>
         </div>
         <!-- Search Box -->
@@ -1634,9 +2282,7 @@ function getItemKey(item: VideoElement) {
         </div>
 
         <div
-          v-if="
-            settings.followingUploaderSort === 'group' && (groupsLoading || groupsRequestFailed)
-          "
+          v-if="isGroupMode && (groupsLoading || groupsRequestFailed)"
           class="group-status"
           aria-live="polite"
         >
@@ -1681,8 +2327,8 @@ function getItemKey(item: VideoElement) {
             <button
               type="button"
               class="uploader-button bew-page-nav-item"
-              :aria-pressed="selectedUploader === null"
-              :data-active="selectedUploader === null"
+              :aria-pressed="isAllViewSelected"
+              :data-active="isAllViewSelected"
               flex="~ items-center gap-3"
               @click="selectUploader(null)"
             >
@@ -1707,62 +2353,38 @@ function getItemKey(item: VideoElement) {
             </button>
           </li>
 
-          <!-- 分组标题和成员随搜索框下方的列表整体滚动。 -->
-          <li
-            v-for="row in uploaderRows"
-            :key="row.key"
-            :class="{ 'uploader-group': row.type === 'group' }"
-          >
-            <button
-              v-if="row.type === 'group'"
-              type="button"
-              class="uploader-group-heading"
-              aria-haspopup="menu"
-              :aria-expanded="row.expanded"
-              :disabled="Boolean(searchKeyword.trim())"
-              :title="row.name"
-              @click="toggleGroup(row.id)"
-              @contextmenu.prevent.stop="groupMenuRef?.open($event, row.id, row.name)"
-            >
-              <span
-                :class="row.expanded ? 'i-mingcute:down-line' : 'i-mingcute:right-line'"
-                aria-hidden="true"
-              />
-              <span class="group-name">{{ row.name }}</span>
-              <span class="group-count">{{ row.count }}</span>
-            </button>
-            <ul
-              v-if="row.type === 'uploader' || row.expanded"
-              :class="{ 'group-members': row.type === 'group' }"
-              :aria-label="row.type === 'group' ? row.name : undefined"
-            >
-              <li
-                v-for="uploader in row.type === 'group' ? row.members : [row.uploader]"
-                :key="uploader.mid"
-              >
+          <!-- 按分组聚合模式：直接选择分组查看组内全部 UP 主视频流 -->
+          <template v-if="isGroupAggregateMode">
+            <template v-if="followingGroupsLoaded">
+              <li v-for="group in aggregateGroupRows" :key="group.key">
                 <button
                   type="button"
                   class="uploader-button bew-page-nav-item"
                   aria-haspopup="menu"
-                  :aria-pressed="selectedUploader === uploader.mid"
-                  :data-active="selectedUploader === uploader.mid"
+                  :aria-pressed="selectedGroupId === group.id"
+                  :data-active="selectedGroupId === group.id"
+                  :title="group.name"
                   flex="~ items-center gap-3"
-                  @click="selectUploader(uploader.mid)"
-                  @contextmenu.prevent.stop="uploaderMenuRef?.open($event, uploader)"
+                  @click="selectGroup(group.id)"
+                  @contextmenu.prevent.stop="groupMenuRef?.open($event, group.id, group.name)"
                 >
-                  <div pos="relative" shrink-0>
-                    <img
-                      :src="`${uploader.face}@50w_50h`"
-                      w-30px
-                      h-30px
-                      rounded-full
-                      object-cover
-                      loading="lazy"
-                      alt="Avatar"
-                    />
-                    <!-- Red dot for new updates -->
+                  <div
+                    pos="relative"
+                    w-30px
+                    h-30px
+                    rounded-full
+                    bg="$bew-fill-2"
+                    flex="~ items-center justify-center"
+                    shrink-0
+                  >
                     <div
-                      v-if="uploader.hasUpdate"
+                      :class="
+                        group.id === -10 ? 'i-mingcute:star-fill' : 'i-mingcute:folder-2-line'
+                      "
+                      text-lg
+                    />
+                    <div
+                      v-if="group.unreadCount > 0"
                       pos="absolute top-0 right-0"
                       w-8px
                       h-8px
@@ -1771,19 +2393,105 @@ function getItemKey(item: VideoElement) {
                       border="2 $bew-elevated"
                     />
                   </div>
-                  <div flex-1 overflow-hidden>
+                  <div class="all-uploader-labels" flex-1 overflow-hidden>
                     <div font-medium truncate>
-                      {{ uploader.name }}
+                      {{ group.name }}
                     </div>
-                    <div class="secondary-text">
-                      {{ calcTimeSince(uploader.lastUpdateTime) }}
+                    <div class="secondary-text truncate">
+                      {{
+                        group.unreadCount > 0
+                          ? $t('home.following_group_meta_with_updates', {
+                              count: group.memberCount,
+                              unread: group.unreadCount,
+                            })
+                          : $t('home.following_group_member_count', { count: group.memberCount })
+                      }}
                     </div>
                   </div>
                 </button>
               </li>
-            </ul>
-          </li>
-          <li v-if="settings.followingUploaderSort === 'group'" key="create-group">
+            </template>
+          </template>
+
+          <!-- 按更新时间 / 按分组显示模式：分组标题和成员随搜索框下方的列表整体滚动。 -->
+          <template v-else>
+            <li
+              v-for="row in uploaderRows"
+              :key="row.key"
+              :class="{ 'uploader-group': row.type === 'group' }"
+            >
+              <button
+                v-if="row.type === 'group'"
+                type="button"
+                class="uploader-group-heading"
+                aria-haspopup="menu"
+                :aria-expanded="row.expanded"
+                :disabled="Boolean(searchKeyword.trim())"
+                :title="row.name"
+                @click="toggleGroup(row.id)"
+                @contextmenu.prevent.stop="groupMenuRef?.open($event, row.id, row.name)"
+              >
+                <span
+                  :class="row.expanded ? 'i-mingcute:down-line' : 'i-mingcute:right-line'"
+                  aria-hidden="true"
+                />
+                <span class="group-name">{{ row.name }}</span>
+                <span class="group-count">{{ row.count }}</span>
+              </button>
+              <ul
+                v-if="row.type === 'uploader' || row.expanded"
+                :class="{ 'group-members': row.type === 'group' }"
+                :aria-label="row.type === 'group' ? row.name : undefined"
+              >
+                <li
+                  v-for="uploader in row.type === 'group' ? row.members : [row.uploader]"
+                  :key="uploader.mid"
+                >
+                  <button
+                    type="button"
+                    class="uploader-button bew-page-nav-item"
+                    aria-haspopup="menu"
+                    :aria-pressed="selectedUploader === uploader.mid"
+                    :data-active="selectedUploader === uploader.mid"
+                    flex="~ items-center gap-3"
+                    @click="selectUploader(uploader.mid)"
+                    @contextmenu.prevent.stop="uploaderMenuRef?.open($event, uploader)"
+                  >
+                    <div pos="relative" shrink-0>
+                      <img
+                        :src="`${uploader.face}@50w_50h`"
+                        w-30px
+                        h-30px
+                        rounded-full
+                        object-cover
+                        loading="lazy"
+                        alt="Avatar"
+                      />
+                      <!-- Red dot for new updates -->
+                      <div
+                        v-if="uploader.hasUpdate"
+                        pos="absolute top-0 right-0"
+                        w-8px
+                        h-8px
+                        rounded-full
+                        bg="red-500"
+                        border="2 $bew-elevated"
+                      />
+                    </div>
+                    <div flex-1 overflow-hidden>
+                      <div font-medium truncate>
+                        {{ uploader.name }}
+                      </div>
+                      <div class="secondary-text">
+                        {{ calcTimeSince(uploader.lastUpdateTime) }}
+                      </div>
+                    </div>
+                  </button>
+                </li>
+              </ul>
+            </li>
+          </template>
+          <li v-if="isGroupMode" key="create-group">
             <button
               type="button"
               class="uploader-group-heading create-group-button"
@@ -1795,11 +2503,7 @@ function getItemKey(item: VideoElement) {
             </button>
           </li>
         </ul>
-        <p
-          v-if="searchKeyword.trim() && displayedUploaderList.length === 0"
-          class="group-status"
-          role="status"
-        >
+        <p v-if="sidebarSearchEmpty" class="group-status" role="status">
           {{ $t('common.no_data') }}
         </p>
       </div>
@@ -1855,9 +2559,7 @@ function getItemKey(item: VideoElement) {
             : undefined
         "
         :error-report-source="errorReportSource"
-        :empty-description="
-          videoSearchKeyword && !requestFailed ? $t('home.following_no_search_results') : undefined
-        "
+        :empty-description="gridEmptyDescription"
         :show-loading-more-skeleton="selectedUploader === null"
         :transform-item="transformVideoItem"
         :get-item-key="getItemKey"
@@ -1868,6 +2570,30 @@ function getItemKey(item: VideoElement) {
         @login="jumpToLoginPage"
         @load-more="handleLoadMore"
       />
+      <Empty
+        v-if="showGroupPausedEmpty"
+        mt-6
+        :description="$t('home.following_group_no_recent_videos')"
+      >
+        <div class="video-search-actions">
+          <Button type="primary" @click="loadMoreGroupAggregateVideos">
+            {{ $t('home.following_group_load_older') }}
+          </Button>
+          <Button type="secondary" @click="initData">
+            {{ $t('common.operation.refresh') }}
+          </Button>
+        </div>
+      </Empty>
+      <div v-if="showGroupPausedPagination" class="video-search-pagination">
+        <p role="status">
+          {{ $t('home.following_group_no_more_recent_videos') }}
+        </p>
+        <div class="video-search-actions">
+          <Button type="secondary" @click="loadMoreGroupAggregateVideos">
+            {{ $t('home.following_group_load_older') }}
+          </Button>
+        </div>
+      </div>
       <div
         v-if="videoSearchKeyword && !noMoreContent && !needToLoginFirst && !isLoading"
         class="video-search-pagination"
@@ -1993,7 +2719,14 @@ function getItemKey(item: VideoElement) {
     flex: 1;
     min-width: 0;
     padding-inline: var(--bew-space-1);
+    white-space: nowrap;
   }
+}
+
+.following-display-toggle__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .uploader-list {
