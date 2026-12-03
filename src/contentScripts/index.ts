@@ -35,6 +35,8 @@ import {
   exitBewlyWidescreen,
   isBewlyWidescreenActive,
   isBewlyWidescreenEngaged,
+  isBewlyWidescreenLoading,
+  isBewlyWidescreenReadyForLayout,
   isUserNativeLayoutModeClick,
   prepareBewlyWidescreenLoading,
   refreshBewlyWidescreenForNavigation,
@@ -474,7 +476,12 @@ if (isElectronEnv) {
   let nativeVideoHeaderStableSince = 0
   let nativeVideoHeaderObserved = false
   let nativeVideoHeaderReplacementObserved = false
+  let nativeVideoHeaderSettled = false
   let nativeVideoHeaderReadyDeadline: number | undefined
+  let nativeVideoHeaderObserver: MutationObserver | null = null
+  let nativeVideoHeaderObservedTarget: Node | null = null
+  let nativeVideoHeaderObservedSubtree = false
+  let nativeVideoHeaderObserverTimeout: ReturnType<typeof setTimeout> | undefined
   const pendingNativeVideoHeaderTasks = new Map<() => void, number | undefined>()
   let nativeVideoHeaderTaskTimer: ReturnType<typeof setTimeout> | undefined
   let nativeVideoHeaderTasksPaused = false
@@ -593,11 +600,22 @@ if (isElectronEnv) {
 
   window.addEventListener(BEWLY_MOUNTED, () => {
     // 根据设置应用默认播放器模式
-    if (isVideoPage()) applyDefaultPlayerMode()
+    if (isVideoOrBangumiPage()) applyDefaultPlayerMode()
   })
+
+  if (document.readyState === 'loading') {
+    document.addEventListener(
+      'DOMContentLoaded',
+      () => {
+        if (isVideoOrBangumiPage()) applyDefaultPlayerMode()
+      },
+      { once: true },
+    )
+  }
 
   // 应用默认播放器模式
   function isVideoOwnerAvatarReady() {
+    const widescreenLoading = isBewlyWidescreenLoading()
     return Array.from(document.querySelectorAll<HTMLImageElement>(videoOwnerAvatarSelector)).some(
       (image) => {
         if (!image.isConnected || !image.complete || image.naturalWidth <= 0) return false
@@ -606,49 +624,144 @@ if (isElectronEnv) {
         if (rect.width <= 0 || rect.height <= 0) return false
 
         const style = getComputedStyle(image)
-        return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0'
+        return (
+          style.display !== 'none' &&
+          (widescreenLoading || style.visibility !== 'hidden') &&
+          style.opacity !== '0'
+        )
       },
     )
   }
 
-  function resetNativeVideoHeaderStability() {
-    nativeVideoHeaderCandidate = null
-    nativeVideoHeaderStableSince = 0
-    nativeVideoHeaderObserved = false
-    nativeVideoHeaderReplacementObserved = false
-    nativeVideoHeaderReadyDeadline = undefined
+  function stopNativeVideoHeaderObserver() {
+    nativeVideoHeaderObserver?.disconnect()
+    nativeVideoHeaderObserver = null
+    nativeVideoHeaderObservedTarget = null
+    nativeVideoHeaderObservedSubtree = false
+    if (nativeVideoHeaderObserverTimeout) {
+      clearTimeout(nativeVideoHeaderObserverTimeout)
+      nativeVideoHeaderObserverTimeout = undefined
+    }
   }
 
-  // B 站视频页启动时会替换一次原生顶栏。自定义播放器若在替换期间搬动
-  // 播放器和侧栏 DOM，会让第二次挂载留下空的 #biliMainHeader。
-  function isNativeVideoHeaderStable() {
-    // 从首次检查计时，不依赖 load 事件；加载一直未完成也必须有退出条件。
-    nativeVideoHeaderReadyDeadline ??= Date.now() + videoOwnerAvatarReadyTimeout
-    if (Date.now() >= nativeVideoHeaderReadyDeadline) {
-      nativeVideoHeaderCandidate = null
-      return true
+  function observeNativeVideoHeaderHost(header: HTMLElement | null) {
+    if (nativeVideoHeaderSettled || !isVideoOrBangumiPage() || nativeVideoHeaderTasksPaused) {
+      stopNativeVideoHeaderObserver()
+      return
     }
 
+    // 找到顶栏后只监听其父容器与祖父容器的直接子节点变更（如 #biliMainHeader / #app），
+    // 避免在整棵 document 上长期挂 subtree MutationObserver。
+    const target: Node | null = header?.parentElement ?? document.documentElement ?? document
+    if (!target) return
+
+    const subtree = !header?.parentElement
+    if (
+      nativeVideoHeaderObserver &&
+      nativeVideoHeaderObservedTarget === target &&
+      nativeVideoHeaderObservedSubtree === subtree
+    ) {
+      return
+    }
+
+    nativeVideoHeaderObserver?.disconnect()
+    nativeVideoHeaderObserver = new MutationObserver(() => {
+      if (!document.body) return
+      const changed = sampleNativeVideoHeader()
+      if (changed && nativeVideoHeaderReplacementObserved && nativeVideoHeaderCandidate) {
+        if (pendingNativeVideoHeaderTasks.size) flushNativeVideoHeaderTasks()
+        if (
+          playerModeSettingsReady &&
+          document.visibilityState === 'visible' &&
+          !playerModeApplicationPending &&
+          resolveNavigationPlayerMode() === 'bewlyWidescreen' &&
+          lastAppliedPlayerModeNavigationKey !== getVideoNavigationKey(location.href)
+        ) {
+          clearPlayerModeRetry()
+          schedulePlayerModeRetry(replacedNativeVideoHeaderStableDelay)
+        }
+      }
+    })
+    nativeVideoHeaderObserver.observe(target, { childList: true, subtree })
+    const grandParent = header?.parentElement?.parentElement
+    if (grandParent && grandParent !== target)
+      nativeVideoHeaderObserver.observe(grandParent, { childList: true })
+    nativeVideoHeaderObservedTarget = target
+    nativeVideoHeaderObservedSubtree = subtree
+    if (!nativeVideoHeaderObserverTimeout) {
+      nativeVideoHeaderObserverTimeout = setTimeout(() => {
+        nativeVideoHeaderObserverTimeout = undefined
+        stopNativeVideoHeaderObserver()
+      }, playerModeReadinessTimeout)
+    }
+  }
+
+  function sampleNativeVideoHeader(now = Date.now()): boolean {
     const header = document.querySelector<HTMLElement>('.bili-header, #internationalHeader')
     if (!header) {
+      const hadCandidate = nativeVideoHeaderCandidate !== null
       if (nativeVideoHeaderObserved) nativeVideoHeaderReplacementObserved = true
       nativeVideoHeaderCandidate = null
       nativeVideoHeaderStableSince = 0
-      return false
+      observeNativeVideoHeaderHost(null)
+      return hadCandidate
     }
 
     if (header !== nativeVideoHeaderCandidate) {
       if (nativeVideoHeaderObserved) nativeVideoHeaderReplacementObserved = true
       nativeVideoHeaderObserved = true
       nativeVideoHeaderCandidate = header
-      nativeVideoHeaderStableSince = Date.now()
-      return false
+      nativeVideoHeaderStableSince = now
+      observeNativeVideoHeaderHost(header)
+      return true
     }
+
+    observeNativeVideoHeaderHost(header)
+    return false
+  }
+
+  function resetNativeVideoHeaderStability() {
+    stopNativeVideoHeaderObserver()
+    nativeVideoHeaderCandidate = null
+    nativeVideoHeaderStableSince = 0
+    nativeVideoHeaderObserved = false
+    nativeVideoHeaderReplacementObserved = false
+    nativeVideoHeaderSettled = false
+    nativeVideoHeaderReadyDeadline = undefined
+    if (isVideoOrBangumiPage() && !nativeVideoHeaderTasksPaused) sampleNativeVideoHeader()
+  }
+
+  // B 站视频页启动时会替换一次原生顶栏。自定义播放器若在替换期间搬动
+  // 播放器和侧栏 DOM，会让第二次挂载留下空的 #biliMainHeader。
+  function getNativeVideoHeaderStableRemaining(now = Date.now()): number {
+    if (nativeVideoHeaderSettled) return 0
+
+    // 从首次检查计时，不依赖 load 事件；加载一直未完成也必须有退出条件。
+    nativeVideoHeaderReadyDeadline ??= now + videoOwnerAvatarReadyTimeout
+    if (now >= nativeVideoHeaderReadyDeadline) {
+      nativeVideoHeaderCandidate = null
+      nativeVideoHeaderSettled = true
+      stopNativeVideoHeaderObserver()
+      return 0
+    }
+
+    sampleNativeVideoHeader(now)
+    if (!nativeVideoHeaderCandidate) return playerModeReadinessRetryInterval
 
     const stableDelay = nativeVideoHeaderReplacementObserved
       ? replacedNativeVideoHeaderStableDelay
       : nativeVideoHeaderStableDelay
-    return Date.now() - nativeVideoHeaderStableSince >= stableDelay
+    const remaining = Math.min(
+      nativeVideoHeaderStableSince + stableDelay - now,
+      nativeVideoHeaderReadyDeadline - now,
+    )
+    if (remaining <= 0) {
+      nativeVideoHeaderSettled = true
+      stopNativeVideoHeaderObserver()
+      return 0
+    }
+
+    return remaining
   }
 
   function flushNativeVideoHeaderTasks() {
@@ -657,22 +770,25 @@ if (isElectronEnv) {
     if (nativeVideoHeaderTasksPaused || document.hidden || !pendingNativeVideoHeaderTasks.size)
       return
 
-    const ready = !isVideoOrBangumiPage() || isNativeVideoHeaderStable()
+    const now = Date.now()
+    const remaining = isVideoOrBangumiPage() ? getNativeVideoHeaderStableRemaining(now) : 0
+    const ready = remaining <= 0
     try {
       for (const [task, deadline] of pendingNativeVideoHeaderTasks) {
         if (deadline === undefined)
-          pendingNativeVideoHeaderTasks.set(task, Date.now() + videoOwnerAvatarReadyTimeout)
-        if (ready || (deadline !== undefined && Date.now() >= deadline)) {
+          pendingNativeVideoHeaderTasks.set(task, now + videoOwnerAvatarReadyTimeout)
+        if (ready || (deadline !== undefined && now >= deadline)) {
           pendingNativeVideoHeaderTasks.delete(task)
           task()
         }
       }
     } finally {
-      if (pendingNativeVideoHeaderTasks.size)
+      if (pendingNativeVideoHeaderTasks.size) {
         nativeVideoHeaderTaskTimer = setTimeout(
           flushNativeVideoHeaderTasks,
-          playerModeReadinessRetryInterval,
+          Math.max(16, Math.min(playerModeReadinessRetryInterval, remaining)),
         )
+      }
     }
   }
 
@@ -690,8 +806,13 @@ if (isElectronEnv) {
     }
   }
 
+  // 在 document_start 即开始观测视频页 .bili-header 的首次挂载与替换，
+  // 避免错过早于 settingsReady 的一次顶栏替换而无条件回退到 2000ms 静默等待。
+  if (isVideoOrBangumiPage()) sampleNativeVideoHeader()
+
   window.addEventListener('pagehide', (event) => {
     nativeVideoHeaderTasksPaused = true
+    stopNativeVideoHeaderObserver()
     pausePlayerInitialization()
     nativeVideoHeaderCandidate = null
     clearPlaybackBehaviorTimer()
@@ -699,6 +820,7 @@ if (isElectronEnv) {
   })
   window.addEventListener('pageshow', () => {
     nativeVideoHeaderTasksPaused = false
+    if (!nativeVideoHeaderSettled && isVideoOrBangumiPage()) sampleNativeVideoHeader()
     flushNativeVideoHeaderTasks()
   })
 
@@ -840,14 +962,21 @@ if (isElectronEnv) {
       exitBewlyWidescreen()
     }
 
-    // 保留完整加载的优先时序，但慢图片等资源不能永久挡住已经就绪的播放器。
+    // 保留完整加载的优先时序，但慢图片等资源不能永久挡住已经就绪的播放器；
+    // 默认 Bewly 宽屏在播放器数据已就绪时即可进入后续头像/顶栏稳定校验，不必空等 window.load。
     if (document.readyState === 'loading') {
       clearPlayerModeRetry()
       return
     }
+    const isWidescreenReadyEarly =
+      targetPlayerMode === 'bewlyWidescreen' && isBewlyWidescreenReadyForLayout()
     const loadWaitRemaining = playerModeWaitStartedAt + playerModeLoadFallbackTimeout - Date.now()
-    if (document.readyState !== 'complete' && loadWaitRemaining > 0) {
-      schedulePlayerModeRetry(loadWaitRemaining)
+    if (!isWidescreenReadyEarly && document.readyState !== 'complete' && loadWaitRemaining > 0) {
+      schedulePlayerModeRetry(
+        targetPlayerMode === 'bewlyWidescreen'
+          ? Math.min(playerModeReadinessRetryInterval, loadWaitRemaining)
+          : loadWaitRemaining,
+      )
       return
     }
 
@@ -877,9 +1006,14 @@ if (isElectronEnv) {
 
     // 只延后会重排原站 DOM 的 Bewly 宽屏；主题色、普通播放器模式和 App
     // 挂载继续沿用原有时序。
-    if (targetPlayerMode === 'bewlyWidescreen' && !isNativeVideoHeaderStable()) {
-      schedulePlayerModeRetry()
-      return
+    if (targetPlayerMode === 'bewlyWidescreen') {
+      const headerRemaining = getNativeVideoHeaderStableRemaining()
+      if (headerRemaining > 0) {
+        schedulePlayerModeRetry(
+          Math.max(16, Math.min(playerModeReadinessRetryInterval, headerRemaining)),
+        )
+        return
+      }
     }
 
     if (!isPlayerDisplayModeReady(targetPlayerMode)) {
