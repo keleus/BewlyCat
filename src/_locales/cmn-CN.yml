@@ -128,9 +128,12 @@ settings:
   ambilight:
     title: 视频环境光
     enable: 启用视频环境光
-    enable_desc: 在视频播放页四周投射随画面变化的柔和环境光，增强观影沉浸感。默认在普通与宽屏播放器下生效，可按需开启全屏、网页全屏与 Bewly 宽屏黑边适配。
-    fullscreen_letterbox: 全屏、网页全屏与 Bewly 宽屏黑边适配
-    fullscreen_letterbox_desc: 全屏、网页全屏或 Bewly 宽屏下视频画面与舞台比例不一致产生黑边时，在黑边区域投射环境光；画面铺满时自动跳过计算。
+    enable_desc: 在视频播放页四周或视频黑边区域投射随画面变化的柔和环境光，增强观影沉浸感。
+    scope: 生效范围
+    scope_desc: 选择环境光的渲染区域。「仅视频黑边」不限播放器形态，仅在存在黑边时点亮黑边，不改变页面背景与文字对比度。
+    scope_page: 仅页面背景
+    scope_all: 页面与黑边
+    scope_letterbox: 仅视频黑边
     preset: 光效预设
     preset_soft: 柔和
     preset_cinema: 影院
@@ -138,6 +141,7 @@ settings:
     preset_custom: 自定义
     strength: 光线强度
     spread: 扩散范围
+    spread_desc: 控制光晕向外扩散的比例，100% 时铺满整个视口。
     diffusion: 扩散方式
     diffusion_gaussian: 高斯柔化
     diffusion_poisson: 泊松扩散

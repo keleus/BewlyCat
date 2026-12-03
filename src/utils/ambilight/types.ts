@@ -1,3 +1,5 @@
+export type AmbilightScope = 'page' | 'all' | 'letterbox'
+
 export type AmbilightDiffusionMode = 'gaussian' | 'poisson'
 
 export type AmbilightDiffusionQuality = 'ultra-low' | 'low' | 'medium' | 'high' | 'ultra-high'

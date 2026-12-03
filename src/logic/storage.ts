@@ -7,7 +7,11 @@ import { DEFAULT_SEARCH_BAR_CHARACTER } from '~/constants/imgs'
 import type { HomeSubPage } from '~/contentScripts/views/Home/types'
 import type { AppPage } from '~/enums/appEnums'
 import { VideoPageTopBarConfig } from '~/enums/appEnums'
-import type { AmbilightDiffusionMode, AmbilightDiffusionQuality } from '~/utils/ambilight/types'
+import type {
+  AmbilightDiffusionMode,
+  AmbilightDiffusionQuality,
+  AmbilightScope,
+} from '~/utils/ambilight/types'
 import type { CommentAiFilterDimension, CommentAiFilterDisplayMode } from '~/utils/commentAiFilter'
 import {
   COMMENT_AI_FILTER_BATCH_SIZE_DEFAULT,
@@ -330,7 +334,7 @@ export type AmbilightPreset = 'soft' | 'cinema' | 'vivid'
 
 export interface Settings {
   ambilightEnabled: boolean
-  ambilightFullscreenLetterbox: boolean
+  ambilightScope: AmbilightScope
   ambilightPreset: AmbilightPreset
   ambilightDiffusion: AmbilightDiffusionMode
   ambilightDiffusionQuality: AmbilightDiffusionQuality
@@ -338,7 +342,7 @@ export interface Settings {
   ambilightDiffusionIterations: number
   ambilightDiffusionFeather: number
   ambilightStrength: number
-  ambilightSpread: number
+  ambilightRange: number
   ambilightSmoothing: number
   ambilightBlur: number
   ambilightSaturation: number
@@ -764,7 +768,7 @@ export const originalLocalSettings: LocalSettings = {
 
 export const originalSettings: Settings = {
   ambilightEnabled: false,
-  ambilightFullscreenLetterbox: false,
+  ambilightScope: 'page',
   ambilightPreset: 'cinema',
   ambilightDiffusion: 'gaussian',
   ambilightDiffusionQuality: 'medium',
@@ -772,7 +776,7 @@ export const originalSettings: Settings = {
   ambilightDiffusionIterations: 12,
   ambilightDiffusionFeather: 2,
   ambilightStrength: 80,
-  ambilightSpread: 100,
+  ambilightRange: 40,
   ambilightSmoothing: 65,
   ambilightBlur: 72,
   ambilightSaturation: 130,
@@ -1420,6 +1424,14 @@ const LEGACY_INVERTED_BOOLEAN_SETTINGS = [
   ['disableBackground', 'enableBackground'],
 ] as const
 
+function migrateLegacyAmbilightSpread(legacy: number): number {
+  const clamped = Math.max(30, Math.min(400, legacy))
+  if (clamped <= 75) return Math.round(((clamped - 30) / 45) * 25)
+  if (clamped <= 100) return Math.round(25 + ((clamped - 75) / 25) * 15)
+  if (clamped <= 310) return Math.round(40 + ((clamped - 100) / 210) * 45)
+  return Math.round(85 + ((clamped - 310) / 90) * 15)
+}
+
 export function migrateLegacyInvertedBooleanSettings(
   record: Record<string, unknown>,
   options: { overwriteExisting?: boolean } = {},
@@ -1534,10 +1546,20 @@ export const settings = useSettingsStorage(originalSettings, {
       record.momentsTabsPosition = originalSettings.momentsTabsPosition
 
     if (typeof record.ambilightEnabled !== 'boolean') record.ambilightEnabled = false
-    if (typeof record.ambilightFullscreenLetterbox !== 'boolean')
-      record.ambilightFullscreenLetterbox = originalSettings.ambilightFullscreenLetterbox
-    // 清理旧版无黑边判断的全屏开关，改由 ambilightFullscreenLetterbox 控制。
+    const validAmbilightScopes: AmbilightScope[] = ['page', 'all', 'letterbox']
+    if (typeof record.ambilightFullscreenLetterbox === 'boolean') {
+      if (
+        !validAmbilightScopes.includes(record.ambilightScope) ||
+        record.ambilightScope === originalSettings.ambilightScope
+      ) {
+        record.ambilightScope = record.ambilightFullscreenLetterbox ? 'all' : 'page'
+      }
+    }
+    Reflect.deleteProperty(record, 'ambilightFullscreenLetterbox')
+    // 清理旧版无黑边判断的全屏开关，改由 ambilightScope 控制。
     Reflect.deleteProperty(record, 'ambilightEnableFullscreen')
+    if (!validAmbilightScopes.includes(record.ambilightScope))
+      record.ambilightScope = originalSettings.ambilightScope
 
     const validAmbilightPresets: AmbilightPreset[] = ['soft', 'cinema', 'vivid']
     if (!validAmbilightPresets.includes(record.ambilightPreset)) record.ambilightPreset = 'cinema'
@@ -1556,12 +1578,24 @@ export const settings = useSettingsStorage(originalSettings, {
     if (!validAmbilightDiffusionQualities.includes(record.ambilightDiffusionQuality))
       record.ambilightDiffusionQuality = originalSettings.ambilightDiffusionQuality
 
+    // 旧版扩散范围 ambilightSpread（30–400%）迁移至 0–100% 刻度（100% 即铺满视口）。
+    if (typeof record.ambilightSpread === 'number' && Number.isFinite(record.ambilightSpread)) {
+      if (
+        typeof record.ambilightRange !== 'number' ||
+        !Number.isFinite(record.ambilightRange) ||
+        record.ambilightRange === originalSettings.ambilightRange
+      ) {
+        record.ambilightRange = migrateLegacyAmbilightSpread(record.ambilightSpread)
+      }
+    }
+    Reflect.deleteProperty(record, 'ambilightSpread')
+
     for (const [key, min, max, fallback] of [
       ['ambilightDiffusionDecay', 0, 100, 60],
       ['ambilightDiffusionIterations', 4, 32, 12],
       ['ambilightDiffusionFeather', 0, 4, 2],
       ['ambilightStrength', 0, 150, 80],
-      ['ambilightSpread', 30, 400, 100],
+      ['ambilightRange', 0, 100, 40],
       ['ambilightSmoothing', 0, 95, 65],
       ['ambilightBlur', 20, 140, 72],
       ['ambilightSaturation', 50, 200, 130],

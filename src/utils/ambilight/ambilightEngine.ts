@@ -37,7 +37,7 @@ const DIFFUSION_QUALITY_RESOLUTIONS: Record<
 }
 const MIN_DIFFUSION_SIZE = 24
 // 泊松模式固定铺满视口，扩散范围只对高斯模式生效。
-const POISSON_SPREAD = 400
+const POISSON_SPREAD = 100
 const DIFFUSION_INITIAL_ITERATIONS = 32
 const DIFFUSION_MIN_ITERATIONS = 4
 // 亮度采样从已缩小的光晕画布再缩到 16×9 读回，读回量极小且只在 CPU 画布上进行。
@@ -92,6 +92,7 @@ export class AmbilightEngine {
   private options: AmbilightEngineOptions
   private isHidden = false
   private isSleeping = false
+  private isScrolledOut = false
   private hasPainted = false
   private mode: AmbilightDisplayMode = 'normal'
   private needsForceDraw = false
@@ -162,19 +163,30 @@ export class AmbilightEngine {
 
   // 滚动由浏览器原生完成；这里只做视口可见性、sticky/fixed 兜底和文字采样。
   public handleScroll() {
-    if (
-      !this.video ||
-      !this.canvas ||
-      !this.hostElem ||
-      this.isHidden ||
-      this.mode === 'fullscreen'
-    )
-      return
+    if (!this.video || !this.canvas || !this.hostElem || this.isHidden) return
+    if (this.mode === 'fullscreen' && this.getFullscreenElement()) return
     if (this.scrollRafId !== null) return
 
     this.scrollRafId = requestAnimationFrame(() => {
       this.scrollRafId = null
       if (!this.video || !this.canvas || !this.hostElem || this.isHidden) return
+
+      if (this.mode === 'fullscreen') {
+        const visible = this.isVideoVisible(this.video.getBoundingClientRect())
+        if (!visible) {
+          if (!this.isScrolledOut) {
+            this.isScrolledOut = true
+            this.setSleeping(true)
+          }
+          return
+        }
+        if (this.isScrolledOut) {
+          this.isScrolledOut = false
+          this.invalidate()
+        }
+        return
+      }
+
       if (this.layoutDirty) {
         this.invalidate()
         return
@@ -300,6 +312,7 @@ export class AmbilightEngine {
     }
     this.video = null
     this.hasPainted = false
+    this.isScrolledOut = false
     this.layout = null
     this.hostDocumentLeft = 0
     this.hostDocumentTop = 0
@@ -323,9 +336,11 @@ export class AmbilightEngine {
 
     if (previousMode === 'fullscreen' && mode !== 'fullscreen') {
       this.unmountHostFromStage(true, true)
+      this.isScrolledOut = false
       this.layout = null
       this.diffusionNeedsReset = true
     } else if (previousMode !== 'fullscreen' && mode === 'fullscreen') {
+      this.isScrolledOut = false
       this.layout = null
       this.diffusionNeedsReset = true
     }
@@ -704,6 +719,12 @@ export class AmbilightEngine {
 
     const stageRect = stage.getBoundingClientRect()
     const r = this.video.getBoundingClientRect()
+    if (!this.isVideoVisible(r)) {
+      this.isScrolledOut = true
+      this.setSleeping(true)
+      return
+    }
+    this.isScrolledOut = false
     if (stageRect.width < 160 || stageRect.height < 90 || r.width < 160 || r.height < 90) {
       this.unmountHostFromStage(true, false)
       this.setSleeping(true)
@@ -913,6 +934,7 @@ export class AmbilightEngine {
     const signature = [
       Math.round(r.width * 10),
       Math.round(r.height * 10),
+      Math.round(content.left),
       Math.round(content.width * 10),
       Math.round(content.height * 10),
       this.video.videoWidth,
@@ -1313,7 +1335,7 @@ export class AmbilightEngine {
 
     // spread < 100% 时从视频边缘向屏幕外缘平滑压暗，保持紧贴视频一侧满亮度衔接。
     if (this.options.spread < 100) {
-      const darkness = Math.min(1, Math.max(0, (100 - this.options.spread) / 70))
+      const darkness = Math.min(1, Math.max(0, (100 - this.options.spread) / 100))
       const stageLeftPx = (layout.fullscreenBleed / layout.glowWidth) * cw
       const stageRightPx = cw - stageLeftPx
       const stageTopPx = (layout.fullscreenBleed / layout.glowHeight) * ch

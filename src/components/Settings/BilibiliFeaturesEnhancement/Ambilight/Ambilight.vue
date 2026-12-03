@@ -8,13 +8,23 @@ import Select from '~/components/Select.vue'
 import Slider from '~/components/Slider.vue'
 import { originalSettings, settings } from '~/logic'
 import type { AmbilightPreset } from '~/logic/storage'
-import type { AmbilightDiffusionMode, AmbilightDiffusionQuality } from '~/utils/ambilight/types'
+import type {
+  AmbilightDiffusionMode,
+  AmbilightDiffusionQuality,
+  AmbilightScope,
+} from '~/utils/ambilight/types'
 
 import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
 import SettingsItemSubgroup from '../../components/SettingsItemSubgroup.vue'
 
 const { t } = useI18n()
+
+const scopeOptions = computed<{ label: string; value: AmbilightScope }[]>(() => [
+  { label: t('settings.ambilight.scope_page'), value: 'page' },
+  { label: t('settings.ambilight.scope_all'), value: 'all' },
+  { label: t('settings.ambilight.scope_letterbox'), value: 'letterbox' },
+])
 
 const presetOptions = computed(() => [
   { label: t('settings.ambilight.preset_soft'), value: 'soft' },
@@ -47,7 +57,7 @@ const PRESET_CONFIGS: Record<
   AmbilightPreset,
   {
     ambilightStrength: number
-    ambilightSpread: number
+    ambilightRange: number
     ambilightSmoothing: number
     ambilightBlur: number
     ambilightSaturation: number
@@ -55,21 +65,21 @@ const PRESET_CONFIGS: Record<
 > = {
   soft: {
     ambilightStrength: 55,
-    ambilightSpread: 75,
+    ambilightRange: 25,
     ambilightSmoothing: 80,
     ambilightBlur: 85,
     ambilightSaturation: 110,
   },
   cinema: {
     ambilightStrength: 80,
-    ambilightSpread: 100,
+    ambilightRange: 40,
     ambilightSmoothing: 65,
     ambilightBlur: 72,
     ambilightSaturation: 130,
   },
   vivid: {
     ambilightStrength: 100,
-    ambilightSpread: 310,
+    ambilightRange: 85,
     ambilightSmoothing: 45,
     ambilightBlur: 60,
     ambilightSaturation: 160,
@@ -101,7 +111,7 @@ const currentPreset = computed<AmbilightPreset | ''>({
 function resetAmbilightSettings() {
   settings.value = {
     ...settings.value,
-    ambilightFullscreenLetterbox: originalSettings.ambilightFullscreenLetterbox,
+    ambilightScope: originalSettings.ambilightScope,
     ambilightPreset: originalSettings.ambilightPreset,
     ambilightDiffusion: originalSettings.ambilightDiffusion,
     ambilightDiffusionQuality: originalSettings.ambilightDiffusionQuality,
@@ -109,7 +119,7 @@ function resetAmbilightSettings() {
     ambilightDiffusionIterations: originalSettings.ambilightDiffusionIterations,
     ambilightDiffusionFeather: originalSettings.ambilightDiffusionFeather,
     ambilightStrength: originalSettings.ambilightStrength,
-    ambilightSpread: originalSettings.ambilightSpread,
+    ambilightRange: originalSettings.ambilightRange,
     ambilightSmoothing: originalSettings.ambilightSmoothing,
     ambilightBlur: originalSettings.ambilightBlur,
     ambilightSaturation: originalSettings.ambilightSaturation,
@@ -144,11 +154,16 @@ function resetAmbilightSettings() {
 
     <template v-if="settings.ambilightEnabled">
       <SettingsItem
-        :title="t('settings.ambilight.fullscreen_letterbox')"
-        :desc="t('settings.ambilight.fullscreen_letterbox_desc')"
+        :title="t('settings.ambilight.scope')"
+        :desc="t('settings.ambilight.scope_desc')"
         right-width="auto"
       >
-        <Radio v-model="settings.ambilightFullscreenLetterbox" />
+        <Select
+          v-model="settings.ambilightScope"
+          :aria-label="t('settings.ambilight.scope')"
+          :options="scopeOptions"
+          w="180px"
+        />
       </SettingsItem>
 
       <SettingsItem :title="t('settings.ambilight.preset')" right-width="auto">
@@ -199,12 +214,16 @@ function resetAmbilightSettings() {
           <Select v-model="settings.ambilightDiffusion" :options="diffusionOptions" w="240px" />
         </SettingsItem>
 
-        <SettingsItem v-if="isGaussian" :title="t('settings.ambilight.spread')">
+        <SettingsItem
+          v-if="isGaussian"
+          :title="t('settings.ambilight.spread')"
+          :desc="t('settings.ambilight.spread_desc')"
+        >
           <div class="slider-control">
             <Slider
-              v-model="settings.ambilightSpread"
-              :min="30"
-              :max="400"
+              v-model="settings.ambilightRange"
+              :min="0"
+              :max="100"
               editable
               unit="%"
               :aria-label="t('settings.ambilight.spread')"

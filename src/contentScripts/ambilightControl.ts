@@ -403,6 +403,7 @@ function findTargetVideo(): HTMLVideoElement | null {
 }
 
 let lastDisplayMode: AmbilightDisplayMode | null = null
+let lastStageContext = ''
 
 // data-screen 位于 .bpx-player-container；#playerWrap / #bilibili-player-wrap 是其外层兜底
 function findPlayerContainer(): HTMLElement | null {
@@ -478,19 +479,26 @@ function isFullscreenOrWebFullscreen(): boolean {
   return false
 }
 
-// 默认与宽屏播放器下启用页级环境光；开启黑边适配后，全屏、网页全屏与 Bewly 宽屏均切入舞台模式仅点亮黑边区域。
-// 未开启黑边适配时，这三种模式返回 null 并停用。
+function getStageContext(): string {
+  return `${isFullscreenOrWebFullscreen() ? 1 : 0}:${isBewlyWidescreenActive() ? 1 : 0}:${findPlayerContainer()?.getAttribute('data-screen') ?? ''}`
+}
+
+// 根据生效范围决定显示模式：
+// - letterbox：不限是否全屏或宽屏，除小窗外一律在播放器黑边舞台内生效；
+// - all：默认/宽屏点亮页面背景，全屏/网页全屏/Bewly 宽屏切入舞台黑边模式；
+// - page：仅默认/宽屏点亮页面背景，其余形态停用。
 function resolveDisplayMode(): AmbilightDisplayMode | null {
-  if (isFullscreenOrWebFullscreen() || isBewlyWidescreenActive())
-    return settings.value.ambilightFullscreenLetterbox ? 'fullscreen' : null
-
+  const isStageFullscreen = isFullscreenOrWebFullscreen()
   const playerContainer = findPlayerContainer()
-  if (playerContainer) {
-    const screen = playerContainer.getAttribute('data-screen')
-    if (screen === 'mini') return 'mini'
-    if (screen === 'wide') return 'theater'
-  }
+  const screen = playerContainer?.getAttribute('data-screen')
+  if (!isStageFullscreen && screen === 'mini') return 'mini'
 
+  const scope = settings.value.ambilightScope
+  if (scope === 'letterbox') return 'fullscreen'
+
+  if (isStageFullscreen || isBewlyWidescreenActive()) return scope === 'all' ? 'fullscreen' : null
+
+  if (screen === 'wide') return 'theater'
   if (isBangumiPage() && document.querySelector('.home-container.wide')) return 'theater'
 
   return 'normal'
@@ -500,7 +508,7 @@ function getEngineOptions(): AmbilightEngineOptions {
   return {
     enabled: settings.value.ambilightEnabled,
     strength: settings.value.ambilightStrength,
-    spread: settings.value.ambilightSpread,
+    spread: settings.value.ambilightRange,
     smoothing: settings.value.ambilightSmoothing,
     blur: settings.value.ambilightBlur,
     saturation: settings.value.ambilightSaturation,
@@ -523,9 +531,9 @@ function clearPageAmbilightChrome() {
 }
 
 function schedulePageAmbilightChromeClear() {
-  // Bewly 宽屏下侧栏文字立即可见，需同步还原页面文字与透明变量；
+  // 非全屏/网页全屏时（如 Bewly 宽屏或普通页切到“仅视频黑边”），页面侧栏与正文立即可见，需同步还原文字与透明变量；
   // 全屏/网页全屏覆盖整屏，延后到过渡动画结束后再清理避免掉帧。
-  if (isBewlyWidescreenActive() && !isFullscreenOrWebFullscreen()) {
+  if (!isFullscreenOrWebFullscreen()) {
     clearPageAmbilightChrome()
     return
   }
@@ -561,6 +569,7 @@ function updateLayout() {
   if (mode === 'fullscreen') schedulePageAmbilightChromeClear()
   else ensurePageAmbilightChrome()
   lastDisplayMode = mode
+  lastStageContext = getStageContext()
   engine.setDisplayMode(mode)
   engine.invalidate()
 }
@@ -620,6 +629,7 @@ function handlePlayerModeChange(forceInvalidate = false) {
       if (mode === 'fullscreen') schedulePageAmbilightChromeClear()
       else ensurePageAmbilightChrome()
       lastDisplayMode = mode
+      lastStageContext = getStageContext()
       engine.setDisplayMode(mode)
       engine.invalidate(true)
       return
@@ -636,14 +646,17 @@ function handlePlayerModeChange(forceInvalidate = false) {
     return
   }
 
+  const stageContext = getStageContext()
   if (mode !== lastDisplayMode) {
     if (mode === 'fullscreen') schedulePageAmbilightChromeClear()
     else ensurePageAmbilightChrome()
     lastDisplayMode = mode
+    lastStageContext = stageContext
     engine.setDisplayMode(mode)
     engine.invalidate(true)
-  } else if (forceInvalidate && mode === 'fullscreen') {
-    // 网页全屏、原生全屏与 Bewly 宽屏互切时 displayMode 同为 fullscreen，仍需重新解析舞台容器与尺寸
+  } else if (mode === 'fullscreen' && (forceInvalidate || stageContext !== lastStageContext)) {
+    // 网页全屏、原生全屏、Bewly 宽屏与普通/宽屏互切时 displayMode 同为 fullscreen，仍需重新解析舞台容器与尺寸
+    lastStageContext = stageContext
     engine.invalidate(true)
   }
 }
@@ -763,6 +776,7 @@ function teardownEngine() {
     currentVideo = null
   }
   lastDisplayMode = null
+  lastStageContext = ''
   clearPageAmbilightChrome()
 }
 
@@ -808,6 +822,7 @@ function sync() {
   }
 
   lastDisplayMode = mode
+  lastStageContext = getStageContext()
   engine.setDisplayMode(mode)
   engine.invalidate(true)
 }
@@ -833,9 +848,9 @@ export function initAmbilightControl() {
     watch(
       () => [
         settings.value.ambilightEnabled,
-        settings.value.ambilightFullscreenLetterbox,
+        settings.value.ambilightScope,
         settings.value.ambilightStrength,
-        settings.value.ambilightSpread,
+        settings.value.ambilightRange,
         settings.value.ambilightSmoothing,
         settings.value.ambilightBlur,
         settings.value.ambilightSaturation,

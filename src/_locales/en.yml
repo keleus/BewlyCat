@@ -128,9 +128,12 @@ settings:
   ambilight:
     title: Video Ambient Light
     enable: Enable ambient light
-    enable_desc: Cast dynamic, soft ambient light around the video player to enhance immersion. Works with the default and widescreen player by default, with optional letterbox support for fullscreen, web fullscreen and Bewly Widescreen.
-    fullscreen_letterbox: Fullscreen, web fullscreen & Bewly Widescreen letterbox
-    fullscreen_letterbox_desc: Cast ambient light into the black bars when a fullscreen, web fullscreen, or Bewly Widescreen video does not match the stage aspect ratio; skips rendering automatically when the video fills the stage.
+    enable_desc: Cast dynamic, soft ambient light around the video player or within video black bars to enhance immersion.
+    scope: Display scope
+    scope_desc: Choose where ambient light renders. "Video black bars only" applies across all player modes without altering page backgrounds or text contrast.
+    scope_page: Page background only
+    scope_all: Page & black bars
+    scope_letterbox: Video black bars only
     preset: Light preset
     preset_soft: Soft
     preset_cinema: Cinema
@@ -138,6 +141,7 @@ settings:
     preset_custom: Custom
     strength: Light strength
     spread: Spread range
+    spread_desc: Controls how far the glow expands outward; 100% fills the entire viewport.
     diffusion: Diffusion method
     diffusion_gaussian: Gaussian blur
     diffusion_poisson: Poisson diffusion
