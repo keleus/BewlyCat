@@ -63,6 +63,7 @@ import type {
 import type { DataItem as MomentItem, MomentResult } from '~/models/moment/moment'
 import { BadgeText } from '~/models/moment/moment'
 import type { UserVideo, UserVideosResult } from '~/models/video/userVideos'
+import { useTopBarStore } from '~/stores/topBarStore'
 import api from '~/utils/api'
 import type { ApiErrorReportSource } from '~/utils/apiDiagnostics'
 import { hasMissingHostPermissionFailure } from '~/utils/apiDiagnostics'
@@ -75,7 +76,7 @@ import type {
 } from '~/utils/followingGroups'
 import { getFollowingGroupIds, groupFollowingUploaders } from '~/utils/followingGroups'
 import { decodeHtmlEntities } from '~/utils/htmlDecode'
-import { jumpScrollTo } from '~/utils/main'
+import { getUserID, jumpScrollTo } from '~/utils/main'
 import emitter from '~/utils/mitt'
 import { resolveMomentAuthor } from '~/utils/momentAuthor'
 
@@ -131,6 +132,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const topBarStore = useTopBarStore()
 const tabState = useHomeTabState({
   retainedFields: [
     'expandedGroupIds',
@@ -508,6 +510,18 @@ const gridKey = computed(
 
 // 获取当前用户信息以获取关注列表。返回 0 表示未登录，null 表示请求失败（如风控），二者需要不同的提示。
 async function getCurrentUserInfo(): Promise<number | null> {
+  // 优先复用顶栏已拉取的 mid 或本地登录 Cookie，避免切到「正在关注」时重复请求 /x/web-interface/nav。
+  const storeMid = topBarStore.userInfo.mid
+  if (storeMid) {
+    currentUserMid.value = storeMid
+    return storeMid
+  }
+  const cookieMid = Number(getUserID())
+  if (Number.isInteger(cookieMid) && cookieMid > 0) {
+    currentUserMid.value = cookieMid
+    return cookieMid
+  }
+
   try {
     const response: any = await api.user.getUserInfo()
     if (!tabState.isCurrent()) return 0
@@ -537,33 +551,48 @@ function mapFollowingUploader(user: FollowingRelationUser): UploaderInfo {
   }
 }
 
+let followingListLoading = false
+
 // 加载关注列表（独立API）- 渐进式加载所有关注的UP主
 async function loadFollowingList() {
-  if (!tabState.isCurrent()) return
+  if (!tabState.isCurrent() || followingListLoading || followingListLoaded.value) return
+  followingListLoading = true
   console.log('[Following] Loading all following list...')
   uploaderListRequestFailed.value = false
 
-  if (!currentUserMid.value) {
-    const mid = await getCurrentUserInfo()
-    if (!tabState.isCurrent()) return
-    if (mid === null) {
-      uploaderListRequestFailed.value = true
-      return
-    }
-    if (!mid) {
-      needToLoginFirst.value = true
-      return
-    }
-  }
-
   try {
+    if (!currentUserMid.value) {
+      const mid = await getCurrentUserInfo()
+      if (!tabState.isCurrent()) return
+      if (mid === null) {
+        uploaderListRequestFailed.value = true
+        return
+      }
+      if (!mid) {
+        needToLoginFirst.value = true
+        return
+      }
+    }
+
     await uploaderLatestVideoTimesReady
     if (!tabState.isCurrent()) return
     const pageSize = 50
+    const flushBatchPages = 4
     let hasMore = true
+    let pagesSinceFlush = 0
     const recordedTimes = uploaderLatestVideoTimes.value
+    const existingMids = new Set(uploaderList.value.map((uploader) => uploader.mid))
+    const pendingUploaders: UploaderInfo[] = []
 
-    // 持续加载所有关注的UP主，每页加载后立即显示
+    const flushPendingUploaders = () => {
+      if (pendingUploaders.length === 0) return
+      uploaderList.value = [...uploaderList.value, ...pendingUploaders]
+      pendingUploaders.length = 0
+      pagesSinceFlush = 0
+      updateUploaderStatus()
+    }
+
+    // 持续加载所有关注的UP主：首屏第 1 页立即可见，后续分批合并以减少全量拷贝、排序与重渲染。
     while (hasMore && tabState.isCurrent()) {
       console.log(`[Following] Loading following list page ${followingPage.value}...`)
 
@@ -587,23 +616,22 @@ async function loadFollowingList() {
       }
 
       if (response.code === 0 && response.data?.list) {
-        const followings = response.data.list
+        const followings = response.data.list as FollowingRelationUser[]
 
-        // 立即处理并追加当前页的UP主到列表
-        const existingMids = new Set(uploaderList.value.map((uploader) => uploader.mid))
-        const newUploaders = followings
-          .filter(
-            (user: FollowingRelationUser) =>
-              !existingMids.has(user.mid) && !changedUploaderMids.has(user.mid),
-          )
-          .map((user: FollowingRelationUser) => mapFollowingUploader(user))
+        for (const user of followings) {
+          if (existingMids.has(user.mid) || changedUploaderMids.has(user.mid)) continue
+          existingMids.add(user.mid)
+          pendingUploaders.push(mapFollowingUploader(user))
+        }
+        pagesSinceFlush++
 
-        uploaderList.value = [...uploaderList.value, ...newUploaders]
-        updateUploaderStatus()
+        if (uploaderList.value.length === 0 || pagesSinceFlush >= flushBatchPages) {
+          flushPendingUploaders()
+        }
 
         console.log(
           `[Following] Page ${followingPage.value} loaded. Current total:`,
-          uploaderList.value.length,
+          uploaderList.value.length + pendingUploaders.length,
         )
 
         // 检查是否还有更多
@@ -611,16 +639,20 @@ async function loadFollowingList() {
         if (followingPage.value * pageSize >= total || followings.length < pageSize) {
           hasMore = false
           followingListLoaded.value = true
+          flushPendingUploaders()
           console.log('[Following] All followings loaded. Total:', uploaderList.value.length)
         } else {
           followingPage.value++
         }
       } else {
         hasMore = false
+        flushPendingUploaders()
         uploaderListRequestFailed.value = true
         console.log('[Following] API returned error code:', response.code)
       }
     }
+
+    flushPendingUploaders()
 
     if (uploaderList.value.length > 0) {
       console.log('[Following] Successfully loaded', uploaderList.value.length, 'followings')
@@ -629,6 +661,8 @@ async function loadFollowingList() {
   } catch (error) {
     if (tabState.isCurrent()) uploaderListRequestFailed.value = true
     console.error('[Following] Failed to load following list:', error)
+  } finally {
+    followingListLoading = false
   }
 }
 
@@ -832,37 +866,54 @@ async function loadAllViewVideos(maxPages: number = 3, token?: number) {
       'following-all',
     )
 
+    // 批量读取一次已查看记录并用 Map 索引 UP 主，避免循环内反复 JSON.parse / localStorage 写入与 O(N) 扫描。
     let updatedCount = 0
     let markedAsViewedCount = 0
-    uploaderLatestTimes.forEach((time, mid) => {
-      const uploader = uploaderList.value.find((u) => u.mid === mid)
-      if (uploader) {
-        const knownPostTime = uploader.hasPostTime ? uploader.lastUpdateTime : 0
+    if (uploaderLatestTimes.size > 0) {
+      const viewed = getViewedUploaders()
+      let viewedChanged = false
+      const uploaderByMid = new Map<number, UploaderInfo>()
+      for (const u of uploaderList.value) uploaderByMid.set(u.mid, u)
 
-        if (time > knownPostTime) {
-          uploader.lastUpdateTime = time
-          uploader.hasPostTime = true
-          updatedCount++
-          console.log(
-            `[Following] Updated time for UP ${mid} from ALL view: ${new Date(time).toLocaleString()}`,
-          )
-        }
-
-        // 用户在ALL视图中看到了该UP主的投稿，标记为已查看
-        // 使用该UP主在ALL视图中的最新投稿时间作为已查看时间
-        const viewed = getViewedUploaders()
+      uploaderLatestTimes.forEach((time, mid) => {
+        const uploader = uploaderByMid.get(mid)
         const lastViewedTime = viewed[mid] || 0
 
-        // 如果当前看到的时间等于或晚于已知的最新时间，更新已查看时间
-        if (time >= uploader.lastUpdateTime && time > lastViewedTime) {
-          markUploaderAsViewed(mid, time)
+        if (uploader) {
+          const knownPostTime = uploader.hasPostTime ? uploader.lastUpdateTime : 0
+
+          if (time > knownPostTime) {
+            uploader.lastUpdateTime = time
+            uploader.hasPostTime = true
+            updatedCount++
+          }
+
+          // 如果当前看到的时间等于或晚于已知的最新时间，批量记录为已查看
+          if (time >= uploader.lastUpdateTime && time > lastViewedTime) {
+            viewed[mid] = time
+            viewedChanged = true
+            uploader.hasUpdate = false
+            markedAsViewedCount++
+          } else {
+            // 即使不标记为已查看，也需要重新计算hasUpdate
+            uploader.hasUpdate = calculateHasUpdate(uploader.lastUpdateTime, lastViewedTime)
+          }
+        } else if (time > lastViewedTime) {
+          // 关注列表并行加载尚未包含该 UP 时先落盘已查看时间，待该页载入后自动对齐红点状态。
+          viewed[mid] = time
+          viewedChanged = true
           markedAsViewedCount++
-        } else {
-          // 即使不标记为已查看，也需要重新计算hasUpdate
-          uploader.hasUpdate = calculateHasUpdate(uploader.lastUpdateTime, lastViewedTime)
+        }
+      })
+
+      if (viewedChanged) {
+        try {
+          localStorage.setItem(VIEWED_UPLOADERS_KEY, JSON.stringify(viewed))
+        } catch {
+          // 忽略存储配额等异常
         }
       }
-    })
+    }
 
     if (updatedCount > 0) {
       console.log(`[Following] Updated ${updatedCount} uploader times from ALL view`)
@@ -1485,30 +1536,11 @@ function initData() {
     pinFeedScrollToStart()
     loadSelectedUploaderVideos(currentSelectedUploader, 3, selectionToken.value)
   } else {
-    // 否则，先加载关注列表，然后加载ALL视图
+    // 关注列表与全部动态流并行拉取，避免多页关注接口串行阻塞首屏视频展示。
     if (!followingListLoaded.value) {
-      // 设置加载状态，避免显示"没有数据"
-      isLoading.value = true
-      emit('beforeLoading')
-
-      loadFollowingList()
-        .then(() => {
-          if (!tabState.isCurrent() || token !== selectionToken.value) return
-          console.log('[Following] Following list loaded')
-          // 初始化“全部”只加载数据；主动切换 UP 主时才滚动到信息流起点。
-          loadAllViewVideos(3, token)
-        })
-        .catch((error) => {
-          if (!tabState.isCurrent() || token !== selectionToken.value) return
-          console.error('[Following] Failed to initialize:', error)
-          isLoading.value = false
-          emit('afterLoading')
-        })
-    } else {
-      // 如果关注列表已经加载过，直接刷新ALL视图
-      console.log('[Following] Refreshing ALL view')
-      loadAllViewVideos(3, selectionToken.value)
+      void loadFollowingList()
     }
+    void loadAllViewVideos(3, token)
   }
 }
 
