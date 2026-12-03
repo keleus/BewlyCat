@@ -24,8 +24,9 @@ function updateGuides() {
   const rect = element.getBoundingClientRect()
   if (!rect.width || !rect.height) return
   const depth = Math.max(1, ...props.rows.map((row) => Math.min(row.depth, 10)))
-  // 与原生评论相同：优先保留正文宽度，同时给父子头像之间的圆弧留出空间。
-  const step = Math.max(16, Math.min(24, Math.floor((rect.width - 150 - 36) / depth)))
+  // 与原生评论相同：一级回复与主评论正文左对齐（40px），后续层级按 step 递增并保留正文宽度。
+  const extraDepth = Math.max(1, depth - 1)
+  const step = Math.max(16, Math.min(24, Math.floor((rect.width - 150 - 72) / extraDepth)))
   if (indentStep.value !== step) {
     indentStep.value = step
     return

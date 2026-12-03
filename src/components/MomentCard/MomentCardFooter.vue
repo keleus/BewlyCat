@@ -50,6 +50,7 @@ defineExpose({ focusCommentsToggle })
     <button
       v-if="!moment.isLive"
       type="button"
+      :class="{ 'is-expanded': repostExpanded }"
       :disabled="moment.isForwardDisabled"
       :aria-label="t('moment_card.repost')"
       :aria-expanded="repostExpanded"
@@ -89,13 +90,9 @@ defineExpose({ focusCommentsToggle })
       @click.stop="emit('toggleComments')"
     >
       <span v-if="commentsLoading" i-svg-spinners:ring-resize aria-hidden="true" />
-      <span v-else-if="commentsExpanded" i-tabler-chevron-up aria-hidden="true" />
+      <span v-else-if="commentsExpanded" i-tabler-message-circle-filled aria-hidden="true" />
       <span v-else i-tabler-message-circle aria-hidden="true" />
-      {{
-        commentsLoading || !commentsExpanded
-          ? formatCount(commentCount ?? moment.commentCount)
-          : t('moment_card.collapse_comments')
-      }}
+      {{ formatCount(commentCount ?? moment.commentCount) }}
     </button>
     <span
       v-else

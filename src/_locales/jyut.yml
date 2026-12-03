@@ -2016,9 +2016,10 @@ moment_card:
   repost: 轉發
   comment_sex_male: 男
   comment_sex_female: 女
-  expand_comment_replies: 共 {count} 個回覆，撳嚟展開
+  expand_comment_replies: 共 {count} 個回覆，撳嚟睇
   collapse_comment_replies: 收起回覆
   collapse_comments: 收起留言
+  comments_title: 留言
   comments_sort: 留言排序
   comments_sort_hot: 最熱
   comments_sort_latest: 最新
@@ -2026,13 +2027,21 @@ moment_card:
   comments_unavailable: 暫時攞唔到呢條動態嘅留言區
   comments_load_failed: 留言載入失敗
   comment_like_failed: 留言讚好失敗，請稍後再試
+  comment_top: 置頂
+  comment_up_author: UP
+  comment_up_liked: UP主覺得好正
+  comment_up_replied: UP主回覆
   comment_host: 樓主
   comment_missing_parent: 留言唔喺呢頁或者已經刪咗
   expand_comment_thread: 展開呢個留言同回覆
   collapse_comment_thread: 收起呢個留言同回覆
   comment_image: 睇留言圖片 {index}
   comments_retry: 再試
+  load_more_comments: 睇更多留言
   load_comment_replies: 載入更多回覆
+  comment_replies_total_pages: 共 {count} 頁
+  comment_replies_prev_page: 上一頁
+  comment_replies_next_page: 下一頁
   comments_empty: 暫時未有留言
   comment_placeholder: 留個友善嘅留言
   comment_login: 登入咗先可以發表留言

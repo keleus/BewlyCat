@@ -17,6 +17,7 @@ import {
 import { compileCommentStaticFilter, matchStaticCommentFilter } from '~/utils/commentStaticFilter'
 
 import type { CommentPreviewState, PreviewComment } from './commentPreview'
+import { getActiveSubReplies } from './commentPreview'
 import type { DisplayMoment } from './types'
 
 const AUTO_SCAN_DEBOUNCE_MS = 350
@@ -95,8 +96,9 @@ export function useMomentCommentAiFilter(
           }
         },
         {
-          root: scroller,
-          rootMargin: '80px 0px',
+          // 评论区改为随页面自然流式展开后，相对文档视口判断评论可见性。
+          root: null,
+          rootMargin: '120px 0px',
           threshold: 0.01,
         },
       )
@@ -120,6 +122,8 @@ export function useMomentCommentAiFilter(
     const map = new Map<string, CommentAiFilterVerdict>()
     if (!staticEnabled.value || !compiledStaticFilter.value.hasAnyRule) return map
 
+    const upperMid = state.upperMid || moment.author.mid
+    const paginationMode = settings.value.commentReplyPaginationMode
     const checkComment = (comment: PreviewComment, isReply: boolean) => {
       if (!comment.id || map.has(comment.id)) return
       const text = extractCommentText(comment)
@@ -129,7 +133,7 @@ export function useMomentCommentAiFilter(
           author: comment.author || undefined,
           text,
           isReply,
-          isUp: Boolean(moment.author.mid && comment.mid && moment.author.mid === comment.mid),
+          isUp: Boolean(upperMid && comment.mid && upperMid === comment.mid),
           hasPictures: comment.pictures.length > 0,
         },
         compiledStaticFilter.value,
@@ -140,7 +144,7 @@ export function useMomentCommentAiFilter(
     for (const root of state.comments) {
       checkComment(root, false)
       if (staticIncludeReplies.value) {
-        const replies = root.repliesExpanded && root.replyPage > 0 ? root.replies : root.hotReplies
+        const replies = getActiveSubReplies(root, paginationMode)
         for (const reply of replies) checkComment(reply, true)
       }
     }
@@ -152,6 +156,8 @@ export function useMomentCommentAiFilter(
     if (!aiEnabled.value) return []
     const items: CommentAiFilterInputItem[] = []
     const seen = new Set<string>()
+    const upperMid = state.upperMid || moment.author.mid
+    const paginationMode = settings.value.commentReplyPaginationMode
 
     const pushComment = (comment: PreviewComment, isReply: boolean) => {
       if (!comment.id || seen.has(comment.id)) return
@@ -163,7 +169,7 @@ export function useMomentCommentAiFilter(
         author: comment.author || undefined,
         text,
         isReply,
-        isUp: Boolean(moment.author.mid && comment.mid && moment.author.mid === comment.mid),
+        isUp: Boolean(upperMid && comment.mid && upperMid === comment.mid),
         isTop: comment.isTop === true,
         upLiked: comment.upLiked === true,
         likeCount: comment.likeCount,
@@ -171,11 +177,16 @@ export function useMomentCommentAiFilter(
       })
     }
 
+    let visibleRootCount = 0
     for (const root of state.comments) {
       pushComment(root, false)
       if (includeReplies.value) {
-        const replies = root.repliesExpanded && root.replyPage > 0 ? root.replies : root.hotReplies
+        const replies = getActiveSubReplies(root, paginationMode)
         for (const reply of replies) pushComment(reply, true)
+      }
+      if (!isCommentHidden(root.id)) {
+        visibleRootCount += 1
+        if (visibleRootCount >= state.visibleCount) break
       }
     }
 

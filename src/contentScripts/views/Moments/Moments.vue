@@ -339,6 +339,12 @@ const previewUrl = ref('')
 const previewBackupUrls = ref<string[]>([])
 const likingMomentIds = reactive(new Set<string>())
 const reservationLoadingMomentIds = reactive(new Set<string>())
+/** 当前展开了评论区或转发面板的卡片 id，防止瀑布流列尾重排搬动正在阅读的卡片。 */
+const expandedPanelMomentIds = new Set<string>()
+function handlePanelExpandedChange(momentId: string, expanded: boolean) {
+  if (expanded) expandedPanelMomentIds.add(momentId)
+  else expandedPanelMomentIds.delete(momentId)
+}
 const videoCidCache = new Map<string, number>()
 const videoCidRequests = new Map<string, Promise<number | undefined>>()
 const videoAspectRatios = reactive<Record<string, number>>({})
@@ -1801,9 +1807,10 @@ function balanceColumnBottoms(columns: DisplayMoment[][]) {
     next.forEach((source, sourceIndex) => {
       if (source.length <= 1) return
 
-      // 只调整列尾附近的卡片，避免破坏上方已经阅读过的瀑布流
+      // 只调整列尾附近的卡片，避免破坏上方已经阅读过的瀑布流；不移动已展开评论/转发面板的卡片。
       const firstCandidateIndex = Math.max(0, source.length - 4)
       for (let itemIndex = firstCandidateIndex; itemIndex < source.length; itemIndex++) {
+        if (expandedPanelMomentIds.has(source[itemIndex].id)) continue
         const itemHeight = getCardHeight(source[itemIndex])
         next.forEach((target, targetIndex) => {
           if (targetIndex === sourceIndex) return
@@ -2052,6 +2059,7 @@ function scheduleBottomRebalance() {
   rebalanceTimer = setTimeout(() => {
     rebalanceTimer = null
     if (Date.now() < suppressBottomRebalanceUntil) return
+    if (expandedPanelMomentIds.size > 0) return
     if (Date.now() - lastScrollAt < 480) {
       scheduleBottomRebalance()
       return
@@ -2504,6 +2512,7 @@ function releaseMomentState(ids: Set<string>) {
     prependedCardIds.delete(id)
     readyCardIds.delete(id)
     enteringCardIds.delete(id)
+    expandedPanelMomentIds.delete(id)
     const enterTimer = cardEnterTimers.get(id)
     if (enterTimer) clearTimeout(enterTimer)
     cardEnterTimers.delete(id)
@@ -3163,6 +3172,7 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     cardEnterTimers.clear()
     settledHeights.clear()
     likingMomentIds.clear()
+    expandedPanelMomentIds.clear()
     clearMomentPreview()
     isInitialLoading.value = true
     hasFeedScrollSinceReset = false
@@ -4378,6 +4388,7 @@ watch(
                 @toggle-like="toggleMomentLike"
                 @toggle-reservation="toggleMomentReservation"
                 @removed="removeMoment"
+                @panel-expanded-change="handlePanelExpandedChange"
               />
               <div
                 v-if="column.bottomPad"

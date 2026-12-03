@@ -84,6 +84,7 @@ const emit = defineEmits<{
   toggleLike: [moment: DisplayMoment]
   toggleReservation: [moment: DisplayMoment]
   removed: [moment: DisplayMoment]
+  panelExpandedChange: [momentId: string, expanded: boolean]
 }>()
 
 const { t } = useI18n()
@@ -136,35 +137,50 @@ function toggleRepost() {
 }
 
 // 全局 bew-expand-host 的挂载时序：挂载时停在 0fr，enter() 后再过渡到 1fr；
+// 展开动画结束后标记 settled，释放子层 overflow 以便内部吸底按钮（position: sticky）生效；
 // 收起后等过渡（--bew-duration-normal）结束再卸载。转发面板与评论区共用。
 function useExpandHost(isOpen: () => boolean) {
   const mounted = ref(false)
   const entered = ref(false)
+  const settled = ref(false)
   let leaveTimer: ReturnType<typeof setTimeout> | undefined
+  let settleTimer: ReturnType<typeof setTimeout> | undefined
 
   function mount() {
     clearTimeout(leaveTimer)
+    clearTimeout(settleTimer)
     entered.value = false
+    settled.value = false
     mounted.value = true
   }
   // 两帧：先让浏览器按 0fr 完成布局，再过渡到完整高度。
   function enter() {
+    clearTimeout(settleTimer)
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        if (isOpen()) entered.value = true
+        if (!isOpen()) return
+        entered.value = true
+        settleTimer = setTimeout(() => {
+          if (isOpen()) settled.value = true
+        }, 230)
       })
     })
   }
   function leave() {
     clearTimeout(leaveTimer)
+    clearTimeout(settleTimer)
+    settled.value = false
     entered.value = false
     leaveTimer = setTimeout(() => {
       mounted.value = false
     }, 220)
   }
 
-  onBeforeUnmount(() => clearTimeout(leaveTimer))
-  return { mounted, entered, mount, enter, leave }
+  onBeforeUnmount(() => {
+    clearTimeout(leaveTimer)
+    clearTimeout(settleTimer)
+  })
+  return { mounted, entered, settled, mount, enter, leave }
 }
 
 // 转发内容随挂载同步渲染，无需等待数据就绪，挂载后即播放展开。
@@ -183,13 +199,25 @@ watch(repostExpanded, (expanded) => {
 // 评论区展开分两阶段：先挂载并在 0fr 收起态加载首屏评论，数据就绪、最终高度确定后再播放展开，
 // 避免展开动画播到一半时被异步到达的评论内容突然撑开。
 const commentsHost = useExpandHost(() => commentPreview.expanded)
-const { mounted: commentsMounted, entered: commentsEntered } = commentsHost
+const {
+  mounted: commentsMounted,
+  entered: commentsEntered,
+  settled: commentsSettled,
+} = commentsHost
 const commentsRef = ref<InstanceType<typeof MomentComments> | null>(null)
 const commentsPreparing = ref(false)
 let commentsReady = false
 // 热评点击后在首屏评论就绪、展开动画结束后再滚动到对应评论。
 let pendingHotCommentLocate = false
 let hotCommentLocateTimer: ReturnType<typeof setTimeout> | undefined
+
+watch(
+  () => commentPreview.expanded || repostExpanded.value,
+  (expanded) => emit('panelExpandedChange', moment.id, expanded),
+)
+onBeforeUnmount(() => {
+  if (commentPreview.expanded || repostExpanded.value) emit('panelExpandedChange', moment.id, false)
+})
 
 watch(
   () => commentPreview.expanded,
@@ -246,6 +274,14 @@ async function collapseComments() {
   toggleComments()
   await nextTick()
   footerRef.value?.focusCommentsToggle()
+  // 流式评论区较长时，收起后若卡片顶部已滚出视口上方，平滑回位到卡片顶部（为顶栏留出 75px）。
+  if (cardElement && cardElement.isConnected) {
+    const rect = cardElement.getBoundingClientRect()
+    if (rect.top < 75) {
+      cardElement.scrollIntoView({ block: 'start' })
+      if (window.scrollY > 0) window.scrollBy({ top: -75 })
+    }
+  }
 }
 
 const ownScrollGalleryWidth = computed(() => Math.max(0, cardWidth - 32))
@@ -920,7 +956,7 @@ function handleAdditionalClick(event: MouseEvent) {
       <div
         v-if="commentsMounted"
         class="bew-expand-host"
-        :class="{ 'is-entered': commentsEntered }"
+        :class="{ 'is-entered': commentsEntered, 'is-settled': commentsSettled }"
       >
         <MomentComments
           :id="commentsId"
@@ -929,6 +965,7 @@ function handleAdditionalClick(event: MouseEvent) {
           :state="commentPreview"
           @ready="handleCommentsReady"
           @collapse="collapseComments"
+          @open-detail="emit('openDetail', moment)"
           @count-change="(delta) => (commentCountDelta += delta)"
           @reposted="repostCount++"
           @open-image-preview="
@@ -994,9 +1031,14 @@ function handleAdditionalClick(event: MouseEvent) {
 
 .moment-card__surface {
   position: relative;
-  overflow: hidden;
+  /* 使用 clip 保持圆角裁切且不创建滚动容器，确保展开评论区内的 sticky 收起栏正常吸底。 */
+  overflow: clip;
   border-radius: inherit;
   background: var(--bew-elevated);
+}
+
+.moment-card__surface > .bew-expand-host.is-settled > * {
+  overflow: visible;
 }
 
 .moment-card__permalink {

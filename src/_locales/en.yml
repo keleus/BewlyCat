@@ -2082,6 +2082,7 @@ moment_card:
   expand_comment_replies: View all {count} replies
   collapse_comment_replies: Collapse replies
   collapse_comments: Collapse comments
+  comments_title: Comments
   comments_sort: Comment sort order
   comments_sort_hot: Top
   comments_sort_latest: Newest
@@ -2089,13 +2090,21 @@ moment_card:
   comments_unavailable: Comments are currently unavailable for this post
   comments_load_failed: Failed to load comments
   comment_like_failed: Failed to like comment. Please try again.
+  comment_top: Pinned
+  comment_up_author: UP
+  comment_up_liked: Liked by creator
+  comment_up_replied: Replied by creator
   comment_host: Thread author
   comment_missing_parent: Comment not on this page or deleted
   expand_comment_thread: Expand this comment and replies
   collapse_comment_thread: Collapse this comment and replies
   comment_image: View comment image {index}
   comments_retry: Retry
+  load_more_comments: Load more comments
   load_comment_replies: Load more replies
+  comment_replies_total_pages: '{count} pages'
+  comment_replies_prev_page: Prev
+  comment_replies_next_page: Next
   comments_empty: No comments yet
   comment_placeholder: Leave a friendly comment
   comment_login: Log in to post comments

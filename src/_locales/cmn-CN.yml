@@ -2001,9 +2001,10 @@ moment_card:
   repost: 转发
   comment_sex_male: 男
   comment_sex_female: 女
-  expand_comment_replies: 共 {count} 条回复，点击展开
+  expand_comment_replies: 共 {count} 条回复，点击查看
   collapse_comment_replies: 收起回复
   collapse_comments: 收起评论
+  comments_title: 评论
   comments_sort: 评论排序
   comments_sort_hot: 最热
   comments_sort_latest: 最新
@@ -2011,13 +2012,21 @@ moment_card:
   comments_unavailable: 暂时无法获取此动态的评论区
   comments_load_failed: 评论加载失败
   comment_like_failed: 评论点赞失败，请稍后重试
+  comment_top: 置顶
+  comment_up_author: UP
+  comment_up_liked: UP主觉得很赞
+  comment_up_replied: UP主回复
   comment_host: 楼主
   comment_missing_parent: 评论不在本页或已删除
   expand_comment_thread: 展开此评论及回复
   collapse_comment_thread: 收起此评论及回复
   comment_image: 查看评论图片 {index}
   comments_retry: 重试
+  load_more_comments: 查看更多评论
   load_comment_replies: 加载更多回复
+  comment_replies_total_pages: 共 {count} 页
+  comment_replies_prev_page: 上一页
+  comment_replies_next_page: 下一页
   comments_empty: 暂无评论
   comment_placeholder: 发一条友善的评论
   comment_login: 登录后才能发表评论

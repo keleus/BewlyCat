@@ -40,6 +40,20 @@ function serializeImageUpload(body: Record<string, any>) {
 }
 
 const API_MOMENT = {
+  // 对齐 B 站原生动态页（t.bilibili.com）：主评论优先使用 WBI 游标分页接口，支持最热（mode=3）/最新（mode=2）与置顶评论。
+  getMomentCommentsMain: {
+    url: 'https://api.bilibili.com/x/v2/reply/wbi/main',
+    _fetch: { method: 'get' },
+    params: {
+      oid: '',
+      type: 17,
+      mode: 3,
+      pagination_str: '{"offset":""}',
+      plat: 1,
+      web_location: '1315875',
+    },
+    afterHandle: AHS.J_D,
+  },
   getMomentComments: {
     url: 'https://api.bilibili.com/x/v2/reply',
     _fetch: { method: 'get' },
