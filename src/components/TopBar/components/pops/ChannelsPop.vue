@@ -30,7 +30,8 @@ const otherLinks = computed(() => {
     h="fit"
     max-h="[calc(100vh-120px)]"
     w="fit"
-    important-overflow-y-overlay
+    important-overflow-y-auto
+    overscroll-contain
     shadow="[var(--bew-shadow-edge-glow-1),var(--bew-shadow-3)]"
     bg="$bew-elevated-alt"
     border="1 $bew-border-color"
