@@ -200,6 +200,23 @@ export function matchesShortcutKey(event: KeyboardEvent, configKey: string): boo
   return getShortcutKeyCandidates(event).some(candidate => candidate.toLowerCase() === normalizedConfigKey)
 }
 
+// 把主修饰键统一成占位符，使 Ctrl 与 Meta（Cmd）视为等价，其余修饰键与主键保持区分。
+function unifyPrimaryModifier(value: string): string {
+  return value.toLowerCase().replace(/^(ctrl|meta)\+/, 'primary+')
+}
+
+/**
+ * 判断键盘事件是否触发指定快捷键，主修饰键 Ctrl 与 Meta（Cmd）视为等价。
+ * 用于「发送评论」这类跨平台命令式快捷键：配置为 Ctrl+Enter 时，macOS 上 ⌘+Enter 同样命中。
+ */
+export function matchesShortcutKeyCmdEquivalent(event: KeyboardEvent, configKey: string): boolean {
+  const normalizedConfigKey = normalizeShortcutKey(configKey).toLowerCase()
+  if (!normalizedConfigKey)
+    return false
+  const unifiedConfigKey = unifyPrimaryModifier(normalizedConfigKey)
+  return getShortcutKeyCandidates(event).some(candidate => unifyPrimaryModifier(candidate) === unifiedConfigKey)
+}
+
 const isMacPlatform = typeof navigator !== 'undefined'
   && /Mac|iPhone|iPad|iPod/i.test((navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform || navigator.platform || navigator.userAgent)
 

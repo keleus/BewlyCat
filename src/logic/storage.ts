@@ -113,6 +113,9 @@ export interface ShortcutsSettings {
 
   // 视频页快捷键
   toggleFollow?: BaseShortcutSetting // Shift+F (默认禁用)
+
+  // 评论快捷键
+  sendComment?: BaseShortcutSetting // Ctrl+Enter (默认启用)
 }
 
 export type VideoCardFontSizeSetting = 'xs' | 'sm' | 'base' | 'lg'
@@ -1054,6 +1057,7 @@ export const originalSettings: Settings = {
     clockTime: { key: 'H', enabled: true },
     homeRefresh: { key: 'R', enabled: true },
     toggleFollow: { key: 'Shift+F', enabled: false },
+    sendComment: { key: 'Ctrl+Enter', enabled: true },
   },
 
   // 倍速记忆设置
@@ -1534,6 +1538,13 @@ export const settings = useSettingsStorage(originalSettings, {
       record.shortcuts = {
         ...record.shortcuts,
         videoScreenshot: { ...originalSettings.shortcuts.videoScreenshot },
+      }
+    }
+
+    if (!record.shortcuts?.sendComment) {
+      record.shortcuts = {
+        ...record.shortcuts,
+        sendComment: { ...originalSettings.shortcuts.sendComment },
       }
     }
 

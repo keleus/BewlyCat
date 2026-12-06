@@ -70,6 +70,12 @@ const configurableShortcutsGroups: ShortcutGroup[] = [
     ],
   },
   {
+    title: t('settings.shortcuts.group.comments'),
+    shortcuts: [
+      { id: 'sendComment', name: t('settings.shortcuts.send_comment'), description: t('settings.shortcuts.send_comment_desc'), defaultKey: 'Ctrl+Enter' },
+    ],
+  },
+  {
     title: t('settings.shortcuts.group.general'),
     playerOnly: true,
     shortcuts: [

@@ -868,6 +868,8 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     'settings.shortcuts.enable_all_shortcuts_toggle',
     'settings.shortcuts.group.homepage',
     'settings.shortcuts.home_refresh',
+    'settings.shortcuts.group.comments',
+    'settings.shortcuts.send_comment',
     'settings.shortcuts.group.general',
     'settings.shortcuts.danmu_status',
     'settings.shortcuts.web_fullscreen',

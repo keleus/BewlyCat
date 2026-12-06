@@ -3,7 +3,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } fro
 import { useI18n } from 'vue-i18n'
 
 import { useBewlyApp } from '~/composables/useAppProvider'
+import { settings } from '~/logic'
 import api from '~/utils/api'
+import { matchesShortcutKeyCmdEquivalent } from '~/utils/shortcutKeys'
 
 import type { RepostNode } from './repostEditor'
 import { findRepostCompletion, isRepostCompletionBoundary, readRepostEditor } from './repostEditor'
@@ -303,11 +305,19 @@ function keyboard(event: KeyboardEvent) {
     closePanel()
     editor.value?.focus({ preventScroll: true })
   }
-  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+  if (isSendShortcut(event)) {
     event.preventDefault()
     sync()
     emit('submit')
   }
+}
+
+// 发送评论等提交动作跟随设置中的「发送评论」快捷键（默认 Ctrl+Enter，Ctrl 与 ⌘ 等价）。
+function isSendShortcut(event: KeyboardEvent): boolean {
+  const config = settings.value.shortcuts?.sendComment
+  if (!config?.enabled || !config.key)
+    return false
+  return matchesShortcutKeyCmdEquivalent(event, config.key)
 }
 function checkResponse(response: any) {
   if (response?.code !== 0)

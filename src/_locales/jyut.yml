@@ -1134,6 +1134,7 @@ settings:
       general: 一般快捷鍵
       official_bilibili: Bilibili 官方快捷鍵
       homepage: 主頁快捷鍵
+      comments: 評論快捷鍵
     increase_playback_rate: 加速播放
     increase_playback_rate_desc: 校快播放速度。
     increase_video_size: 放大影片
@@ -1183,6 +1184,8 @@ settings:
     home_refresh_desc: 重新整理主頁內容
     toggle_follow: 關注/取消關注
     toggle_follow_desc: 喺影片頁切換關注 UP 主狀態。
+    send_comment: 傳送評論
+    send_comment_desc: 喺評論區撳快捷鍵傳送評論。
     reset_all_button: 重設所有快捷鍵
     reset_all_ext_shortcuts: 重設所有延伸功能快捷鍵
     reset_playback_rate: 重設播放速度

@@ -1156,6 +1156,7 @@ settings:
     group:
       official_bilibili: Bilibili 官方快捷键
       homepage: 首页快捷键
+      comments: 评论快捷键
       general: 常规快捷键
       fullscreen_mode: 全屏模式快捷键
     official:
@@ -1241,6 +1242,8 @@ settings:
     home_refresh_desc: 刷新首页内容
     toggle_follow: 关注/取消关注
     toggle_follow_desc: 在视频页切换关注UP主状态
+    send_comment: 发送评论
+    send_comment_desc: 在评论区按下快捷键发送评论
   clean_url_argument: 清理URL追踪参数
   clean_url_argument_desc: 自动清理URL中的追踪参数，使链接更加简洁
 

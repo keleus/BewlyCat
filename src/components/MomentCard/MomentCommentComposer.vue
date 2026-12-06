@@ -3,7 +3,9 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import Button from '~/components/Button.vue'
+import { settings } from '~/logic'
 import { useTopBarStore } from '~/stores/topBarStore'
+import { formatShortcutKey, normalizeShortcutKey } from '~/utils/shortcutKeys'
 
 import MomentRichEditor from './MomentRichEditor.vue'
 import { commentDrafts } from './repostEditor'
@@ -40,6 +42,16 @@ let imageId = 0
 let alive = true
 const remaining = computed(() => editor.value?.remaining ?? MAX_LENGTH)
 const empty = computed(() => !editor.value?.nodes.some(node => node.raw_text.trim()) && !images.value.length)
+
+// 展示发送评论快捷键：默认 Ctrl+Enter 沿用「Ctrl / ⌘ + Enter」的双平台提示，自定义时按录制结果展示。
+const sendShortcutHint = computed(() => {
+  const config = settings.value.shortcuts?.sendComment
+  if (!config?.enabled || !config.key)
+    return ''
+  return normalizeShortcutKey(config.key) === 'Ctrl+Enter'
+    ? t('moment_card.comment_send_keys')
+    : formatShortcutKey(config.key)
+})
 
 function addImages(files: File[]) {
   error.value = ''
@@ -234,14 +246,14 @@ onBeforeUnmount(() => {
           <Button v-if="replyName" size="small" :disabled="submitting" @click="emit('cancel')">
             {{ t('common.operation.cancel') }}
           </Button>
-          <span class="moment-comment-composer__shortcut">{{ t('moment_card.comment_send_keys') }}</span>
+          <span v-if="sendShortcutHint" class="moment-comment-composer__shortcut">{{ sendShortcutHint }}</span>
           <Button
             type="primary"
             size="small"
             :disabled="disabled || empty || remaining < 0"
             :aria-disabled="submitting || disabled || empty || remaining < 0"
             :aria-busy="submitting"
-            :title="t('moment_card.comment_send_shortcut')"
+            :title="sendShortcutHint"
             @click="send"
           >
             <span v-if="submitting" class="bew-submit-spinner" aria-hidden="true" /><span class="bew-submit-label" :class="{ 'is-hidden': submitting }">{{ t(replyName ? 'moment_card.comment_reply' : 'moment_card.comment_send') }}</span>

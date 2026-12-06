@@ -22,7 +22,7 @@ import {
   webFullscreenClick,
   widescreenClick,
 } from '~/utils/player'
-import { getShortcutKeyCandidates, normalizeShortcutKey, resolveEffectiveShortcutSetting } from '~/utils/shortcutKeys'
+import { getShortcutKeyCandidates, matchesShortcutKeyCmdEquivalent, normalizeShortcutKey, resolveEffectiveShortcutSetting } from '~/utils/shortcutKeys'
 import { captureVideoScreenshot } from '~/utils/videoScreenshot'
 
 // 定义快捷键处理器类型
@@ -180,12 +180,67 @@ function interceptEvent(e: KeyboardEvent) {
   e.stopImmediatePropagation()
 }
 
+// 原生 B 站评论输入框（视频页、专栏、动态详情等场景共用同一 Web Component）。
+const COMMENT_BOX_TAG = 'bili-comment-box'
+
+function findCommentBoxInEventPath(e: KeyboardEvent): HTMLElement | null {
+  const composedPath = e.composedPath?.()
+  if (!composedPath)
+    return null
+  return composedPath.find(
+    (node): node is HTMLElement => node instanceof HTMLElement && node.localName === COMMENT_BOX_TAG,
+  ) ?? null
+}
+
+function findCommentSendButton(commentBox: HTMLElement): HTMLElement | null {
+  return commentBox.shadowRoot
+    ?.querySelector<HTMLElement>('#pub button, button[data-v-risk="fingerprint"]')
+    ?? null
+}
+
+// 发送评论快捷键只在原生评论输入框内生效，不依赖播放器增强开关；
+// 命中时拦截按键并点击发送按钮，避免与 B 站原生 Enter 处理重复触发。
+// 找不到发送按钮时不拦截，交回 B 站原生处理。
+function tryHandleSendCommentShortcut(e: KeyboardEvent): boolean {
+  if (e.isComposing)
+    return false
+
+  const commentBox = findCommentBoxInEventPath(e)
+  if (!commentBox)
+    return false
+
+  const shortcutConfig = getEffectiveShortcutSetting('sendComment')
+  if (!shortcutConfig?.enabled || !shortcutConfig.key)
+    return false
+
+  if (!matchesShortcutKeyCmdEquivalent(e, shortcutConfig.key))
+    return false
+
+  const sendButton = findCommentSendButton(commentBox)
+  if (!sendButton)
+    return false
+
+  interceptEvent(e)
+  if (e.code)
+    interceptedKeyCodes.add(e.code)
+
+  sendButton.click()
+  return true
+}
+
 function handleShortcutKeydown(e: KeyboardEvent) {
   // macOS 按住 Cmd 时松开其他键不会触发 keyup，重新按下时清理残留的拦截标记。
   if (e.code)
     interceptedKeyCodes.delete(e.code)
 
-  if (settings.value.keyboard === false || !settings.value.enablePlayerEnhancements || shouldIgnoreShortcutEvent(e))
+  if (settings.value.keyboard === false)
+    return
+
+  // 发送评论快捷键与播放器增强无关，需在输入框忽略规则之前处理。
+  if (tryHandleSendCommentShortcut(e))
+    return
+
+  if (!settings.value.enablePlayerEnhancements || shouldIgnoreShortcutEvent(e))
     return
 
   updateShortcutsCache()

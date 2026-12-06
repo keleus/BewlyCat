@@ -1101,6 +1101,7 @@ settings:
       general: 常規快捷鍵
       fullscreen_mode: 全螢幕模式快捷鍵
       homepage: 首頁快捷鍵
+      comments: 評論快捷鍵
     official:
       play_pause: 播放/暫停
       forward: 快進5秒
@@ -1184,6 +1185,8 @@ settings:
     home_refresh_desc: 重新整理首頁內容
     toggle_follow: 關注/取消關注
     toggle_follow_desc: 在影片頁切換關注 UP 主狀態
+    send_comment: 傳送評論
+    send_comment_desc: 在評論區按下快捷鍵傳送評論
   clean_url_argument: 清理 URL 追蹤參數
   clean_url_argument_desc: 自動清理 URL 中的追蹤參數，使連結更加簡潔
 
