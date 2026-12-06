@@ -35,6 +35,7 @@ import {
 } from '~/utils/localWallpaper'
 import { isInIframe } from '~/utils/main'
 import { normalizePlaybackRate, normalizePlaybackRateStep } from '~/utils/playbackRate'
+import { normalizeVideoScreenshotSubfolder } from '~/utils/videoScreenshotDownload'
 import { normalizeWheelVolumeStep } from '~/utils/wheelVolume'
 
 export type { AppAuthTokens } from './appAuthStorage'
@@ -711,6 +712,8 @@ export interface Settings {
   showBewlyWidescreenButton: boolean // 显示播放器 Bewly 宽屏按钮
   showVideoScreenshotButton: boolean // 显示播放器截图按钮
   videoScreenshotAction: VideoScreenshotAction // 截图后行为：复制并下载 / 仅复制 / 仅下载
+  videoScreenshotSubfolder: string // 截图保存子目录（相对于浏览器默认下载目录）
+  videoScreenshotSaveAs: boolean // 截图下载时每次询问保存位置
   showVideoPipButton: boolean // 显示播放器画中画按钮
 
   // 自动连播总开关
@@ -1115,6 +1118,8 @@ export const originalSettings: Settings = {
   showBewlyWidescreenButton: true, // 默认显示播放器 Bewly 宽屏按钮
   showVideoScreenshotButton: true, // 默认显示播放器截图按钮
   videoScreenshotAction: 'both', // 默认复制并下载
+  videoScreenshotSubfolder: '', // 默认保存在浏览器下载根目录
+  videoScreenshotSaveAs: false, // 默认直接下载，不弹出保存对话框
   showVideoPipButton: true, // 默认显示播放器画中画按钮
 
   // 自动连播总开关
@@ -2058,6 +2063,16 @@ export const settings = useSettingsStorage(originalSettings, {
     ) {
       record.videoScreenshotAction = originalSettings.videoScreenshotAction
     }
+
+    if (typeof record.videoScreenshotSubfolder !== 'string')
+      record.videoScreenshotSubfolder = originalSettings.videoScreenshotSubfolder
+    else
+      record.videoScreenshotSubfolder = normalizeVideoScreenshotSubfolder(
+        record.videoScreenshotSubfolder,
+      )
+
+    if (typeof record.videoScreenshotSaveAs !== 'boolean')
+      record.videoScreenshotSaveAs = originalSettings.videoScreenshotSaveAs
 
     if (
       record.searchBarLinkOpenMode !== 'currentTab' &&

@@ -1,7 +1,9 @@
 <script lang="ts" setup>
+import { useEventListener } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toastification'
 
+import Button from '~/components/Button.vue'
 import Input from '~/components/Input.vue'
 import Radio from '~/components/Radio.vue'
 import Select from '~/components/Select.vue'
@@ -14,6 +16,14 @@ import type {
   VideoScreenshotAction,
 } from '~/logic/storage'
 import { normalizeKeyboardVolumeStep } from '~/utils/keyboardVolume'
+import type { DownloadsPermissionStatus } from '~/utils/videoScreenshotDownload'
+import {
+  canRequestDownloadsPermissionDirectly,
+  getDownloadsPermissionStatus,
+  normalizeVideoScreenshotSubfolder,
+  openDownloadsPermissionPage,
+  subscribeDownloadsPermissionChanges,
+} from '~/utils/videoScreenshotDownload'
 import { normalizeWheelVolumeStep } from '~/utils/wheelVolume'
 
 import SettingsItem from '../../components/SettingsItem.vue'
@@ -116,6 +126,112 @@ const videoScreenshotActionOptions = computed(() => [
     value: 'download' satisfies VideoScreenshotAction,
   },
 ])
+
+const isScreenshotDownloadEnabled = computed(() => settings.value.videoScreenshotAction !== 'copy')
+const screenshotSubfolder = ref(settings.value.videoScreenshotSubfolder)
+watch(
+  () => settings.value.videoScreenshotSubfolder,
+  (value) => (screenshotSubfolder.value = value),
+)
+
+function saveScreenshotSubfolder() {
+  const normalized = normalizeVideoScreenshotSubfolder(screenshotSubfolder.value)
+  if (settings.value.videoScreenshotSubfolder !== normalized)
+    settings.value.videoScreenshotSubfolder = normalized
+  screenshotSubfolder.value = normalized
+}
+
+const hasCustomScreenshotSaveConfig = computed(
+  () =>
+    Boolean(normalizeVideoScreenshotSubfolder(screenshotSubfolder.value)) ||
+    Boolean(normalizeVideoScreenshotSubfolder(settings.value.videoScreenshotSubfolder)) ||
+    settings.value.videoScreenshotSaveAs,
+)
+
+const downloadsPermissionStatus = ref<DownloadsPermissionStatus | null>(null)
+const requestingDownloadsPermission = ref(false)
+let unsubscribeDownloadsPermission: (() => void) | undefined
+
+const downloadsPermissionDesc = computed(() => {
+  const status = downloadsPermissionStatus.value
+  if (!status?.supported)
+    return t('settings.video_screenshot_downloads_permission_unsupported_desc')
+  return status.granted
+    ? t('settings.video_screenshot_downloads_permission_granted_desc')
+    : t('settings.video_screenshot_downloads_permission_missing_desc')
+})
+
+async function refreshDownloadsPermissionStatus() {
+  downloadsPermissionStatus.value = await getDownloadsPermissionStatus()
+}
+
+async function handleRequestDownloadsPermission() {
+  if (requestingDownloadsPermission.value) return
+  saveScreenshotSubfolder()
+
+  if (canRequestDownloadsPermissionDirectly()) {
+    requestingDownloadsPermission.value = true
+    try {
+      // 直接在扩展页点击回调中同步触发权限请求，保留用户手势激活。
+      const granted = await browser.permissions.request({ permissions: ['downloads'] })
+      downloadsPermissionStatus.value = { supported: true, granted }
+      if (granted) toast.success(t('settings.video_screenshot_downloads_permission_granted_toast'))
+    } catch (error) {
+      console.error('[BewlyCat] 请求下载权限失败:', error)
+      await refreshDownloadsPermissionStatus()
+    } finally {
+      requestingDownloadsPermission.value = false
+    }
+    return
+  }
+
+  // 内容脚本（页面内设置浮层）无法直接弹出可选权限确认框，打开独立扩展页授权。
+  try {
+    await openDownloadsPermissionPage()
+  } catch (error) {
+    console.error('[BewlyCat] 打开下载权限授权页失败:', error)
+  }
+}
+
+watch(hasCustomScreenshotSaveConfig, (needed) => {
+  if (needed) void refreshDownloadsPermissionStatus()
+})
+
+useEventListener(window, 'focus', () => {
+  if (isScreenshotDownloadEnabled.value && hasCustomScreenshotSaveConfig.value)
+    void refreshDownloadsPermissionStatus()
+})
+
+useEventListener(document, 'visibilitychange', () => {
+  if (
+    document.visibilityState === 'visible' &&
+    isScreenshotDownloadEnabled.value &&
+    hasCustomScreenshotSaveConfig.value
+  ) {
+    void refreshDownloadsPermissionStatus()
+  }
+})
+
+onMounted(() => {
+  void refreshDownloadsPermissionStatus()
+  unsubscribeDownloadsPermission = subscribeDownloadsPermissionChanges((status) => {
+    downloadsPermissionStatus.value = status
+  })
+})
+
+onActivated(() => {
+  void refreshDownloadsPermissionStatus()
+})
+
+onDeactivated(() => {
+  saveScreenshotSubfolder()
+})
+
+onBeforeUnmount(() => {
+  saveScreenshotSubfolder()
+  unsubscribeDownloadsPermission?.()
+  unsubscribeDownloadsPermission = undefined
+})
 
 // 视频播放器模式选项
 const videoPlayerModeOptions = computed(() => {
@@ -524,6 +640,66 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
       </SettingsItem>
 
       <SettingsItem
+        v-if="isScreenshotDownloadEnabled"
+        :title="t('settings.video_screenshot_subfolder')"
+        :desc="t('settings.video_screenshot_subfolder_desc')"
+        right-width="auto"
+      >
+        <Input
+          v-model="screenshotSubfolder"
+          type="text"
+          w="220px"
+          :placeholder="t('settings.video_screenshot_subfolder_placeholder')"
+          :aria-label="t('settings.video_screenshot_subfolder')"
+          @blur="saveScreenshotSubfolder"
+          @enter="saveScreenshotSubfolder"
+        />
+      </SettingsItem>
+
+      <SettingsItem
+        v-if="isScreenshotDownloadEnabled"
+        :title="t('settings.video_screenshot_save_as')"
+        :desc="t('settings.video_screenshot_save_as_desc')"
+        right-width="auto"
+      >
+        <Radio v-model="settings.videoScreenshotSaveAs" />
+      </SettingsItem>
+
+      <SettingsItem
+        v-if="
+          isScreenshotDownloadEnabled && hasCustomScreenshotSaveConfig && downloadsPermissionStatus
+        "
+        :title="t('settings.video_screenshot_downloads_permission')"
+        :desc="downloadsPermissionDesc"
+        :badge="
+          downloadsPermissionStatus.supported && !downloadsPermissionStatus.granted
+            ? t('settings.video_screenshot_downloads_permission_status_missing')
+            : undefined
+        "
+        right-width="auto"
+      >
+        <Button
+          v-if="downloadsPermissionStatus.supported && !downloadsPermissionStatus.granted"
+          type="primary"
+          size="small"
+          :disabled="requestingDownloadsPermission"
+          @click="handleRequestDownloadsPermission"
+        >
+          {{ t('settings.video_screenshot_downloads_permission_grant_btn') }}
+        </Button>
+        <span
+          v-else-if="downloadsPermissionStatus.granted"
+          class="screenshot-permission-badge is-granted"
+          role="status"
+        >
+          {{ t('settings.video_screenshot_downloads_permission_status_granted') }}
+        </span>
+        <span v-else class="screenshot-permission-badge is-unsupported" role="status">
+          {{ t('settings.video_screenshot_downloads_permission_status_unsupported') }}
+        </span>
+      </SettingsItem>
+
+      <SettingsItem
         :title="t('settings.show_video_pip_button')"
         :desc="t('settings.show_video_pip_button_desc')"
         right-width="auto"
@@ -548,5 +724,25 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
   flex-wrap: wrap;
   gap: var(--bew-space-2);
   padding: var(--bew-space-4) 0;
+}
+
+.screenshot-permission-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--bew-space-0-5) var(--bew-space-2);
+  border-radius: var(--bew-badge-radius);
+  font-size: var(--bew-font-size-caption);
+  font-weight: var(--bew-font-weight-semibold);
+  line-height: var(--bew-line-height-caption);
+
+  &.is-granted {
+    color: var(--bew-success-color);
+    background-color: var(--bew-success-color-10);
+  }
+
+  &.is-unsupported {
+    color: var(--bew-text-2);
+    background-color: var(--bew-fill-1);
+  }
 }
 </style>

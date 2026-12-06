@@ -15,6 +15,7 @@ import { setupApp } from '~/logic/common-setup'
 import { setActiveLocale } from '~/utils/i18n'
 import { setBilibiliCookieSnapshot } from '~/utils/main'
 import { mountShadowStyles } from '~/utils/shadowStyles'
+import { isDownloadsPermissionPromptUrl } from '~/utils/videoScreenshotDownload'
 
 import Options from './Options.vue'
 import { registerSettingsComponents } from './settingsComponents'
@@ -57,13 +58,21 @@ function mountOptionsPage() {
 
 async function bootstrap() {
   setBilibiliCookieSnapshot(new Map())
-  browser.cookies.onChanged.addListener(({ cookie }) => {
-    const normalizedDomain = cookie.domain.trim().toLowerCase().replace(/^\.+/, '')
-    if (normalizedDomain === 'bilibili.com' || normalizedDomain.endsWith('.bilibili.com'))
-      void syncBilibiliCookies()
-  })
+  const isPermissionPrompt = isDownloadsPermissionPromptUrl()
 
-  await Promise.all([settingsReady, localSettingsReady, syncBilibiliCookies()])
+  if (!isPermissionPrompt) {
+    browser.cookies.onChanged.addListener(({ cookie }) => {
+      const normalizedDomain = cookie.domain.trim().toLowerCase().replace(/^\.+/, '')
+      if (normalizedDomain === 'bilibili.com' || normalizedDomain.endsWith('.bilibili.com'))
+        void syncBilibiliCookies()
+    })
+  }
+
+  await Promise.all(
+    isPermissionPrompt
+      ? [settingsReady, localSettingsReady]
+      : [settingsReady, localSettingsReady, syncBilibiliCookies()],
+  )
   await setActiveLocale(settings.value.language)
   mountOptionsPage()
 }

@@ -1,6 +1,10 @@
 import { settings } from '~/logic'
 import { i18n } from '~/utils/i18n'
 import { showState } from '~/utils/player'
+import {
+  downloadVideoScreenshotViaBackground,
+  normalizeVideoScreenshotSubfolder,
+} from '~/utils/videoScreenshotDownload'
 
 let isCapturing = false
 
@@ -39,15 +43,18 @@ function getVideoTitle(): string {
     document.querySelector<HTMLMetaElement>('meta[itemprop="name"], meta[property="og:title"]')
       ?.content ||
     document.title
-  const titleWithoutControlCharacters = Array.from(title, (character) =>
-    character.charCodeAt(0) < 32 ? '_' : character,
-  ).join('')
+  const titleWithoutControlCharacters = Array.from(title, (character) => {
+    const code = character.charCodeAt(0)
+    return code < 32 || code === 127 ? '_' : character
+  }).join('')
 
   return (
     titleWithoutControlCharacters
       .replace(/_哔哩哔哩_bilibili$/, '')
       .replace(/[<>:"/\\|?*]/g, '_')
       .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/^[. ]+/, '')
       .replace(/[.\s]+$/g, '')
       .slice(0, 120) || 'bilibili-video'
   )
@@ -79,16 +86,70 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   })
 }
 
-function downloadScreenshotBlob(blob: Blob, capturedTime: number) {
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result)
+      else reject(new Error('Failed to encode screenshot blob as data URL'))
+    }
+    reader.onerror = () => {
+      reject(reader.error ?? new Error('Failed to read screenshot blob'))
+    }
+    reader.readAsDataURL(blob)
+  })
+}
+
+function downloadScreenshotBlob(blob: Blob, filename: string) {
   const objectUrl = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = objectUrl
-  link.download = `${getVideoTitle()}_${formatFrameTime(capturedTime)}.png`
+  link.download = filename
   link.style.display = 'none'
   document.body.appendChild(link)
   link.click()
   link.remove()
   setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+}
+
+async function saveScreenshotBlob(
+  blob: Blob,
+  capturedTime: number,
+): Promise<'saved' | 'saved-fallback-permission' | 'canceled'> {
+  const filename = `${getVideoTitle()}_${formatFrameTime(capturedTime)}.png`
+  const subfolder = normalizeVideoScreenshotSubfolder(settings.value.videoScreenshotSubfolder)
+  const saveAs = Boolean(settings.value.videoScreenshotSaveAs)
+
+  if (!subfolder && !saveAs) {
+    downloadScreenshotBlob(blob, filename)
+    return 'saved'
+  }
+
+  try {
+    const dataUrl = await blobToDataUrl(blob)
+    const response = await downloadVideoScreenshotViaBackground({
+      dataUrl,
+      filename,
+      subfolder,
+      saveAs,
+    })
+
+    if (response.status === 'downloaded') return 'saved'
+    if (response.status === 'canceled') return 'canceled'
+
+    if (response.status === 'permission-required') {
+      downloadScreenshotBlob(blob, filename)
+      return 'saved-fallback-permission'
+    }
+
+    if (response.status === 'failed')
+      console.error('[BewlyCat] 自定义保存截图失败，回退默认下载:', response.message)
+  } catch (error) {
+    console.error('[BewlyCat] 调用后台下载截图失败，回退默认下载:', error)
+  }
+
+  downloadScreenshotBlob(blob, filename)
+  return 'saved'
 }
 
 async function copyScreenshotBlob(blob: Blob) {
@@ -127,8 +188,16 @@ export async function captureVideoScreenshot(trigger?: HTMLElement) {
     const action = settings.value.videoScreenshotAction
 
     if (action === 'download') {
-      downloadScreenshotBlob(blob, capturedTime)
-      showState(translate('player_screenshot.saved'))
+      const saveResult = await saveScreenshotBlob(blob, capturedTime)
+      if (saveResult === 'canceled') return
+
+      showState(
+        translate(
+          saveResult === 'saved-fallback-permission'
+            ? 'player_screenshot.saved_default_permission_required'
+            : 'player_screenshot.saved',
+        ),
+      )
       return
     }
 
@@ -152,7 +221,23 @@ export async function captureVideoScreenshot(trigger?: HTMLElement) {
       console.error('[BewlyCat] 视频帧复制到剪贴板失败', error)
     }
 
-    downloadScreenshotBlob(blob, capturedTime)
+    const saveResult = await saveScreenshotBlob(blob, capturedTime)
+    if (saveResult === 'canceled') {
+      if (copied) showState(translate('player_screenshot.copied'))
+      return
+    }
+
+    if (saveResult === 'saved-fallback-permission') {
+      showState(
+        translate(
+          copied
+            ? 'player_screenshot.saved_default_and_copied_permission_required'
+            : 'player_screenshot.saved_default_permission_required',
+        ),
+      )
+      return
+    }
+
     showState(
       translate(
         copied ? 'player_screenshot.saved_and_copied' : 'player_screenshot.saved_copy_failed',

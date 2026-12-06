@@ -10,14 +10,21 @@ import { useDark } from '~/composables/useDark'
 import { onMessage } from '~/utils/messaging'
 import type { SettingsPageTabLocation } from '~/utils/settingsPage'
 import { NAVIGATE_SETTINGS_PAGE_MESSAGE, parseSettingsPageHash } from '~/utils/settingsPage'
+import {
+  FOCUS_DOWNLOADS_PERMISSION_PAGE_MESSAGE,
+  isDownloadsPermissionPromptUrl,
+} from '~/utils/videoScreenshotDownload'
+
+import DownloadsPermissionPrompt from './DownloadsPermissionPrompt.vue'
 
 useAppearanceSettings()
 const { isDark } = useDark()
 const { activeConfirmDialog, finishConfirmDialog } = useConfirmDialogHost()
 
 const mainAppRef = ref<HTMLElement>() as Ref<HTMLElement>
+const isDownloadsPermissionPrompt = isDownloadsPermissionPromptUrl()
 const pendingNavigation = ref<SettingsNavigationTarget | undefined>(
-  parseSettingsPageHash(location.hash),
+  isDownloadsPermissionPrompt ? undefined : parseSettingsPageHash(location.hash),
 )
 const isMounted = ref(false)
 
@@ -28,15 +35,25 @@ const appProvider: Pick<BewlyAppProvider, 'mainAppRef' | 'openSettings'> = {
 }
 provide('BEWLY_APP', appProvider as BewlyAppProvider)
 
-onMessage<SettingsNavigationTarget | undefined, SettingsPageTabLocation>(
-  NAVIGATE_SETTINGS_PAGE_MESSAGE,
-  async (target) => {
-    if (target) pendingNavigation.value = target
+if (isDownloadsPermissionPrompt) {
+  onMessage<undefined, SettingsPageTabLocation>(
+    FOCUS_DOWNLOADS_PERMISSION_PAGE_MESSAGE,
+    async () => {
+      const tab = await browser.tabs.getCurrent()
+      return { tabId: tab?.id, windowId: tab?.windowId }
+    },
+  )
+} else {
+  onMessage<SettingsNavigationTarget | undefined, SettingsPageTabLocation>(
+    NAVIGATE_SETTINGS_PAGE_MESSAGE,
+    async (target) => {
+      if (target) pendingNavigation.value = target
 
-    const tab = await browser.tabs.getCurrent()
-    return { tabId: tab?.id, windowId: tab?.windowId }
-  },
-)
+      const tab = await browser.tabs.getCurrent()
+      return { tabId: tab?.id, windowId: tab?.windowId }
+    },
+  )
+}
 
 onMounted(() => {
   // Teleport 的目标 mainAppRef 在根节点挂载后才可用。
@@ -52,7 +69,8 @@ onMounted(() => {
     :class="{ dark: isDark }"
     text="$bew-text-1"
   >
-    <Settings v-if="isMounted" v-model:pending-navigation="pendingNavigation" />
+    <DownloadsPermissionPrompt v-if="isDownloadsPermissionPrompt" />
+    <Settings v-else-if="isMounted" v-model:pending-navigation="pendingNavigation" />
 
     <ConfirmDialogOverlay
       v-if="activeConfirmDialog"

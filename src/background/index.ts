@@ -28,6 +28,7 @@ import { setupSettingsCloudSync } from './settingsCloudSync'
 import { setupSettingsPage } from './settingsPage'
 import { setupSettingsStorageCoordinator } from './settingsStorageCoordinator'
 import { setupTopBarStateBroker } from './topBarStateBroker'
+import { setupVideoScreenshotDownload } from './videoScreenshotDownload'
 import { setupWatchLaterStateBroker } from './watchLaterStateBroker'
 import { initWbiKeys } from './wbiSign'
 
@@ -302,6 +303,7 @@ runBackgroundSetup('topBarStateBroker', setupTopBarStateBroker)
 runBackgroundSetup('watchLaterStateBroker', setupWatchLaterStateBroker)
 runBackgroundSetup('contentScriptRefreshPrompt', setupContentScriptRefreshPrompt)
 runBackgroundSetup('hostPermissionsDiagnostics', setupHostPermissionsDiagnostics)
+runBackgroundSetup('videoScreenshotDownload', setupVideoScreenshotDownload)
 runBackgroundSetup('loginStateWatcher', setupLoginStateWatcher)
 
 if (failedSetups.length > 0) {

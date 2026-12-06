@@ -122,6 +122,8 @@ player_screenshot:
   saved_and_copied: 截圖已儲存並複製到剪貼簿
   copy_failed: 複製到剪貼簿失敗
   saved_copy_failed: 截圖已儲存，但複製到剪貼簿失敗
+  saved_default_permission_required: 截圖已儲存到預設位置（自訂儲存位置需要先授權下載權限）
+  saved_default_and_copied_permission_required: 已複製並儲存到預設位置（自訂儲存位置需要先授權下載權限）
   failed: 截圖失敗
   video_unavailable: 而家嘅影片畫面用唔到
 settings:
@@ -1415,6 +1417,29 @@ settings:
     both: 複製並下載
     copy: 淨係複製到剪貼簿
     download: 淨係下載到本機
+  video_screenshot_subfolder: 截圖儲存子目錄
+  video_screenshot_subfolder_desc: 喺瀏覽器預設下載目錄入面建立相對子目錄嚟儲存截圖（例如 B站截圖 或者 B站截圖/番劇），留空就會直接儲存喺預設下載目錄。
+  video_screenshot_subfolder_placeholder: B站截圖
+  video_screenshot_save_as: 每次截圖詢問儲存位置
+  video_screenshot_save_as_desc: 開咗之後，每次下載截圖都會彈出系統「另存新檔」對話框，俾你自由揀儲存位置。
+  video_screenshot_downloads_permission: 下載權限狀態
+  video_screenshot_downloads_permission_granted_desc: 已經授權「下載」可選權限，截圖會按自訂儲存子目錄或者每次揀儲存位置嘅設定嚟儲存。
+  video_screenshot_downloads_permission_missing_desc: 使用自訂儲存子目錄或者每次揀儲存位置需要擴充功能嘅「下載」可選權限；未授權嗰陣會退返去瀏覽器預設下載目錄。
+  video_screenshot_downloads_permission_unsupported_desc: 而家呢個瀏覽器唔支援擴充功能嘅「下載」可選權限，截圖會退返去瀏覽器預設下載目錄。
+  video_screenshot_downloads_permission_status_granted: 已授權
+  video_screenshot_downloads_permission_status_missing: 未授權
+  video_screenshot_downloads_permission_status_unsupported: 唔支援
+  video_screenshot_downloads_permission_grant_btn: 授權下載權限
+  video_screenshot_downloads_permission_granted_toast: 已授權下載權限
+  video_screenshot_downloads_permission_prompt:
+    title: 授權 BewlyCat 下載權限
+    desc: 為咗將影片截圖儲存到自訂子目錄，或者喺每次截圖嗰陣彈出「另存新檔」對話框俾你揀儲存位置，BewlyCat 需要瀏覽器嘅「下載」可選權限。呢個權限淨係用嚟儲存你嘅影片截圖。
+    granted: 已經成功授權下載權限，你可以閂咗呢個分頁返去 B 站繼續用。
+    denied: 未獲得下載權限。你可以撳下面嘅按鈕再授權，或者閂咗呢個分頁繼續用預設下載目錄。
+    unsupported: 而家呢個瀏覽器唔支援「下載」可選權限，截圖會繼續儲存喺瀏覽器預設下載目錄。
+    grant_btn: 授權下載權限
+    retry_btn: 重新授權
+    close_btn: 閂咗呢個分頁
   show_video_pip_button: 顯示播放器子母畫面按鈕
   show_video_pip_button_desc: 喺播放器控制欄顯示子母畫面按鈕。閂咗之後仍然可以用快捷鍵切換。
   show_video_loudness_button: 顯示播放器音量均衡按鈕

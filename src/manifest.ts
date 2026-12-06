@@ -92,6 +92,8 @@ export async function getManifest() {
         }),
   }
 
+  if (!isSafari) manifest.optional_permissions = ['downloads']
+
   if (isDev) manifest.permissions?.push('webNavigation')
 
   if (isFirefox) {

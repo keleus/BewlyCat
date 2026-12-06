@@ -122,6 +122,8 @@ player_screenshot:
   saved_and_copied: Screenshot saved and copied to clipboard
   copy_failed: Failed to copy screenshot to clipboard
   saved_copy_failed: Screenshot saved, but copying to clipboard failed
+  saved_default_permission_required: Saved to default folder (downloads permission required for custom location)
+  saved_default_and_copied_permission_required: Copied and saved to default folder (downloads permission required for custom location)
   failed: Failed to capture screenshot
   video_unavailable: The current video frame is unavailable
 settings:
@@ -1474,6 +1476,29 @@ settings:
     both: Copy and download
     copy: Copy to clipboard only
     download: Download to device only
+  video_screenshot_subfolder: Screenshot save subfolder
+  video_screenshot_subfolder_desc: Save screenshots into a relative subfolder inside your browser's default downloads folder (e.g. Bilibili Screenshots or Bilibili/Anime). Leave empty to use the default downloads folder.
+  video_screenshot_subfolder_placeholder: Bilibili Screenshots
+  video_screenshot_save_as: Ask where to save each screenshot
+  video_screenshot_save_as_desc: Show the system Save As dialog every time you download a screenshot so you can pick the destination.
+  video_screenshot_downloads_permission: Downloads permission status
+  video_screenshot_downloads_permission_granted_desc: The optional downloads permission is granted. Screenshots will follow your custom subfolder and save-as settings.
+  video_screenshot_downloads_permission_missing_desc: Using a custom subfolder or Save As dialog requires the optional downloads permission. Without it, screenshots fall back to your default downloads folder.
+  video_screenshot_downloads_permission_unsupported_desc: Your current browser does not support the optional downloads permission. Screenshots will use the default downloads folder.
+  video_screenshot_downloads_permission_status_granted: Granted
+  video_screenshot_downloads_permission_status_missing: Not granted
+  video_screenshot_downloads_permission_status_unsupported: Unsupported
+  video_screenshot_downloads_permission_grant_btn: Grant downloads permission
+  video_screenshot_downloads_permission_granted_toast: Downloads permission granted
+  video_screenshot_downloads_permission_prompt:
+    title: Grant BewlyCat Downloads Permission
+    desc: BewlyCat needs the optional downloads permission to save video screenshots into a custom subfolder or show a Save As dialog. This permission is only used when saving your screenshots.
+    granted: Downloads permission granted. You can close this tab and return to Bilibili.
+    denied: Downloads permission was not granted. You can try again below or close this tab to keep using your default downloads folder.
+    unsupported: This browser does not support the optional downloads permission. Screenshots will continue saving to your default downloads folder.
+    grant_btn: Grant permission
+    retry_btn: Try again
+    close_btn: Close this tab
   show_video_pip_button: Show player picture-in-picture button
   show_video_pip_button_desc: Show the picture-in-picture button in the player controls. The shortcut still works when the button is hidden.
   show_video_loudness_button: Show player volume balance button

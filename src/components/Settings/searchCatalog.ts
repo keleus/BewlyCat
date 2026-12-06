@@ -774,6 +774,13 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
       'settings.video_screenshot_action_opt.download',
     ],
   }),
+  ...createEntries(
+    playerRoute,
+    ['settings.video_screenshot_subfolder', 'settings.video_screenshot_save_as'],
+    {
+      keywordKeys: ['settings.video_screenshot_downloads_permission'],
+    },
+  ),
   ...createEntries(playerRoute, ['settings.video_player_scroll_mode.title'], {
     keywordKeys: [
       'settings.video_player_scroll_mode.sending_bar',
