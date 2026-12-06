@@ -402,6 +402,16 @@ export function isGlassSupportedPlaybackPage(url: string = location.href): boole
 }
 
 /**
+ * Check if the current page is a course (cheese) playback page
+ * @param url the url to check
+ * @returns true if the current page is a cheese playback page
+ */
+export function isCheesePlaybackPage(url: string = location.href): boolean {
+  url = stripBilibiliLocaleUrl(url)
+  return /https?:\/\/(?:www\.)?bilibili\.com\/cheese\/play\/.*/.test(url)
+}
+
+/**
  * Check if the current page is a playback page that should use video-page-only dark mode.
  * This intentionally excludes festival pages because they already use selective dark handling.
  *
@@ -414,7 +424,8 @@ export function isVideoPlaybackPage(url: string = location.href): boolean {
     // normal video page and playlist video page
     /https?:\/\/(?:www\.)?bilibili\.com\/(?:video|list)\/.*/.test(url) ||
     // anime, movie, and course playback pages
-    /https?:\/\/(?:www\.)?bilibili\.com\/(?:bangumi|cheese)\/play\/.*/.test(url) ||
+    /https?:\/\/(?:www\.)?bilibili\.com\/bangumi\/play\/.*/.test(url) ||
+    isCheesePlaybackPage(url) ||
     // media playlist playback pages
     /https?:\/\/(?:www\.)?bilibili\.com\/medialist\/play\/.*/.test(url)
   )

@@ -18,7 +18,12 @@ import { useTopBarStore } from '~/stores/topBarStore'
 import { isBewlyWidescreenActive } from '~/utils/bewlyWidescreen'
 import { shouldShowOriginalBilibiliTopBar } from '~/utils/bilibiliTopBar'
 import { findLeafActiveElement } from '~/utils/element'
-import { isHomePage, isUserSpacePage, isVideoOrBangumiPage } from '~/utils/main'
+import {
+  isHomePage,
+  isUserSpacePage,
+  isVideoOrBangumiPage,
+  isVideoPlaybackPage,
+} from '~/utils/main'
 import emitter from '~/utils/mitt'
 import { isComponentVisible } from '~/utils/topBarBadge'
 
@@ -126,10 +131,14 @@ function applyTopBarVisibility() {
   emitter.emit(TOP_BAR_VISIBILITY_CHANGE, shouldShow)
 }
 
+function isVideoTopBarPage(): boolean {
+  return isVideoOrBangumiPage() || isVideoPlaybackPage()
+}
+
 function syncOriginalVideoTopBarVisibility(visible: boolean) {
   const shouldControl =
     !isIframeDrawerHost() &&
-    isVideoOrBangumiPage() &&
+    isVideoTopBarPage() &&
     shouldShowOriginalBilibiliTopBar(
       settings.value.enableTopBarModule,
       settings.value.enableTopBar,
@@ -150,7 +159,7 @@ const isShowOnMouseActive = computed(() => {
   if (settings.value.useOriginalBilibiliTopBar) return false
 
   const config =
-    isVideoOrBangumiPage() && !isIframeDrawerHost()
+    isVideoTopBarPage() && !isIframeDrawerHost()
       ? settings.value.videoPageTopBarConfig
       : settings.value.otherPageTopBarConfig
   return config === VideoPageTopBarConfig.ShowOnMouse
@@ -281,7 +290,7 @@ function handleScroll(arg?: number | Event): void {
   const scrollDelta = scrollTop - oldScrollTop
 
   // 在视频页面处理不同的配置
-  if (isVideoOrBangumiPage()) {
+  if (isVideoTopBarPage()) {
     const config = settings.value.videoPageTopBarConfig
 
     // 总是显示 / 总是隐藏 / 鼠标显示：不处理滚动事件
@@ -396,7 +405,7 @@ function setupScrollListeners() {
   toggleTopBarVisible(
     !isShowOnMouseActive.value &&
       !(
-        isVideoOrBangumiPage() &&
+        isVideoTopBarPage() &&
         settings.value.videoPageTopBarConfig === VideoPageTopBarConfig.AlwaysHide
       ),
   )
@@ -408,7 +417,7 @@ function setupScrollListeners() {
   topBarVisibilityAnchorScrollTop = scrollTop
 
   // 在视频页面根据配置决定是否设置滚动监听
-  if (isVideoOrBangumiPage()) {
+  if (isVideoTopBarPage()) {
     const config = settings.value.videoPageTopBarConfig
     // 只有在滚动显示模式下才设置滚动监听
     if (config !== VideoPageTopBarConfig.ShowOnScroll) {

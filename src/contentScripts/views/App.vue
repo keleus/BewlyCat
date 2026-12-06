@@ -58,6 +58,7 @@ import {
   supportsHighlightInheritance,
 } from '~/utils/highlightInheritance'
 import {
+  isCheesePlaybackPage,
   isHomePage,
   isInIframe,
   isNotificationPage,
@@ -1310,9 +1311,12 @@ useResizeObserver(document.documentElement, measureDocumentScrollbar)
 useEventListener(window, 'resize', measureDocumentScrollbar, { passive: true })
 const pageScrollbarSize = computed(() => pageScrollbarGutter.value || documentScrollbarWidth.value)
 
+// 课堂播放页右侧已有原站悬浮导航，隐藏插件 Dock 与侧边栏避免重叠。
+const hideDockAndSideBar = computed((): boolean => isCheesePlaybackPage(currentPageUrl.value))
+
 // Bewly 页面关闭时没有可切换的插件页，Dock 作为全站导航显示在所有页面。
 const showDock = computed((): boolean => {
-  if (!settings.value.enableDock) return false
+  if (!settings.value.enableDock || hideDockAndSideBar.value) return false
 
   return (
     settings.value.useOriginalBilibiliHomepage ||
@@ -1323,7 +1327,12 @@ const showDock = computed((): boolean => {
 })
 
 const showSideBar = computed((): boolean => {
-  return settings.value.enableDock && settings.value.enableSideBar && !showDock.value
+  return (
+    settings.value.enableDock &&
+    settings.value.enableSideBar &&
+    !hideDockAndSideBar.value &&
+    !showDock.value
+  )
 })
 
 watch(
@@ -2202,7 +2211,7 @@ if (settings.value.cleanUrlArgument) {
 
     <!-- Dock & RightSideButtons（保持 absolute 且不设默认 z-index，避免形成 0 级层叠上下文导致 Dock/SideBar 被后续页面容器遮挡） -->
     <div
-      v-if="!isInIframe()"
+      v-if="!isInIframe() && (showDock || showSideBar)"
       class="dock-sidebar-host"
       :class="{
         'dock-sidebar-host--editing': isLayoutEditing,

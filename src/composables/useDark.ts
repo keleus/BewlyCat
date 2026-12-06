@@ -142,9 +142,23 @@ function setDarkModeBaseColor(color: string) {
   }
 }
 
-function syncBilibiliTheme(isDark: boolean) {
+const BILI_THEME_CSS_MAP_RE = /(\/bili-theme\/)(?:light|dark)(_all)?\.css([?#].*)?$/
+
+function syncBilibiliThemeStylesheet(theme: 'dark' | 'light') {
+  const link = document.getElementById('__css-map__')
+  if (!(link instanceof HTMLLinkElement)) return
+
+  const currentHref = link.getAttribute('href')
+  if (!currentHref || !BILI_THEME_CSS_MAP_RE.test(currentHref)) return
+
+  const nextHref = currentHref.replace(BILI_THEME_CSS_MAP_RE, `$1${theme}$2.css$3`)
+  if (nextHref !== currentHref) link.setAttribute('href', nextHref)
+}
+
+function syncBilibiliTheme(isDark: boolean, syncStylesheet: boolean) {
   const theme = isDark ? 'dark' : 'light'
   setCookie('theme_style', theme, 365 * 10)
+  if (syncStylesheet) syncBilibiliThemeStylesheet(theme)
 
   // useDark() is shared by several components. Only notify Bilibili when the
   // effective theme actually changes; repeated events rebuild native feeds.
@@ -152,6 +166,13 @@ function syncBilibiliTheme(isDark: boolean) {
 
   lastThemeChangeState = isDark
   window.dispatchEvent(new CustomEvent('global.themeChange', { detail: theme }))
+  document.dispatchEvent(
+    new CustomEvent('biliThemeChange', {
+      detail: { theme },
+      bubbles: true,
+      cancelable: true,
+    }),
+  )
 }
 
 export function useDark() {
@@ -259,7 +280,7 @@ export function useDark() {
     }
 
     if (isBilibiliWebUrl(currentUrl.value) && isThemeManagedPage.value) {
-      syncBilibiliTheme(isDark.value)
+      syncBilibiliTheme(isDark.value, !isSelectiveDark)
     }
 
     // 统一剥离 B 站原生的 bili_dark：深色页使用插件自身 .dark（避免 #991 纹理遮罩），

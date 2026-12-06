@@ -248,60 +248,62 @@ function isFestivalPage(): boolean {
   return /https?:\/\/(?:www\.)?bilibili\.com\/festival\/.*/.test(document.URL)
 }
 
-function isSupportedPages(): boolean {
+function isSupportedPages(url: string = location.href): boolean {
   if (isInIframe()) return false
+  const normalizedUrl = stripBilibiliLocaleUrl(url)
   if (
     // homepage
-    isHomePage() ||
-    // video or bangumi page
-    isVideoOrBangumiPage() ||
+    isHomePage(url) ||
+    // video, bangumi, or course playback page
+    isVideoOrBangumiPage(url) ||
+    isVideoPlaybackPage(url) ||
     // watch later list page
-    isWatchLaterListPage(currentUrl) ||
+    isWatchLaterListPage(normalizedUrl) ||
     // popular page https://www.bilibili.com/v/popular/all
-    /https?:\/\/(?:www\.)?bilibili\.com\/v\/popular\/all.*/.test(currentUrl) ||
+    /https?:\/\/(?:www\.)?bilibili\.com\/v\/popular\/all.*/.test(normalizedUrl) ||
     // search page
-    /https?:\/\/search\.bilibili\.com\.*/.test(currentUrl) ||
+    /https?:\/\/search\.bilibili\.com\.*/.test(normalizedUrl) ||
     // moments page
     // https://github.com/BewlyBewly/BewlyBewly/issues/1246
     // https://github.com/BewlyBewly/BewlyBewly/issues/1256
     // https://github.com/BewlyBewly/BewlyBewly/issues/1266
     // https://github.com/keleus/BewlyCat/issues/150
-    /https?:\/\/t\.bilibili\.com(?!\/vote|\/share|\/pages\/nav).*/.test(currentUrl) ||
+    /https?:\/\/t\.bilibili\.com(?!\/vote|\/share|\/pages\/nav).*/.test(normalizedUrl) ||
     // moment detail
-    /https?:\/\/(?:www\.)?bilibili\.com\/opus\/.*/.test(currentUrl) ||
+    /https?:\/\/(?:www\.)?bilibili\.com\/opus\/.*/.test(normalizedUrl) ||
     // history page
-    /https?:\/\/(?:www\.)?bilibili\.com\/history.*/.test(currentUrl) ||
-    /https?:\/\/(?:www\.)?bilibili\.com\/account\/history.*/.test(currentUrl) ||
+    /https?:\/\/(?:www\.)?bilibili\.com\/history.*/.test(normalizedUrl) ||
+    /https?:\/\/(?:www\.)?bilibili\.com\/account\/history.*/.test(normalizedUrl) ||
     // user space page
-    /https?:\/\/space\.bilibili\.com\.*/.test(currentUrl) ||
+    /https?:\/\/space\.bilibili\.com\.*/.test(normalizedUrl) ||
     // notifications page
-    /https?:\/\/message\.bilibili\.com\.*/.test(currentUrl) ||
+    /https?:\/\/message\.bilibili\.com\.*/.test(normalizedUrl) ||
     // bilibili channel page b站分区页面
-    /https?:\/\/(?:www\.)?bilibili\.com\/v\/(?!popular).*/.test(currentUrl) ||
+    /https?:\/\/(?:www\.)?bilibili\.com\/v\/(?!popular).*/.test(normalizedUrl) ||
     // bilibili channel page 新版本页面
-    /https?:\/\/(?:www\.)?bilibili\.com\/c\/(?!popular).*/.test(currentUrl) ||
+    /https?:\/\/(?:www\.)?bilibili\.com\/c\/(?!popular).*/.test(normalizedUrl) ||
     // anime page & chinese anime page
-    /https?:\/\/(?:www\.)?bilibili\.com\/(?:anime|guochuang).*/.test(currentUrl) ||
+    /https?:\/\/(?:www\.)?bilibili\.com\/(?:anime|guochuang).*/.test(normalizedUrl) ||
     // channel page e.g. tv shows, movie, variety shows, mooc page
     /https?:\/\/(?:www\.)?bilibili\.com\/(?:tv|movie|variety|mooc|documentary).*/.test(
-      currentUrl,
+      normalizedUrl,
     ) ||
     // article page
-    /https?:\/\/(?:www\.)?bilibili\.com\/read\/.*/.test(currentUrl) ||
+    /https?:\/\/(?:www\.)?bilibili\.com\/read\/.*/.test(normalizedUrl) ||
     // 404 page
-    /^https?:\/\/(?:www\.)?bilibili\.com\/404.*$/.test(currentUrl) ||
+    /^https?:\/\/(?:www\.)?bilibili\.com\/404.*$/.test(normalizedUrl) ||
     // creative center page 創作中心頁
-    /^https?:\/\/member\.bilibili\.com\/platform.*$/.test(currentUrl) ||
+    /^https?:\/\/member\.bilibili\.com\/platform.*$/.test(normalizedUrl) ||
     // account settings page 帳號設定頁
-    /^https?:\/\/account\.bilibili\.com\/.*$/.test(currentUrl) ||
+    /^https?:\/\/account\.bilibili\.com\/.*$/.test(normalizedUrl) ||
     // login page
-    /^https?:\/\/passport\.bilibili\.com\/login.*$/.test(currentUrl) ||
+    /^https?:\/\/passport\.bilibili\.com\/login.*$/.test(normalizedUrl) ||
     // music center page 新歌熱榜 https://music.bilibili.com/pc/music-center/
-    /https?:\/\/music\.bilibili\.com\/pc\/music-center.*$/.test(currentUrl)
+    /https?:\/\/music\.bilibili\.com\/pc\/music-center.*$/.test(normalizedUrl)
     // // blackboard 存在和B站其他页面不一样的元素，需要独立适配
-    // || /https?:\/\/(?:www\.)?bilibili\.com\/blackboard.*$/.test(currentUrl)
+    // || /https?:\/\/(?:www\.)?bilibili\.com\/blackboard.*$/.test(normalizedUrl)
     // // judgement 存在和B站其他页面不一样的元素，需要独立适配
-    // || /https?:\/\/(?:www\.)?bilibili\.com\/judgement.*$/.test(currentUrl)
+    // || /https?:\/\/(?:www\.)?bilibili\.com\/judgement.*$/.test(normalizedUrl)
   ) {
     return true
   } else {
@@ -309,28 +311,30 @@ function isSupportedPages(): boolean {
   }
 }
 
-export function isSupportedIframePages(): boolean {
+export function isSupportedIframePages(url: string = location.href): boolean {
+  const normalizedUrl = stripBilibiliLocaleUrl(url)
   if (
     isInIframe() &&
     // supports Bilibili page URLs recorded in the dock
-    (isHomePage() ||
+    (isHomePage(url) ||
       // Since `Open in drawer` will open the video page within an iframe, so we need to support the following pages
-      isVideoOrBangumiPage() ||
-      /https?:\/\/search\.bilibili\.com\/all.*/.test(currentUrl) ||
-      /https?:\/\/www\.bilibili\.com\/anime.*/.test(currentUrl) ||
-      /https?:\/\/space\.bilibili\.com\/\d+\/favlist.*/.test(currentUrl) ||
-      /https?:\/\/www\.bilibili\.com\/history.*/.test(currentUrl) ||
-      isWatchLaterListPage(currentUrl) ||
+      isVideoOrBangumiPage(url) ||
+      isVideoPlaybackPage(url) ||
+      /https?:\/\/search\.bilibili\.com\/all.*/.test(normalizedUrl) ||
+      /https?:\/\/www\.bilibili\.com\/anime.*/.test(normalizedUrl) ||
+      /https?:\/\/space\.bilibili\.com\/\d+\/favlist.*/.test(normalizedUrl) ||
+      /https?:\/\/www\.bilibili\.com\/history.*/.test(normalizedUrl) ||
+      isWatchLaterListPage(normalizedUrl) ||
       // moments page
       // https://github.com/BewlyBewly/BewlyBewly/issues/1246
       // https://github.com/BewlyBewly/BewlyBewly/issues/1256
       // https://github.com/BewlyBewly/BewlyBewly/issues/1266
       // https://github.com/keleus/BewlyCat/issues/150
-      /https?:\/\/t\.bilibili\.com(?!\/vote|\/share|\/pages\/nav).*/.test(currentUrl) ||
+      /https?:\/\/t\.bilibili\.com(?!\/vote|\/share|\/pages\/nav).*/.test(normalizedUrl) ||
       // moment detail (opus)
-      /https?:\/\/(?:www\.)?bilibili\.com\/opus\/.*/.test(currentUrl) ||
+      /https?:\/\/(?:www\.)?bilibili\.com\/opus\/.*/.test(normalizedUrl) ||
       // notifications page, for `Open the notifications page as a drawer`
-      isNotificationPage())
+      isNotificationPage(url))
   ) {
     return true
   } else {
@@ -1408,7 +1412,7 @@ if (isElectronEnv) {
       lastUrl = location.href
       lastVideoNavigationKey = currentVideoNavigationKey
       recordVideoVisitFromUrl(lastUrl)
-      applyBewlyDesignClasses()
+      if (isSupportedPages(lastUrl) || isSupportedIframePages(lastUrl)) applyBewlyDesignClasses()
 
       if (!isVideoOrBangumiPage()) {
         resetPlayerModeReadinessForNavigation()
@@ -2335,7 +2339,10 @@ if (isElectronEnv) {
   const isMomentDetailPage =
     /https?:\/\/t\.bilibili\.com\/\d+/.test(currentUrl) ||
     /https?:\/\/(?:www\.)?bilibili\.com\/opus\/\d+/.test(currentUrl)
-  if (isInIframe() && (isNotificationPage() || isVideoOrBangumiPage() || isMomentDetailPage)) {
+  if (
+    isInIframe() &&
+    (isNotificationPage() || isVideoOrBangumiPage() || isVideoPlaybackPage() || isMomentDetailPage)
+  ) {
     const playerEscapePrioritySelector = [
       '.bpx-player-ctrl-wide.bpx-state-entered',
       '.bilibili-player-video-btn-widescreen.bpx-state-entered',
@@ -2357,7 +2364,8 @@ if (isElectronEnv) {
         !!fullscreenElement ||
         isPhotoViewerOpen() ||
         isBewlyWidescreenEngaged() ||
-        (isVideoOrBangumiPage() && document.querySelector(playerEscapePrioritySelector) !== null)
+        ((isVideoOrBangumiPage() || isVideoPlaybackPage()) &&
+          document.querySelector(playerEscapePrioritySelector) !== null)
       )
     }
 
