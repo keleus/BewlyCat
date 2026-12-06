@@ -118,19 +118,32 @@ video_dialog:
 player_screenshot:
   capture: 擷取目前影片畫面
   saved: 截圖已儲存
+  copied: 截圖已複製到剪貼簿
+  saved_and_copied: 截圖已儲存並複製到剪貼簿
+  copy_failed: 複製到剪貼簿失敗
+  saved_copy_failed: 截圖已儲存，但複製到剪貼簿失敗
+  saved_default_permission_required: 截圖已儲存至預設位置（自訂儲存位置需先授權下載權限）
+  saved_default_and_copied_permission_required: 已複製並儲存至預設位置（自訂儲存位置需先授權下載權限）
   failed: 截圖失敗
   video_unavailable: 目前影片畫面無法使用
 settings:
   ambilight:
     title: 影片環境光
     enable: 啟用影片環境光
-    enable_desc: 在影片播放頁四周投射隨畫面變化的柔和環境光，增強觀影沉浸感。僅在預設與寬螢幕播放器下生效，全螢幕、網頁全螢幕與 Bewly 寬螢幕時自動關閉。
+    enable_desc: 在影片播放頁四周或影片黑邊區域投射隨畫面變化的柔和環境光，增強觀影沉浸感。
+    scope: 生效範圍
+    scope_desc: 選擇環境光的渲染區域。「僅影片黑邊」不限播放器形態，僅在出現黑邊時點亮黑邊，不改變頁面背景與文字對比度。
+    scope_page: 僅頁面背景
+    scope_all: 頁面與黑邊
+    scope_letterbox: 僅影片黑邊
     preset: 光效預設
     preset_soft: 柔和
     preset_cinema: 影院
     preset_vivid: 絢彩
+    preset_custom: 自訂
     strength: 光線強度
     spread: 擴散範圍
+    spread_desc: 控制光暈向外擴散的比例，100% 時鋪滿整個視口。
     diffusion: 擴散方式
     diffusion_gaussian: 高斯柔化
     diffusion_poisson: 泊松擴散
@@ -197,7 +210,8 @@ settings:
       error: 音訊處理失敗，已回退到原聲。重新整理頁面後可重試。
   following_sort: 新版關注列表排序
   following_sort_updated: 按更新時間
-  following_sort_group: 按分組
+  following_sort_group: 按分組顯示
+  following_sort_group_aggregate: 按分組聚合
   title: 設定
   open_in_new_tab: 在新分頁開啟設定
   menu_general: 一般
@@ -483,8 +497,8 @@ settings:
     dialog: 彈窗
     new_tab: 新分頁
     background: 背景分頁
-  moments_video_card_open_mode: 影片投稿動態卡片點擊行為
-  moments_video_card_open_mode_desc: 單獨控制影片投稿動態卡片的開啟位置；選擇「跟隨動態卡片」時使用上方設定。
+  moments_video_card_open_mode: 影片動態卡片點擊行為
+  moments_video_card_open_mode_desc: 單獨控制影片、合集、番劇及轉發影片動態卡片的開啟位置；選擇「跟隨動態卡片」時使用上方設定。
   moments_video_card_open_mode_opt:
     inherit: 跟隨動態卡片
   group_moments_pinned_users: 固定 UP 主
@@ -503,8 +517,8 @@ settings:
   open_top_bar_items_in_bewly_desc: 未啟用觸控螢幕優化時，點選 Logo、動態、收藏、歷史或稍後再看圖示，將依照「頂部列連結開啟行為」開啟 Dock 中對應的頁面。
   show_bewly_or_bili_page_switcher_desc: 在首頁 Logo 旁顯示切換器，用於在 BewlyCat 頁面與 Bilibili 原版頁面之間切換。
   show_bewly_or_bili_page_switcher_on_more_pages_desc: 在動態、搜尋、番劇、收藏、歷史和稍後再看等 Bilibili 原版頁面顯示切換器；切換到 BewlyCat 時會開啟對應的插件頁面。
-  hide_lv6_last_login_location_in_top_bar_user_pop: 隱藏 LV6 等級最後登入資訊顯示
-  hide_lv6_last_login_location_in_top_bar_user_pop_desc: 開啟後，頂部列頭像彈窗中的 LV6 等級資訊不再顯示最後登入時間和地點，改為顯示滿級經驗進度。
+  show_lv6_last_login_location_in_top_bar_user_pop: 顯示 LV6 等級最後登入資訊
+  show_lv6_last_login_location_in_top_bar_user_pop_desc: 在頂部列頭像彈窗中的 LV6 等級區域顯示最後登入時間和地點；關閉後改為顯示滿級經驗進度。
   chk_box:
     show: 顯示
     hidden: 隱藏
@@ -541,11 +555,12 @@ settings:
   frosted_glass_blur_intensity: 毛玻璃模糊強度
   enable_liquid_segment_indicator: 啟用液態分段指示器
   enable_liquid_segment_indicator_desc: 在首頁標籤、版面切換等分段控件上使用滑動液態指示器。低效能裝置建議保持關閉。
-  disable_shadow: 停用陰影
+  enable_shadow: 啟用陰影
   link_opening_behavior_opt:
     current_tab: 目前索引標籤
     current_tab_if_not_homepage: 首頁外目前分頁
     current_tab_if_homepage: 首頁內目前分頁
+    current_tab_if_not_video_page: 影片頁外目前分頁
     background: 背景打開
     new_tab: 新索引標籤
     drawer: 抽屜開啟
@@ -556,8 +571,8 @@ settings:
   video_card_link_opening_behavior_desc: 控制點擊影片和番劇卡片後的開啟位置。視窗較窄時彈窗會改用新索引標籤開啟。
   search_bar_link_opening_behavior: 搜尋列連結開啟行為
   close_drawer_without_pressing_esc_again: 關閉抽屜時不用再次按 <kbd>Esc</kbd> 關閉
-  hide_drawer_esc_hint: 隱藏抽屜的 Esc 快速鍵提示
-  hide_drawer_esc_hint_desc: 隱藏抽屜關閉按鈕上的按鍵標示和通知抽屜的按鍵提示，Esc 快速鍵仍可使用
+  show_drawer_esc_hint: 顯示抽屜的 Esc 快速鍵提示
+  show_drawer_esc_hint_desc: 在抽屜關閉按鈕與通知抽屜中顯示 Esc 按鍵提示；關閉後 Esc 快速鍵仍可使用。
   block_ads: 封鎖廣告
   block_top_search_page_ads: 封鎖 Bilibili 搜尋頁上方的廣告
 
@@ -634,14 +649,30 @@ settings:
     bewly_widescreen_sidebar_position_desc: 選擇 Bewly 寬螢幕模式下側邊欄的顯示位置
     bewly_widescreen_sidebar_position_left: 左側
     bewly_widescreen_sidebar_position_right: 右側
-    bewly_widescreen_auto_collapse_sidebar: 自動收合 Bewly 寬螢幕側欄
-    bewly_widescreen_auto_collapse_sidebar_desc: 空間足夠時顯示側欄，不足時自動收合（懸停展開），以保持影片完整高度；關閉則始終顯示側欄。與手動調整寬度互斥。
+    bewly_widescreen_sidebar_display_mode: Bewly寬螢幕側邊欄顯示模式
+    bewly_widescreen_sidebar_display_mode_desc: 選擇側欄的顯示方式：自動收合會在空間不足時收合並支援懸停展開，始終隱藏則僅在滑鼠移至側邊時顯示。僅始終顯示模式支援手動調整寬度。
+    bewly_widescreen_sidebar_display_mode_auto: 自動收合（預設）
+    bewly_widescreen_sidebar_display_mode_always: 始終顯示
+    bewly_widescreen_sidebar_display_mode_hidden: 始終隱藏（懸停顯示）
     bewly_widescreen_video_alignment: 影片置中基準
     bewly_widescreen_video_alignment_desc: 選擇影片在側欄以外的區域置中，或在空間允許時相對整個視窗置中。
     bewly_widescreen_video_alignment_sidebar: 側欄外區域（預設）
     bewly_widescreen_video_alignment_viewport: 整個瀏覽器視窗（空間允許時）
     enable_bewly_widescreen_sidebar_resize: 允許手動調整 Bewly 寬螢幕側欄寬度
-    enable_bewly_widescreen_sidebar_resize_desc: 拖曳影片與側欄間的分隔線調整寬度，按兩下恢復預設。開啟後會關閉自動收合。
+    enable_bewly_widescreen_sidebar_resize_desc: 拖曳影片與側欄間的分隔線調整寬度，按兩下恢復預設。開啟後會將側欄切換為始終顯示。
+    bewly_widescreen_tab_priority: 標籤設定
+    bewly_widescreen_tab_priority_desc: 拖曳或點擊箭頭調整 Bewly 寬螢幕側欄標籤的排序與預設啟用優先順序，點擊項目或開關可啟用/關閉對應標籤；進入寬螢幕時會自動切換到目前頁面已啟用且優先順序最高的標籤。
+    bewly_widescreen_tab_cheese_playlist: 課堂選集
+    bewly_widescreen_tab_bangumi_playlist: 番劇選集
+    bewly_widescreen_tab_comment: 留言
+    bewly_widescreen_tab_danmaku: 彈幕
+    bewly_widescreen_tab_playlist: 選集
+    bewly_widescreen_tab_playlist_hint: 合集、分P、收藏/稍後觀看列表
+    bewly_widescreen_tab_recommend: 推薦
+    bewly_widescreen_tab_recommend_hint: 無合集/分P的一般影片（僅推薦）
+    bewly_widescreen_tab_toggle: 啟用或關閉「{name}」
+    bewly_widescreen_tab_move_up: 將「{name}」上移
+    bewly_widescreen_tab_move_down: 將「{name}」下移
   enable_video_preview: 啟用影片預覽功能（如果可以的話）
   enable_video_ctrl_bar_on_video_card: 在影片卡片上顯示影片控制欄
   video_preview_swipe_seek: 滑動小範圍跳轉
@@ -715,12 +746,12 @@ settings:
   dock_content_adjustment_desc: 第一個啟用的 Dock 項目的頁面將是起始頁面。
   dock_item_open_in_new_tab: 在新索引標籤開啟
   dock_item_use_original_bili_web_page: 使用原版 Bilibili 網頁
-  disable_dock_glowing_effect: 關閉 Dock 發光效果
-  disable_dock_icon_animation: 關閉 Dock 圖示懸停動畫
-  disable_dock_icon_animation_desc: 關閉後 Dock 圖示在懸停、聚焦時不再播放彈跳、旋轉等動畫；點擊回彈與操作按鈕脈衝不受影響。
-  disable_light_dark_mode_switcher: 關閉淺/深色模式切換按鈕
-  disable_back_to_top_button_on_dock: 關閉 Dock 回到頂部按鈕
-  disable_refresh_button_on_dock: 關閉 Dock 重新整理按鈕
+  enable_dock_glowing_effect: 啟用 Dock 發光效果
+  enable_dock_icon_animation: 啟用 Dock 圖示懸停動畫
+  enable_dock_icon_animation_desc: 在懸停、聚焦 Dock 圖示時播放彈跳、旋轉等動畫；關閉後不影響點擊回彈與操作按鈕脈衝。
+  enable_light_dark_mode_switcher: 啟用淺/深色模式切換按鈕
+  enable_back_to_top_button_on_dock: 啟用 Dock 回到頂部按鈕
+  enable_refresh_button_on_dock: 啟用 Dock 重新整理按鈕
   back_to_top_and_refresh_buttons_are_separated: 分離回到頂部列和重新整理按鈕
   always_show_dock_actions_when_auto_hide: 自動隱藏 Dock 時始終顯示操作按鈕
   sidebar_position: 側邊欄位置
@@ -733,11 +764,16 @@ settings:
     scheduled: 定時
   theme_schedule: 淺色時間
   theme_schedule_desc: 在所選時間範圍內使用淺色模式，其餘時間使用深色模式。
-  video_page_dark_mode: 僅影片播放頁深色模式
-  video_page_dark_mode_desc: 保持全站主題設定不變，僅在影片播放頁啟用 BewlyCat 深色樣式。
+  video_page_follow_global_theme: 影片頁跟隨淺/深色主題
+  video_page_follow_global_theme_desc: 開啟後影片播放頁與全站主題保持一致；關閉後可單獨指定影片播放頁使用淺色或深色模式。
+  video_page_theme: 影片播放頁主題
+  video_page_theme_desc: 僅對影片播放頁生效（包含一般影片、番劇、課程與播放清單）。
   theme_color: 主題色
   dark_mode_base_color: 深色模式基準顏色
   gradient_theme_color_background: 在深色模式下使用漸層主題色作為背景
+  individually_set_dark_mode_wallpaper: 分別為深、淺色模式設定背景圖片
+  individually_set_dark_mode_wallpaper_desc: 關閉時深、淺色模式共用同一張背景圖片；開啟後可分別為淺色與深色模式指定不同背景。
+  wallpaper_theme_target: 目前編輯的主題模式
   wallpaper_mode: 背景圖片模式
   wallpaper_mode_desc: 選擇內建/本機上傳圖片，或直接填寫網路圖片連結。
   wallpaper_mode_opt:
@@ -752,7 +788,11 @@ settings:
     https://cdn.jsdelivr.net/gh/BewlyBewly/Imgs/wallpapers/green-white-mountains.jpg
   enable_wallpaper_masking: 啟用背景遮蔽效果
   wallpaper_cache_time: 背景圖片快取時間
-  wallpaper_cache_time_desc: 設定 URL 桌布的快取時間（小時），0 表示不快取；本機上傳的圖片不受影響。
+  wallpaper_cache_time_desc: 設定 URL 桌布的本機快取策略，可選擇不快取、永久快取或按小時定時快取；本機上傳的圖片不受影響。
+  wallpaper_cache_mode_opt:
+    off: 不快取
+    permanent: 永久快取
+    custom: 定時快取
   no_cache: 不快取
   wallpaper_mask_opacity: 背景遮蔽透明度調節
   wallpaper_blur_intensity: 背景模糊強度調節
@@ -839,6 +879,10 @@ settings:
   filter_by_publish_time_unit: 天
   filter_item_already_exist: 這個篩選項目已經存在！
   favorite_organizer:
+    quick_favorite: 快速收藏快捷鍵
+    quick_favorite_desc: 在影片頁按快捷鍵（目前：{key}）一鍵將影片加入預設收藏夾及符合規則的收藏夾。可在「快捷鍵」設定中修改按鍵。
+    auto_check_dialog: 原生收藏彈窗自動勾選
+    auto_check_dialog_desc: 點開未收藏影片的 B 站原生收藏彈窗時，自動勾選符合規則的收藏夾；已收藏過的影片保留原有勾選狀態。
     sync_after_triple: 三連後自動同步
     sync_after_triple_desc: 在影片頁一鍵三連後，依下方規則把影片同時加入符合的收藏夾，預設收藏夾中的影片保留。
     batch_title: 批次整理預設收藏夾
@@ -890,6 +934,11 @@ settings:
     title_keyword_placeholder: 輸入關鍵字後按 Enter，不區分大小寫
     triple_synced: 已同步到收藏夾：{folders}
     triple_sync_failed: 三連後同步收藏夾失敗
+    quick_favorite_success: 已快速收藏到：{folders}
+    quick_favorite_already: 已在收藏夾中：{folders}
+    quick_favorite_video_unavailable: 目前頁面找不到可收藏的影片
+    quick_favorite_failed: 快速收藏失敗
+    quick_favorite_failed_detail: 快速收藏失敗：{message}
   up_picker:
     no_results: 找不到相關 UP 主，請嘗試其他暱稱
     search_failed: 搜尋 UP 主失敗，請稍後再試
@@ -966,8 +1015,8 @@ settings:
     bewly: BewlyCat 頂欄
   adapt_to_other_page_styles: 適應其他頁面風格
   adapt_to_other_page_styles_desc: 適應一些常見頁面，以配合 BewlyCat 主題。
-  disable_background: 關閉背景
-  disable_background_desc: 徹底關閉擴充功能頁面的純色背景、漸層背景與桌布（含搜尋頁桌布），顯示 B 站原頁面背景。
+  enable_background: 啟用背景
+  enable_background_desc: 在擴充功能頁面顯示純色背景、漸層背景與桌布（含搜尋頁桌布）；關閉後顯示 B 站原頁面背景。
   video_page_glass_style: 影片頁玻璃風格
   video_page_glass_style_desc: 在影片與番劇播放頁（含 Bewly 寬螢幕）顯示背景，使內容直接融入。桌布、遮罩、漸層與模糊強度沿用外觀設定，不含課程頁。
   video_page_glass_style_overlay: 最佳化影片頁玻璃文字顯示
@@ -1013,8 +1062,14 @@ settings:
   keep_collection_video_default_mode_desc: 當啟用時，合集影片將始終使用預設播放器模式，不會套用寬螢幕或全螢幕設定
   keep_watch_later_video_default_mode: 稍後觀看保持預設模式
   keep_watch_later_video_default_mode_desc: 啟用後，稍後觀看中的影片將始終使用預設播放器模式，不會套用寬螢幕或全螢幕設定
+  enable_default_playback_rate: 預設倍速
+  enable_default_playback_rate_desc: 開啟後，每次進入影片自動套用下方設定的倍速；播放中手動修改僅對目前影片生效。
+  enable_default_playback_rate_disabled_desc: 已開啟「記住倍速」，無法同時開啟預設倍速；如需使用請先關閉「記住倍速」。
+  default_playback_rate: 預設播放倍速
+  default_playback_rate_desc: 輸入 0.25–5 倍；每次進入影片時自動套用此倍速。
   remember_playback_rate: 記住倍速
   remember_playback_rate_desc: 啟用後，播放器會記住你上次設定的倍速，並在下次打開影片時自動套用
+  remember_playback_rate_disabled_default_notice: 已開啟「記住倍速」，並自動關閉「預設倍速」。
   custom_playback_rate: 自訂播放倍速
   custom_playback_rate_desc: 輸入 0.25–5 倍，套用至最近造訪的影片分頁。開啟「記住倍速」後會儲存此值。
   custom_playback_rate_apply: 套用至影片
@@ -1187,6 +1242,8 @@ settings:
     toggle_follow_desc: 在影片頁切換關注 UP 主狀態
     send_comment: 傳送評論
     send_comment_desc: 在評論區按下快捷鍵傳送評論
+    quick_favorite: 快速收藏
+    quick_favorite_desc: 在影片頁依收藏夾整理規則一鍵收藏，並加入預設收藏夾
   clean_url_argument: 清理 URL 追蹤參數
   clean_url_argument_desc: 自動清理 URL 中的追蹤參數，使連結更加簡潔
 
@@ -1231,6 +1288,79 @@ settings:
   hide_comment_image_scrollbar_desc: 避免頁面滾動條顯示在預覽遮罩右側。
   image_viewer_close_at_bottom: 圖片檢視器關閉按鈕置於底部居中
   image_viewer_close_at_bottom_desc: 作用於評論區和動態圖片檢視器。
+  comment_static_filter:
+    group_title: 靜態評論過濾
+    group_desc: 在本機依內建規則、關鍵字或正規表示式過濾評論，無需網路請求，支援原站評論區與 Bewly 動態評論區。
+    enable: 啟用靜態評論過濾
+    enable_desc: 開啟後在本機即時依下方內建規則及自訂關鍵字／正規表示式屏蔽或隱藏評論；若同時開啟 AI 評論過濾，命中的評論將跳過 AI 請求。
+    include_replies: 包含樓中樓子回覆
+    include_replies_desc: 一併對展開的樓中樓子回覆套用靜態規則過濾。
+    display_mode:
+      title: 命中評論顯示方式
+      desc: 選擇命中靜態過濾規則後的評論呈現方式。
+    presets:
+      title: 內建靜態規則
+      desc: 零開銷本機快速規則，可按需開關（均自動跳過 UP 主本人評論）。
+      pure_mention: "僅 {'@'} 他人"
+      pure_mention_desc: "過濾僅 {'@'} 好友（含純表情／標點）、不含實質文字的評論"
+      pure_emote: 純表情 / 純符號
+      pure_emote_desc: 過濾僅包含 B 站表情、Emoji 或無意義重複符號的評論
+      check_in_spam: 打卡搶頭香 / 純數字洗版
+      check_in_spam_desc: 過濾第一、沙發、前排、打卡、簽到或連續重複數字等水評
+    rules: 自訂關鍵字 / 正規表示式規則
+    rules_desc: '每行一條：純文字忽略大小寫包含比對；使用 /正規/ 或 /正規/i 進行正規比對；以 author: 開頭可依評論作者暱稱比對。'
+    rules_placeholder: |-
+      每行一條規則，例如：
+      /^({'@'}\S+\s*)+$/
+      /加[v微]/i
+      author:大肥魚
+    rules_active_count: '已生效 {count} 條自訂規則'
+    rule_error_line: '第 {line} 行正規表示式無效：{error}'
+    test_rule: 規則測試
+    test_rule_desc: 輸入範例評論即時測試目前內建規則與自訂規則是否命中。
+    test_text_placeholder: "輸入範例評論內容（如 {'@'}好友 或 [doge]）"
+    test_author_placeholder: 範例作者暱稱（選填）
+    test_matched: '已命中：{category} · {reason}'
+    test_not_matched: 未命中目前靜態過濾規則
+  comment_ai_filter:
+    group_title: AI 評論過濾
+    group_desc: 使用 B 站內建免費 Index-Translate 介面批次偵測並標記評論區中的低品質評論，支援原站評論區與 Bewly 動態評論區。
+    enable: 啟用 AI 評論過濾
+    enable_desc: 開啟後將目前可視範圍內的評論文字分批傳送至 B 站 Index-Translate 介面進行品質篩選。
+    auto_scan: 自動批次篩選
+    auto_scan_desc: 開啟後自動偵測新載入的評論；關閉後僅在點擊評論區按鈕時手動篩選。
+    include_replies: 包含樓中樓子回覆
+    include_replies_desc: 一併偵測展開的樓中樓子回覆，會增加 API 請求量。
+    display_mode:
+      title: 低品質評論顯示方式
+      desc: 選擇被 AI 標記為低品質評論後的呈現方式。
+      collapse: 淡化摺疊（點擊可展開原文）
+      mark: 僅顯示低品質標記與原因
+      hide: 直接隱藏（可在評論區切換顯示）
+    dimensions:
+      title: 預設判定維度
+      desc: 選擇需要標記的低品質評論類型，可搭配下方自訂提示詞進一步微調。
+      spam: 廣告引流 / 詐騙推銷
+      spam_desc: 廣告、假福利、QR Code 私訊引流或詐騙推銷
+      low_effort: 無意義水評 / 洗版複讀
+      low_effort_desc: 純打卡搶頭香、洗版複讀或湊字數水評
+      toxic: 引戰嘲諷 / 人身攻擊
+      toxic_desc: 惡意帶風向、引戰嘲諷或人身攻擊
+      spoiler_or_bait: 劇透 / 釣魚 / 情緒謾罵
+      spoiler_or_bait_desc: 惡意劇透、釣魚引流或情緒化謾罵
+      ai_slop: AI 生成低品質評論
+      ai_slop_desc: 模板化套話、機械總結或 AI 水軍評論
+    batch_size: 單批偵測條數
+    batch_size_desc: 每次請求送審的評論數量（3–5 條）。
+    custom_prompt: 附加篩選規則（選填）
+    custom_prompt_desc: 補充個人化判斷標準，會附加到系統提示詞中傳送給模型。
+    custom_prompt_placeholder: 例如：保留劇情討論不要按劇透過濾；重點標記複製貼上的洗版評論
+    test_connection: 連線測試
+    test_connection_desc: 傳送兩條範例評論驗證目前模型與介面是否可用。
+    test_btn: 測試介面連線
+    testing: 測試中…
+    test_success: '連線成功（{model}，耗時 {ms}ms，識別到 {flagged} 條低品質範例）'
+    test_failed: '連線失敗：{error}'
   video_player_scroll: 調整顯示模式後滾動
   video_player_scroll_desc: 啟用後，調整顯示模式時會自動捲動到所選位置。
   video_player_scroll_mode:
@@ -1247,6 +1377,35 @@ settings:
   show_bewly_widescreen_button_desc: 啟用後，在影片播放器控制列中顯示 Bewly 寬螢幕按鈕。
   show_video_screenshot_button: 顯示播放器截圖按鈕
   show_video_screenshot_button_desc: 在播放器控制列顯示截圖按鈕。關閉後仍可使用快捷鍵截圖。
+  video_screenshot_action: 截圖後行為
+  video_screenshot_action_desc: 選擇點擊截圖按鈕或使用快捷鍵擷取影片畫面後的操作。
+  video_screenshot_action_opt:
+    both: 複製並下載
+    copy: 僅複製到剪貼簿
+    download: 僅下載至本機
+  video_screenshot_subfolder: 截圖儲存子目錄
+  video_screenshot_subfolder_desc: 在瀏覽器預設下載目錄下建立相對子目錄儲存截圖（例如 B站截圖 或 B站截圖/動畫），留空則直接儲存在預設下載目錄。
+  video_screenshot_subfolder_placeholder: B站截圖
+  video_screenshot_save_as: 每次截圖詢問儲存位置
+  video_screenshot_save_as_desc: 開啟後，每次下載截圖都會彈出系統「另存新檔」對話框，方便自由選擇儲存位置。
+  video_screenshot_downloads_permission: 下載權限狀態
+  video_screenshot_downloads_permission_granted_desc: 已授權「下載」選用權限，截圖將依自訂儲存子目錄或每次選擇儲存位置的設定儲存。
+  video_screenshot_downloads_permission_missing_desc: 自訂儲存子目錄或每次選擇儲存位置需要擴充功能的「下載」選用權限；未授權時將退回瀏覽器預設下載目錄。
+  video_screenshot_downloads_permission_unsupported_desc: 目前瀏覽器不支援擴充功能的「下載」選用權限，截圖將退回瀏覽器預設下載目錄。
+  video_screenshot_downloads_permission_status_granted: 已授權
+  video_screenshot_downloads_permission_status_missing: 未授權
+  video_screenshot_downloads_permission_status_unsupported: 不支援
+  video_screenshot_downloads_permission_grant_btn: 授權下載權限
+  video_screenshot_downloads_permission_granted_toast: 已授權下載權限
+  video_screenshot_downloads_permission_prompt:
+    title: 授權 BewlyCat 下載權限
+    desc: 為了將影片截圖儲存到自訂子目錄，或在每次截圖時彈出「另存新檔」對話框選擇儲存位置，BewlyCat 需要瀏覽器的「下載」選用權限。此權限僅用於儲存你的影片截圖。
+    granted: 已成功授權下載權限，你可以關閉此分頁並返回 B 站繼續使用。
+    denied: 未取得下載權限。你可以點擊下方按鈕重新授權，或關閉此分頁繼續使用預設下載目錄。
+    unsupported: 目前瀏覽器不支援「下載」選用權限，截圖將繼續儲存至瀏覽器預設下載目錄。
+    grant_btn: 授權下載權限
+    retry_btn: 重新授權
+    close_btn: 關閉此分頁
   show_video_pip_button: 顯示播放器子母畫面按鈕
   show_video_pip_button_desc: 在播放器控制列顯示子母畫面按鈕。關閉後仍可使用快捷鍵切換。
   show_video_loudness_button: 顯示播放器音量均衡按鈕
@@ -1469,8 +1628,16 @@ video_card:
   browsed: 已瀏覽
   visited_recently: 近一個月內瀏覽過
 home:
-  following_display_flat: 不分組
-  following_display_grouped: 按分組
+  following_display_flat: 時間
+  following_display_grouped: 分組
+  following_display_group_aggregate: 聚合
+  following_group_member_count: '{count} 位 UP 主'
+  following_group_meta_with_updates: '{count} 位 · {unread} 更新'
+  following_group_empty_members: 此分組暫無關注的 UP 主
+  following_group_no_videos: 此分組暫無影片動態
+  following_group_no_recent_videos: 最近動態中暫未找到此分組的影片
+  following_group_no_more_recent_videos: 已掃描近期動態，可繼續載入更早內容
+  following_group_load_older: 繼續載入更早動態
   following_search_videos: '搜尋 {name} 的影片投稿'
   following_clear_video_search: 清空投稿搜尋
   following_no_search_results: 找不到符合的影片投稿
@@ -1651,6 +1818,7 @@ favorites:
   search_current_folder: 目前
   clear_search: 清空搜尋
   search_placeholder: 搜尋目前收藏夾
+  favorited_on: 收藏於 {date}
 version_reminder:
   trigger: 新版本說明
   title: BewlyCat 已更新
@@ -1759,6 +1927,7 @@ search:
   identity_login: 登入
   identity_guest: 訪客
   search_error: 搜尋發生錯誤，請稍後再試
+  risk_control: 搜尋觸發了 B 站風控，請稍後再試
   work: '稿件 {index}'
   month: '{month}月'
   year: '{year}年'
@@ -1889,9 +2058,10 @@ moment_card:
   repost: 轉發
   comment_sex_male: 男
   comment_sex_female: 女
-  expand_comment_replies: 共 {count} 則回覆，點擊展開
+  expand_comment_replies: 共 {count} 則回覆，點擊查看
   collapse_comment_replies: 收起回覆
   collapse_comments: 收起留言
+  comments_title: 留言
   comments_sort: 留言排序
   comments_sort_hot: 最熱門
   comments_sort_latest: 最新
@@ -1899,13 +2069,21 @@ moment_card:
   comments_unavailable: 暫時無法取得此動態的留言區
   comments_load_failed: 留言載入失敗
   comment_like_failed: 留言按讚失敗，請稍後重試
+  comment_top: 置頂
+  comment_up_author: UP
+  comment_up_liked: UP主覺得很讚
+  comment_up_replied: UP主回覆
   comment_host: 樓主
   comment_missing_parent: 留言不在本頁或已刪除
   expand_comment_thread: 展開此留言及回覆
   collapse_comment_thread: 收起此留言及回覆
   comment_image: 檢視留言圖片 {index}
   comments_retry: 重試
+  load_more_comments: 查看更多留言
   load_comment_replies: 載入更多回覆
+  comment_replies_total_pages: 共 {count} 頁
+  comment_replies_prev_page: 上一頁
+  comment_replies_next_page: 下一頁
   comments_empty: 暫無留言
   comment_placeholder: 發一則友善的留言
   comment_login: 登入後才能發表留言
@@ -2035,3 +2213,31 @@ inject:
   load_more: 載入更多
   expand_all_replies: 載入全部
   load_reply_pages: '載入 {count} 頁'
+  ai_filter_label: AI 過濾
+  ai_filter_paused: AI 過濾已暫停
+  ai_filter_scanning: AI 篩選中…
+  ai_filter_scan_now: 'AI 篩選 ({count})'
+  ai_filter_rescan: 重掃
+  ai_filter_retry: AI 篩選失敗 · 重試
+  ai_filter_error: AI 評論篩選請求失敗
+  ai_filter_flagged_count: '已標記 {count} 條'
+  ai_filter_show_hidden: '顯示已隱藏 ({count})'
+  ai_filter_hide_filtered: '隱藏已過濾 ({count})'
+  ai_filter_badge: AI 低品質
+  ai_filter_badge_with_category: 'AI 低品質 · {category}'
+  ai_filter_default_reason: 疑似低品質評論
+  ai_filter_expand: 展開原文
+  ai_filter_collapse: 收起
+  ai_filter_dismiss: 誤判
+  ai_filter_item_analyzing: AI 分析中…
+  ai_filter_item_passed: AI 已分析：正常評論
+  ai_filter_item_flagged: AI 已標記為低品質評論
+  ai_filter_item_error: AI 分析失敗，點擊重試
+  static_filter_label: 靜態過濾
+  static_filter_paused: 靜態過濾已暫停
+  comment_filter_label: 評論過濾
+  comment_filter_paused: 評論過濾已暫停
+  static_filter_badge: 規則過濾
+  static_filter_badge_with_category: '規則過濾 · {category}'
+  static_filter_default_reason: 命中本機過濾規則
+  static_filter_item_flagged: 命中本機靜態過濾規則

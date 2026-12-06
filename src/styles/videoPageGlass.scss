@@ -1,26 +1,49 @@
-// 视频与番剧播放页整页毛玻璃风格（含普通播放页与 Bewly 宽屏模式）：
-// App.vue 在底层渲染全局背景，并按设置可选叠加全页毛玻璃底衬优化文字可读性，页面容器与宽屏侧栏整体穿透融入，
-// 弹幕发送栏、弹幕列表与选集面板保留独立毛玻璃表面，吸底评论栏常态仅对输入框模糊以消除左右割裂。
-@use "./videoPageSurfaces" as surfaces;
+// 视频与番剧播放页整页沉浸式毛玻璃风格（含普通播放页与 Bewly 宽屏模式）：
+// App.vue 在底层渲染全局背景（壁纸、遮罩、渐变、深色基准色及毛玻璃模糊均由外观设置统一控制），
+// 页面容器、弹幕发送栏、弹幕列表、选集面板与宽屏侧栏整体透明穿透融入同一层毛玻璃，消除块状割裂感；
+// 仅真正覆盖滚动内容或视频画面的吸顶/吸底栏与悬浮按钮保留独立毛玻璃底衬防叠字。
+@use './videoPageSurfaces' as surfaces;
 
 html.bewly-video-glass.bewly-design {
   background-color: var(--bew-homepage-bg);
 
-  // 未叠加全页毛玻璃底衬时保留完整毛玻璃（含饱和度），叠加全页底衬后仅保留模糊避免二次叠乘饱和度
-  --bew-video-glass-panel-bg: color-mix(in oklab, var(--bew-content-solid) 42%, transparent);
-  --bew-video-glass-panel-filter: var(--bew-filter-glass-1);
+  // 视频页玻璃与 Bewly 宽屏同时启用时，原站用户卡会作为 body 浮层盖住右侧内容。
+  // 头像与名称链接仍可正常使用，只屏蔽悬停卡片，避免打断沉浸式播放页。
+  body.bewly-widescreen-active :is(.usercard-wrap, #id-card, bili-user-profile) {
+    display: none !important;
+  }
+
+  // 吸顶/吸底与悬浮控件统一复用外观毛玻璃与深色基准色 token，随全局毛玻璃开关和模糊强度联动；
+  // 叠加全页底衬后局部模糊仅保留纯模糊，避免二次叠乘饱和度。
   --bew-video-glass-sticky-bg: color-mix(in oklab, var(--bew-bg) 72%, transparent);
   --bew-video-glass-sticky-filter: var(--bew-filter-glass-1);
+  // 关注/充电等关键操作按钮与选集面板需要更高的背景模糊与底衬对比度，避免与复杂壁纸混成一片。
+  --bew-video-glass-control-bg: color-mix(in oklab, var(--bew-content-solid) 48%, transparent);
+  --bew-video-glass-control-bg-hover: color-mix(
+    in oklab,
+    var(--bew-content-solid) 62%,
+    transparent
+  );
+  --bew-video-glass-control-filter: var(--bew-filter-glass-2);
+  --bew-video-glass-panel-bg: color-mix(in oklab, var(--bew-content-solid) 44%, transparent);
+  --bew-video-glass-panel-filter: var(--bew-filter-glass-2);
+  // 评论回复加载遮罩与吸底展开栏位于页面内容流内，使用轻量半透明毛玻璃替代近实色暗块，避免玻璃页出现突兀黑框
+  --bew-video-glass-replies-mask-bg: color-mix(in oklab, var(--bew-content-solid) 38%, transparent);
+  --bew-video-glass-sticky-footer-bg: color-mix(
+    in oklab,
+    var(--bew-content-solid) 48%,
+    transparent
+  );
   // 宽屏自适应抽屉滑入盖在视频画面（含 HDR 视频）上时提高底色不透明度，在保留毛玻璃质感的同时避免画面高亮穿透变透明
   --bew-video-glass-drawer-bg: color-mix(in oklab, var(--bew-content-solid) 82%, transparent);
   --bew-video-glass-drawer-filter: var(--bew-filter-glass-2);
-  --bew-video-glass-floating-input-bg: color-mix(in oklab, var(--bew-content-solid) 52%, transparent);
-  --bew-video-glass-floating-input-bg-hover: color-mix(in oklab, var(--bew-content-solid) 64%, transparent);
-
-  &.bewly-video-glass-overlay {
-    --bew-video-glass-panel-filter: var(--bew-filter-glass-blur-1);
-    --bew-video-glass-sticky-filter: var(--bew-filter-glass-blur-1);
-  }
+  --bew-video-glass-floating-input-bg: var(--bew-elevated-alt);
+  --bew-video-glass-floating-input-bg-hover: var(--bew-elevated-alt-hover);
+  --bew-video-glass-floating-input-bg-active: color-mix(
+    in oklab,
+    var(--bew-elevated-solid-hover) 35%,
+    var(--bew-elevated-alt-hover)
+  );
 
   &:not(.dark) {
     // 浅色毛玻璃下原站浅灰 token（#9499a0 / #c9ccd0 / #e3e5e7）在透色底衬上会发淡或反白；
@@ -34,6 +57,12 @@ html.bewly-video-glass.bewly-design {
     --bew-border-color: rgb(24 25 28 / 14%);
     --bew-comment-tree-line-color: rgb(24 25 28 / 24%);
     --bew-ip-tag-text: var(--bew-text-2);
+    --bew-video-glass-floating-input-bg-hover: var(--bew-content);
+    --bew-video-glass-floating-input-bg-active: color-mix(
+      in oklab,
+      var(--bew-content-solid) 35%,
+      var(--bew-content)
+    );
 
     body {
       --text1: var(--bew-text-1);
@@ -50,45 +79,95 @@ html.bewly-video-glass.bewly-design {
       --graph_medium: rgb(24 25 28 / 34%);
       --graph_bold: rgb(24 25 28 / 50%);
       --graph_icon: var(--bew-text-2);
+
+      // 浅色玻璃下的页面流内评论输入框采用轻量半透明填充，聚焦时柔和提亮
+      --bew-comment-box-bg-active: color-mix(in oklab, var(--bew-content-solid) 42%, transparent);
+      --bew-comment-box-border-hover: color-mix(in oklab, var(--bew-text-1) 22%, transparent);
+      --bew-comment-box-border-active: var(--bew-theme-color-60);
+      --bew-comment-checkbox-border: color-mix(in oklab, var(--bew-text-1) 28%, transparent);
     }
   }
 
   &.dark {
-    --bew-video-glass-panel-bg: color-mix(in oklab, var(--bew-content-solid) 38%, transparent);
     --bew-video-glass-sticky-bg: color-mix(in oklab, var(--bew-bg) 76%, transparent);
+    --bew-video-glass-control-bg: color-mix(in oklab, var(--bew-content-solid) 42%, transparent);
+    --bew-video-glass-control-bg-hover: color-mix(
+      in oklab,
+      var(--bew-content-solid) 56%,
+      transparent
+    );
+    --bew-video-glass-panel-bg: color-mix(in oklab, var(--bew-content-solid) 38%, transparent);
+    --bew-video-glass-replies-mask-bg: color-mix(
+      in oklab,
+      var(--bew-content-solid) 30%,
+      transparent
+    );
+    --bew-video-glass-sticky-footer-bg: color-mix(
+      in oklab,
+      var(--bew-content-solid) 44%,
+      transparent
+    );
     --bew-video-glass-drawer-bg: color-mix(in oklab, var(--bew-content-solid) 80%, transparent);
-    --bew-video-glass-floating-input-bg: color-mix(in oklab, var(--bew-content-solid) 48%, transparent);
-    --bew-video-glass-floating-input-bg-hover: color-mix(in oklab, var(--bew-content-solid) 60%, transparent);
+  }
+
+  &.bewly-video-glass-overlay {
+    --bew-video-glass-sticky-filter: var(--bew-filter-glass-blur-1);
+    --bew-video-glass-control-filter: var(--bew-filter-glass-blur-2);
+    --bew-video-glass-panel-filter: var(--bew-filter-glass-blur-2);
+    --bew-video-glass-drawer-bg: var(--bew-content);
   }
 
   &.disable-frosted-glass {
-    --bew-video-glass-panel-bg: color-mix(in oklab, var(--bew-content-solid) 52%, transparent);
-    --bew-video-glass-panel-filter: none;
     --bew-video-glass-sticky-bg: var(--bew-content-solid);
     --bew-video-glass-sticky-filter: none;
+    --bew-video-glass-control-bg: var(--bew-content-solid);
+    --bew-video-glass-control-bg-hover: var(--bew-content-solid-hover);
+    --bew-video-glass-control-filter: none;
+    --bew-video-glass-panel-bg: color-mix(in oklab, var(--bew-content-solid) 88%, transparent);
+    --bew-video-glass-panel-filter: none;
+    --bew-video-glass-replies-mask-bg: color-mix(
+      in oklab,
+      var(--bew-content-solid) 88%,
+      transparent
+    );
+    --bew-video-glass-sticky-footer-bg: var(--bew-content-solid);
     --bew-video-glass-drawer-bg: var(--bew-content-solid);
     --bew-video-glass-drawer-filter: none;
-    --bew-video-glass-floating-input-bg: var(--bew-content-solid);
-    --bew-video-glass-floating-input-bg-hover: var(--bew-content-solid-hover);
   }
 
   body {
     // 回复树节点圆点需遮住穿过的引导线；评论区 --bg1 半透明后仍保持不透明
     --bew-comment-tree-node-bg: var(--bew-bg);
-    // 评论编辑框、投票卡与吸底栏（Shadow DOM 内，钩子见 inject/index.ts）统一为同色系半透明与局部模糊
+    // 页面流内的评论编辑框、工具按钮、勾选框与投票卡使用轻量半透明填充（无独立毛玻璃卡片感），
+    // 与弹幕输入框、标签按钮一同直接融入底层全局毛玻璃背景。
     --bew-comment-box-bg: var(--bew-fill-1);
     --bew-comment-box-bg-hover: var(--bew-fill-2);
-    --bew-comment-box-bg-active: var(--bew-fill-2);
+    --bew-comment-box-bg-active: color-mix(in oklab, var(--bew-bg) 32%, var(--bew-fill-2));
     --bew-comment-box-border: var(--bew-border-color);
     --bew-comment-box-border-hover: var(--bew-border-color);
-    --bew-comment-box-border-active: var(--bew-theme-color-40);
-    --bew-comment-box-filter: var(--bew-video-glass-panel-filter);
+    --bew-comment-box-border-active: var(--bew-theme-color-50);
+    --bew-comment-box-radius: var(--bew-radius-md);
+    --bew-comment-box-shadow: none;
+    --bew-comment-box-active-shadow: 0 0 0 2px var(--bew-theme-color-10);
+    --bew-comment-box-filter: none;
+    --bew-comment-tool-btn-bg: var(--bew-fill-1);
+    --bew-comment-tool-btn-bg-hover: var(--bew-fill-2);
+    --bew-comment-tool-btn-bg-active: var(--bew-fill-3);
+    --bew-comment-tool-btn-border: var(--bew-border-color);
+    --bew-comment-tool-btn-border-hover: var(--bew-comment-box-border-hover);
+    --bew-comment-tool-btn-radius: var(--bew-radius-half);
+    --bew-comment-tool-btn-filter: none;
+    --bew-comment-checkbox-bg: var(--bew-fill-1);
+    --bew-comment-checkbox-bg-hover: var(--bew-fill-2);
+    --bew-comment-checkbox-border: color-mix(in oklab, var(--bew-text-1) 26%, transparent);
+    --bew-comment-checkbox-border-hover: var(--bew-theme-color);
+    --bew-comment-checkbox-radius: var(--bew-radius-sm);
+    --bew-comment-pub-btn-radius: var(--bew-radius-half);
     --bew-comment-vote-card-bg: var(--bew-fill-1);
     --bew-comment-vote-card-bg-hover: var(--bew-fill-2);
     --bew-comment-vote-card-border: var(--bew-border-color);
     --bew-comment-vote-card-border-hover: var(--bew-border-color);
-    // 吸底评论栏常态外层保持透明无边框，仅针对输入框做独立毛玻璃消除左右硬切割裂；
-    // 聚焦展开工具栏时，外层浮现顶部圆角毛玻璃面板防止与下方滚动评论叠字。
+    // 吸底评论栏浮在滚动评论上方：常态仅对输入框做独立毛玻璃防叠字，聚焦展开工具栏时外层浮现毛玻璃面板。
     --bew-comment-bottom-fixed-bg: transparent;
     --bew-comment-bottom-fixed-filter: none;
     --bew-comment-bottom-fixed-border: transparent;
@@ -96,17 +175,26 @@ html.bewly-video-glass.bewly-design {
     --bew-comment-bottom-fixed-shadow: none;
     --bew-comment-bottom-fixed-box-bg: var(--bew-video-glass-floating-input-bg);
     --bew-comment-bottom-fixed-box-bg-hover: var(--bew-video-glass-floating-input-bg-hover);
-    --bew-comment-bottom-fixed-box-bg-active: var(--bew-video-glass-floating-input-bg-hover);
+    --bew-comment-bottom-fixed-box-bg-active: var(--bew-video-glass-floating-input-bg-active);
     --bew-comment-bottom-fixed-box-filter: var(--bew-video-glass-sticky-filter);
     --bew-comment-bottom-fixed-box-shadow: var(--bew-shadow-edge-glow-1), var(--bew-shadow-1);
-    --bew-comment-bottom-fixed-active-bg: var(--bew-content);
+    --bew-comment-bottom-fixed-active-bg: var(--bew-elevated-alt);
     --bew-comment-bottom-fixed-active-filter: var(--bew-video-glass-sticky-filter);
     --bew-comment-bottom-fixed-active-border: var(--bew-border-color);
     --bew-comment-bottom-fixed-active-radius: var(--bew-panel-radius) var(--bew-panel-radius) 0 0;
     --bew-comment-bottom-fixed-active-shadow:
-      inset 1px 0 0 var(--bew-border-color), inset -1px 0 0 var(--bew-border-color), var(--bew-shadow-2);
-    --bew-comment-sticky-footer-bg: var(--bew-video-glass-sticky-bg);
+      inset 1px 0 0 var(--bew-border-color), inset -1px 0 0 var(--bew-border-color),
+      var(--bew-shadow-edge-glow-1), var(--bew-shadow-2);
+    --bew-comment-replies-mask-bg: var(--bew-video-glass-replies-mask-bg);
+    --bew-comment-replies-mask-filter: var(--bew-video-glass-sticky-filter);
+    --bew-comment-replies-mask-radius: var(--bew-radius-md);
+    --bew-comment-replies-mask-shadow: inset 0 0 0 1px var(--bew-border-color);
+    --bew-comment-sticky-footer-bg: var(--bew-video-glass-sticky-footer-bg);
     --bew-comment-sticky-footer-filter: var(--bew-video-glass-sticky-filter);
+    --bew-comment-sticky-footer-radius: var(--bew-radius-md);
+    --bew-comment-sticky-footer-shadow:
+      inset 0 0 0 1px var(--bew-border-color), var(--bew-shadow-edge-glow-1);
+    --bew-comment-sticky-footer-padding-x: var(--bew-space-2);
     --bew-comment-tag-color: var(--bew-text-2);
     --bew-comment-tag-bg: var(--bew-fill-1);
     --bew-ip-tag-bg: var(--bew-fill-1);
@@ -114,7 +202,6 @@ html.bewly-video-glass.bewly-design {
     background-color: transparent !important;
 
     @include surfaces.transparent-video-page-surfaces;
-    @include surfaces.transparent-bangumi-page-surfaces;
     @include surfaces.transparent-player-sending-area;
 
     // 原生实色控件（多为写死的 #f1f2f3 / #f6f7f8 / #e3e5e7）改用插件的半透明填充，与玻璃底融合
@@ -124,58 +211,51 @@ html.bewly-video-glass.bewly-design {
     .random-play-order-select,
     .rec-footer,
     .activity-m-v1,
-    .video-argue .video-argue-inner.general,
-    :is(.bb-comment, .comment-bilibili-fold) :is(.comment-send, .comment-send-lite) .textarea-container .ipt-txt,
-    [class*="upinfo_upInfoCard"],
-    [class*="rankList_sponsor_rank_item"][class*="rankList_pos_rank_module"]
-      [class*="rankList_sp_right"]
-      [class*="rankList_sp_msg"],
-    .sponsor-rank-item.pos-rank-module .sp-right .sp-msg,
-    :is(.main-container, #bewly-widescreen-root) .review-module .review-list .review-item .review-body,
-    :is(.main-container, #bewly-widescreen-root) .season-list .ss-list-wrapper .expand-more,
-    :is(.main-container, #bewly-widescreen-root) .media-info .media-right .media-tool-bar .btn-rating,
-    :is(.main-container, #bewly-widescreen-root)
-      .ep-list-wrapper
-      .list-wrapper.simple
-      ul
-      .ep-item:not(.cursor):not(:hover) {
+    .video-argue .video-argue-inner.general {
       background: var(--bew-fill-1) !important;
-      border-color: var(--bew-border-color) !important;
+      border-color: transparent !important;
       box-shadow: none !important;
     }
 
-    .bpx-player-video-inputbar,
-    .tag-panel .tag-link,
-    .video-tag-container .show-more-btn,
-    .random-play-order-select,
-    .rec-footer,
-    .activity-m-v1,
-    .video-argue .video-argue-inner.general {
-      border-color: transparent !important;
+    // 旧版评论输入框与新版评论框共用同套轻量半透明填充与边框状态
+    :is(.bb-comment, .comment-bilibili-fold)
+      :is(.comment-send, .comment-send-lite)
+      .textarea-container
+      .ipt-txt {
+      background: var(--bew-comment-box-bg) !important;
+      border-color: var(--bew-comment-box-border) !important;
+      box-shadow: var(--bew-comment-box-shadow) !important;
     }
 
-    // UP 主操作按钮：描边「充电」按钮去白底融入玻璃，「已关注/已追番」改为同色系半透明胶囊，「+ 关注」保留主题色实底
+    // UP 主操作按钮：使用更清晰的毛玻璃底衬与边框，避免在复杂壁纸上文字发虚；「+ 关注」保留主题色实底
     .upinfo-btn-panel :is(.charge-btn-icon, .follow-btn-inner) {
       background-color: transparent !important;
       box-shadow: none !important;
     }
 
     .upinfo-btn-panel > :is(.not-follow-charge-btn, .new-charge-btn) {
-      background: transparent !important;
+      background: var(--bew-video-glass-control-bg) !important;
       box-shadow: none !important;
+      -webkit-backdrop-filter: var(--bew-video-glass-control-filter);
+      backdrop-filter: var(--bew-video-glass-control-filter);
 
       &:hover {
-        background: color-mix(in oklab, currentColor 10%, transparent) !important;
+        background: color-mix(
+          in oklab,
+          currentColor 12%,
+          var(--bew-video-glass-control-bg)
+        ) !important;
       }
     }
 
-    .upinfo-btn-panel > :is(.follow-btn, .btn-follow-up):not(.not-follow),
-    [class*="follow_btnFollow"][class*="follow_followed"] {
-      background: var(--bew-fill-1) !important;
-      box-shadow: none !important;
+    .upinfo-btn-panel > :is(.follow-btn, .btn-follow-up):not(.not-follow) {
+      background: var(--bew-video-glass-control-bg) !important;
+      box-shadow: inset 0 0 0 1px var(--bew-border-color) !important;
+      -webkit-backdrop-filter: var(--bew-video-glass-control-filter);
+      backdrop-filter: var(--bew-video-glass-control-filter);
 
       &:hover {
-        background: var(--bew-fill-2) !important;
+        background: var(--bew-video-glass-control-bg-hover) !important;
       }
     }
 
@@ -185,24 +265,45 @@ html.bewly-video-glass.bewly-design {
     }
 
     // 原生的 .focus 类常驻，不代表真实聚焦；悬停与聚焦维持中性半透明加深，不跳成白块
-    :is(.bb-comment, .comment-bilibili-fold) :is(.comment-send, .comment-send-lite) .textarea-container .ipt-txt {
-      -webkit-backdrop-filter: var(--bew-comment-box-filter);
-      backdrop-filter: var(--bew-comment-box-filter);
+    .bpx-player-video-inputbar:is(:hover, :focus-within) {
+      background: var(--bew-fill-2) !important;
     }
 
-    .bpx-player-video-inputbar:focus-within,
     :is(.bb-comment, .comment-bilibili-fold)
       :is(.comment-send, .comment-send-lite)
       .textarea-container:is(:hover, .focus)
       .ipt-txt {
-      background: var(--bew-fill-2) !important;
+      background: var(--bew-comment-box-bg-hover) !important;
+      border-color: var(--bew-comment-box-border-hover) !important;
+    }
+
+    :is(.bb-comment, .comment-bilibili-fold)
+      :is(.comment-send, .comment-send-lite)
+      .textarea-container
+      .ipt-txt:focus {
+      background: var(--bew-comment-box-bg-active) !important;
+      border-color: var(--bew-comment-box-border-active) !important;
+      box-shadow: var(--bew-comment-box-active-shadow) !important;
     }
 
     .tag-panel .tag-link:hover,
     .video-tag-container .show-more-btn:hover,
-    .random-play-order-select:is(:hover, :active, [aria-expanded="true"]):not(:disabled),
+    .random-play-order-select:is(:hover, :active, [aria-expanded='true']):not(:disabled),
     .rec-footer:hover {
       background: var(--bew-fill-2) !important;
+    }
+
+    // 选集与播放列表外层容器提供独立毛玻璃底衬与边界，提升列表文字与背景壁纸的区分度；
+    // 内部子容器仍保持透明，避免出现多层嵌套暗块。
+    .video-pod,
+    .multi-page-v1,
+    .video-sections-v1,
+    :is(.playlist-app, #bewly-widescreen-root) .action-list-container {
+      background: var(--bew-video-glass-panel-bg) !important;
+      border-radius: var(--bew-panel-radius) !important;
+      box-shadow: inset 0 0 0 1px var(--bew-border-color) !important;
+      -webkit-backdrop-filter: var(--bew-video-glass-panel-filter);
+      backdrop-filter: var(--bew-video-glass-panel-filter);
     }
 
     // 选集与播放列表条目覆盖原站/第三方适配的实色 hover 底色，改为半透明反馈
@@ -210,8 +311,9 @@ html.bewly-video-glass.bewly-design {
       :is(.simple-base-item, .normal-base-item, .pod-item):is(:hover, .normal:hover),
     .multi-page-v1 .cur-list .list-box li:hover,
     .video-sections-v1 .video-episode-card:hover,
-    :is(.playlist-app, #bewly-widescreen-root) :is(.singlep-list-item-inner, .multip-list-item-inner):hover {
-      background-color: var(--bew-fill-1) !important;
+    :is(.playlist-app, #bewly-widescreen-root)
+      :is(.singlep-list-item-inner, .multip-list-item-inner):hover {
+      background-color: var(--bew-fill-2) !important;
     }
 
     :is(.video-pod, .video-pod .video-pod__list)
@@ -223,8 +325,85 @@ html.bewly-video-glass.bewly-design {
       background-color: var(--bew-theme-color-10) !important;
     }
 
+    // Bilibili 的合集模块展开菜单是浮动 Pop，不能继承页面流的轻量 graph 背景色。
+    // 复用 Bewly 的 Pop surface tokens 与视频页局部滤镜，兼容 Overlay、明暗主题及关闭毛玻璃设置。
+    .video-pod .pod-slide-more-panel {
+      background-color: var(--bew-elevated) !important;
+      border: 1px solid var(--bew-popover-border-color) !important;
+      border-radius: var(--bew-popover-surface-radius) !important;
+      box-shadow: var(--bew-shadow-2) !important;
+      -webkit-backdrop-filter: var(--bew-video-glass-sticky-filter);
+      backdrop-filter: var(--bew-video-glass-sticky-filter);
+    }
+
+    // 右下角原生悬浮按钮（视频页）浮在内容上，改为与 Dock 一致的毛玻璃
+    .fixed-sidenav-storage-item {
+      background: var(--bew-content) !important;
+      border-color: var(--bew-border-color) !important;
+      box-shadow: var(--bew-shadow-edge-glow-1), var(--bew-shadow-1) !important;
+      -webkit-backdrop-filter: var(--bew-filter-glass-1);
+      backdrop-filter: var(--bew-filter-glass-1);
+    }
+
+    .fixed-sidenav-storage-item:hover {
+      background: var(--bew-content-hover) !important;
+    }
+  }
+
+  // 番剧/电影播放页专用穿透与适配规则限定在 animePlaybackAndMoviePage 下，
+  // 避免普通视频页在超长合集节点上遍历番剧专属 [class*="..."] 选择器。
+  &.animePlaybackAndMoviePage body {
+    @include surfaces.transparent-bangumi-page-surfaces;
+
+    [class*='upinfo_upInfoCard'],
+    [class*='rankList_sponsor_rank_item'][class*='rankList_pos_rank_module']
+      [class*='rankList_sp_right']
+      [class*='rankList_sp_msg'],
+    .sponsor-rank-item.pos-rank-module .sp-right .sp-msg,
+    :is(.main-container, #bewly-widescreen-root)
+      .review-module
+      .review-list
+      .review-item
+      .review-body,
+    :is(.main-container, #bewly-widescreen-root) .season-list .ss-list-wrapper .expand-more,
+    :is(.main-container, #bewly-widescreen-root)
+      .media-info
+      .media-right
+      .media-tool-bar
+      .btn-rating,
+    :is(.main-container, #bewly-widescreen-root)
+      .ep-list-wrapper
+      .list-wrapper.simple
+      ul
+      .ep-item:not(.cursor):not(:hover) {
+      background: var(--bew-fill-1) !important;
+      border-color: var(--bew-border-color) !important;
+      box-shadow: none !important;
+    }
+
+    [class*='follow_btnFollow'][class*='follow_followed'] {
+      background: var(--bew-video-glass-control-bg) !important;
+      box-shadow: inset 0 0 0 1px var(--bew-border-color) !important;
+      -webkit-backdrop-filter: var(--bew-video-glass-control-filter);
+      backdrop-filter: var(--bew-video-glass-control-filter);
+
+      &:hover {
+        background: var(--bew-video-glass-control-bg-hover) !important;
+      }
+    }
+
+    [class*='eplist_ep_list_wrapper'],
+    [class*='PaginatedEpList_root'],
+    :is(.main-container, #bewly-widescreen-root) .ep-list-wrapper {
+      background: var(--bew-video-glass-panel-bg) !important;
+      border-radius: var(--bew-panel-radius) !important;
+      box-shadow: inset 0 0 0 1px var(--bew-border-color) !important;
+      -webkit-backdrop-filter: var(--bew-video-glass-panel-filter);
+      backdrop-filter: var(--bew-video-glass-panel-filter);
+    }
+
     // 番剧数字选集格子（选中态保留主题色底）
-    [class*="numberListItem_number_list_item"]:not([class*="numberListItem_select"]) {
+    [class*='numberListItem_number_list_item']:not([class*='numberListItem_select']) {
       --bg1: var(--bew-fill-1);
 
       &:hover {
@@ -232,10 +411,8 @@ html.bewly-video-glass.bewly-design {
       }
     }
 
-    // 右下角原生悬浮按钮（视频页与番剧页新旧版）浮在内容上，改为与 Dock 一致的毛玻璃
-    .fixed-sidenav-storage-item,
-    [class*="navTools_navItem"],
-    [class*="navTools_toolItem"],
+    [class*='navTools_navItem'],
+    [class*='navTools_toolItem'],
     .main-container .nav-tools .tool-item:not(:hover) {
       background: var(--bew-content) !important;
       border-color: var(--bew-border-color) !important;
@@ -244,23 +421,16 @@ html.bewly-video-glass.bewly-design {
       backdrop-filter: var(--bew-filter-glass-1);
     }
 
-    .fixed-sidenav-storage-item:hover,
-    [class*="navTools_navItem"]:hover,
-    [class*="navTools_toolItem"]:hover {
+    [class*='navTools_navItem']:hover,
+    [class*='navTools_toolItem']:hover {
       background: var(--bew-content-hover) !important;
     }
   }
 
-  // 清除播放器内层原站阴影；未开启圆角播放器或禁用阴影时一并清除外层阴影，其余由 roundedPlayer.scss 统一施加柔和外投影
-  &:is(:not(.rounded-video-player), .disable-shadow) body:not(.bewly-widescreen-active) {
-    #bilibili-player-wrap,
-    #playerWrap {
-      box-shadow: none !important;
-    }
-  }
-
-  // 普通播放页下，弹幕列表、选集/合集/番剧选集面板与播放器弹幕发送栏使用统一毛玻璃表面（跟随毛玻璃开关与模糊强度）
+  // 普通播放页下清除播放器外层与内层阴影，弹幕列表、选集面板与发送栏保持整体透明穿透融入全局毛玻璃
   body:not(.bewly-widescreen-active) {
+    #bilibili-player-wrap,
+    #playerWrap,
     #bilibili-player,
     .bpx-docker-major,
     .bpx-player-container {
@@ -270,42 +440,6 @@ html.bewly-video-glass.bewly-design {
     // 联合投稿创作团队标题栏若有原生分隔线，改为柔和玻璃边框色
     .membersinfo-normal .header {
       border-color: var(--bew-border-color) !important;
-    }
-
-    :is(#danmukuBox, [class*="DanmukuBox_wrap"], .danmaku-box, .danmaku-wrap) .bui-collapse-wrap,
-    .membersinfo-normal,
-    .video-pod,
-    .multi-page-v1,
-    .multi-page:not(:has(.multi-page-v1)),
-    .base-video-sections-v1,
-    .video-sections-v1:not(.base-video-sections-v1 *),
-    [class*="eplist_ep_list_wrapper"],
-    [class*="PaginatedEpList_root"],
-    [class*="SectionPanel_panel"]:not([class*="PaginatedEpList_root"] *),
-    .main-container .ep-list-wrapper,
-    .ep-section-module:not(.ep-list-wrapper *),
-    .playlist-app .action-list-container {
-      background: var(--bew-video-glass-panel-bg) !important;
-      border-radius: var(--bew-radius-md);
-      box-shadow: inset 0 0 0 1px var(--bew-border-color) !important;
-      -webkit-backdrop-filter: var(--bew-video-glass-panel-filter);
-      backdrop-filter: var(--bew-video-glass-panel-filter);
-    }
-
-    #bilibili-player
-      .bpx-player-container:not(:fullscreen):not([data-screen="full"]):not([data-screen="web"]):not(
-        [data-screen="mini"]
-      )
-      .bpx-player-sending-bar,
-    .bilibili-player-video-sendbar,
-    [class*="NanoPlayer_nonoPlayerSendingBar"] {
-      background: var(--bew-video-glass-panel-bg) !important;
-      box-shadow:
-        inset 1px 0 0 var(--bew-border-color),
-        inset -1px 0 0 var(--bew-border-color),
-        inset 0 -1px 0 var(--bew-border-color) !important;
-      -webkit-backdrop-filter: var(--bew-video-glass-panel-filter);
-      backdrop-filter: var(--bew-video-glass-panel-filter);
     }
   }
 
@@ -329,10 +463,9 @@ html.bewly-video-glass.bewly-design {
     }
 
     .bewly-widescreen-danmaku-dock {
-      background: var(--bew-video-glass-panel-bg) !important;
+      background: transparent !important;
       border-top: 1px solid var(--bew-border-color);
-      -webkit-backdrop-filter: var(--bew-video-glass-panel-filter);
-      backdrop-filter: var(--bew-video-glass-panel-filter);
+      box-shadow: none;
 
       .bpx-player-dm-btn-send.bui-disabled .bui-button-blue {
         color: var(--bew-text-3) !important;
@@ -340,37 +473,42 @@ html.bewly-video-glass.bewly-design {
       }
     }
 
-    &[data-sidebar-mode="fit"]:not([data-sidebar-full="true"]):not([data-sidebar-custom-width="true"]):not(
-        [data-wide-video-priority="true"]
-      ) {
-      // 自适应抽屉背后已有 stage::before 的整体毛玻璃，内部输入框无需二次采样
-      --bew-comment-box-filter: none;
-      --bewly-widescreen-sidebar-bg: var(--bew-video-glass-drawer-bg);
-      --bew-comment-sticky-footer-bg: var(--bewly-widescreen-sidebar-bg);
+    .bewly-widescreen-panel-comment {
+      --bew-comment-replies-mask-bg: var(--bew-video-glass-replies-mask-bg);
+    }
 
-      .bewly-widescreen-stage::before {
-        content: "";
+    &[data-sidebar-mode='fit']:not([data-sidebar-full='true']):not(
+        [data-sidebar-custom-width='true']
+      ):not([data-wide-video-priority='true']) {
+      .bewly-widescreen-stage::before,
+      .bewly-widescreen-stage::after {
         position: absolute;
         top: 0;
         right: 0;
         bottom: 0;
         z-index: 2001;
         width: var(--bewly-widescreen-sidebar-panel-width);
-        background: var(--bew-video-glass-drawer-bg);
-        -webkit-backdrop-filter: var(--bew-video-glass-drawer-filter);
-        backdrop-filter: var(--bew-video-glass-drawer-filter);
         transform: translateX(var(--bewly-widescreen-sidebar-offset));
         transition: transform 180ms ease;
         will-change: transform;
         pointer-events: none;
       }
 
-      &[data-sidebar-position="left"] .bewly-widescreen-stage::before {
+      .bewly-widescreen-stage::before {
+        content: '';
+        background: var(--bew-video-glass-drawer-bg);
+        -webkit-backdrop-filter: var(--bew-video-glass-drawer-filter);
+        backdrop-filter: var(--bew-video-glass-drawer-filter);
+      }
+
+      &[data-sidebar-position='left'] .bewly-widescreen-stage::before,
+      &[data-sidebar-position='left'] .bewly-widescreen-stage::after {
         left: 0;
         right: auto;
       }
 
-      &[data-sidebar-expanded="true"] .bewly-widescreen-stage::before {
+      &[data-sidebar-expanded='true'] .bewly-widescreen-stage::before,
+      &[data-sidebar-expanded='true'] .bewly-widescreen-stage::after {
         transform: translateX(0);
       }
     }
@@ -389,8 +527,8 @@ html.bewly-video-glass.bewly-design {
       transition: background-color var(--bew-duration-fast) var(--bew-ease-standard);
     }
 
-    &[data-sidebar-scrolled="true"] .bewly-widescreen-sidebar-top,
-    &[data-tabs-stuck="true"] .bewly-widescreen-tabs {
+    &[data-sidebar-scrolled='true'] .bewly-widescreen-sidebar-top,
+    &[data-tabs-stuck='true'] .bewly-widescreen-tabs {
       background: var(--bew-video-glass-sticky-bg);
       -webkit-backdrop-filter: var(--bew-video-glass-sticky-filter);
       backdrop-filter: var(--bew-video-glass-sticky-filter);
@@ -407,6 +545,24 @@ html.bewly-video-glass.bewly-design {
         background: var(--bew-content-hover);
       }
     }
+  }
+
+  // 开启「优化视频页玻璃文字显示」时，在宽屏自适应抽屉上同步补充第二层毛玻璃可读性底衬（stage::after），
+  // 弥补底层 .bewly-video-page-background--overlay（z-index: 999）位于宽屏播放器后方无法覆盖视频画面的缺口，
+  // 同时通过二次模糊显著改善 HDR 视频硬件层对单层 backdrop-filter 的削弱。
+  &.bewly-video-glass-overlay:not(.disable-frosted-glass)
+    #bewly-widescreen-root[data-sidebar-mode='fit']:not([data-sidebar-full='true']):not(
+      [data-sidebar-custom-width='true']
+    ):not([data-wide-video-priority='true'])
+    .bewly-widescreen-stage::after {
+    content: '';
+    background: color-mix(
+      in oklab,
+      var(--bew-bg) calc(var(--bew-content-opacity) * 74%),
+      transparent
+    );
+    -webkit-backdrop-filter: var(--bew-filter-glass-blur-2);
+    backdrop-filter: var(--bew-filter-glass-blur-2);
   }
 
   #bewly-widescreen-loading {

@@ -48,6 +48,8 @@ export interface Video {
   likeStr?: string
 
   publishedTimestamp?: number
+  /** 收藏时间戳（Unix 秒）；仅收藏页在存在有效收藏时间时传入。 */
+  favoriteTimestamp?: number
   capsuleText?: string
 
   bvid?: string

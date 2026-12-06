@@ -118,19 +118,32 @@ video_dialog:
 player_screenshot:
   capture: 截取当前视频帧
   saved: 截图已保存
+  copied: 截图已复制到剪贴板
+  saved_and_copied: 截图已保存并复制到剪贴板
+  copy_failed: 复制到剪贴板失败
+  saved_copy_failed: 截图已保存，但复制到剪贴板失败
+  saved_default_permission_required: 截图已保存到默认位置（自定义保存位置需先授权下载权限）
+  saved_default_and_copied_permission_required: 已复制并保存到默认位置（自定义保存位置需先授权下载权限）
   failed: 截图失败
   video_unavailable: 当前视频画面不可用
 settings:
   ambilight:
     title: 视频环境光
     enable: 启用视频环境光
-    enable_desc: 在视频播放页四周投射随画面变化的柔和环境光，增强观影沉浸感。仅在默认与宽屏播放器下生效，全屏、网页全屏与 Bewly 宽屏时自动关闭。
+    enable_desc: 在视频播放页四周或视频黑边区域投射随画面变化的柔和环境光，增强观影沉浸感。
+    scope: 生效范围
+    scope_desc: 选择环境光的渲染区域。「仅视频黑边」不限播放器形态，仅在存在黑边时点亮黑边，不改变页面背景与文字对比度。
+    scope_page: 仅页面背景
+    scope_all: 页面与黑边
+    scope_letterbox: 仅视频黑边
     preset: 光效预设
     preset_soft: 柔和
     preset_cinema: 影院
     preset_vivid: 绚彩
+    preset_custom: 自定义
     strength: 光线强度
     spread: 扩散范围
+    spread_desc: 控制光晕向外扩散的比例，100% 时铺满整个视口。
     diffusion: 扩散方式
     diffusion_gaussian: 高斯柔化
     diffusion_poisson: 泊松扩散
@@ -197,7 +210,8 @@ settings:
       error: 音频处理失败，已回退到原声。刷新页面后可重试。
   following_sort: 新版关注列表排序
   following_sort_updated: 按更新时间
-  following_sort_group: 按分组
+  following_sort_group: 按分组显示
+  following_sort_group_aggregate: 按分组聚合
   title: 设置
   open_in_new_tab: 在新标签页打开设置
   menu_general: 通用
@@ -384,7 +398,7 @@ settings:
   group_navigation: Dock和侧边栏
   group_dock: Dock 栏
   group_sidebar: 侧边栏
-  group_sidebar_desc: 位于主页以外的页面右侧或左侧，通常有亮/暗模式切换按钮和设置按钮。
+  group_sidebar_desc: 位于主页以外的页面右侧或左侧，通常有浅/深色模式切换按钮和设置按钮。
   group_color: 颜色
   group_page_style: 页面样式
   group_wallpaper: 背景图片
@@ -484,8 +498,8 @@ settings:
     dialog: 弹窗
     new_tab: 新建标签页
     background: 后台标签
-  moments_video_card_open_mode: 视频投稿动态卡片点击行为
-  moments_video_card_open_mode_desc: 单独控制视频投稿动态卡片的打开位置；选择“跟随动态卡片”时使用上方设置。
+  moments_video_card_open_mode: 视频动态卡片点击行为
+  moments_video_card_open_mode_desc: 单独控制视频、合集、番剧及转发视频动态卡片的打开位置；选择“跟随动态卡片”时使用上方设置。
   moments_video_card_open_mode_opt:
     inherit: 跟随动态卡片
   group_moments_pinned_users: 固定 UP 主
@@ -504,8 +518,8 @@ settings:
   open_top_bar_items_in_bewly_desc: 未启用触屏优化时，点击 Logo、动态、收藏、历史或稍后再看图标，将按“顶栏链接打开行为”打开 Dock 中对应的页面。
   show_bewly_or_bili_page_switcher_desc: 在首页 Logo 旁显示切换器，用于在 BewlyCat 页面和 Bilibili 原版页面之间切换。
   show_bewly_or_bili_page_switcher_on_more_pages_desc: 在动态、搜索、番剧、收藏、历史和稍后再看等 Bilibili 原版页面显示切换器；切换到 BewlyCat 时会打开对应的插件页面。
-  hide_lv6_last_login_location_in_top_bar_user_pop: 隐藏 LV6 等级最后登录信息显示
-  hide_lv6_last_login_location_in_top_bar_user_pop_desc: 开启后，顶栏头像弹窗中的 LV6 等级信息不再显示最后登录时间和地点，改为显示满级经验进度。
+  show_lv6_last_login_location_in_top_bar_user_pop: 显示 LV6 等级最后登录信息
+  show_lv6_last_login_location_in_top_bar_user_pop_desc: 在顶栏头像弹窗中的 LV6 等级区域显示最后登录时间和地点；关闭后改为显示满级经验进度。
   chk_box:
     show: 显示
     hidden: 隐藏
@@ -543,11 +557,12 @@ settings:
   frosted_glass_blur_intensity: 毛玻璃模糊强度
   enable_liquid_segment_indicator: 启用液态分段指示器
   enable_liquid_segment_indicator_desc: 在首页标签、布局切换等分段控件上使用滑动液态指示器。低性能设备建议保持关闭。
-  disable_shadow: 禁用阴影
+  enable_shadow: 启用阴影
   link_opening_behavior_opt:
     current_tab: 当前标签页
     current_tab_if_not_homepage: 首页外当前页
     current_tab_if_homepage: 首页内当前页
+    current_tab_if_not_video_page: 视频页外当前页
     background: 后台打开
     new_tab: 新标签页
     drawer: 抽屉打开
@@ -558,8 +573,8 @@ settings:
   video_card_link_opening_behavior_desc: 控制点击视频卡片和番剧卡片后的打开位置。窗口较窄时弹窗会改为新标签页打开。
   search_bar_link_opening_behavior: 搜索栏链接打开行为
   close_drawer_without_pressing_esc_again: 关闭抽屉时不用再次按 <kbd>Esc</kbd> 关闭
-  hide_drawer_esc_hint: 隐藏抽屉的 Esc 快捷键提示
-  hide_drawer_esc_hint_desc: 隐藏抽屉关闭按钮上的按键标识和通知抽屉的按键提示，Esc 快捷键仍可使用
+  show_drawer_esc_hint: 显示抽屉的 Esc 快捷键提示
+  show_drawer_esc_hint_desc: 在抽屉关闭按钮和通知抽屉中显示 Esc 按键提示；关闭后 Esc 快捷键仍可使用。
   block_ads: 屏蔽广告
   block_top_search_page_ads: 屏蔽 Bilibili 搜索页上方的广告
   block_top_search_page_ads_desc: |
@@ -599,14 +614,30 @@ settings:
     bewly_widescreen_sidebar_position_desc: 选择 Bewly 宽屏模式下侧边栏的显示位置
     bewly_widescreen_sidebar_position_left: 左侧
     bewly_widescreen_sidebar_position_right: 右侧
-    bewly_widescreen_auto_collapse_sidebar: 自动收起 Bewly 宽屏侧栏
-    bewly_widescreen_auto_collapse_sidebar_desc: 空间足够时显示侧栏，不足时自动收起（悬停展开），以保持视频完整高度；关闭则始终显示侧栏。与手动调整宽度互斥。
+    bewly_widescreen_sidebar_display_mode: Bewly宽屏侧边栏显示模式
+    bewly_widescreen_sidebar_display_mode_desc: 选择侧栏的显示方式：自动收起会在空间不足时收起并支持悬停展开，始终隐藏则仅在鼠标移至侧边时显示。仅始终显示模式支持手动调整宽度。
+    bewly_widescreen_sidebar_display_mode_auto: 自动收起（默认）
+    bewly_widescreen_sidebar_display_mode_always: 始终显示
+    bewly_widescreen_sidebar_display_mode_hidden: 始终隐藏（悬停显示）
     bewly_widescreen_video_alignment: 视频居中基准
     bewly_widescreen_video_alignment_desc: 选择视频在侧栏以外的区域居中，或在空间允许时相对整个窗口居中。
     bewly_widescreen_video_alignment_sidebar: 侧栏外区域（默认）
     bewly_widescreen_video_alignment_viewport: 整个浏览器窗口（空间允许时）
     enable_bewly_widescreen_sidebar_resize: 允许手动调整 Bewly 宽屏侧栏宽度
-    enable_bewly_widescreen_sidebar_resize_desc: 拖动视频与侧栏间的分隔线调整宽度，双击恢复默认。开启后会关闭自动收起。
+    enable_bewly_widescreen_sidebar_resize_desc: 拖动视频与侧栏间的分隔线调整宽度，双击恢复默认。开启后会将侧栏切换为始终显示。
+    bewly_widescreen_tab_priority: 标签设置
+    bewly_widescreen_tab_priority_desc: 拖动或点击箭头调整 Bewly 宽屏侧栏标签的排序与默认激活优先级，点击条目或开关可启用/关闭对应标签；进入宽屏时会自动定位到当前页面已启用且优先级最高的标签。
+    bewly_widescreen_tab_cheese_playlist: 课堂选集
+    bewly_widescreen_tab_bangumi_playlist: 番剧选集
+    bewly_widescreen_tab_comment: 评论
+    bewly_widescreen_tab_danmaku: 弹幕
+    bewly_widescreen_tab_playlist: 选集
+    bewly_widescreen_tab_playlist_hint: 合集、分P、收藏/稍后再看列表
+    bewly_widescreen_tab_recommend: 推荐
+    bewly_widescreen_tab_recommend_hint: 无合集/分P的普通视频（仅推荐）
+    bewly_widescreen_tab_toggle: 启用或关闭“{name}”
+    bewly_widescreen_tab_move_up: 将“{name}”上移
+    bewly_widescreen_tab_move_down: 将“{name}”下移
   video_player_scroll: 调整显示模式后滚动
   video_player_scroll_desc: 启用后，调整显示模式时会自动滚动到所选位置。
   video_player_scroll_mode:
@@ -623,6 +654,35 @@ settings:
   show_bewly_widescreen_button_desc: 启用后，在视频播放器控制栏中显示 Bewly 宽屏按钮。
   show_video_screenshot_button: 显示播放器截图按钮
   show_video_screenshot_button_desc: 在播放器控制栏显示截图按钮。关闭后仍可使用快捷键截图。
+  video_screenshot_action: 截图后行为
+  video_screenshot_action_desc: 选择点击截图按钮或使用快捷键截取视频画面后的操作。
+  video_screenshot_action_opt:
+    both: 复制并下载
+    copy: 仅复制到剪贴板
+    download: 仅下载到本地
+  video_screenshot_subfolder: 截图保存子目录
+  video_screenshot_subfolder_desc: 在浏览器默认下载目录下创建相对子目录保存截图（例如 B站截图 或 B站截图/番剧），留空则直接保存在默认下载目录。
+  video_screenshot_subfolder_placeholder: B站截图
+  video_screenshot_save_as: 每次截图询问保存位置
+  video_screenshot_save_as_desc: 开启后，每次下载截图都会弹出系统「另存为」对话框以自由选择保存位置。
+  video_screenshot_downloads_permission: 下载权限状态
+  video_screenshot_downloads_permission_granted_desc: 已授权「下载」可选权限，截图将按自定义保存子目录或每次选择保存位置的设置保存。
+  video_screenshot_downloads_permission_missing_desc: 自定义保存子目录或每次选择保存位置需要扩展的「下载」可选权限；未授权时将回退到浏览器默认下载目录。
+  video_screenshot_downloads_permission_unsupported_desc: 当前浏览器不支持扩展的「下载」可选权限，截图将回退到浏览器默认下载目录。
+  video_screenshot_downloads_permission_status_granted: 已授权
+  video_screenshot_downloads_permission_status_missing: 未授权
+  video_screenshot_downloads_permission_status_unsupported: 不支持
+  video_screenshot_downloads_permission_grant_btn: 授权下载权限
+  video_screenshot_downloads_permission_granted_toast: 已授权下载权限
+  video_screenshot_downloads_permission_prompt:
+    title: 授权 BewlyCat 下载权限
+    desc: 为了将视频截图保存到自定义子目录，或在每次截图时弹出「另存为」对话框选择保存位置，BewlyCat 需要浏览器的「下载」可选权限。该权限仅用于保存你的视频截图。
+    granted: 已成功授权下载权限，你可以关闭此标签页并返回 B 站继续使用。
+    denied: 未获得下载权限。你可以点击下方按钮重新授权，或关闭此标签页继续使用默认下载目录。
+    unsupported: 当前浏览器不支持「下载」可选权限，截图将继续保存到浏览器默认下载目录。
+    grant_btn: 授权下载权限
+    retry_btn: 重新授权
+    close_btn: 关闭此标签页
   show_video_pip_button: 显示播放器画中画按钮
   show_video_pip_button_desc: 在播放器控制栏显示画中画按钮。关闭后仍可使用快捷键切换。
   show_video_loudness_button: 显示播放器音量均衡按钮
@@ -631,8 +691,14 @@ settings:
   keep_collection_video_default_mode_desc: 当启用时，合集视频将始终使用默认播放器模式，不会应用宽屏或全屏设置
   keep_watch_later_video_default_mode: 稍后再看保持默认模式
   keep_watch_later_video_default_mode_desc: 启用后，稍后再看中的视频将始终使用默认播放器模式，不会应用宽屏或全屏设置
+  enable_default_playback_rate: 默认倍速
+  enable_default_playback_rate_desc: 开启后，每次进入视频自动应用下方设定的倍速；播放中手动修改仅对当前视频生效。
+  enable_default_playback_rate_disabled_desc: 已开启「记住倍速」，无法同时开启默认倍速；如需使用请先关闭「记住倍速」。
+  default_playback_rate: 默认播放倍速
+  default_playback_rate_desc: 输入 0.25–5 倍；每次进入视频时自动应用此倍速。
   remember_playback_rate: 记住倍速
   remember_playback_rate_desc: 启用后，播放器会记住您上次设置的倍速，并在下次打开视频时自动应用
+  remember_playback_rate_disabled_default_notice: 已开启「记住倍速」，并自动关闭「默认倍速」。
   custom_playback_rate: 自定义播放倍速
   custom_playback_rate_desc: 输入 0.25–5 倍，应用到最近访问的视频标签页。开启「记住倍速」后会保存此值。
   custom_playback_rate_apply: 应用到视频
@@ -744,7 +810,7 @@ settings:
     exp_default: 自动（实验）
     exp_frosted_glass: 白雾（实验）
     exp_transparent: 阴影（实验）
-  show_top_bar_theme_color_gradient: 在顶栏显示主题色渐变（仅在暗色模式下有效）
+  show_top_bar_theme_color_gradient: 在顶栏显示主题色渐变（仅在深色模式下有效）
   show_bewly_or_bili_page_switcher: 显示 BewlyCat/Bilibili 页面切换器
   show_bewly_or_bili_page_switcher_on_more_pages: 在更多页面显示 BewlyCat/Bilibili 页面切换器
   filter_articles_in_moments: 过滤专栏
@@ -867,29 +933,34 @@ settings:
   dock_content_adjustment_desc: 第一个激活的 Dock 项的页面将会是启动页面。
   dock_item_open_in_new_tab: 在新标签页打开
   dock_item_use_original_bili_web_page: 使用原版 Bilibili 网页
-  disable_dock_glowing_effect: 关闭 Dock 栏发光效果
-  disable_dock_icon_animation: 关闭 Dock 图标悬停动画
-  disable_dock_icon_animation_desc: 关闭后 Dock 图标在悬停、聚焦时不再播放弹跳、旋转等动画；点击回弹与操作按钮脉冲不受影响。
-  disable_light_dark_mode_switcher: 禁用亮/暗色模式切换按钮
-  disable_back_to_top_button_on_dock: 禁用 Dock 栏回到顶部按钮
-  disable_refresh_button_on_dock: 禁用 Dock 栏刷新按钮
+  enable_dock_glowing_effect: 启用 Dock 栏发光效果
+  enable_dock_icon_animation: 启用 Dock 图标悬停动画
+  enable_dock_icon_animation_desc: 在悬停、聚焦 Dock 图标时播放弹跳、旋转等动画；关闭后不影响点击回弹与操作按钮脉冲。
+  enable_light_dark_mode_switcher: 启用浅/深色模式切换按钮
+  enable_back_to_top_button_on_dock: 启用 Dock 栏回到顶部按钮
+  enable_refresh_button_on_dock: 启用 Dock 栏刷新按钮
   back_to_top_and_refresh_buttons_are_separated: 分离回到顶部和刷新按钮
   always_show_dock_actions_when_auto_hide: 自动隐藏 Dock 栏时始终显示操作按钮
   sidebar_position: 侧边栏位置
   auto_hide_sidebar: 自动隐藏侧边栏
   theme: 主题
   theme_opt:
-    light: 亮色
-    dark: 暗色
+    light: 浅色
+    dark: 深色
     auto: 设备
     scheduled: 定时
-  theme_schedule: 亮色时间
-  theme_schedule_desc: 在所选时间范围内使用亮色模式，其余时间使用暗色模式。
-  video_page_dark_mode: 仅视频播放页深色模式
-  video_page_dark_mode_desc: 保持全站主题设置不变，仅在视频播放页启用 BewlyCat 深色样式。
+  theme_schedule: 浅色时间
+  theme_schedule_desc: 在所选时间范围内使用浅色模式，其余时间使用深色模式。
+  video_page_follow_global_theme: 视频页跟随浅/深色主题
+  video_page_follow_global_theme_desc: 开启后视频播放页与全站主题保持一致；关闭后可单独指定视频播放页使用浅色或深色模式。
+  video_page_theme: 视频播放页主题
+  video_page_theme_desc: 仅对视频播放页生效（包含普通视频、番剧、课程与播放列表）。
   theme_color: 主题色
   dark_mode_base_color: 深色模式基准颜色
-  gradient_theme_color_background: 在暗色模式下使用渐变主题颜色作为背景
+  gradient_theme_color_background: 在深色模式下使用渐变主题颜色作为背景
+  individually_set_dark_mode_wallpaper: 分别为深、浅色模式设置背景图片
+  individually_set_dark_mode_wallpaper_desc: 关闭时深、浅色模式共用同一张背景图片；开启后可分别为浅色与深色模式指定不同背景。
+  wallpaper_theme_target: 当前编辑的主题模式
   wallpaper_mode: 背景图片模式
   wallpaper_mode_desc: 选择内置/本地上传图片，或直接填写网络图片链接。
   wallpaper_mode_opt:
@@ -904,7 +975,11 @@ settings:
     https://cdn.jsdelivr.net/gh/BewlyBewly/Imgs/wallpapers/green-white-mountains.jpg
   enable_wallpaper_masking: 启用背景遮罩效果
   wallpaper_cache_time: 背景图片缓存时间
-  wallpaper_cache_time_desc: 设置 URL 壁纸的缓存时间（小时），0 表示不缓存；本地上传的图片不受影响。
+  wallpaper_cache_time_desc: 设置 URL 壁纸的本地缓存策略，可选择不缓存、永久缓存或按小时定时缓存；本地上传的图片不受影响。
+  wallpaper_cache_mode_opt:
+    off: 不缓存
+    permanent: 永久缓存
+    custom: 定时缓存
   no_cache: 不缓存
   wallpaper_mask_opacity: 背景遮罩透明度调整
   wallpaper_blur_intensity: 背景模糊强度调整
@@ -994,6 +1069,10 @@ settings:
   filter_by_publish_time_unit: 天
   filter_item_already_exist: 这个筛选项目已经存在！
   favorite_organizer:
+    quick_favorite: 快速收藏快捷键
+    quick_favorite_desc: 在视频页按快捷键（当前：{key}）一键将视频加入默认收藏夹及规则命中的收藏夹。可在「快捷键」设置中修改按键。
+    auto_check_dialog: 原生收藏弹窗自动勾选
+    auto_check_dialog_desc: 点开未收藏视频的 B 站原生收藏弹窗时，自动勾选规则命中的收藏夹；已收藏过的视频保留原有勾选状态。
     sync_after_triple: 三连后自动同步
     sync_after_triple_desc: 在视频页一键三连后，按下方规则把视频同时加入匹配的收藏夹，默认收藏夹中的视频保留。
     batch_title: 批量整理默认收藏夹
@@ -1045,6 +1124,11 @@ settings:
     title_keyword_placeholder: 输入关键词后按回车，不区分大小写
     triple_synced: 已同步到收藏夹：{folders}
     triple_sync_failed: 三连后同步收藏夹失败
+    quick_favorite_success: 已快速收藏到：{folders}
+    quick_favorite_already: 已在收藏夹中：{folders}
+    quick_favorite_video_unavailable: 当前页面找不到可收藏的视频
+    quick_favorite_failed: 快速收藏失败
+    quick_favorite_failed_detail: 快速收藏失败：{message}
   up_picker:
     no_results: 没有找到相关 UP 主，请尝试其他昵称
     search_failed: 搜索 UP 主失败，请稍后重试
@@ -1107,8 +1191,8 @@ settings:
     bewly: BewlyCat 顶栏
   adapt_to_other_page_styles: 适应其他页面样式
   adapt_to_other_page_styles_desc: 适应一些常见页面，以与 BewlyCat 主题相匹配。
-  disable_background: 关闭背景
-  disable_background_desc: 彻底关闭插件页面的纯色背景、渐变背景和壁纸（含搜索页壁纸），显示 B 站原页面背景。
+  enable_background: 启用背景
+  enable_background_desc: 在插件页面显示纯色背景、渐变背景和壁纸（含搜索页壁纸）；关闭后显示 B 站原页面背景。
   video_page_glass_style: 视频页玻璃风格
   video_page_glass_style_desc: 在视频与番剧播放页（含 Bewly 宽屏）显示背景，使内容直接融入。壁纸、遮罩、渐变和模糊强度沿用外观设置，不含课程页。
   video_page_glass_style_overlay: 优化视频页玻璃文字显示
@@ -1244,6 +1328,8 @@ settings:
     toggle_follow_desc: 在视频页切换关注UP主状态
     send_comment: 发送评论
     send_comment_desc: 在评论区按下快捷键发送评论
+    quick_favorite: 快速收藏
+    quick_favorite_desc: 在视频页按收藏夹整理规则一键收藏，并加入默认收藏夹
   clean_url_argument: 清理URL追踪参数
   clean_url_argument_desc: 自动清理URL中的追踪参数，使链接更加简洁
 
@@ -1288,6 +1374,79 @@ settings:
   hide_comment_image_scrollbar_desc: 避免页面滚动条显示在预览遮罩右侧。
   image_viewer_close_at_bottom: 图片查看器关闭按钮置于底部居中
   image_viewer_close_at_bottom_desc: 作用于评论区和动态图片查看器。
+  comment_static_filter:
+    group_title: 静态评论过滤
+    group_desc: 在本地按内置规则、关键词或正则表达式过滤评论，无需网络请求，支持原站评论区与 Bewly 动态评论区。
+    enable: 启用静态评论过滤
+    enable_desc: 开启后在本地即时按下方内置规则及自定义关键词/正则屏蔽或隐藏评论；若同时开启 AI 评论过滤，命中的评论将跳过 AI 请求。
+    include_replies: 包含楼中楼子回复
+    include_replies_desc: 一并对展开的楼中楼子回复应用静态规则过滤。
+    display_mode:
+      title: 命中评论展示方式
+      desc: 选择命中静态过滤规则后的评论呈现方式。
+    presets:
+      title: 内置静态规则
+      desc: 零开销本地快速规则，可按需开关（均自动跳过 UP 主本人评论）。
+      pure_mention: "仅 {'@'} 他人"
+      pure_mention_desc: "过滤仅 {'@'} 好友（含纯表情/标点）、不含实质文字的评论"
+      pure_emote: 纯表情 / 纯符号
+      pure_emote_desc: 过滤仅包含 B 站表情、Emoji 或无意义重复符号的评论
+      check_in_spam: 打卡占座 / 纯数字刷屏
+      check_in_spam_desc: 过滤第一、沙发、前排、打卡、签到或连续重复数字等水评
+    rules: 自定义关键词 / 正则规则
+    rules_desc: '每行一条：普通文本忽略大小写包含匹配；使用 /正则/ 或 /正则/i 进行正则匹配；以 author: 开头可按评论作者昵称匹配。'
+    rules_placeholder: |-
+      每行一条规则，例如：
+      /^({'@'}\S+\s*)+$/
+      /加[v微]/i
+      author:大肥鱼
+    rules_active_count: '已生效 {count} 条自定义规则'
+    rule_error_line: '第 {line} 行正则无效：{error}'
+    test_rule: 规则测试
+    test_rule_desc: 输入示例评论即时测试当前内置规则与自定义规则是否命中。
+    test_text_placeholder: "输入示例评论正文（如 {'@'}好友 或 [doge]）"
+    test_author_placeholder: 示例作者昵称（可选）
+    test_matched: '已命中：{category} · {reason}'
+    test_not_matched: 未命中当前静态过滤规则
+  comment_ai_filter:
+    group_title: AI 评论过滤
+    group_desc: 使用 B 站内置免费 Index-Translate 接口批量检测并标记评论区中的低质量评论，支持原站评论区与 Bewly 动态评论区。
+    enable: 启用 AI 评论过滤
+    enable_desc: 开启后将当前可视范围内的评论文本分批发送到 B 站 Index-Translate 接口进行质量筛选。
+    auto_scan: 自动批量筛选
+    auto_scan_desc: 开启后自动检测新加载的评论；关闭后仅在点击评论区按钮时手动筛选。
+    include_replies: 包含楼中楼子回复
+    include_replies_desc: 一并检测展开的楼中楼子回复，会增加 API 请求量。
+    display_mode:
+      title: 低质量评论展示方式
+      desc: 选择被 AI 标记为低质量评论后的呈现方式。
+      collapse: 淡化折叠（点击可展开原文）
+      mark: 仅显示低质量标记与原因
+      hide: 直接隐藏（可在评论区切换显示）
+    dimensions:
+      title: 默认判定维度
+      desc: 选择需要标记的低质量评论类型，可结合下方自定义提示词进一步微调。
+      spam: 广告引流 / 诈骗推销
+      spam_desc: 广告、假福利、二维码私信引流或诈骗推销
+      low_effort: 无意义水评 / 刷屏复读
+      low_effort_desc: 纯打卡抢沙发、刷屏复读或凑字数水评
+      toxic: 引战嘲讽 / 人身攻击
+      toxic_desc: 恶意带节奏、引战嘲讽或人身攻击
+      spoiler_or_bait: 剧透 / 钓鱼 / 情绪谩骂
+      spoiler_or_bait_desc: 恶意剧透、钓鱼引流或情绪化谩骂
+      ai_slop: AI 生成低质量评论
+      ai_slop_desc: 模板化套话、机械总结或 AI 水军评论
+    batch_size: 单批检测条数
+    batch_size_desc: 每次请求送审的评论数量（3–5 条）。
+    custom_prompt: 附加筛选规则（可选）
+    custom_prompt_desc: 补充个性化判断标准，会附加到系统提示词中发送给模型。
+    custom_prompt_placeholder: 例如：保留剧情讨论不要按剧透过滤；重点标记复制粘贴的玩烂梗评论
+    test_connection: 连接测试
+    test_connection_desc: 发送两条示例评论验证当前模型与接口是否可用。
+    test_btn: 测试接口连接
+    testing: 测试中…
+    test_success: '连接成功（{model}，耗时 {ms}ms，识别到 {flagged} 条低质量示例）'
+    test_failed: '连接失败：{error}'
   group_fonts: 字体
   group_visual_effects: 视觉效果
 auth:
@@ -1403,8 +1562,8 @@ dock:
   favorites: 收藏
   watch_later: 稍后再看
   moments: 动态
-  dark_mode: 暗色模式
-  light_mode: 亮色模式
+  dark_mode: 深色模式
+  light_mode: 浅色模式
   settings: 设置
 video_card:
   episode_watch_later_info_failed: 无法获取该剧集的稍后再看信息
@@ -1454,8 +1613,16 @@ video_card:
   browsed: 已浏览
   visited_recently: 近一个月内浏览过
 home:
-  following_display_flat: 不分组
-  following_display_grouped: 按分组
+  following_display_flat: 时间
+  following_display_grouped: 分组
+  following_display_group_aggregate: 聚合
+  following_group_member_count: '{count} 位 UP 主'
+  following_group_meta_with_updates: '{count} 位 · {unread} 更新'
+  following_group_empty_members: 该分组暂无关注的 UP 主
+  following_group_no_videos: 该分组暂无视频动态
+  following_group_no_recent_videos: 最近动态中暂未找到该分组的视频
+  following_group_no_more_recent_videos: 已扫描近期动态，可继续加载更早内容
+  following_group_load_older: 继续加载更早动态
   following_search_videos: '搜索 {name} 的视频投稿'
   following_clear_video_search: 清空投稿搜索
   following_no_search_results: 未找到匹配的视频投稿
@@ -1636,6 +1803,7 @@ favorites:
   delete_folders_failed: 收藏夹删除失败，请稍后重试
   unfav_seasons_confirm: 确定取消收藏已选的 {count} 个合集吗？
   unfav_seasons_failed: '{count} 个合集取消收藏失败'
+  favorited_on: 收藏于 {date}
 version_reminder:
   trigger: 新版本说明
   title: BewlyCat 已更新
@@ -1744,6 +1912,7 @@ search:
   identity_login: 登录
   identity_guest: 游客
   search_error: 搜索出错，请稍后重试
+  risk_control: 搜索触发了 B 站风控，请稍后再试
   work: '稿件 {index}'
   month: '{month}月'
   year: '{year}年'
@@ -1874,9 +2043,10 @@ moment_card:
   repost: 转发
   comment_sex_male: 男
   comment_sex_female: 女
-  expand_comment_replies: 共 {count} 条回复，点击展开
+  expand_comment_replies: 共 {count} 条回复，点击查看
   collapse_comment_replies: 收起回复
   collapse_comments: 收起评论
+  comments_title: 评论
   comments_sort: 评论排序
   comments_sort_hot: 最热
   comments_sort_latest: 最新
@@ -1884,13 +2054,21 @@ moment_card:
   comments_unavailable: 暂时无法获取此动态的评论区
   comments_load_failed: 评论加载失败
   comment_like_failed: 评论点赞失败，请稍后重试
+  comment_top: 置顶
+  comment_up_author: UP
+  comment_up_liked: UP主觉得很赞
+  comment_up_replied: UP主回复
   comment_host: 楼主
   comment_missing_parent: 评论不在本页或已删除
   expand_comment_thread: 展开此评论及回复
   collapse_comment_thread: 收起此评论及回复
   comment_image: 查看评论图片 {index}
   comments_retry: 重试
+  load_more_comments: 查看更多评论
   load_comment_replies: 加载更多回复
+  comment_replies_total_pages: 共 {count} 页
+  comment_replies_prev_page: 上一页
+  comment_replies_next_page: 下一页
   comments_empty: 暂无评论
   comment_placeholder: 发一条友善的评论
   comment_login: 登录后才能发表评论
@@ -2020,3 +2198,31 @@ inject:
   load_more: 加载更多
   expand_all_replies: 加载全部
   load_reply_pages: '加载 {count} 页'
+  ai_filter_label: AI 过滤
+  ai_filter_paused: AI 过滤已暂停
+  ai_filter_scanning: AI 筛选中…
+  ai_filter_scan_now: 'AI 筛选 ({count})'
+  ai_filter_rescan: 重扫
+  ai_filter_retry: AI 筛选失败 · 重试
+  ai_filter_error: AI 评论筛选请求失败
+  ai_filter_flagged_count: '已标记 {count} 条'
+  ai_filter_show_hidden: '显示已隐藏 ({count})'
+  ai_filter_hide_filtered: '隐藏已过滤 ({count})'
+  ai_filter_badge: AI 低质量
+  ai_filter_badge_with_category: 'AI 低质量 · {category}'
+  ai_filter_default_reason: 疑似低质量评论
+  ai_filter_expand: 展开原文
+  ai_filter_collapse: 收起
+  ai_filter_dismiss: 误判
+  ai_filter_item_analyzing: AI 分析中…
+  ai_filter_item_passed: AI 已分析：正常评论
+  ai_filter_item_flagged: AI 已标记为低质量评论
+  ai_filter_item_error: AI 分析失败，点击重试
+  static_filter_label: 静态过滤
+  static_filter_paused: 静态过滤已暂停
+  comment_filter_label: 评论过滤
+  comment_filter_paused: 评论过滤已暂停
+  static_filter_badge: 规则过滤
+  static_filter_badge_with_category: '规则过滤 · {category}'
+  static_filter_default_reason: 命中本地过滤规则
+  static_filter_item_flagged: 命中本地静态过滤规则

@@ -7,51 +7,107 @@
 import { useStorageLocal } from '~/composables/useStorageLocal'
 import { isLocalWallpaperUrl } from '~/utils/localWallpaper'
 
+/** 永久缓存标识（小时字段使用 -1 表示永不过期，与 0 不缓存、正数按小时缓存兼容） */
+export const WALLPAPER_CACHE_PERMANENT = -1
+export const DEFAULT_WALLPAPER_CACHE_HOURS = 24
+
 // 壁纸缓存数据接口
 export interface WallpaperCacheData {
   url: string // 原始URL
   dataUrl: string // 缓存的data URL (base64)
   timestamp: number // 缓存时间戳
-  cacheTime: number // 缓存时长(小时)
+  cacheTime: number // 缓存时长(小时), -1表示永久缓存
 }
 
-// 壁纸缓存存储
-const wallpaperCache = useStorageLocal<Record<string, WallpaperCacheData>>('wallpaperCache', {})
+let wallpaperCacheReadFailed = false
+let resolveWallpaperCacheLoaded: (loaded: boolean) => void = () => {}
+/**
+ * 首次从 browser.storage.local 读取壁纸缓存完成后兑现。
+ * 读取完成前 wallpaperCache.value 为空对象，读取和清理都必须先等待它，
+ * 避免新页面每次打开都因竞态误判未命中而重新联网下载。
+ */
+const wallpaperCacheLoaded = new Promise<boolean>((resolve) => {
+  resolveWallpaperCacheLoaded = resolve
+})
+
+// 壁纸缓存存储（独立于 settings 键保存，避免大图 base64 膨胀设置对象）
+const wallpaperCache = useStorageLocal<Record<string, WallpaperCacheData>>(
+  'wallpaperCache',
+  {},
+  {
+    onError: (error) => {
+      wallpaperCacheReadFailed = true
+      console.error(error)
+    },
+    onReady: () => resolveWallpaperCacheLoaded(!wallpaperCacheReadFailed),
+  },
+)
+
+// 合并同一 URL 的并发下载请求，避免页面多个壁纸解析器重复拉取大图
+const inFlightCacheRequests = new Map<string, Promise<string | null>>()
+
+export function isPermanentWallpaperCache(cacheTimeHours: number): boolean {
+  return cacheTimeHours === WALLPAPER_CACHE_PERMANENT
+}
+
+function isWallpaperCacheEnabled(cacheTimeHours: number): boolean {
+  return (
+    isPermanentWallpaperCache(cacheTimeHours) ||
+    (Number.isFinite(cacheTimeHours) && cacheTimeHours > 0)
+  )
+}
+
+function isCacheableRemoteWallpaperUrl(url: string): boolean {
+  return Boolean(url) && !isLocalWallpaperUrl(url) && !url.startsWith('data:')
+}
 
 /**
  * 获取缓存的壁纸
  * @param url 原始URL
- * @param cacheTimeHours 缓存时长(小时), 0表示不使用缓存
+ * @param cacheTimeHours 缓存时长(小时), 0表示不使用缓存, -1表示永久缓存
  * @returns 缓存的data URL或null
  */
 async function getCachedWallpaper(url: string, cacheTimeHours: number): Promise<string | null> {
-  // 如果是本地壁纸URL,不使用此缓存系统
-  if (isLocalWallpaperUrl(url)) {
+  if (!isCacheableRemoteWallpaperUrl(url) || !isWallpaperCacheEnabled(cacheTimeHours)) {
     return null
   }
 
-  // 如果缓存时间为0,不使用缓存
-  if (cacheTimeHours <= 0) {
+  const loaded = await wallpaperCacheLoaded
+  if (!loaded) {
     return null
   }
 
   const cache = wallpaperCache.value || {}
   const cached = cache[url]
 
-  if (!cached) {
+  if (!cached?.dataUrl) {
     return null
   }
 
-  const now = Date.now()
-  const cacheAge = now - cached.timestamp
-  const maxAge = cacheTimeHours * 60 * 60 * 1000 // 转换为毫秒
+  if (!isPermanentWallpaperCache(cacheTimeHours)) {
+    const now = Date.now()
+    const cacheAge = now - cached.timestamp
+    const maxAge = cacheTimeHours * 60 * 60 * 1000 // 转换为毫秒
 
-  // 检查缓存是否过期
-  if (cacheAge > maxAge) {
-    // 清理过期缓存
-    delete cache[url]
-    wallpaperCache.value = cache
-    return null
+    // 检查缓存是否过期
+    if (cacheAge > maxAge) {
+      const nextCache = { ...cache }
+      delete nextCache[url]
+      wallpaperCache.value = nextCache
+      return null
+    }
+  }
+
+  // 用户切换了缓存时长（例如改为永久缓存）时，同步条目上的 cacheTime，
+  // 确保后续启动清理按新策略保留或过期。
+  if (cached.cacheTime !== cacheTimeHours) {
+    wallpaperCache.value = {
+      ...cache,
+      [url]: {
+        ...cached,
+        cacheTime: cacheTimeHours,
+      },
+    }
   }
 
   return cached.dataUrl
@@ -60,78 +116,79 @@ async function getCachedWallpaper(url: string, cacheTimeHours: number): Promise<
 /**
  * 缓存壁纸
  * @param url 原始URL
- * @param cacheTimeHours 缓存时长(小时), 0表示不缓存
+ * @param cacheTimeHours 缓存时长(小时), 0表示不缓存, -1表示永久缓存
  */
-async function cacheWallpaper(url: string, cacheTimeHours: number): Promise<void> {
-  // 如果是本地壁纸URL,不使用此缓存系统
-  if (isLocalWallpaperUrl(url)) {
-    return
+async function cacheWallpaper(url: string, cacheTimeHours: number): Promise<string | null> {
+  if (!isCacheableRemoteWallpaperUrl(url) || !isWallpaperCacheEnabled(cacheTimeHours)) {
+    return null
   }
 
-  // 如果缓存时间为0,不缓存
-  if (cacheTimeHours <= 0) {
-    return
+  const existingRequest = inFlightCacheRequests.get(url)
+  if (existingRequest) {
+    return existingRequest
   }
 
-  try {
-    // 缓存前先清理过期数据
-    cleanupExpiredCache()
+  const request = (async () => {
+    try {
+      const loaded = await wallpaperCacheLoaded
+      if (!loaded) {
+        return null
+      }
 
-    // 使用fetch获取图片
-    const response = await fetch(url)
-    if (!response.ok) {
-      throw new Error(`Failed to fetch wallpaper: ${response.status}`)
+      // 缓存前先清理过期数据（不会误删永久缓存）
+      await cleanupExpiredCache()
+
+      // 使用fetch获取图片
+      const response = await fetch(url)
+      if (!response.ok) {
+        throw new Error(`Failed to fetch wallpaper: ${response.status}`)
+      }
+
+      const blob = await response.blob()
+      const dataUrl = await blobToDataUrl(blob)
+
+      const cache = wallpaperCache.value || {}
+      wallpaperCache.value = {
+        ...cache,
+        [url]: {
+          url,
+          dataUrl,
+          timestamp: Date.now(),
+          cacheTime: cacheTimeHours,
+        },
+      }
+      return dataUrl
+    } catch (error) {
+      console.error('Failed to cache wallpaper:', error)
+      return null
+    } finally {
+      inFlightCacheRequests.delete(url)
     }
+  })()
 
-    const blob = await response.blob()
-    const dataUrl = await blobToDataUrl(blob)
-
-    const cache = wallpaperCache.value || {}
-    cache[url] = {
-      url,
-      dataUrl,
-      timestamp: Date.now(),
-      cacheTime: cacheTimeHours,
-    }
-
-    wallpaperCache.value = cache
-  }
-  catch (error) {
-    console.error('Failed to cache wallpaper:', error)
-  }
+  inFlightCacheRequests.set(url, request)
+  return request
 }
 
 /**
  * 获取或缓存壁纸
  * @param url 原始URL
- * @param cacheTimeHours 缓存时长(小时), 0表示不缓存
+ * @param cacheTimeHours 缓存时长(小时), 0表示不缓存, -1表示永久缓存
  * @returns 壁纸URL (可能是缓存的data URL或原始URL)
  */
 export async function getOrCacheWallpaper(url: string, cacheTimeHours: number): Promise<string> {
-  if (!url) {
+  if (!isCacheableRemoteWallpaperUrl(url) || !isWallpaperCacheEnabled(cacheTimeHours)) {
     return url
   }
 
-  // 如果是本地壁纸URL,直接返回
-  if (isLocalWallpaperUrl(url)) {
-    return url
-  }
-
-  // 如果缓存时间为0,直接返回原始URL(不缓存)
-  if (cacheTimeHours <= 0) {
-    return url
-  }
-
-  // 尝试获取缓存
+  // 等待本地缓存加载完成后优先返回本地缓存
   const cached = await getCachedWallpaper(url, cacheTimeHours)
   if (cached) {
     return cached
   }
 
-  // 异步缓存图片(不阻塞返回)
-  cacheWallpaper(url, cacheTimeHours).catch(err =>
-    console.error('Failed to cache wallpaper:', err),
-  )
+  // 首次未命中时异步下载并持久化到本地缓存（不阻塞当前首屏渲染）
+  void cacheWallpaper(url, cacheTimeHours)
 
   // 返回原始URL
   return url
@@ -139,28 +196,63 @@ export async function getOrCacheWallpaper(url: string, cacheTimeHours: number): 
 
 /**
  * 清除所有过期的缓存
- * @param currentCacheTimeHours 当前的缓存时间设置(小时),如果提供则用这个时间来判断是否过期,否则使用存储时的时间
+ * @param currentCacheTimeHours 当前的缓存时间设置(小时), 如果提供则用这个时间来判断是否过期, 否则使用存储时的时间
+ * @param targetUrl 仅对指定壁纸 URL 应用 currentCacheTimeHours（避免搜索页与全局壁纸缓存设置互相误删）
  */
-export function cleanupExpiredCache(currentCacheTimeHours?: number): void {
-  const cache = wallpaperCache.value || {}
-  const now = Date.now()
-  let cleaned = 0
+export async function cleanupExpiredCache(
+  currentCacheTimeHours?: number,
+  targetUrl?: string,
+): Promise<void> {
+  const loaded = await wallpaperCacheLoaded
+  if (!loaded) {
+    return
+  }
 
-  Object.keys(cache).forEach((url) => {
-    const cached = cache[url]
-    // 如果提供了当前缓存时间,用它来判断;否则使用存储时的缓存时间
-    const cacheTimeToUse = currentCacheTimeHours !== undefined ? currentCacheTimeHours : cached.cacheTime
+  const cache = wallpaperCache.value || {}
+  const urlsToCheck = targetUrl ? (cache[targetUrl] ? [targetUrl] : []) : Object.keys(cache)
+  if (urlsToCheck.length === 0) {
+    return
+  }
+
+  const now = Date.now()
+  const nextCache = { ...cache }
+  let changed = false
+
+  for (const url of urlsToCheck) {
+    const cached = nextCache[url]
+    if (!cached) continue
+
+    const cacheTimeToUse =
+      currentCacheTimeHours !== undefined ? currentCacheTimeHours : cached.cacheTime
+
+    if (isPermanentWallpaperCache(cacheTimeToUse)) {
+      if (cached.cacheTime !== WALLPAPER_CACHE_PERMANENT) {
+        nextCache[url] = { ...cached, cacheTime: WALLPAPER_CACHE_PERMANENT }
+        changed = true
+      }
+      continue
+    }
+
+    if (!Number.isFinite(cacheTimeToUse) || cacheTimeToUse <= 0) {
+      delete nextCache[url]
+      changed = true
+      continue
+    }
+
     const maxAge = cacheTimeToUse * 60 * 60 * 1000
     const cacheAge = now - cached.timestamp
 
     if (cacheAge > maxAge) {
-      delete cache[url]
-      cleaned++
+      delete nextCache[url]
+      changed = true
+    } else if (cached.cacheTime !== cacheTimeToUse) {
+      nextCache[url] = { ...cached, cacheTime: cacheTimeToUse }
+      changed = true
     }
-  })
+  }
 
-  if (cleaned > 0) {
-    wallpaperCache.value = cache
+  if (changed) {
+    wallpaperCache.value = nextCache
   }
 }
 

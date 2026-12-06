@@ -2,15 +2,42 @@
 import { useI18n } from 'vue-i18n'
 
 import Radio from '~/components/Radio.vue'
-import { settings } from '~/logic'
+import { originalSettings, settings } from '~/logic'
 import type { FavoriteOrganizerProgress, FavoriteOrganizerResult } from '~/utils/favoriteOrganizer'
 import { FavoriteOrganizerError, organizeDefaultFavoriteFolder } from '~/utils/favoriteOrganizer'
+import { formatShortcutKey, resolveEffectiveShortcutSetting } from '~/utils/shortcutKeys'
 
 import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
 import FavoriteOrganizerRules from './FavoriteOrganizerRules.vue'
 
 const { t } = useI18n()
+const defaultQuickFavoriteKey = originalSettings.shortcuts.quickFavorite?.key || 'Shift+E'
+
+const quickFavoriteKey = computed(
+  () =>
+    formatShortcutKey(
+      resolveEffectiveShortcutSetting('quickFavorite', settings.value.shortcuts)?.key ||
+        defaultQuickFavoriteKey,
+    ) || t('settings.shortcuts.not_set'),
+)
+
+const quickFavoriteEnabled = computed({
+  get: () =>
+    resolveEffectiveShortcutSetting('quickFavorite', settings.value.shortcuts)?.enabled ?? false,
+  set: (enabled: boolean) => {
+    if (!settings.value.shortcuts) settings.value.shortcuts = {}
+    const current = settings.value.shortcuts.quickFavorite
+    if (!current) {
+      settings.value.shortcuts.quickFavorite = {
+        key: defaultQuickFavoriteKey,
+        enabled,
+      }
+    } else {
+      current.enabled = enabled
+    }
+  },
+})
 const running = ref(false)
 const progress = ref<FavoriteOrganizerProgress | null>(null)
 const result = ref<FavoriteOrganizerResult | null>(null)
@@ -20,8 +47,7 @@ let abortController: AbortController | null = null
 onBeforeUnmount(() => abortController?.abort())
 
 const progressText = computed(() => {
-  if (!progress.value)
-    return ''
+  if (!progress.value) return ''
   return progress.value.phase === 'scan'
     ? t('settings.favorite_organizer.scanning', { count: progress.value.scanned })
     : t('settings.favorite_organizer.copying', { count: progress.value.copied })
@@ -45,8 +71,7 @@ function describeError(error: unknown) {
 }
 
 async function startOrganize() {
-  if (running.value)
-    return
+  if (running.value) return
 
   running.value = true
   result.value = null
@@ -58,11 +83,11 @@ async function startOrganize() {
     result.value = await organizeDefaultFavoriteFolder((value) => {
       progress.value = value
     }, signal)
-  }
-  catch (error) {
-    errorMessage.value = signal.aborted ? t('settings.favorite_organizer.stopped') : describeError(error)
-  }
-  finally {
+  } catch (error) {
+    errorMessage.value = signal.aborted
+      ? t('settings.favorite_organizer.stopped')
+      : describeError(error)
+  } finally {
     running.value = false
     progress.value = null
     abortController = null
@@ -77,6 +102,20 @@ function stopOrganize() {
 <template>
   <div>
     <SettingsItemGroup :title="t('settings.group_favorite_organizer')">
+      <SettingsItem
+        :title="t('settings.favorite_organizer.quick_favorite')"
+        :desc="t('settings.favorite_organizer.quick_favorite_desc', { key: quickFavoriteKey })"
+        right-width="auto"
+      >
+        <Radio v-model="quickFavoriteEnabled" />
+      </SettingsItem>
+      <SettingsItem
+        :title="t('settings.favorite_organizer.auto_check_dialog')"
+        :desc="t('settings.favorite_organizer.auto_check_dialog_desc')"
+        right-width="auto"
+      >
+        <Radio v-model="settings.favoriteOrganizerAutoCheckDialog" />
+      </SettingsItem>
       <SettingsItem
         :title="t('settings.favorite_organizer.sync_after_triple')"
         :desc="t('settings.favorite_organizer.sync_after_triple_desc')"
@@ -111,12 +150,29 @@ function stopOrganize() {
               {{ errorMessage }}
             </p>
             <template v-if="result">
-              <p>{{ t('settings.favorite_organizer.result_summary', { scanned: result.scanned }) }}</p>
+              <p>
+                {{ t('settings.favorite_organizer.result_summary', { scanned: result.scanned }) }}
+              </p>
               <ul>
-                <li v-for="folder in result.folders" :key="folder.mediaId" :class="{ 'organizer-status__error': folder.error }">
-                  {{ folder.error
-                    ? t('settings.favorite_organizer.result_folder_failed', { title: folder.title, matched: folder.matched, copied: folder.copied, message: folder.error })
-                    : t('settings.favorite_organizer.result_folder', { title: folder.title, matched: folder.matched, copied: folder.copied }) }}
+                <li
+                  v-for="folder in result.folders"
+                  :key="folder.mediaId"
+                  :class="{ 'organizer-status__error': folder.error }"
+                >
+                  {{
+                    folder.error
+                      ? t('settings.favorite_organizer.result_folder_failed', {
+                          title: folder.title,
+                          matched: folder.matched,
+                          copied: folder.copied,
+                          message: folder.error,
+                        })
+                      : t('settings.favorite_organizer.result_folder', {
+                          title: folder.title,
+                          matched: folder.matched,
+                          copied: folder.copied,
+                        })
+                  }}
                 </li>
               </ul>
             </template>

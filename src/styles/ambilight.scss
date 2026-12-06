@@ -1,20 +1,38 @@
 // BewlyCat 视频环境光（Ambilight）层级与穿透样式
-@use "./videoPageSurfaces" as surfaces;
+@use './videoPageSurfaces' as surfaces;
 
 .bewly-ambilight-host {
   position: absolute;
   left: 0;
   top: 0;
-  width: 0;
+  width: 100%;
   height: 0;
   pointer-events: none !important;
   z-index: -1;
   overflow: hidden;
+  contain: layout style;
   opacity: 1;
   visibility: visible;
   transition:
     opacity 480ms ease-out,
     visibility 480ms ease-out;
+
+  &.is-viewport-locked {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  &.is-fullscreen-stage {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    z-index: 0 !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+  }
 
   &.is-pending,
   &.is-sleeping {
@@ -30,16 +48,83 @@
   }
 }
 
+// 全屏、网页全屏与 Bewly 宽屏黑边适配舞台：自身保持纯黑底并建立独立层叠上下文，
+// 环境光宿主作为首个子节点处于 z-index: 0（避免负 z-index 在原生 :fullscreen 顶层被遮挡），
+// 视频包裹链处于其后的 z-index: 0 并透明穿透，让环境光透出至黑边区域且彻底遮挡底层页面 UI。
+html body .bewly-ambilight-stage.bewly-ambilight-stage {
+  isolation: isolate !important;
+  background: #000 !important;
+
+  &.bewly-ambilight-stage--relative {
+    position: relative !important;
+  }
+
+  > .bewly-ambilight-stage-video-layer {
+    position: relative;
+    z-index: 0;
+  }
+
+  .bewly-ambilight-stage-passthrough {
+    background: transparent !important;
+  }
+}
+
+// Bewly 宽屏在宽屏优先 / 居中布局下会收窄 player-frame 内子元素宽度，且对外框使用双 ID 纯黑背景，
+// 这里提高优先级保持环境光宿主铺满整个 player-frame，并透明化播放器外框与兄弟占位层。
+#bewly-widescreen-root .bewly-widescreen-player-frame.bewly-ambilight-stage {
+  > .bewly-ambilight-host.is-fullscreen-stage {
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+  }
+
+  @include surfaces.transparent-player-placeholders;
+
+  :is(
+    #bilibili-player-wrap,
+    #playerWrap,
+    #bilibili-player,
+    #bilibiliPlayer,
+    .bewly-ambilight-stage-passthrough
+  ).bewly-ambilight-stage-passthrough {
+    background: transparent !important;
+  }
+}
+
 // 仅在环境光生效激活时，开启页面隔离与包裹层透明穿透，避免未开启用户样式污染
 html[data-bewly-ambilight] {
+  // 视频环境光启用时，Chromium 经典滚动条可能保留一条可滚动范围为 0 的空水平滚动条槽位；
+  // clip 仅关闭根页面横向滚动，不改变纵向滚动和播放器内部布局。
+  overflow-x: clip;
+
   // 回复树节点圆点需遮住穿过的引导线；评论区 --bg1 半透明后仍保持不透明
   --bew-comment-tree-node-bg: var(--bew-bg);
+  // 环境光模式下回复加载遮罩与吸底展开栏改用轻度半透明模糊，避免在光晕上露出近实色黑/白块
+  --bew-comment-replies-mask-bg: color-mix(in oklab, var(--bew-bg) 52%, transparent);
+  --bew-comment-replies-mask-filter: var(--bew-filter-glass-blur-1);
+  --bew-comment-replies-mask-radius: var(--bew-radius-md);
+  --bew-comment-replies-mask-shadow: inset 0 0 0 1px var(--bew-border-color);
+  --bew-comment-sticky-footer-bg: color-mix(in oklab, var(--bew-bg) 62%, transparent);
+  --bew-comment-sticky-footer-filter: var(--bew-filter-glass-blur-1);
+  --bew-comment-sticky-footer-radius: var(--bew-radius-md);
+  --bew-comment-sticky-footer-shadow: inset 0 0 0 1px var(--bew-border-color);
+  --bew-comment-sticky-footer-padding-x: var(--bew-space-2);
+
+  &.disable-frosted-glass {
+    --bew-comment-replies-mask-bg: color-mix(in oklab, var(--bew-bg) 85%, transparent);
+    --bew-comment-sticky-footer-bg: color-mix(in oklab, var(--bew-bg) 88%, transparent);
+  }
 
   // 文字灰阶按光晕实时亮度重算（见 ambilightControl / textContrast），四级文字同步变化。
-  // --bew-ambilight-text-* 由 ambilightControl 写在 html（综合灰阶）与各文字区域元素（按区域背景取色）上，
-  // 子元素继承；不做过渡：文字变量为继承属性，过渡期间区域内全部后代每帧都要重算样式。
+  // --bew-ambilight-text-* 由 ambilightControl 写在 html（页面主题极性的综合灰阶）与各文字区域元素
+  // （按区域背景自动选择最清晰极性）上，子元素继承；不做过渡：文字变量为继承属性，过渡期间区域内全部后代每帧都要重算样式。
   // 原站与插件的文字变量在每个元素上都有声明，需同样作用到全部元素并提高优先级
   &[data-bewly-ambilight-ink] {
+    --bew-ambilight-line-light: color-mix(in srgb, var(--bew-ambilight-text-3) 14%, transparent);
+    --bew-ambilight-line-regular: color-mix(in srgb, var(--bew-ambilight-text-3) 22%, transparent);
+
     &,
     & * {
       --text1: var(--bew-ambilight-text-1) !important;
@@ -50,6 +135,111 @@ html[data-bewly-ambilight] {
       --bew-text-2: var(--bew-ambilight-text-2) !important;
       --bew-text-3: var(--bew-ambilight-text-3) !important;
       --bew-text-4: var(--bew-ambilight-text-4) !important;
+      --graph_icon: var(--bew-ambilight-text-2) !important;
+    }
+
+    // 透明环境光区域内的分隔线同步跟随该区域自适应文字极性，避免深色光晕上出现刺眼白线
+    [data-bewly-ambilight-tone] {
+      --bew-ambilight-line-light: color-mix(in srgb, var(--bew-ambilight-text-3) 14%, transparent);
+      --bew-ambilight-line-regular: color-mix(
+        in srgb,
+        var(--bew-ambilight-text-3) 22%,
+        transparent
+      );
+
+      &,
+      & * {
+        --line_light: var(--bew-ambilight-line-light) !important;
+        --line_regular: var(--bew-ambilight-line-regular) !important;
+      }
+    }
+
+    // B 站浅色模式下弹幕列表与弹幕发送栏使用独立的 --bpx-aux-* / --bpx-dmsend-* 硬编码字色，
+    // 需显式绑定到环境光文字变量，避免局部翻转为浅字时仍残留黑字
+    :is(#danmukuBox, .danmaku-box, .danmaku-wrap, .bpx-player-auxiliary) {
+      &,
+      & * {
+        --bpx-aux-header-font: var(--bew-ambilight-text-1) !important;
+        --bpx-aux-header-icon: var(--bew-ambilight-text-2) !important;
+        --bpx-aux-content-font1: var(--bew-ambilight-text-1) !important;
+        --bpx-aux-content-font2: var(--bew-ambilight-text-2) !important;
+        --bpx-aux-footer-font: var(--bew-ambilight-text-3) !important;
+        --bpx-aux-footer-font-hover: var(--bew-ambilight-text-1) !important;
+      }
+    }
+
+    :is(.bpx-player-sending-area, .bilibili-player-video-sendbar) {
+      &,
+      & * {
+        --bpx-dmsend-info-font: var(--bew-ambilight-text-2) !important;
+        --bpx-dmsend-switch-icon: var(--bew-ambilight-text-2) !important;
+        --bpx-dmsend-input-font: var(--bew-ambilight-text-1) !important;
+        --bpx-dmsend-hint-font: var(--bew-ambilight-text-3) !important;
+        --bpx-dmsend-border: var(--bew-ambilight-line-regular) !important;
+      }
+    }
+
+    // 同时启用视频页毛玻璃风格时，选集/播放列表自带随页面主题的毛玻璃底衬，还原页面主题极性字色
+    &.bewly-video-glass
+      :is(
+        .video-pod,
+        .multi-page-v1,
+        .video-sections-v1,
+        .action-list-container,
+        .ep-list-wrapper
+      ) {
+      --bew-ambilight-text-1: var(--bew-ambilight-page-text-1);
+      --bew-ambilight-text-2: var(--bew-ambilight-page-text-2);
+      --bew-ambilight-text-3: var(--bew-ambilight-page-text-3);
+      --bew-ambilight-text-4: var(--bew-ambilight-page-text-4);
+      --bew-ambilight-line-light: color-mix(
+        in srgb,
+        var(--bew-ambilight-page-text-3) 14%,
+        transparent
+      );
+      --bew-ambilight-line-regular: color-mix(
+        in srgb,
+        var(--bew-ambilight-page-text-3) 22%,
+        transparent
+      );
+    }
+
+    // 区域内浮层、菜单与卡片自带随页面明暗的不透明/毛玻璃底衬，还原为页面主题极性的文字与分隔线，
+    // 避免局部区域反色时在浅色浮层上出现白字或在深色浮层上出现黑字
+    [data-bewly-ambilight-tone]
+      :is(
+        .v-popover,
+        .v-popover-content,
+        .bili-popover,
+        .van-popover,
+        .bui-dropdown,
+        .bui-dropdown-items,
+        .bpx-player-dm-menu,
+        .video-share-popover,
+        .video-tool-more-dropdown,
+        .pod-slide-more-panel,
+        .usercard-wrap,
+        .collection-m-exp,
+        .coin-operated-m-exp,
+        .follow-dialog-wrap-exp,
+        .note-pc,
+        .note-detail,
+        [class^='_VideoAssistant']
+      ) {
+      --bew-ambilight-text-1: var(--bew-ambilight-page-text-1);
+      --bew-ambilight-text-2: var(--bew-ambilight-page-text-2);
+      --bew-ambilight-text-3: var(--bew-ambilight-page-text-3);
+      --bew-ambilight-text-4: var(--bew-ambilight-page-text-4);
+      --bew-ambilight-line-light: color-mix(
+        in srgb,
+        var(--bew-ambilight-page-text-3) 14%,
+        transparent
+      );
+      --bew-ambilight-line-regular: color-mix(
+        in srgb,
+        var(--bew-ambilight-page-text-3) 22%,
+        transparent
+      );
     }
   }
 
@@ -63,43 +253,156 @@ html[data-bewly-ambilight] {
   }
 
   @include surfaces.transparent-video-page-surfaces;
-  @include surfaces.transparent-bangumi-page-surfaces;
 
-  // 带海报的电影/番剧页（.home-container.special）：隐藏静态海报头图及底部白色渐变遮罩，
-  // 并收起默认模式下为海报预留的大幅顶部留白，避免遮挡光晕或透入宽银幕上下留白区域
-  .home-container .special-cover,
-  :is(.home-container, #__next, #app) > :is([class*="specialCover"], [class*="special_cover"]) {
-    display: none !important;
-  }
+  // 番剧/电影播放页专用穿透与适配规则限定在 animePlaybackAndMoviePage 下，
+  // 避免普通视频页的根元素挂上 :has() 及在大量合集节点上遍历番剧专属 [class*="..."] 选择器。
+  &.animePlaybackAndMoviePage {
+    @include surfaces.transparent-bangumi-page-surfaces;
 
-  .home-container.special:not(.wide) .main-container {
-    margin-top: var(--bew-space-5) !important;
-  }
+    &[data-bewly-ambilight-ink] {
+      [class*='DanmukuBox_wrap'] {
+        &,
+        & * {
+          --bpx-aux-header-font: var(--bew-ambilight-text-1) !important;
+          --bpx-aux-header-icon: var(--bew-ambilight-text-2) !important;
+          --bpx-aux-content-font1: var(--bew-ambilight-text-1) !important;
+          --bpx-aux-content-font2: var(--bew-ambilight-text-2) !important;
+          --bpx-aux-footer-font: var(--bew-ambilight-text-3) !important;
+          --bpx-aux-footer-font-hover: var(--bew-ambilight-text-1) !important;
+        }
+      }
 
-  // 海报隐藏后，原版顶栏未吸顶时将原白字入口改为随环境光自适应的文字色
-  &:has(.home-container.special):not(.remove-top-bar):not(.remove-top-bar-without-placeholder)
-    .bili-header
-    > .bili-header__bar:not(.slide-down) {
-    :is(.left-entry__item-trigger, .right-entry__item-trigger) {
-      color: var(--text1) !important;
-
-      .trigger-icon {
-        color: inherit !important;
+      [class*='NanoPlayer_nonoPlayerSendingBar'] {
+        &,
+        & * {
+          --bpx-dmsend-info-font: var(--bew-ambilight-text-2) !important;
+          --bpx-dmsend-switch-icon: var(--bew-ambilight-text-2) !important;
+          --bpx-dmsend-input-font: var(--bew-ambilight-text-1) !important;
+          --bpx-dmsend-hint-font: var(--bew-ambilight-text-3) !important;
+          --bpx-dmsend-border: var(--bew-ambilight-line-regular) !important;
+        }
       }
     }
 
-    > .left-entry > li > :is(a, .default-entry, .entry-title),
-    > .left-entry > li > .entry-title > .mini-header__title,
-    > .left-entry > .mini-header__logo,
-    > .left-entry > .download-entry > .download-entry__title,
-    > .right-entry > .right-entry-item > .right-entry__outside,
-    > .right-entry > .right-entry-item > .right-entry__outside > :is(.right-entry-icon, .right-entry-text) {
-      color: var(--text1) !important;
+    // 带海报的电影/番剧页（.home-container.special）：隐藏静态海报头图及底部白色渐变遮罩，
+    // 并收起默认模式下为海报预留的大幅顶部留白，避免遮挡光晕或透入宽银幕上下留白区域
+    .home-container .special-cover,
+    :is(.home-container, #__next, #app) > :is([class*='specialCover'], [class*='special_cover']) {
+      display: none !important;
+    }
+
+    .home-container.special:not(.wide) .main-container {
+      margin-top: var(--bew-space-5) !important;
+    }
+
+    // 海报隐藏后，原版顶栏未吸顶时将原白字入口改为随环境光自适应的文字色
+    &:has(.home-container.special):not(.remove-top-bar):not(.remove-top-bar-without-placeholder)
+      .bili-header
+      > .bili-header__bar:not(.slide-down) {
+      :is(.left-entry__item-trigger, .right-entry__item-trigger) {
+        color: var(--text1) !important;
+
+        .trigger-icon {
+          color: inherit !important;
+        }
+      }
+
+      > .left-entry > li > :is(a, .default-entry, .entry-title),
+      > .left-entry > li > .entry-title > .mini-header__title,
+      > .left-entry > .mini-header__logo,
+      > .left-entry > .download-entry > .download-entry__title,
+      > .right-entry > .right-entry-item > .right-entry__outside,
+      > .right-entry
+        > .right-entry-item
+        > .right-entry__outside
+        > :is(.right-entry-icon, .right-entry-text) {
+        color: var(--text1) !important;
+      }
+    }
+
+    // 避免在 :has() 内使用 [class*="..."]，防止浏览器把所有 class 变更纳入全局 :has() 失效集
+    #bilibili-player-wrap:not(
+      :has(
+        [data-screen='full'],
+        [data-screen='web'],
+        .squirtle-video-pagefullscreen.bpx-state-entered,
+        .squirtle-video-fullscreen.bpx-state-entered
+      )
+    ) {
+      background: transparent !important;
+      box-shadow: none !important;
+
+      :is(
+          .video_playerInner,
+          [class*='video_playerInner'],
+          [class*='NanoPlayer_nonoPlayerContainer'],
+          [class*='NanoPlayer_nonoPlayerPrimaryArea'],
+          [class*='NanoPlayer_nanoDocker']
+        ):not([class*='video_playerFullScreen']):not([class*='Mini']):not([class*='mini']) {
+        background: transparent !important;
+        box-shadow: none !important;
+      }
+    }
+
+    // 番剧与电影页实色子卡片、选集格子与已追番按钮改为半透明填充，避免在光晕上形成白块
+    [class*='numberListItem_number_list_item']:not([class*='numberListItem_select']) {
+      --bg1: var(--bew-fill-1);
+
+      &:hover {
+        --bg1: var(--bew-fill-2);
+      }
+    }
+
+    [class*='EpisodeVirtualList_numberItem']:not([class*='EpisodeVirtualList_activeNumber']) {
+      background: var(--bew-fill-1) !important;
+      border-color: transparent !important;
+
+      &:hover {
+        background: var(--bew-fill-2) !important;
+      }
+    }
+
+    [class*='upinfo_upInfoCard'],
+    [class*='rankList_sponsor_rank_item'][class*='rankList_pos_rank_module']
+      [class*='rankList_sp_right']
+      [class*='rankList_sp_msg'],
+    .sponsor-rank-item.pos-rank-module .sp-right .sp-msg,
+    .main-container .review-module .review-list .review-item .review-body,
+    .main-container .season-list .ss-list-wrapper .expand-more,
+    .main-container .media-info .media-right .media-tool-bar .btn-rating,
+    .main-container .ep-list-wrapper .list-wrapper.simple ul .ep-item:not(.cursor):not(:hover) {
+      background: var(--bew-fill-1) !important;
+      border-color: var(--bew-border-color) !important;
+      box-shadow: none !important;
+    }
+
+    [class*='follow_btnFollow'][class*='follow_followed'] {
+      background: var(--bew-fill-1) !important;
+      box-shadow: none !important;
+
+      &:hover {
+        background: var(--bew-fill-2) !important;
+      }
+    }
+
+    .plp-l .toolbar,
+    [class*='toolbar_toolbar'],
+    [class*='mediainfo_mediaInfo'],
+    [class*='recommend_wrap'],
+    [class*='sponsor_sponsor_module'],
+    .main-container .tool-bar,
+    .main-container .media-info,
+    .main-container .review-module,
+    .main-container .sponsor-module,
+    .main-container .plp-l .split-line {
+      border-color: color-mix(in srgb, var(--text3) 16%, transparent) !important;
     }
   }
 
   // 播放器背景透明化（小窗保持实底防下方评论透字；番剧全屏/网页全屏保留黑底）
-  .bpx-player-container:not(:fullscreen):not([data-screen="full"]):not([data-screen="web"]):not([data-screen="mini"]) {
+  .bpx-player-container:not(:fullscreen):not([data-screen='full']):not([data-screen='web']):not(
+      [data-screen='mini']
+    ) {
     .bpx-player-primary-area,
     .bpx-player-video-area,
     .bpx-player-video-perch,
@@ -108,26 +411,10 @@ html[data-bewly-ambilight] {
     }
   }
 
-  .bilibili-player-video-area,
-  .bilibili-player-video-wrap,
-  #player_module:not(.player-fullscreen-fix) {
+  .bilibili-player-video-area:not(.bewly-ambilight-stage),
+  .bilibili-player-video-wrap:not(.bewly-ambilight-stage),
+  #player_module:not(.player-fullscreen-fix):not(.bewly-ambilight-stage) {
     background: transparent !important;
-  }
-
-  #bilibili-player-wrap:not(:has([data-screen="full"], [data-screen="web"], [class*="video_playerFullScreen"])) {
-    background: transparent !important;
-    box-shadow: none !important;
-
-    :is(
-        .video_playerInner,
-        [class*="video_playerInner"],
-        [class*="NanoPlayer_nonoPlayerContainer"],
-        [class*="NanoPlayer_nonoPlayerPrimaryArea"],
-        [class*="NanoPlayer_nanoDocker"]
-      ):not([class*="Mini"]):not([class*="mini"]) {
-      background: transparent !important;
-      box-shadow: none !important;
-    }
   }
 
   // 播放器占位层与发送弹幕区域透明穿透
@@ -222,75 +509,73 @@ html[data-bewly-ambilight] {
     color: var(--brand_blue, #00aeec) !important;
   }
 
-  // 番剧与电影页实色子卡片、选集格子与已追番按钮改为半透明填充，避免在光晕上形成白块
-  [class*="numberListItem_number_list_item"]:not([class*="numberListItem_select"]) {
-    --bg1: var(--bew-fill-1);
-
-    &:hover {
-      --bg1: var(--bew-fill-2);
-    }
-  }
-
-  [class*="EpisodeVirtualList_numberItem"]:not([class*="EpisodeVirtualList_activeNumber"]) {
-    background: var(--bew-fill-1) !important;
-    border-color: transparent !important;
-
-    &:hover {
-      background: var(--bew-fill-2) !important;
-    }
-  }
-
-  [class*="upinfo_upInfoCard"],
-  [class*="rankList_sponsor_rank_item"][class*="rankList_pos_rank_module"]
-    [class*="rankList_sp_right"]
-    [class*="rankList_sp_msg"],
-  .sponsor-rank-item.pos-rank-module .sp-right .sp-msg,
-  .main-container .review-module .review-list .review-item .review-body,
-  .main-container .season-list .ss-list-wrapper .expand-more,
-  .main-container .media-info .media-right .media-tool-bar .btn-rating,
-  .main-container .ep-list-wrapper .list-wrapper.simple ul .ep-item:not(.cursor):not(:hover) {
-    background: var(--bew-fill-1) !important;
-    border-color: var(--bew-border-color) !important;
-    box-shadow: none !important;
-  }
-
-  [class*="follow_btnFollow"][class*="follow_followed"] {
-    background: var(--bew-fill-1) !important;
-    box-shadow: none !important;
-
-    &:hover {
-      background: var(--bew-fill-2) !important;
-    }
-  }
-
   // 推荐列表与标签容器透明化
   .recommend-list-v1 .rec-footer,
+  .tag-panel .tag-link,
   .video-tag-container .tag-link,
-  .video-tag-container .show-more-btn {
+  .video-tag-container .show-more-btn,
+  .rcmd-tab-switcher .rcmd-tab-move .rcmd-tab-move-inner {
     background: transparent !important;
     box-shadow: none !important;
     border-color: transparent !important;
   }
 
-  // 标签栏与番剧模块上下分隔线原为固定浅灰，叠在光晕上像突兀的白线；改为随环境光文字灰阶的淡线
+  .video-argue .video-argue-inner.general,
+  .activity-m-v1 {
+    background: color-mix(in srgb, var(--text1) 10%, transparent) !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
+
+  // 标签栏、工具栏与合集/选集头部分隔线原为固定浅灰，叠在深色光晕上像突兀的白线；改为随环境光文字灰阶的淡线
   .video-tag-container,
-  .plp-l .toolbar,
-  [class*="toolbar_toolbar"],
-  [class*="mediainfo_mediaInfo"],
-  [class*="recommend_wrap"],
-  [class*="sponsor_sponsor_module"],
-  .main-container .tool-bar,
-  .main-container .media-info,
-  .main-container .review-module,
-  .main-container .sponsor-module,
-  .main-container .plp-l .split-line {
-    border-color: color-mix(in srgb, var(--text3) 16%, transparent) !important;
+  .video-toolbar-container,
+  .video-pod__header,
+  .video-pod .header-bottom,
+  .video-pod .header-top,
+  .video-sections-head,
+  .multi-page-v1 .head-con {
+    border-color: color-mix(in srgb, var(--text3) 20%, transparent) !important;
+  }
+
+  .video-pod .split-line,
+  .video-pod .pod-line,
+  .video-sections-v1 .split-line,
+  .action-list-body > .split-line {
+    background-color: color-mix(in srgb, var(--text3) 20%, transparent) !important;
+  }
+
+  // 插件注入的播放顺序下拉框、连播开关与编辑按钮融入环境光，避免在光晕上浮出实色白/灰块
+  .bewly-native-select-trigger.random-play-order-select {
+    background: color-mix(in srgb, var(--text1) 10%, transparent) !important;
+    border-color: color-mix(in srgb, var(--text3) 22%, transparent) !important;
+    color: var(--text2) !important;
+    box-shadow: none !important;
+
+    &:is(:hover, :active, [aria-expanded='true']):not(:disabled) {
+      color: var(--bew-theme-color, var(--brand_blue, #00aeec)) !important;
+      background: color-mix(in srgb, var(--text1) 16%, transparent) !important;
+      border-color: var(--bew-theme-color-40, var(--brand_blue, #00aeec)) !important;
+    }
+  }
+
+  .random-play-btn .switch-btn[aria-checked='false'] {
+    --bew-switch-bg: color-mix(in srgb, var(--text1) 24%, transparent);
+  }
+
+  :is(.auto-play, .continuous-btn) .switch-btn:not(.on) {
+    background-color: color-mix(in srgb, var(--text1) 24%, transparent) !important;
+  }
+
+  .random-play-edit-btn:not(.is-editing):hover {
+    color: var(--text1) !important;
+    background: color-mix(in srgb, var(--text1) 12%, transparent) !important;
   }
 
   // 弹幕输入框以浅填充示意可输入区域；发送按钮保留主题色底，白字不会落在光晕上
   .bpx-player-video-inputbar,
   .bilibili-player-video-inputbar {
-    background: var(--bew-fill-1) !important;
+    background: color-mix(in srgb, var(--text1) 10%, transparent) !important;
     border-color: transparent !important;
   }
 

@@ -1,3 +1,5 @@
+export type AmbilightScope = 'page' | 'all' | 'letterbox'
+
 export type AmbilightDiffusionMode = 'gaussian' | 'poisson'
 
 export type AmbilightDiffusionQuality = 'ultra-low' | 'low' | 'medium' | 'high' | 'ultra-high'
@@ -17,10 +19,12 @@ export interface AmbilightEngineOptions {
   diffusionFeather: number
 }
 
-// 环境光只在默认与宽屏播放器下运行；全屏、网页全屏与 Bewly 宽屏由 ambilightControl 整体停用
-export type AmbilightDisplayMode = 'normal' | 'theater' | 'mini'
+// 环境光用于默认与宽屏播放器，以及可选的全屏、网页全屏与 Bewly 宽屏黑边适配
+export type AmbilightDisplayMode = 'normal' | 'theater' | 'fullscreen' | 'mini'
 
 export type AmbilightTone = 'light' | 'dark'
+
+export type AmbilightRgb = readonly [number, number, number]
 
 // 页面上用于估算文字背景的采样点（视口坐标），region 为所属文字区域
 export interface AmbilightBackdropAnchor {
@@ -29,14 +33,15 @@ export interface AmbilightBackdropAnchor {
   y: number
 }
 
-// 某个采样点下的光晕：glow 为光晕颜色的 sRGB 编码亮度，alpha 为其叠在页面底色上的不透明度
+// 某个采样点下的光晕：glow 为经滤镜后的 sRGB 通道（0..1），alpha 为其叠在页面底色上的不透明度
 export interface AmbilightBackdropSample {
   region: string
-  glow: number
+  glow: AmbilightRgb
   alpha: number
 }
 
 export interface AmbilightBackdropProbe {
   getAnchors: () => AmbilightBackdropAnchor[]
   onSample: (samples: AmbilightBackdropSample[]) => void
+  onSleep?: () => void
 }

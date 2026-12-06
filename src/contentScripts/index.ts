@@ -1,58 +1,150 @@
 import '~/styles'
 import 'uno.css'
-
 import { createApp } from 'vue'
 
 import components from '~/components'
 import { startIframeThemeListener, useDark } from '~/composables/useDark'
-import { CONTENT_SCRIPT_COMMIT, CONTENT_SCRIPT_PING, CONTENT_SCRIPT_PONG } from '~/constants/contentScript'
-import { BEWLY_IFRAME_DRAWER_HOST_CLASS, BEWLY_MOUNTED, IFRAME_DARK_MODE_CHANGE, IFRAME_TOP_BAR_CHANGE } from '~/constants/globalEvents'
+import {
+  CONTENT_SCRIPT_COMMIT,
+  CONTENT_SCRIPT_PING,
+  CONTENT_SCRIPT_PONG,
+} from '~/constants/contentScript'
+import {
+  BEWLY_DRAWER_CLOSE_REQUEST,
+  BEWLY_DRAWER_ESCAPE_HANDLED,
+  BEWLY_IFRAME_DRAWER_HOST_CLASS,
+  BEWLY_MOUNTED,
+  IFRAME_DARK_MODE_CHANGE,
+  IFRAME_TOP_BAR_CHANGE,
+} from '~/constants/globalEvents'
 import type { DefaultVideoPlayerMode } from '~/logic'
-import { localSettings, localSettingsReady, settings, settingsReady } from '~/logic'
+import {
+  localSettings,
+  localSettingsReady,
+  settings,
+  settingsReady,
+  waitForInlineWallpaperMigration,
+} from '~/logic'
 import { setupApp } from '~/logic/common-setup'
 import { useTopBarStore } from '~/stores/topBarStore'
-import RESET_BEWLY_CSS from '~/styles/reset.css?raw'
 import api from '~/utils/api'
 import { setupApiFailureDiagnostics } from '~/utils/apiDiagnostics'
-import { applyBewlyWidescreen, BEWLY_WIDESCREEN_USER_EXIT, exitBewlyWidescreen, isBewlyWidescreenActive, isBewlyWidescreenEngaged, isUserNativeLayoutModeClick, prepareBewlyWidescreenLoading, refreshBewlyWidescreenForNavigation } from '~/utils/bewlyWidescreen'
+import {
+  applyBewlyWidescreen,
+  BEWLY_WIDESCREEN_USER_EXIT,
+  exitBewlyWidescreen,
+  isBewlyWidescreenActive,
+  isBewlyWidescreenEngaged,
+  isBewlyWidescreenLoading,
+  isBewlyWidescreenReadyForLayout,
+  isUserNativeLayoutModeClick,
+  prepareBewlyWidescreenLoading,
+  refreshBewlyWidescreenForNavigation,
+} from '~/utils/bewlyWidescreen'
 import { isBilibiliWwwUrl } from '~/utils/bilibiliDesktopNavigation'
 import { isInBilibiliLiveContext } from '~/utils/bilibiliLive'
 import { stripBilibiliLocaleUrl } from '~/utils/bilibiliLocale'
 import { cleanupBilibiliScripts } from '~/utils/bilibiliScriptCleanup'
-import { captureOriginalBilibiliTopBar, ensureOriginalBilibiliTopBarAppended, resetBilibiliTopBarInlineStyles, shouldShowOriginalBilibiliTopBar } from '~/utils/bilibiliTopBar'
+import {
+  captureOriginalBilibiliTopBar,
+  ensureOriginalBilibiliTopBarAppended,
+  resetBilibiliTopBarInlineStyles,
+  shouldShowOriginalBilibiliTopBar,
+} from '~/utils/bilibiliTopBar'
 import { findLeafActiveElement } from '~/utils/element'
 import { initFavoriteDialogEnhancement } from '~/utils/favoriteDialog'
-import { SELECTION_FALLBACK_CLASS, supportsHighlightInheritance } from '~/utils/highlightInheritance'
-import { i18n } from '~/utils/i18n'
+import {
+  SELECTION_FALLBACK_CLASS,
+  supportsHighlightInheritance,
+} from '~/utils/highlightInheritance'
+import { setActiveLocale } from '~/utils/i18n'
 import { reportScrollbarGutterToParent } from '~/utils/iframeScrollbarGutter'
 import { runWhenIdle } from '~/utils/lazyLoad'
-import { getLocalWallpaper, hasLocalWallpaper, isLocalWallpaperUrl, localWallpapersLoaded } from '~/utils/localWallpaper'
-import { getCookie, injectCSS, isElectron, isHomePage, isInIframe, isNotificationPage, isVideoOrBangumiPage, isVideoPlaybackPage, isWatchLaterListPage } from '~/utils/main'
+import {
+  extractWallpaperId,
+  getLocalWallpaper,
+  hasLocalWallpaper,
+  localWallpapersLoaded,
+} from '~/utils/localWallpaper'
+import {
+  getCookie,
+  injectCSS,
+  isCheesePlaybackPage,
+  isElectron,
+  isHomePage,
+  isInIframe,
+  isNotificationPage,
+  isVideoOrBangumiPage,
+  isVideoPlaybackPage,
+  isWatchLaterListPage,
+} from '~/utils/main'
 import { initNativeFavoriteSeasonPlayAllIntercept } from '~/utils/nativeFavoriteSeasonPlayAll'
 import { createPageSettingsPayload, writePageBootSnapshot } from '~/utils/pageSettingsProtocol'
 import { resolvePgcEpisodeVideoIds } from '~/utils/pgcEpisode'
 import { isPhotoViewerOpen } from '~/utils/photoViewer'
-import { applyAutoPlayByVideoType, applyDefaultCaptionState, applyDefaultDanmakuState, applyRememberedPlaybackRate, defaultMode, getVideoElement, handleVideoPageNavigation, isPlayerDisplayModeReady, isPlayerShowingEndingRecommendation, isVideoPage, resetAutoPlayUserChangeFlag, resolveDefaultVideoPlayerMode, startAutoExitFullscreenMonitoring, startAutoPlayUserChangeMonitoring, startPlaybackRateMonitoring, webFullscreen, widescreen } from '~/utils/player'
-import { applyPreservedOrDefaultCustomPlay, applyRandomPlayActivationSettings, destroyRandomPlay, initRandomPlay, isCustomPlayPage, resetRandomPlayInitialization, syncRandomPlayOrder, syncRandomPlayUI } from '~/utils/randomPlay'
+import {
+  applyAutoPlayByVideoType,
+  applyDefaultCaptionState,
+  applyDefaultDanmakuState,
+  applyRememberedPlaybackRate,
+  defaultMode,
+  getVideoElement,
+  handleVideoPageNavigation,
+  isPlayerDisplayModeReady,
+  isPlayerShowingEndingRecommendation,
+  isVideoPage,
+  resetAutoPlayUserChangeFlag,
+  resolveDefaultVideoPlayerMode,
+  startAutoExitFullscreenMonitoring,
+  startAutoPlayUserChangeMonitoring,
+  startPlaybackRateMonitoring,
+  webFullscreen,
+  widescreen,
+} from '~/utils/player'
+import { resetNativeFavoriteButtonSync } from '~/utils/quickFavorite'
+import {
+  applyPreservedOrDefaultCustomPlay,
+  applyRandomPlayActivationSettings,
+  destroyRandomPlay,
+  initRandomPlay,
+  isCustomPlayPage,
+  resetRandomPlayInitialization,
+  syncRandomPlayOrder,
+  syncRandomPlayUI,
+} from '~/utils/randomPlay'
 import { markContentScriptHealthy } from '~/utils/refreshPrompt'
-import { getPluginSearchResultsUrl, navigateToPluginSearchResultsInPlace, openSearchResults, shouldUsePluginSearchResultsPage } from '~/utils/searchNavigation'
+import {
+  getPluginSearchResultsUrl,
+  navigateToPluginSearchResultsInPlace,
+  openSearchResults,
+  shouldUsePluginSearchResultsPage,
+} from '~/utils/searchNavigation'
+import { mountShadowStyles } from '~/utils/shadowStyles'
 import { installShortcutListener, setupShortcutHandlers } from '~/utils/shortcuts'
-import { SVG_ICONS } from '~/utils/svgIcons'
+import { loadSvgIcons } from '~/utils/svgIconsLoader'
 import { openLinkInBackground } from '~/utils/tabs'
 import { initVerticalVideoZoom, resetVerticalVideoZoom } from '~/utils/verticalVideoZoom'
-import { applyBewlyDesignClasses, isVideoPageGlassStyleEnabled } from '~/utils/videoPageDesign'
+import {
+  applyBewlyDesignClasses,
+  hasVideoPageThemeOverride,
+  isVideoPageGlassStyleEnabled,
+} from '~/utils/videoPageDesign'
 import { loadCurrentVideoPageInfo } from '~/utils/videoPageInfo'
 import { recordVideoVisitFromUrl } from '~/utils/videoVisitHistory'
 import { ensureResponsiveViewport } from '~/utils/viewportMeta'
+import { LOCAL_WALLPAPER_SLOT_KEYS, WALLPAPER_SETTING_KEYS } from '~/utils/wallpaper'
+import {
+  mountWatchLaterButtonWhenToolbarReady,
+  removeWatchLaterButton,
+} from '~/utils/watchLaterButton'
 
 import { version } from '../../package.json'
-import { initAmbilightControl } from './ambilightControl'
 import { initBewlyWidescreenControl } from './bewlyWidescreenControl'
+import { setupCommentAiFilterBridge } from './features/commentAiFilterBridge'
 import { setupFavoriteOrganizerTripleSync } from './features/favoriteOrganizerTripleSync'
 import { setupIframePhotoViewerDetector } from './features/iframePhotoViewerDetector'
 import { setupNativeHomeFeedHistory } from './features/nativeHomeFeedHistory'
 import { setupNotificationStateInvalidation } from './features/notificationStateInvalidation'
-import { setupOpusDetailDrawerLayout } from './features/opusDetailDrawerLayout'
 import { setupOriginalMomentsFilter } from './features/originalMomentsFilter'
 import { setupOriginalMomentsFoldComments } from './features/originalMomentsFoldComments'
 import { verifyPageScriptVersion } from './features/pageScriptVersionCheck'
@@ -71,6 +163,8 @@ import { initVideoQualityMemory } from './videoQualityMemory'
 import { initVideoScreenshotControl } from './videoScreenshotControl'
 import App from './views/App.vue'
 
+import RESET_BEWLY_CSS from '~/styles/reset.css?raw'
+
 type BewlyHostElement = HTMLElement & {
   __bewlyCatDisposeApp__?: () => void
 }
@@ -82,14 +176,14 @@ function disposeBewlyHost(element: Element) {
 }
 
 const contentScriptGlobal = globalThis as typeof globalThis & {
-  __BEWLYCAT_BUNDLED_STYLE_TEXT__: string
+  __BEWLYCAT_HOST_STYLE_TEXT__: string
   __BEWLYCAT_CONTENT_SCRIPT_INITIALIZED__?: boolean
   __BEWLYCAT_PAGE_LOADING__?: PageLoadingGuard
 }
 // 直播站及其内嵌框架中不执行任何页面处理。
-const shouldInitializeContentScript = !contentScriptGlobal.__BEWLYCAT_CONTENT_SCRIPT_INITIALIZED__
-  && !isInBilibiliLiveContext()
-const bundledShadowStyleText = contentScriptGlobal.__BEWLYCAT_BUNDLED_STYLE_TEXT__
+const shouldInitializeContentScript =
+  !contentScriptGlobal.__BEWLYCAT_CONTENT_SCRIPT_INITIALIZED__ && !isInBilibiliLiveContext()
+const bundledHostStyleText = contentScriptGlobal.__BEWLYCAT_HOST_STYLE_TEXT__
 const contentScriptManifest = browser.runtime.getManifest()
 const contentScriptRuntimeUrl = browser.runtime.getURL('')
 
@@ -101,13 +195,29 @@ if (shouldInitializeContentScript) {
   // Firefox 更新扩展后会把新版 content script 注入旧页面，而页面脚本仍是旧版。
   verifyPageScriptVersion(version)
   browser.runtime.onMessage.addListener((message: unknown) => {
-    if (typeof message === 'object' && message !== null && 'type' in message && message.type === CONTENT_SCRIPT_PING) {
+    if (
+      typeof message === 'object' &&
+      message !== null &&
+      'type' in message &&
+      message.type === CONTENT_SCRIPT_PING
+    ) {
       const expected = 'expectedIdentity' in message ? message.expectedIdentity : undefined
-      if (typeof expected === 'object' && expected !== null
-        && 'name' in expected && expected.name === contentScriptManifest.name
-        && 'version' in expected && expected.version === version
-        && 'runtimeUrl' in expected && expected.runtimeUrl === contentScriptRuntimeUrl) {
-        markContentScriptHealthy({ name: contentScriptManifest.name, version, commit: CONTENT_SCRIPT_COMMIT, runtimeUrl: contentScriptRuntimeUrl })
+      if (
+        typeof expected === 'object' &&
+        expected !== null &&
+        'name' in expected &&
+        expected.name === contentScriptManifest.name &&
+        'version' in expected &&
+        expected.version === version &&
+        'runtimeUrl' in expected &&
+        expected.runtimeUrl === contentScriptRuntimeUrl
+      ) {
+        markContentScriptHealthy({
+          name: contentScriptManifest.name,
+          version,
+          commit: CONTENT_SCRIPT_COMMIT,
+          runtimeUrl: contentScriptRuntimeUrl,
+        })
       }
       return Promise.resolve({
         name: contentScriptManifest.name,
@@ -139,125 +249,175 @@ function isFestivalPage(): boolean {
   return /https?:\/\/(?:www\.)?bilibili\.com\/festival\/.*/.test(document.URL)
 }
 
-function isSupportedPages(): boolean {
-  if (isInIframe())
-    return false
+function isPlayerModePage(url: string = location.href): boolean {
+  return isVideoOrBangumiPage(url) || isCheesePlaybackPage(url)
+}
+
+function isSupportedPages(url: string = location.href): boolean {
+  if (isInIframe()) return false
+  const normalizedUrl = stripBilibiliLocaleUrl(url)
   if (
     // homepage
-    isHomePage()
-    // video or bangumi page
-    || isVideoOrBangumiPage()
+    isHomePage(url) ||
+    // video, bangumi, or course playback page
+    isVideoOrBangumiPage(url) ||
+    isVideoPlaybackPage(url) ||
     // watch later list page
-    || isWatchLaterListPage(currentUrl)
+    isWatchLaterListPage(normalizedUrl) ||
     // popular page https://www.bilibili.com/v/popular/all
-    || /https?:\/\/(?:www\.)?bilibili\.com\/v\/popular\/all.*/.test(currentUrl)
+    /https?:\/\/(?:www\.)?bilibili\.com\/v\/popular\/all.*/.test(normalizedUrl) ||
     // search page
-    || /https?:\/\/search\.bilibili\.com\.*/.test(currentUrl)
+    /https?:\/\/search\.bilibili\.com\.*/.test(normalizedUrl) ||
     // moments page
     // https://github.com/BewlyBewly/BewlyBewly/issues/1246
     // https://github.com/BewlyBewly/BewlyBewly/issues/1256
     // https://github.com/BewlyBewly/BewlyBewly/issues/1266
     // https://github.com/keleus/BewlyCat/issues/150
-    || /https?:\/\/t\.bilibili\.com(?!\/vote|\/share|\/pages\/nav).*/.test(currentUrl)
+    /https?:\/\/t\.bilibili\.com(?!\/vote|\/share|\/pages\/nav).*/.test(normalizedUrl) ||
     // moment detail
-    || /https?:\/\/(?:www\.)?bilibili\.com\/opus\/.*/.test(currentUrl)
+    /https?:\/\/(?:www\.)?bilibili\.com\/opus\/.*/.test(normalizedUrl) ||
     // history page
-    || /https?:\/\/(?:www\.)?bilibili\.com\/history.*/.test(currentUrl)
-    || /https?:\/\/(?:www\.)?bilibili\.com\/account\/history.*/.test(currentUrl)
+    /https?:\/\/(?:www\.)?bilibili\.com\/history.*/.test(normalizedUrl) ||
+    /https?:\/\/(?:www\.)?bilibili\.com\/account\/history.*/.test(normalizedUrl) ||
     // user space page
-    || /https?:\/\/space\.bilibili\.com\.*/.test(currentUrl)
+    /https?:\/\/space\.bilibili\.com\.*/.test(normalizedUrl) ||
     // notifications page
-    || /https?:\/\/message\.bilibili\.com\.*/.test(currentUrl)
+    /https?:\/\/message\.bilibili\.com\.*/.test(normalizedUrl) ||
     // bilibili channel page b站分区页面
-    || /https?:\/\/(?:www\.)?bilibili\.com\/v\/(?!popular).*/.test(currentUrl)
+    /https?:\/\/(?:www\.)?bilibili\.com\/v\/(?!popular).*/.test(normalizedUrl) ||
     // bilibili channel page 新版本页面
-    || /https?:\/\/(?:www\.)?bilibili\.com\/c\/(?!popular).*/.test(currentUrl)
+    /https?:\/\/(?:www\.)?bilibili\.com\/c\/(?!popular).*/.test(normalizedUrl) ||
     // anime page & chinese anime page
-    || /https?:\/\/(?:www\.)?bilibili\.com\/(?:anime|guochuang).*/.test(currentUrl)
+    /https?:\/\/(?:www\.)?bilibili\.com\/(?:anime|guochuang).*/.test(normalizedUrl) ||
     // channel page e.g. tv shows, movie, variety shows, mooc page
-    || /https?:\/\/(?:www\.)?bilibili\.com\/(?:tv|movie|variety|mooc|documentary).*/.test(currentUrl)
+    /https?:\/\/(?:www\.)?bilibili\.com\/(?:tv|movie|variety|mooc|documentary).*/.test(
+      normalizedUrl,
+    ) ||
     // article page
-    || /https?:\/\/(?:www\.)?bilibili\.com\/read\/.*/.test(currentUrl)
+    /https?:\/\/(?:www\.)?bilibili\.com\/read\/.*/.test(normalizedUrl) ||
     // 404 page
-    || /^https?:\/\/(?:www\.)?bilibili\.com\/404.*$/.test(currentUrl)
+    /^https?:\/\/(?:www\.)?bilibili\.com\/404.*$/.test(normalizedUrl) ||
     // creative center page 創作中心頁
-    || /^https?:\/\/member\.bilibili\.com\/platform.*$/.test(currentUrl)
+    /^https?:\/\/member\.bilibili\.com\/platform.*$/.test(normalizedUrl) ||
     // account settings page 帳號設定頁
-    || /^https?:\/\/account\.bilibili\.com\/.*$/.test(currentUrl)
+    /^https?:\/\/account\.bilibili\.com\/.*$/.test(normalizedUrl) ||
     // login page
-    || /^https?:\/\/passport\.bilibili\.com\/login.*$/.test(currentUrl)
+    /^https?:\/\/passport\.bilibili\.com\/login.*$/.test(normalizedUrl) ||
     // music center page 新歌熱榜 https://music.bilibili.com/pc/music-center/
-    || /https?:\/\/music\.bilibili\.com\/pc\/music-center.*$/.test(currentUrl)
+    /https?:\/\/music\.bilibili\.com\/pc\/music-center.*$/.test(normalizedUrl)
     // // blackboard 存在和B站其他页面不一样的元素，需要独立适配
-    // || /https?:\/\/(?:www\.)?bilibili\.com\/blackboard.*$/.test(currentUrl)
+    // || /https?:\/\/(?:www\.)?bilibili\.com\/blackboard.*$/.test(normalizedUrl)
     // // judgement 存在和B站其他页面不一样的元素，需要独立适配
-    // || /https?:\/\/(?:www\.)?bilibili\.com\/judgement.*$/.test(currentUrl)
+    // || /https?:\/\/(?:www\.)?bilibili\.com\/judgement.*$/.test(normalizedUrl)
   ) {
     return true
-  }
-  else {
+  } else {
     return false
   }
 }
 
-export function isSupportedIframePages(): boolean {
+export function isSupportedIframePages(url: string = location.href): boolean {
+  const normalizedUrl = stripBilibiliLocaleUrl(url)
   if (
-    isInIframe()
-    && (
-      // supports Bilibili page URLs recorded in the dock
-      isHomePage()
+    isInIframe() &&
+    // supports Bilibili page URLs recorded in the dock
+    (isHomePage(url) ||
       // Since `Open in drawer` will open the video page within an iframe, so we need to support the following pages
-      || isVideoOrBangumiPage()
-      || /https?:\/\/search\.bilibili\.com\/all.*/.test(currentUrl)
-      || /https?:\/\/www\.bilibili\.com\/anime.*/.test(currentUrl)
-      || /https?:\/\/space\.bilibili\.com\/\d+\/favlist.*/.test(currentUrl)
-      || /https?:\/\/www\.bilibili\.com\/history.*/.test(currentUrl)
-      || isWatchLaterListPage(currentUrl)
+      isVideoOrBangumiPage(url) ||
+      isVideoPlaybackPage(url) ||
+      /https?:\/\/search\.bilibili\.com\/all.*/.test(normalizedUrl) ||
+      /https?:\/\/www\.bilibili\.com\/anime.*/.test(normalizedUrl) ||
+      /https?:\/\/space\.bilibili\.com\/\d+\/favlist.*/.test(normalizedUrl) ||
+      /https?:\/\/www\.bilibili\.com\/history.*/.test(normalizedUrl) ||
+      isWatchLaterListPage(normalizedUrl) ||
       // moments page
       // https://github.com/BewlyBewly/BewlyBewly/issues/1246
       // https://github.com/BewlyBewly/BewlyBewly/issues/1256
       // https://github.com/BewlyBewly/BewlyBewly/issues/1266
       // https://github.com/keleus/BewlyCat/issues/150
-      || /https?:\/\/t\.bilibili\.com(?!\/vote|\/share|\/pages\/nav).*/.test(currentUrl)
+      /https?:\/\/t\.bilibili\.com(?!\/vote|\/share|\/pages\/nav).*/.test(normalizedUrl) ||
       // moment detail (opus)
-      || /https?:\/\/(?:www\.)?bilibili\.com\/opus\/.*/.test(currentUrl)
+      /https?:\/\/(?:www\.)?bilibili\.com\/opus\/.*/.test(normalizedUrl) ||
       // notifications page, for `Open the notifications page as a drawer`
-      || isNotificationPage()
-    )
+      isNotificationPage(url))
   ) {
     return true
-  }
-  else {
+  } else {
     return false
   }
 }
 
 if (isElectronEnv) {
   console.warn('[BewlyCat] Detected Electron environment, extension disabled.')
-}
-else if (shouldInitializeContentScript) {
+} else if (shouldInitializeContentScript) {
   function ensureHostBundledStyles() {
-    const attach = () => {
-      const root = document.documentElement
-      if (!root)
-        return false
-      for (const stale of Array.from(root.querySelectorAll(':scope > style[data-bewly-host-styles]')))
-        stale.remove()
-      const hostStyleEl = document.createElement('style')
-      hostStyleEl.setAttribute('data-bewly-host-styles', '')
-      hostStyleEl.textContent = bundledShadowStyleText
-      root.prepend(hostStyleEl)
-      return true
+    let hostStyleEl: HTMLStyleElement | null = null
+    let observedRoot: HTMLElement | null = null
+
+    const placeHostStyles = (root: HTMLElement, el: HTMLStyleElement): boolean => {
+      const body = root.querySelector(':scope > body')
+      const anchor = body ?? root.querySelector(':scope > head')
+      if (anchor) {
+        if (anchor.nextElementSibling !== el) anchor.after(el)
+      } else if (!el.isConnected) {
+        root.append(el)
+      }
+
+      // 保持按页适配样式紧跟在宿主基础样式之后，避免级联顺序倒挂。
+      const pageStyleEl = root.querySelector<HTMLStyleElement>(
+        ':scope > style[data-bewly-page-style]',
+      )
+      if (pageStyleEl && el.nextElementSibling !== pageStyleEl) el.after(pageStyleEl)
+
+      return Boolean(body)
     }
 
-    if (attach())
-      return
+    const attach = () => {
+      const root = document.documentElement
+      if (!root) return false
+      if (!hostStyleEl || !hostStyleEl.isConnected) {
+        for (const stale of Array.from(
+          root.querySelectorAll(':scope > style[data-bewly-host-styles]'),
+        ))
+          stale.remove()
+        hostStyleEl = document.createElement('style')
+        hostStyleEl.setAttribute('data-bewly-host-styles', '')
+        hostStyleEl.textContent = bundledHostStyleText
+      }
+      // 宿主样式放在 <body> 之后，保证在级联顺序上后于原站 <head>/<body> 内的样式表，
+      // 同时仍早于后续通过 injectCSS 追加到 <html> 末尾的用户自定义样式。
+      return placeHostStyles(root, hostStyleEl)
+    }
 
+    if (attach()) return
+
+    let cleanup = () => {}
     const observer = new MutationObserver(() => {
-      if (attach())
-        observer.disconnect()
+      if (attach()) {
+        cleanup()
+        return
+      }
+      const root = document.documentElement
+      if (root && root !== observedRoot) {
+        observedRoot = root
+        observer.observe(root, { childList: true })
+      }
     })
+    const onDomContentLoaded = () => {
+      attach()
+      cleanup()
+    }
+    cleanup = () => {
+      observer.disconnect()
+      document.removeEventListener('DOMContentLoaded', onDomContentLoaded)
+    }
+
     observer.observe(document, { childList: true })
+    if (document.documentElement) {
+      observedRoot = document.documentElement
+      observer.observe(observedRoot, { childList: true })
+    }
+    document.addEventListener('DOMContentLoaded', onDomContentLoaded, { once: true })
   }
 
   ensureHostBundledStyles()
@@ -291,6 +451,7 @@ else if (shouldInitializeContentScript) {
   setupNativeHomeFeedHistory()
   setupWatchLaterAutoRemove()
   setupFavoriteOrganizerTripleSync()
+  setupCommentAiFilterBridge()
   setupVideoWatchProgress()
   setupSettingsPageBridge()
   // Fix `OverlayScrollbars` not working in Firefox
@@ -324,7 +485,12 @@ else if (shouldInitializeContentScript) {
   let nativeVideoHeaderStableSince = 0
   let nativeVideoHeaderObserved = false
   let nativeVideoHeaderReplacementObserved = false
+  let nativeVideoHeaderSettled = false
   let nativeVideoHeaderReadyDeadline: number | undefined
+  let nativeVideoHeaderObserver: MutationObserver | null = null
+  let nativeVideoHeaderObservedTarget: Node | null = null
+  let nativeVideoHeaderObservedSubtree = false
+  let nativeVideoHeaderObserverTimeout: ReturnType<typeof setTimeout> | undefined
   const pendingNativeVideoHeaderTasks = new Map<() => void, number | undefined>()
   let nativeVideoHeaderTaskTimer: ReturnType<typeof setTimeout> | undefined
   let nativeVideoHeaderTasksPaused = false
@@ -336,56 +502,63 @@ else if (shouldInitializeContentScript) {
   let playerModeResumeQueued = false
   let watchLaterButtonAdded = false // 标记稍后再看按钮是否已添加
 
-  // 设置水合后立即同步 i18n 语言。宽屏切换提示等轻 DOM 元素在 App 挂载前就会
-  // 用 t() 渲染一次性文案，若等到 App.vue 里的语言 watcher 才切换 locale，
-  // 这些元素会以默认英文显示。Promise 回调按注册顺序执行，需先于下方
-  // applyDefaultPlayerMode 的回调注册。
-  void settingsReady.then(() => {
-    if (settings.value.language)
-      i18n.global.locale.value = settings.value.language
-  })
+  // 设置水合后立即按需拉取当前语言包并同步全局 locale，避免宽屏提示等轻 DOM 文案和首屏 UI 出现未加载键名。
+  const localeReady = settingsReady.then(() => setActiveLocale(settings.value.language))
 
-  void settingsReady.then(() => {
+  void localeReady.then(() => {
     playerModeSettingsReady = true
     recordVideoVisitFromUrl(lastUrl)
     applyDefaultPlayerMode()
   })
 
   function setupPluginSearchLinkNavigation() {
-    document.addEventListener('click', (event) => {
-      if (!shouldUsePluginSearchResultsPage() || !getCookie('DedeUserID'))
-        return
+    document.addEventListener(
+      'click',
+      (event) => {
+        if (!shouldUsePluginSearchResultsPage() || !getCookie('DedeUserID')) return
 
-      // 评论区等 B 站 Web Component 会把点击目标重新指向 Shadow Host，
-      // 需要从完整事件路径中找到实际的搜索链接。
-      const anchor = event.composedPath().find(
-        (target): target is HTMLAnchorElement => target instanceof HTMLAnchorElement && target.hasAttribute('href'),
-      ) ?? (event.target instanceof Element ? event.target.closest('a[href]') : null)
-      if (!(anchor instanceof HTMLAnchorElement))
-        return
+        // 评论区等 B 站 Web Component 会把点击目标重新指向 Shadow Host，
+        // 需要从完整事件路径中找到实际的搜索链接。
+        const anchor =
+          event
+            .composedPath()
+            .find(
+              (target): target is HTMLAnchorElement =>
+                target instanceof HTMLAnchorElement && target.hasAttribute('href'),
+            ) ?? (event.target instanceof Element ? event.target.closest('a[href]') : null)
+        if (!(anchor instanceof HTMLAnchorElement)) return
 
-      if (anchor.closest('.bili-header, #biliMainHeader, #internationalHeader, #bili-header-container'))
-        return
+        if (
+          anchor.closest(
+            '.bili-header, #biliMainHeader, #internationalHeader, #bili-header-container',
+          )
+        )
+          return
 
-      const pluginSearchResultsUrl = getPluginSearchResultsUrl(anchor.href)
-      if (!pluginSearchResultsUrl)
-        return
+        const pluginSearchResultsUrl = getPluginSearchResultsUrl(anchor.href)
+        if (!pluginSearchResultsUrl) return
 
-      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
-        anchor.href = pluginSearchResultsUrl
-        return
-      }
+        if (
+          event.button !== 0 ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.altKey ||
+          event.shiftKey
+        ) {
+          anchor.href = pluginSearchResultsUrl
+          return
+        }
 
-      const keyword = new URL(pluginSearchResultsUrl).searchParams.get('keyword')
-      if (!keyword)
-        return
+        const keyword = new URL(pluginSearchResultsUrl).searchParams.get('keyword')
+        if (!keyword) return
 
-      event.preventDefault()
-      event.stopPropagation()
-      // 就地打开模式仍原地切到插件搜索结果页；新标签页 / 后台标签页模式按「搜索栏链接打开行为」打开
-      if (!navigateToPluginSearchResultsInPlace(keyword))
-        openSearchResults(keyword)
-    }, true)
+        event.preventDefault()
+        event.stopPropagation()
+        // 就地打开模式仍原地切到插件搜索结果页；新标签页 / 后台标签页模式按「搜索栏链接打开行为」打开
+        if (!navigateToPluginSearchResultsInPlace(keyword)) openSearchResults(keyword)
+      },
+      true,
+    )
   }
 
   void settingsReady.then(() => setupPluginSearchLinkNavigation())
@@ -393,17 +566,23 @@ else if (shouldInitializeContentScript) {
   function applyInitialBewlyDesignClasses() {
     const shouldApply = applyBewlyDesignClasses()
     // Only takes effect together with bewly-design, which another watcher also toggles.
-    document.documentElement.classList.toggle(SELECTION_FALLBACK_CLASS, !supportsHighlightInheritance())
+    document.documentElement.classList.toggle(
+      SELECTION_FALLBACK_CLASS,
+      !supportsHighlightInheritance(),
+    )
     return shouldApply
   }
 
   // 原生页面的适配也要等真实设置，避免启动时短暂套用默认开启的样式。
   void settingsReady.then(() => {
-    if (!isSupportedPages() && !isSupportedIframePages())
-      return
+    if (!isSupportedPages() && !isSupportedIframePages()) return
 
-    // 玻璃风格只限当前视频页，避免把主题同步扩散到未适配的其他页面。
-    if (settings.value.adaptToOtherPageStyles || settings.value.videoPageDarkMode || isVideoPageGlassStyleEnabled())
+    // 玻璃风格和视频页独立主题仅在视频播放页触发，避免把主题同步扩散到未适配的其他页面。
+    if (
+      settings.value.adaptToOtherPageStyles ||
+      hasVideoPageThemeOverride() ||
+      isVideoPageGlassStyleEnabled()
+    )
       useDark()
 
     const shouldApplyFullStyles = applyInitialBewlyDesignClasses()
@@ -411,7 +590,11 @@ else if (shouldInitializeContentScript) {
     // opus 详情分栏布局与图片查看器检测都不依赖“适配其他页样式”，只要在 iframe 内就启用；
     // 否则关闭该设置后，首页 iframe 内打开大图时父页面顶栏不会隐藏，遮住关闭按钮（#1298）
     if (isInIframe()) {
-      setupOpusDetailDrawerLayout()
+      void import('./features/opusDetailDrawerLayout')
+        .then(({ setupOpusDetailDrawerLayout }) => setupOpusDetailDrawerLayout())
+        .catch((error) => {
+          console.error('[BewlyCat] 加载动态详情分栏布局失败:', error)
+        })
       setupIframePhotoViewerDetector()
     }
 
@@ -419,75 +602,175 @@ else if (shouldInitializeContentScript) {
       // Remove the Bilibili Evolved's dark mode style
       runWhenIdle(async () => {
         const darkModeStyle = document.head.querySelector('#dark-mode')
-        if (darkModeStyle)
-          document.head.removeChild(darkModeStyle)
+        if (darkModeStyle) document.head.removeChild(darkModeStyle)
       })
     }
   })
 
   window.addEventListener(BEWLY_MOUNTED, () => {
     // 根据设置应用默认播放器模式
-    if (isVideoPage())
-      applyDefaultPlayerMode()
+    if (isPlayerModePage()) applyDefaultPlayerMode()
   })
+
+  if (document.readyState === 'loading') {
+    document.addEventListener(
+      'DOMContentLoaded',
+      () => {
+        if (isPlayerModePage()) applyDefaultPlayerMode()
+      },
+      { once: true },
+    )
+  }
 
   // 应用默认播放器模式
   function isVideoOwnerAvatarReady() {
-    return Array.from(document.querySelectorAll<HTMLImageElement>(videoOwnerAvatarSelector)).some((image) => {
-      if (!image.isConnected || !image.complete || image.naturalWidth <= 0)
-        return false
+    const widescreenLoading = isBewlyWidescreenLoading()
+    return Array.from(document.querySelectorAll<HTMLImageElement>(videoOwnerAvatarSelector)).some(
+      (image) => {
+        if (!image.isConnected || !image.complete || image.naturalWidth <= 0) return false
 
-      const rect = image.getBoundingClientRect()
-      if (rect.width <= 0 || rect.height <= 0)
-        return false
+        const rect = image.getBoundingClientRect()
+        if (rect.width <= 0 || rect.height <= 0) return false
 
-      const style = getComputedStyle(image)
-      return style.display !== 'none'
-        && style.visibility !== 'hidden'
-        && style.opacity !== '0'
+        const style = getComputedStyle(image)
+        return (
+          style.display !== 'none' &&
+          (widescreenLoading || style.visibility !== 'hidden') &&
+          style.opacity !== '0'
+        )
+      },
+    )
+  }
+
+  function stopNativeVideoHeaderObserver() {
+    nativeVideoHeaderObserver?.disconnect()
+    nativeVideoHeaderObserver = null
+    nativeVideoHeaderObservedTarget = null
+    nativeVideoHeaderObservedSubtree = false
+    if (nativeVideoHeaderObserverTimeout) {
+      clearTimeout(nativeVideoHeaderObserverTimeout)
+      nativeVideoHeaderObserverTimeout = undefined
+    }
+  }
+
+  function observeNativeVideoHeaderHost(header: HTMLElement | null) {
+    if (nativeVideoHeaderSettled || !isVideoOrBangumiPage() || nativeVideoHeaderTasksPaused) {
+      stopNativeVideoHeaderObserver()
+      return
+    }
+
+    // 找到顶栏后只监听其父容器与祖父容器的直接子节点变更（如 #biliMainHeader / #app），
+    // 避免在整棵 document 上长期挂 subtree MutationObserver。
+    const target: Node | null = header?.parentElement ?? document.documentElement ?? document
+    if (!target) return
+
+    const subtree = !header?.parentElement
+    if (
+      nativeVideoHeaderObserver &&
+      nativeVideoHeaderObservedTarget === target &&
+      nativeVideoHeaderObservedSubtree === subtree
+    ) {
+      return
+    }
+
+    nativeVideoHeaderObserver?.disconnect()
+    nativeVideoHeaderObserver = new MutationObserver(() => {
+      if (!document.body) return
+      const changed = sampleNativeVideoHeader()
+      if (changed && nativeVideoHeaderReplacementObserved && nativeVideoHeaderCandidate) {
+        if (pendingNativeVideoHeaderTasks.size) flushNativeVideoHeaderTasks()
+        if (
+          playerModeSettingsReady &&
+          document.visibilityState === 'visible' &&
+          !playerModeApplicationPending &&
+          resolveNavigationPlayerMode() === 'bewlyWidescreen' &&
+          lastAppliedPlayerModeNavigationKey !== getVideoNavigationKey(location.href)
+        ) {
+          clearPlayerModeRetry()
+          schedulePlayerModeRetry(replacedNativeVideoHeaderStableDelay)
+        }
+      }
     })
+    nativeVideoHeaderObserver.observe(target, { childList: true, subtree })
+    const grandParent = header?.parentElement?.parentElement
+    if (grandParent && grandParent !== target)
+      nativeVideoHeaderObserver.observe(grandParent, { childList: true })
+    nativeVideoHeaderObservedTarget = target
+    nativeVideoHeaderObservedSubtree = subtree
+    if (!nativeVideoHeaderObserverTimeout) {
+      nativeVideoHeaderObserverTimeout = setTimeout(() => {
+        nativeVideoHeaderObserverTimeout = undefined
+        stopNativeVideoHeaderObserver()
+      }, playerModeReadinessTimeout)
+    }
+  }
+
+  function sampleNativeVideoHeader(now = Date.now()): boolean {
+    const header = document.querySelector<HTMLElement>('.bili-header, #internationalHeader')
+    if (!header) {
+      const hadCandidate = nativeVideoHeaderCandidate !== null
+      if (nativeVideoHeaderObserved) nativeVideoHeaderReplacementObserved = true
+      nativeVideoHeaderCandidate = null
+      nativeVideoHeaderStableSince = 0
+      observeNativeVideoHeaderHost(null)
+      return hadCandidate
+    }
+
+    if (header !== nativeVideoHeaderCandidate) {
+      if (nativeVideoHeaderObserved) nativeVideoHeaderReplacementObserved = true
+      nativeVideoHeaderObserved = true
+      nativeVideoHeaderCandidate = header
+      nativeVideoHeaderStableSince = now
+      observeNativeVideoHeaderHost(header)
+      return true
+    }
+
+    observeNativeVideoHeaderHost(header)
+    return false
   }
 
   function resetNativeVideoHeaderStability() {
+    stopNativeVideoHeaderObserver()
     nativeVideoHeaderCandidate = null
     nativeVideoHeaderStableSince = 0
     nativeVideoHeaderObserved = false
     nativeVideoHeaderReplacementObserved = false
+    nativeVideoHeaderSettled = false
     nativeVideoHeaderReadyDeadline = undefined
+    if (isVideoOrBangumiPage() && !nativeVideoHeaderTasksPaused) sampleNativeVideoHeader()
   }
 
   // B 站视频页启动时会替换一次原生顶栏。自定义播放器若在替换期间搬动
   // 播放器和侧栏 DOM，会让第二次挂载留下空的 #biliMainHeader。
-  function isNativeVideoHeaderStable() {
+  function getNativeVideoHeaderStableRemaining(now = Date.now()): number {
+    if (nativeVideoHeaderSettled) return 0
+
     // 从首次检查计时，不依赖 load 事件；加载一直未完成也必须有退出条件。
-    nativeVideoHeaderReadyDeadline ??= Date.now() + videoOwnerAvatarReadyTimeout
-    if (Date.now() >= nativeVideoHeaderReadyDeadline) {
+    nativeVideoHeaderReadyDeadline ??= now + videoOwnerAvatarReadyTimeout
+    if (now >= nativeVideoHeaderReadyDeadline) {
       nativeVideoHeaderCandidate = null
-      return true
+      nativeVideoHeaderSettled = true
+      stopNativeVideoHeaderObserver()
+      return 0
     }
 
-    const header = document.querySelector<HTMLElement>('.bili-header, #internationalHeader')
-    if (!header) {
-      if (nativeVideoHeaderObserved)
-        nativeVideoHeaderReplacementObserved = true
-      nativeVideoHeaderCandidate = null
-      nativeVideoHeaderStableSince = 0
-      return false
-    }
-
-    if (header !== nativeVideoHeaderCandidate) {
-      if (nativeVideoHeaderObserved)
-        nativeVideoHeaderReplacementObserved = true
-      nativeVideoHeaderObserved = true
-      nativeVideoHeaderCandidate = header
-      nativeVideoHeaderStableSince = Date.now()
-      return false
-    }
+    sampleNativeVideoHeader(now)
+    if (!nativeVideoHeaderCandidate) return playerModeReadinessRetryInterval
 
     const stableDelay = nativeVideoHeaderReplacementObserved
       ? replacedNativeVideoHeaderStableDelay
       : nativeVideoHeaderStableDelay
-    return Date.now() - nativeVideoHeaderStableSince >= stableDelay
+    const remaining = Math.min(
+      nativeVideoHeaderStableSince + stableDelay - now,
+      nativeVideoHeaderReadyDeadline - now,
+    )
+    if (remaining <= 0) {
+      nativeVideoHeaderSettled = true
+      stopNativeVideoHeaderObserver()
+      return 0
+    }
+
+    return remaining
   }
 
   function flushNativeVideoHeaderTasks() {
@@ -496,27 +779,31 @@ else if (shouldInitializeContentScript) {
     if (nativeVideoHeaderTasksPaused || document.hidden || !pendingNativeVideoHeaderTasks.size)
       return
 
-    const ready = !isVideoOrBangumiPage() || isNativeVideoHeaderStable()
+    const now = Date.now()
+    const remaining = isVideoOrBangumiPage() ? getNativeVideoHeaderStableRemaining(now) : 0
+    const ready = remaining <= 0
     try {
       for (const [task, deadline] of pendingNativeVideoHeaderTasks) {
         if (deadline === undefined)
-          pendingNativeVideoHeaderTasks.set(task, Date.now() + videoOwnerAvatarReadyTimeout)
-        if (ready || (deadline !== undefined && Date.now() >= deadline)) {
+          pendingNativeVideoHeaderTasks.set(task, now + videoOwnerAvatarReadyTimeout)
+        if (ready || (deadline !== undefined && now >= deadline)) {
           pendingNativeVideoHeaderTasks.delete(task)
           task()
         }
       }
-    }
-    finally {
-      if (pendingNativeVideoHeaderTasks.size)
-        nativeVideoHeaderTaskTimer = setTimeout(flushNativeVideoHeaderTasks, playerModeReadinessRetryInterval)
+    } finally {
+      if (pendingNativeVideoHeaderTasks.size) {
+        nativeVideoHeaderTaskTimer = setTimeout(
+          flushNativeVideoHeaderTasks,
+          Math.max(16, Math.min(playerModeReadinessRetryInterval, remaining)),
+        )
+      }
     }
   }
 
   function runWhenNativeVideoHeaderStable(task: () => void) {
     // 同一任务合并等待；导航/加载重置稳定检测不能无限延长已排队任务的寿命。
-    if (!pendingNativeVideoHeaderTasks.has(task))
-      pendingNativeVideoHeaderTasks.set(task, undefined)
+    if (!pendingNativeVideoHeaderTasks.has(task)) pendingNativeVideoHeaderTasks.set(task, undefined)
     flushNativeVideoHeaderTasks()
   }
 
@@ -528,16 +815,21 @@ else if (shouldInitializeContentScript) {
     }
   }
 
+  // 在 document_start 即开始观测视频页 .bili-header 的首次挂载与替换，
+  // 避免错过早于 settingsReady 的一次顶栏替换而无条件回退到 2000ms 静默等待。
+  if (isVideoOrBangumiPage()) sampleNativeVideoHeader()
+
   window.addEventListener('pagehide', (event) => {
     nativeVideoHeaderTasksPaused = true
+    stopNativeVideoHeaderObserver()
     pausePlayerInitialization()
     nativeVideoHeaderCandidate = null
     clearPlaybackBehaviorTimer()
-    if (!event.persisted)
-      pendingNativeVideoHeaderTasks.clear()
+    if (!event.persisted) pendingNativeVideoHeaderTasks.clear()
   })
   window.addEventListener('pageshow', () => {
     nativeVideoHeaderTasksPaused = false
+    if (!nativeVideoHeaderSettled && isVideoOrBangumiPage()) sampleNativeVideoHeader()
     flushNativeVideoHeaderTasks()
   })
 
@@ -565,19 +857,16 @@ else if (shouldInitializeContentScript) {
 
   function schedulePlaybackBehaviorApply() {
     const navigationKey = getVideoNavigationKey(location.href)
-    if (playbackBehaviorScheduledForKey === navigationKey)
-      return
+    if (playbackBehaviorScheduledForKey === navigationKey) return
 
     playbackBehaviorScheduledForKey = navigationKey
     // 结束行为按稿件分 P 数区分分 P 与合集，与等待播放器的时间并行请求。
     const pageInfoRequest = loadCurrentVideoPageInfo()
-    if (playbackBehaviorTimer)
-      clearTimeout(playbackBehaviorTimer)
+    if (playbackBehaviorTimer) clearTimeout(playbackBehaviorTimer)
     playbackBehaviorTimer = setTimeout(() => {
       playbackBehaviorTimer = undefined
       void pageInfoRequest.then(() => {
-        if (playbackBehaviorScheduledForKey !== navigationKey)
-          return
+        if (playbackBehaviorScheduledForKey !== navigationKey) return
         applyEndPlaybackBehavior()
         startAutoExitFullscreenMonitoring()
       })
@@ -590,10 +879,8 @@ else if (shouldInitializeContentScript) {
     applyDefaultCaptionState()
     applyRememberedPlaybackRate()
     startPlaybackRateMonitoring()
-    if (settings.value.showVerticalVideoZoomButton)
-      initVerticalVideoZoom()
-    else
-      resetVerticalVideoZoom()
+    if (settings.value.showVerticalVideoZoomButton) initVerticalVideoZoom()
+    else resetVerticalVideoZoom()
 
     schedulePlaybackBehaviorApply()
     scheduleAddWatchLaterButton()
@@ -610,7 +897,7 @@ else if (shouldInitializeContentScript) {
       return
     }
 
-    if (!isVideoOrBangumiPage()) {
+    if (!isPlayerModePage()) {
       clearPlayerModeRetry()
       cancelPlayerModeApplication()
       clearPlaybackBehaviorTimer()
@@ -620,9 +907,11 @@ else if (shouldInitializeContentScript) {
 
     // 后台新标签页中，load / pageshow 可能早于 B 站播放器和评论组件恢复。
     // 先等设置和可见状态，默认 Bewly 宽屏则立即显示居中的 loading。
-    if (!playerModeSettingsReady
-      || nativeVideoHeaderTasksPaused
-      || document.visibilityState !== 'visible') {
+    if (
+      !playerModeSettingsReady ||
+      nativeVideoHeaderTasksPaused ||
+      document.visibilityState !== 'visible'
+    ) {
       clearPlayerModeRetry()
       return
     }
@@ -661,34 +950,42 @@ else if (shouldInitializeContentScript) {
       return
     }
 
-    if (playerModeApplicationPending)
-      return
+    if (playerModeApplicationPending) return
 
     playerModeWaitStartedAt ??= Date.now()
     let targetPlayerMode = resolveNavigationPlayerMode()
-    if (isFestivalPage() && targetPlayerMode === 'bewlyWidescreen')
-      targetPlayerMode = 'widescreen'
+    if (isFestivalPage() && targetPlayerMode === 'bewlyWidescreen') targetPlayerMode = 'widescreen'
 
-    const isInFullscreen = !!(document.fullscreenElement || (document as any).webkitFullscreenElement)
-    const webFullscreenBtn = document.querySelector('.bpx-player-ctrl-web,.bilibili-player-video-web-fullscreen') as HTMLElement
+    const isInFullscreen = !!(
+      document.fullscreenElement || (document as any).webkitFullscreenElement
+    )
+    const webFullscreenBtn = document.querySelector(
+      '.bpx-player-ctrl-web,.bilibili-player-video-web-fullscreen',
+    ) as HTMLElement
     const isInWebFullscreen = webFullscreenBtn?.classList.contains('bpx-state-entered')
 
     if (targetPlayerMode === 'bewlyWidescreen' && !isInFullscreen && !isInWebFullscreen) {
       // loading 不搬动 B 站 DOM；自定义播放器仍在等待最终顶栏稳定。
       prepareBewlyWidescreenLoading()
-    }
-    else if (!isBewlyWidescreenActive()) {
+    } else if (!isBewlyWidescreenActive()) {
       exitBewlyWidescreen()
     }
 
-    // 保留完整加载的优先时序，但慢图片等资源不能永久挡住已经就绪的播放器。
+    // 保留完整加载的优先时序，但慢图片等资源不能永久挡住已经就绪的播放器；
+    // 默认 Bewly 宽屏在播放器数据已就绪时即可进入后续头像/顶栏稳定校验，不必空等 window.load。
     if (document.readyState === 'loading') {
       clearPlayerModeRetry()
       return
     }
+    const isWidescreenReadyEarly =
+      targetPlayerMode === 'bewlyWidescreen' && isBewlyWidescreenReadyForLayout()
     const loadWaitRemaining = playerModeWaitStartedAt + playerModeLoadFallbackTimeout - Date.now()
-    if (document.readyState !== 'complete' && loadWaitRemaining > 0) {
-      schedulePlayerModeRetry(loadWaitRemaining)
+    if (!isWidescreenReadyEarly && document.readyState !== 'complete' && loadWaitRemaining > 0) {
+      schedulePlayerModeRetry(
+        targetPlayerMode === 'bewlyWidescreen'
+          ? Math.min(playerModeReadinessRetryInterval, loadWaitRemaining)
+          : loadWaitRemaining,
+      )
       return
     }
 
@@ -702,9 +999,7 @@ else if (shouldInitializeContentScript) {
 
     // 普通视频页以 UP 主头像完成图片加载和布局作为 B 站主体渲染完成信号。
     // 番剧、活动页等可能没有该头像；普通视频异常时也在超时后继续，避免永久阻塞。
-    if (isVideoPage()
-      && Date.now() < videoOwnerAvatarReadyDeadline
-      && !isVideoOwnerAvatarReady()) {
+    if (isVideoPage() && Date.now() < videoOwnerAvatarReadyDeadline && !isVideoOwnerAvatarReady()) {
       schedulePlayerModeRetry()
       return
     }
@@ -719,10 +1014,15 @@ else if (shouldInitializeContentScript) {
     }
 
     // 只延后会重排原站 DOM 的 Bewly 宽屏；主题色、普通播放器模式和 App
-    // 挂载继续沿用原有时序。
-    if (targetPlayerMode === 'bewlyWidescreen' && !isNativeVideoHeaderStable()) {
-      schedulePlayerModeRetry()
-      return
+    // 挂载继续沿用原有时序。课堂页不会二次替换顶栏，无需额外等待顶栏稳定。
+    if (targetPlayerMode === 'bewlyWidescreen' && isVideoOrBangumiPage()) {
+      const headerRemaining = getNativeVideoHeaderStableRemaining()
+      if (headerRemaining > 0) {
+        schedulePlayerModeRetry(
+          Math.max(16, Math.min(playerModeReadinessRetryInterval, headerRemaining)),
+        )
+        return
+      }
     }
 
     if (!isPlayerDisplayModeReady(targetPlayerMode)) {
@@ -739,17 +1039,20 @@ else if (shouldInitializeContentScript) {
     const application = {
       signal: controller.signal,
       onSettled: () => {
-        if (playerModeApplicationController === controller)
-          playerModeApplicationPending = false
+        if (playerModeApplicationController === controller) playerModeApplicationPending = false
       },
-      shouldApply: () => !controller.signal.aborted
-        && getVideoNavigationKey(location.href) === currentNavigationKey
-        && lastAppliedPlayerModeNavigationKey !== currentNavigationKey
-        && document.visibilityState === 'visible'
-        && !document.documentElement.classList.contains(BEWLY_IFRAME_DRAWER_HOST_CLASS)
-        && !isPlayerShowingEndingRecommendation(),
+      shouldApply: () =>
+        !controller.signal.aborted &&
+        getVideoNavigationKey(location.href) === currentNavigationKey &&
+        lastAppliedPlayerModeNavigationKey !== currentNavigationKey &&
+        document.visibilityState === 'visible' &&
+        !document.documentElement.classList.contains(BEWLY_IFRAME_DRAWER_HOST_CLASS) &&
+        !isPlayerShowingEndingRecommendation(),
       onApplied: () => {
-        if (controller.signal.aborted || getVideoNavigationKey(location.href) !== currentNavigationKey)
+        if (
+          controller.signal.aborted ||
+          getVideoNavigationKey(location.href) !== currentNavigationKey
+        )
           return
         applyPlayerModeCompanionSettings()
         lastAppliedPlayerModeNavigationKey = currentNavigationKey
@@ -759,10 +1062,9 @@ else if (shouldInitializeContentScript) {
     }
 
     if (!targetPlayerMode || targetPlayerMode === 'default') {
-    // 默认模式也需要居中显示
+      // 默认模式也需要居中显示
       defaultMode(application)
-    }
-    else {
+    } else {
       switch (targetPlayerMode) {
         case 'bewlyWidescreen':
           applyBewlyWidescreen(
@@ -786,10 +1088,13 @@ else if (shouldInitializeContentScript) {
     return playerModeChosenByUser ? 'default' : resolveDefaultVideoPlayerMode()
   }
 
-  document.addEventListener('click', (event) => {
-    if (isUserNativeLayoutModeClick(event))
-      playerModeChosenByUser = true
-  }, true)
+  document.addEventListener(
+    'click',
+    (event) => {
+      if (isUserNativeLayoutModeClick(event)) playerModeChosenByUser = true
+    },
+    true,
+  )
 
   function clearPlayerModeRetry() {
     if (playerModeRetryTimer) {
@@ -799,23 +1104,31 @@ else if (shouldInitializeContentScript) {
   }
 
   function schedulePlayerModeRetry(delay?: number) {
-    if (playerModeRetryTimer || nativeVideoHeaderTasksPaused || document.hidden || playerModeApplicationPending)
+    if (
+      playerModeRetryTimer ||
+      nativeVideoHeaderTasksPaused ||
+      document.hidden ||
+      playerModeApplicationPending
+    )
       return
 
     // 同一导航只给一份等待预算，切换标签页不会重新续期。超时后由真实的
     // load / 媒体就绪 / 可见事件再检查一次，不持续轮询缺失的播放器节点。
-    const remaining = playerModeWaitStartedAt === undefined
-      ? playerModeReadinessTimeout
-      : playerModeWaitStartedAt + playerModeReadinessTimeout - Date.now()
+    const remaining =
+      playerModeWaitStartedAt === undefined
+        ? playerModeReadinessTimeout
+        : playerModeWaitStartedAt + playerModeReadinessTimeout - Date.now()
     if (remaining <= 0) {
-      if (!isBewlyWidescreenActive())
-        exitBewlyWidescreen()
+      if (!isBewlyWidescreenActive()) exitBewlyWidescreen()
       return
     }
-    playerModeRetryTimer = setTimeout(() => {
-      playerModeRetryTimer = undefined
-      applyDefaultPlayerMode()
-    }, Math.min(delay ?? playerModeReadinessRetryInterval, remaining))
+    playerModeRetryTimer = setTimeout(
+      () => {
+        playerModeRetryTimer = undefined
+        applyDefaultPlayerMode()
+      },
+      Math.min(delay ?? playerModeReadinessRetryInterval, remaining),
+    )
   }
 
   function cancelPlayerModeApplication() {
@@ -829,15 +1142,13 @@ else if (shouldInitializeContentScript) {
     cancelPlayerModeApplication()
     clearTimeout(nativeVideoHeaderTaskTimer)
     nativeVideoHeaderTaskTimer = undefined
-    if (!isBewlyWidescreenActive())
-      exitBewlyWidescreen()
+    if (!isBewlyWidescreenActive()) exitBewlyWidescreen()
   }
 
   window.addEventListener(BEWLY_WIDESCREEN_USER_EXIT, () => {
     playerModeChosenByUser = true
     const currentNavigationKey = getVideoNavigationKey(location.href)
-    if (!currentNavigationKey)
-      return
+    if (!currentNavigationKey) return
 
     // 用户主动退出会终止当前视频的默认宽屏初始化。否则头部/播放器就绪
     // 检查留下的重试会再次挂载 loading，并重新进入 Bewly 宽屏。
@@ -862,24 +1173,23 @@ else if (shouldInitializeContentScript) {
 
   // 添加稍后再看按钮
   function scheduleAddWatchLaterButton() {
-  // 如果已经添加过或者设置未启用，直接返回
+    // 如果已经添加过或者设置未启用，直接返回
     if (watchLaterButtonAdded || !settings.value.externalWatchLaterButton) {
       return
     }
 
     // 与其他播放器伴随设置在同一时间线触发；实际挂载时机由工具栏 DOM 就绪决定
     // （见 mountWatchLaterButtonWhenToolbarReady），不再盲等固定延迟
-    import('~/utils/watchLaterButton')
-      .then(({ mountWatchLaterButtonWhenToolbarReady }) => mountWatchLaterButtonWhenToolbarReady())
+    void mountWatchLaterButtonWhenToolbarReady()
       .then((added) => {
         watchLaterButtonAdded = added
       })
-      .catch(err => console.error('添加稍后再看按钮失败:', err))
+      .catch((err) => console.error('添加稍后再看按钮失败:', err))
   }
 
   // 初始化随机播放功能
   function initRandomPlayFeature() {
-  // 只在视频页面初始化随机播放功能
+    // 只在视频页面初始化随机播放功能
     if (isCustomPlayPage() && settings.value.enableRandomPlay) {
       initRandomPlay()
     }
@@ -888,46 +1198,32 @@ else if (shouldInitializeContentScript) {
   function getVideoNavigationKey(url: string) {
     try {
       const urlObj = new URL(url)
-      if (!isVideoOrBangumiPage(urlObj.href))
-        return ''
+      if (!isPlayerModePage(urlObj.href)) return ''
 
-      const semanticParams = [
-        'avid',
-        'bvid',
-        'cid',
-        'ep_id',
-        'p',
-        'page',
-        'season_id',
-      ]
+      const semanticParams = ['avid', 'bvid', 'cid', 'ep_id', 'p', 'page', 'season_id']
       const params = new URLSearchParams()
 
       for (const param of semanticParams) {
         const value = urlObj.searchParams.get(param)
-        if (value !== null)
-          params.set(param, value)
+        if (value !== null) params.set(param, value)
       }
 
       const query = params.toString()
       return `${urlObj.origin}${urlObj.pathname}${query ? `?${query}` : ''}`
-    }
-    catch {
+    } catch {
       return url.split('?')[0].split('#')[0]
     }
   }
 
   function getPushStateTargetUrl(event: Event) {
-    if (!(event instanceof CustomEvent) || !Array.isArray(event.detail))
-      return null
+    if (!(event instanceof CustomEvent) || !Array.isArray(event.detail)) return null
 
     const targetUrl = event.detail[2]
-    if (typeof targetUrl !== 'string' && !(targetUrl instanceof URL))
-      return null
+    if (typeof targetUrl !== 'string' && !(targetUrl instanceof URL)) return null
 
     try {
       return new URL(String(targetUrl), location.href).href
-    }
-    catch {
+    } catch {
       return null
     }
   }
@@ -940,26 +1236,29 @@ else if (shouldInitializeContentScript) {
     }
   }
 
-  const commentRootSelector = '#commentapp, #comment-module, #comment-body, .commentapp, .comment-container, .bili-comment-container, .bb-comment'
+  const commentRootSelector =
+    '#commentapp, #comment-module, #comment-body, .commentapp, .comment-container, .bili-comment-container, .bb-comment'
   const widescreenCommentReloadRetryInterval = 250
   const widescreenCommentReloadRetryTimeout = 10_000
   let widescreenCommentReloadRequestId = 0
 
-  type VideoCommentIdentifier = { bvid: string } | { aid: string } | { epid: string }
+  type VideoCommentIdentifier =
+    | { bvid: string }
+    | { aid: string }
+    | { epid: string }
+    | { cheeseEpid: string }
 
   function getVideoCommentIdentifier(url = location.href): VideoCommentIdentifier | null {
     try {
       const urlObj = new URL(stripBilibiliLocaleUrl(url))
 
       const queryBvid = urlObj.searchParams.get('bvid')
-      if (queryBvid && /^BV[0-9A-Za-z]+$/.test(queryBvid))
-        return { bvid: queryBvid }
+      if (queryBvid && /^BV[0-9A-Za-z]+$/.test(queryBvid)) return { bvid: queryBvid }
 
       const queryAid = urlObj.searchParams.get('avid') ?? urlObj.searchParams.get('aid')
       if (queryAid && /^\d+$/.test(queryAid)) {
         const aid = Number(queryAid)
-        if (Number.isSafeInteger(aid) && aid > 0)
-          return { aid: String(aid) }
+        if (Number.isSafeInteger(aid) && aid > 0) return { aid: String(aid) }
       }
 
       // 番剧 SPA 切集复用同一个 bili-comments，不会更新 oid；按 ep 解析出稿件 aid 后
@@ -967,39 +1266,40 @@ else if (shouldInitializeContentScript) {
       const epPathMatch = urlObj.pathname.match(/^\/bangumi\/play\/ep(\d+)(?:\/|$)/)
       if (epPathMatch) {
         const epid = Number(epPathMatch[1])
-        if (Number.isSafeInteger(epid) && epid > 0)
-          return { epid: String(epid) }
+        if (Number.isSafeInteger(epid) && epid > 0) return { epid: String(epid) }
       }
 
-      if (!/^\/video\//.test(urlObj.pathname))
-        return null
+      // 课堂页评论使用 data-params="33,<ep_id>"，直接按 ep_id 重载即可在宽屏下原地切集。
+      const cheeseEpPathMatch = urlObj.pathname.match(/^\/cheese\/play\/ep(\d+)(?:\/|$)/)
+      if (cheeseEpPathMatch) {
+        const cheeseEpid = Number(cheeseEpPathMatch[1])
+        if (Number.isSafeInteger(cheeseEpid) && cheeseEpid > 0)
+          return { cheeseEpid: String(cheeseEpid) }
+      }
+
+      if (!urlObj.pathname.startsWith('/video/')) return null
 
       const bvidPathMatch = urlObj.pathname.match(/^\/video\/(BV[0-9A-Za-z]+)(?:\/|$)/)
-      if (bvidPathMatch)
-        return { bvid: bvidPathMatch[1] }
+      if (bvidPathMatch) return { bvid: bvidPathMatch[1] }
 
       const aidPathMatch = urlObj.pathname.match(/^\/video\/av(\d+)(?:\/|$)/i)
       if (aidPathMatch) {
         const aid = Number(aidPathMatch[1])
-        if (Number.isSafeInteger(aid) && aid > 0)
-          return { aid: String(aid) }
+        if (Number.isSafeInteger(aid) && aid > 0) return { aid: String(aid) }
       }
 
       return null
-    }
-    catch {
+    } catch {
       return null
     }
   }
 
   function getCommentParamsWithAid(element: Element, aid: number): string | null {
     const currentParams = element.getAttribute('data-params')
-    if (!currentParams)
-      return null
+    if (!currentParams) return null
 
     const params = currentParams.split(',')
-    if (params.length < 2 || !/^\d+$/.test(params[1].trim()))
-      return null
+    if (params.length < 2 || !/^\d+$/.test(params[1].trim())) return null
 
     params[1] = String(aid)
     return params.join(',')
@@ -1007,15 +1307,14 @@ else if (shouldInitializeContentScript) {
 
   function findVideoCommentsElement(): HTMLElement | null {
     const directComments = document.querySelector<HTMLElement>('bili-comments')
-    if (directComments)
-      return directComments
+    if (directComments) return directComments
 
     const roots = document.querySelectorAll<HTMLElement>(commentRootSelector)
     for (const root of Array.from(roots)) {
-      const comments = root.querySelector<HTMLElement>(':scope > bili-comments')
-        ?? root.querySelector<HTMLElement>('bili-comments')
-      if (comments)
-        return comments
+      const comments =
+        root.querySelector<HTMLElement>(':scope > bili-comments') ??
+        root.querySelector<HTMLElement>('bili-comments')
+      if (comments) return comments
     }
 
     return null
@@ -1029,35 +1328,43 @@ else if (shouldInitializeContentScript) {
     element.replaceWith(replacement)
   }
 
-  async function resolveCommentAid(identifier: VideoCommentIdentifier): Promise<number | undefined> {
-    if ('epid' in identifier)
-      return (await resolvePgcEpisodeVideoIds(Number(identifier.epid)))?.aid
+  async function resolveCommentAid(
+    identifier: VideoCommentIdentifier,
+  ): Promise<number | undefined> {
+    if ('cheeseEpid' in identifier) return Number(identifier.cheeseEpid)
+    if ('epid' in identifier) return (await resolvePgcEpisodeVideoIds(Number(identifier.epid)))?.aid
 
     const response = await api.video.getVideoInfo(identifier)
     return response?.code === 0 ? Number(response.data?.aid) : undefined
   }
 
-  async function reloadCommentsForWidescreenNavigation(targetNavigationKey: string, requestId: number, identifier: VideoCommentIdentifier) {
+  async function reloadCommentsForWidescreenNavigation(
+    targetNavigationKey: string,
+    requestId: number,
+    identifier: VideoCommentIdentifier,
+  ) {
     let aid: number | undefined
     try {
       aid = await resolveCommentAid(identifier)
-    }
-    catch {
+    } catch {
       return
     }
 
-    if (requestId !== widescreenCommentReloadRequestId
-      || getVideoNavigationKey(location.href) !== targetNavigationKey) {
+    if (
+      requestId !== widescreenCommentReloadRequestId ||
+      getVideoNavigationKey(location.href) !== targetNavigationKey
+    ) {
       return
     }
 
-    if (!aid || !Number.isSafeInteger(aid) || aid <= 0)
-      return
+    if (!aid || !Number.isSafeInteger(aid) || aid <= 0) return
 
     const deadline = Date.now() + widescreenCommentReloadRetryTimeout
     const retryUntilCommentReady = () => {
-      if (requestId !== widescreenCommentReloadRequestId
-        || getVideoNavigationKey(location.href) !== targetNavigationKey) {
+      if (
+        requestId !== widescreenCommentReloadRequestId ||
+        getVideoNavigationKey(location.href) !== targetNavigationKey
+      ) {
         return
       }
 
@@ -1067,8 +1374,7 @@ else if (shouldInitializeContentScript) {
         if (nextParams) {
           const currentParams = comments.getAttribute('data-params')
           const currentAid = Number(currentParams?.split(',')[1]?.trim())
-          if (Number.isSafeInteger(currentAid) && currentAid === aid)
-            return
+          if (Number.isSafeInteger(currentAid) && currentAid === aid) return
 
           replaceVideoCommentsElement(comments, nextParams)
           return
@@ -1084,27 +1390,24 @@ else if (shouldInitializeContentScript) {
 
   function prepareVideoNavigationBeforeRouteChange(event: Event) {
     const wasBewlyWidescreenActive = isBewlyWidescreenActive()
-    if (!wasBewlyWidescreenActive)
-      return
+    if (!wasBewlyWidescreenActive) return
 
     const targetUrl = getPushStateTargetUrl(event)
-    if (!targetUrl)
-      return
+    if (!targetUrl) return
 
     const currentNavigationKey = getVideoNavigationKey(location.href)
     const nextNavigationKey = getVideoNavigationKey(targetUrl)
-    if (!nextNavigationKey || nextNavigationKey === currentNavigationKey)
-      return
+    if (!nextNavigationKey || nextNavigationKey === currentNavigationKey) return
 
     clearPendingWidescreenReloadNavigation()
     pendingWidescreenReloadNavigationKey = nextNavigationKey
     const video = getVideoElement()
-    const remainingPlaybackTime = video && Number.isFinite(video.duration)
-      ? video.duration - video.currentTime
-      : Number.POSITIVE_INFINITY
-    autoContinuationNavigationKey = video?.ended || remainingPlaybackTime <= 1
-      ? nextNavigationKey
-      : undefined
+    const remainingPlaybackTime =
+      video && Number.isFinite(video.duration)
+        ? video.duration - video.currentTime
+        : Number.POSITIVE_INFINITY
+    autoContinuationNavigationKey =
+      video?.ended || remainingPlaybackTime <= 1 ? nextNavigationKey : undefined
     pendingWidescreenReloadTimer = setTimeout(() => {
       pendingWidescreenReloadNavigationKey = undefined
       pendingWidescreenReloadTimer = undefined
@@ -1114,8 +1417,7 @@ else if (shouldInitializeContentScript) {
     // 能按视频 ID 重载评论区的切集保留宽屏，由 checkForUrlChanges 原地刷新侧栏
     // 和评论，避免先露出原网页再重建。其余导航（如番剧 ss 地址）仍先退出宽屏，
     // URL 变化后整页刷新。
-    if (!getVideoCommentIdentifier(targetUrl))
-      exitBewlyWidescreen()
+    if (!getVideoCommentIdentifier(targetUrl)) exitBewlyWidescreen()
   }
 
   function checkForUrlChanges() {
@@ -1128,18 +1430,19 @@ else if (shouldInitializeContentScript) {
       lastUrl = location.href
       lastVideoNavigationKey = currentVideoNavigationKey
       recordVideoVisitFromUrl(lastUrl)
-      applyBewlyDesignClasses()
+      if (isSupportedPages(lastUrl) || isSupportedIframePages(lastUrl)) applyBewlyDesignClasses()
 
-      if (!isVideoOrBangumiPage()) {
+      if (!isPlayerModePage()) {
         resetPlayerModeReadinessForNavigation()
         clearPendingWidescreenReloadNavigation()
         exitBewlyWidescreen()
         resetVerticalVideoZoom()
+        resetNativeFavoriteButtonSync()
         autoContinuationNavigationKey = undefined
         lastAppliedPlayerModeNavigationKey = undefined
       }
 
-      if (isVideoOrBangumiPage()) {
+      if (isPlayerModePage()) {
         if (!isMeaningfulVideoNavigation) {
           clearPendingWidescreenReloadNavigation()
           autoContinuationNavigationKey = undefined
@@ -1152,13 +1455,15 @@ else if (shouldInitializeContentScript) {
           autoContinuationNavigationKey = undefined
 
         // 抽屉父文档只同步视频 URL，实际宽屏和评论更新由 iframe 负责。
-        const willApplyBewlyWidescreen = settings.value.enablePlayerEnhancements
-          && !document.documentElement.classList.contains(BEWLY_IFRAME_DRAWER_HOST_CLASS)
-          && resolveNavigationPlayerMode() === 'bewlyWidescreen'
-          && !isFestivalPage()
-        const shouldReloadWidescreenNavigation = pendingWidescreenReloadNavigationKey === currentVideoNavigationKey
-          || isBewlyWidescreenActive()
-          || willApplyBewlyWidescreen
+        const willApplyBewlyWidescreen =
+          settings.value.enablePlayerEnhancements &&
+          !document.documentElement.classList.contains(BEWLY_IFRAME_DRAWER_HOST_CLASS) &&
+          resolveNavigationPlayerMode() === 'bewlyWidescreen' &&
+          !isFestivalPage()
+        const shouldReloadWidescreenNavigation =
+          pendingWidescreenReloadNavigationKey === currentVideoNavigationKey ||
+          isBewlyWidescreenActive() ||
+          willApplyBewlyWidescreen
         const videoCommentIdentifier = shouldReloadWidescreenNavigation
           ? getVideoCommentIdentifier()
           : null
@@ -1174,9 +1479,9 @@ else if (shouldInitializeContentScript) {
 
         // 已在宽屏中时保留布局原地刷新；随后的 applyDefaultPlayerMode 会把宽屏
         // 视为当前导航已完成的播放器模式，只重新应用伴随设置。
-        if (!videoCommentIdentifier || !refreshBewlyWidescreenForNavigation())
-          exitBewlyWidescreen()
+        if (!videoCommentIdentifier || !refreshBewlyWidescreenForNavigation()) exitBewlyWidescreen()
         resetVerticalVideoZoom()
+        resetNativeFavoriteButtonSync()
         resetPlayerModeReadinessForNavigation()
         document.querySelector('.bewly-watch-later-btn')?.remove()
         watchLaterButtonAdded = false // URL变化时重置稍后再看按钮标志
@@ -1188,9 +1493,13 @@ else if (shouldInitializeContentScript) {
 
         applyDefaultPlayerMode()
         if (videoCommentIdentifier)
-          void reloadCommentsForWidescreenNavigation(currentVideoNavigationKey, navigationRequestId, videoCommentIdentifier)
+          void reloadCommentsForWidescreenNavigation(
+            currentVideoNavigationKey,
+            navigationRequestId,
+            videoCommentIdentifier,
+          )
         // 如果是视频页面内部跳转，延迟执行滚动
-        if (isVideoOrBangumiPage() && settings.value.enablePlayerEnhancements) {
+        if (isPlayerModePage() && settings.value.enablePlayerEnhancements) {
           handleVideoPageNavigation()
         }
       }
@@ -1198,8 +1507,7 @@ else if (shouldInitializeContentScript) {
   }
 
   function scheduleUrlChangeCheck() {
-    if (urlChangeCheckQueued)
-      return
+    if (urlChangeCheckQueued) return
 
     urlChangeCheckQueued = true
     // inject/index.ts 在原生 history 方法执行前派发事件；微任务会在 URL
@@ -1219,27 +1527,35 @@ else if (shouldInitializeContentScript) {
   window.addEventListener('popstate', scheduleUrlChangeCheck, true)
   window.addEventListener('hashchange', scheduleUrlChangeCheck, true)
   window.addEventListener('pageshow', scheduleUrlChangeCheck, true)
-  document.addEventListener('ended', (event) => {
-    if (event.target !== getVideoElement())
-      return
-    lastVideoEndedAt = Date.now()
-    // 默认模式还在等头像/顶栏时视频可能已经结束。立刻走守卫，撤掉宽屏 loading。
-    if (isPlayerShowingEndingRecommendation())
-      applyDefaultPlayerMode()
-  }, true)
+  document.addEventListener(
+    'ended',
+    (event) => {
+      if (event.target !== getVideoElement()) return
+      lastVideoEndedAt = Date.now()
+      // 默认模式还在等头像/顶栏时视频可能已经结束。立刻走守卫，撤掉宽屏 loading。
+      if (isPlayerShowingEndingRecommendation()) applyDefaultPlayerMode()
+    },
+    true,
+  )
 
   // 结束面板分支只暂停默认模式应用。复用 video 或换新节点加载下一集后，
   // 让原生事件处理完成，再检查当前媒体，避免旧 ended 状态锁死新导航。
   for (const eventName of ['loadedmetadata', 'loadeddata', 'playing']) {
-    document.addEventListener(eventName, (event) => {
-      if (event.target === getVideoElement()
-        && isVideoOrBangumiPage()
-        && lastAppliedPlayerModeNavigationKey !== getVideoNavigationKey(location.href)) {
-        // 已超过轮询预算的页面仍能由真正的媒体就绪事件恢复。
-        clearPlayerModeRetry()
-        applyDefaultPlayerMode()
-      }
-    }, true)
+    document.addEventListener(
+      eventName,
+      (event) => {
+        if (
+          event.target === getVideoElement() &&
+          isPlayerModePage() &&
+          lastAppliedPlayerModeNavigationKey !== getVideoNavigationKey(location.href)
+        ) {
+          // 已超过轮询预算的页面仍能由真正的媒体就绪事件恢复。
+          clearPlayerModeRetry()
+          applyDefaultPlayerMode()
+        }
+      },
+      true,
+    )
   }
 
   // 添加页面加载监听
@@ -1247,7 +1563,7 @@ else if (shouldInitializeContentScript) {
     // DOMContentLoaded 后已经开始观察原生顶栏；完整加载时沿用这段观察时间，
     // 避免把安全稳定期清零后再无条件多等一轮。
     clearPlayerModeRetry()
-    if (isVideoOrBangumiPage()) {
+    if (isPlayerModePage()) {
       applyDefaultPlayerMode()
     }
 
@@ -1257,31 +1573,37 @@ else if (shouldInitializeContentScript) {
   })
 
   // B 站原生视频卡片会在多个页面复用，统一监听稍后再看操作并同步顶栏状态。
-  const nativeWatchLaterListSelector = '.watch-later-list, .watchlater-list, [class*="watch-later-list"], [class*="watchlater-list"], bili-watch-later-list'
-  const nativeWatchLaterItemSelector = '.av-item, [class*="watch-later-item"], [class*="watchlater-item"], [class*="av-item"], bili-watch-later-item'
-  const nativeWatchLaterDeleteControlSelector = '.del, .delete, .d-btn, [class*="delete"], [class*="remove"], [aria-label*="删除"], [aria-label*="移除"], [title*="删除"], [title*="移除"], [data-action*="delete"]'
+  const nativeWatchLaterButtonSelector =
+    '.bili-watch-later, .bili-watch-later--wrap, .bili-watch-later__icon'
+  const nativeVideoCardInteractiveControlSelector = `${nativeWatchLaterButtonSelector}, [class*="bili-watch-later"], button`
+  const nativeWatchLaterListSelector =
+    '.watch-later-list, .watchlater-list, [class*="watch-later-list"], [class*="watchlater-list"], bili-watch-later-list'
+  const nativeWatchLaterItemSelector =
+    '.av-item, [class*="watch-later-item"], [class*="watchlater-item"], [class*="av-item"], bili-watch-later-item'
+  const nativeWatchLaterDeleteControlSelector =
+    '.del, .delete, .d-btn, [class*="delete"], [class*="remove"], [aria-label*="删除"], [aria-label*="移除"], [title*="删除"], [title*="移除"], [data-action*="delete"]'
   let nativeWatchLaterSyncTimer: ReturnType<typeof setTimeout> | undefined
   let nativeWatchLaterLastSyncAt = 0
 
   function scheduleNativeWatchLaterStateSync(force = false) {
     if (nativeWatchLaterSyncTimer) {
-      if (!force)
-        return
+      if (!force) return
       clearTimeout(nativeWatchLaterSyncTimer)
       nativeWatchLaterSyncTimer = undefined
     }
 
-    if (!force && Date.now() - nativeWatchLaterLastSyncAt < 2500)
-      return
+    if (!force && Date.now() - nativeWatchLaterLastSyncAt < 2500) return
 
     nativeWatchLaterSyncTimer = setTimeout(() => {
       nativeWatchLaterSyncTimer = undefined
       nativeWatchLaterLastSyncAt = Date.now()
 
       const refresh = () => {
-        void useTopBarStore().syncWatchLaterState(true).catch((error) => {
-          console.error('刷新顶栏稍后再看状态失败:', error)
-        })
+        void useTopBarStore()
+          .syncWatchLaterState(true)
+          .catch((error) => {
+            console.error('刷新顶栏稍后再看状态失败:', error)
+          })
       }
 
       // 原生列表的删除请求和 DOM 更新不是同一个时序，补一次最终状态。
@@ -1293,49 +1615,58 @@ else if (shouldInitializeContentScript) {
   function isNativeWatchLaterDeleteControl(element: Element, eventPath: EventTarget[]) {
     const control = element.closest(nativeWatchLaterDeleteControlSelector)
     const label = `${element.getAttribute('aria-label') ?? ''} ${element.getAttribute('title') ?? ''}`
-    if (!control && !/删除|移除/u.test(label))
-      return false
+    if (!control && !/删除|移除/u.test(label)) return false
 
-    if (control?.closest(nativeWatchLaterListSelector) || element.closest(nativeWatchLaterListSelector))
+    if (
+      control?.closest(nativeWatchLaterListSelector) ||
+      element.closest(nativeWatchLaterListSelector)
+    )
       return true
 
     // 自定义元素的删除按钮可能位于 B 站 shadow root 内，无法用 closest() 找到宿主；
     // 页面本身是稍后再看列表时可放宽判断，但排除 Bewly 自己的 shadow root。
-    return !eventPath.some(target => target instanceof Element && target.id === 'bewly')
+    return !eventPath.some((target) => target instanceof Element && target.id === 'bewly')
   }
 
   function isNativeWatchLaterListMutation(mutation: MutationRecord) {
-    const target = mutation.target instanceof Element
-      ? mutation.target
-      : mutation.target.parentElement
-    if (!target?.closest(nativeWatchLaterListSelector))
-      return false
+    const target =
+      mutation.target instanceof Element ? mutation.target : mutation.target.parentElement
+    if (!target?.closest(nativeWatchLaterListSelector)) return false
 
-    return [...Array.from(mutation.addedNodes), ...Array.from(mutation.removedNodes)].some((node) => {
-      const element = node instanceof Element ? node : node.parentElement
-      return !!element?.matches(nativeWatchLaterItemSelector)
-        || !!element?.querySelector(nativeWatchLaterItemSelector)
-    })
+    return [...Array.from(mutation.addedNodes), ...Array.from(mutation.removedNodes)].some(
+      (node) => {
+        const element = node instanceof Element ? node : node.parentElement
+        return (
+          !!element?.matches(nativeWatchLaterItemSelector) ||
+          !!element?.querySelector(nativeWatchLaterItemSelector)
+        )
+      },
+    )
   }
 
   function setupNativeWatchLaterStateSync() {
-    document.addEventListener('click', (event) => {
-      const eventPath = event.composedPath()
-      const watchLaterButton = eventPath.find(
-        (target): target is Element => target instanceof Element
-          && target.matches('.bili-watch-later, .bili-watch-later--wrap, .bili-watch-later__icon'),
-      )
-      const isWatchLaterDelete = isWatchLaterListPage(location.href)
-        && eventPath.some(target => target instanceof Element
-          && isNativeWatchLaterDeleteControl(target, eventPath))
+    document.addEventListener(
+      'click',
+      (event) => {
+        const eventPath = event.composedPath()
+        const watchLaterButton = eventPath.find(
+          (target): target is Element =>
+            target instanceof Element && target.matches(nativeWatchLaterButtonSelector),
+        )
+        const isWatchLaterDelete =
+          isWatchLaterListPage(location.href) &&
+          eventPath.some(
+            (target) =>
+              target instanceof Element && isNativeWatchLaterDeleteControl(target, eventPath),
+          )
 
-      if (watchLaterButton || isWatchLaterDelete)
-        scheduleNativeWatchLaterStateSync(true)
-    }, true)
+        if (watchLaterButton || isWatchLaterDelete) scheduleNativeWatchLaterStateSync(true)
+      },
+      true,
+    )
 
     const observer = new MutationObserver((mutations) => {
-      if (!isWatchLaterListPage(location.href)
-        || !mutations.some(isNativeWatchLaterListMutation)) {
+      if (!isWatchLaterListPage(location.href) || !mutations.some(isNativeWatchLaterListMutation)) {
         return
       }
 
@@ -1347,17 +1678,16 @@ else if (shouldInitializeContentScript) {
     let observingNativeWatchLaterList = false
     const syncNativeWatchLaterListObserver = () => {
       const shouldObserve = !!document.documentElement && isWatchLaterListPage(location.href)
-      if (shouldObserve === observingNativeWatchLaterList)
-        return
+      if (shouldObserve === observingNativeWatchLaterList) return
 
       observingNativeWatchLaterList = shouldObserve
       if (shouldObserve)
         observer.observe(document.documentElement, { childList: true, subtree: true })
-      else
-        observer.disconnect()
+      else observer.disconnect()
     }
     // inject/index.ts dispatches history events before the URL changes.
-    const scheduleNativeWatchLaterListObserverSync = () => queueMicrotask(syncNativeWatchLaterListObserver)
+    const scheduleNativeWatchLaterListObserverSync = () =>
+      queueMicrotask(syncNativeWatchLaterListObserver)
 
     syncNativeWatchLaterListObserver()
     if (!document.documentElement)
@@ -1371,36 +1701,56 @@ else if (shouldInitializeContentScript) {
 
   // 添加搜索页 bili-video-card 链接点击事件处理
   function setupBiliVideoCardLinkClickHandler() {
-    document.addEventListener('click', (event) => {
-      // 打开方式属于 Bewly 页面的设置，关闭后设置项已隐藏，交还给原生搜索页处理。
-      if (settings.value.useOriginalBilibiliHomepage)
-        return
+    document.addEventListener(
+      'click',
+      (event) => {
+        // 打开方式属于 Bewly 页面的设置，关闭后设置项已隐藏，交还给原生搜索页处理。
+        if (settings.value.useOriginalBilibiliHomepage) return
+        // 原生搜索页视频卡片 <a> 本身在新标签页打开，仅后台打开模式需要捕获接管。
+        if (settings.value.videoCardLinkOpenMode !== 'background') return
+        if (
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.altKey ||
+          event.shiftKey
+        )
+          return
 
-      const target = event.target as HTMLElement
+        const eventPath = event.composedPath()
+        const targetElement =
+          event.target instanceof Element
+            ? event.target
+            : eventPath.find((node): node is Element => node instanceof Element)
+        if (!targetElement) return
 
-      const linkElement = target.closest('.bili-video-card a, .bili-video-card__wrap a')
+        // 稍后再看按钮等控件位于封面 <a> 内部，捕获阶段必须放行给 B 站原生事件处理（#1531）。
+        const isInteractiveControl =
+          eventPath.some(
+            (node) =>
+              node instanceof Element && node.matches(nativeVideoCardInteractiveControlSelector),
+          ) || Boolean(targetElement.closest(nativeVideoCardInteractiveControlSelector))
+        if (isInteractiveControl) return
 
-      if (linkElement instanceof HTMLAnchorElement) {
-        event.preventDefault()
+        const linkElement =
+          eventPath.find(
+            (node): node is HTMLAnchorElement =>
+              node instanceof HTMLAnchorElement &&
+              node.matches('.bili-video-card a[href], .bili-video-card__wrap a[href]'),
+          ) ?? targetElement.closest('.bili-video-card a[href], .bili-video-card__wrap a[href]')
 
-        const href = linkElement.href
-        const videoCardLinkOpenMode = settings.value.videoCardLinkOpenMode
-
-        if (videoCardLinkOpenMode === 'background') {
-        // 后台打开标签页
-          openLinkInBackground(href)
+        if (linkElement instanceof HTMLAnchorElement && linkElement.href) {
+          event.preventDefault()
+          // 后台打开标签页
+          openLinkInBackground(linkElement.href)
         }
-        else {
-        // 默认新标签页打开
-          window.open(href, '_blank')
-        }
-      }
-    }, true)
+      },
+      true,
+    )
   }
   function restoreDefaultPlayerModeAfterPageResume() {
-    if (document.visibilityState !== 'visible'
-      || !isVideoOrBangumiPage()
-      || playerModeResumeQueued) {
+    if (document.visibilityState !== 'visible' || !isPlayerModePage() || playerModeResumeQueued) {
       return
     }
 
@@ -1410,15 +1760,16 @@ else if (shouldInitializeContentScript) {
     // 仅 query 变化，恢复检查都会在同步完成后继续，不会漏掉后台新标签页。
     queueMicrotask(() => {
       playerModeResumeQueued = false
-      if (document.visibilityState !== 'visible'
-        || !isVideoOrBangumiPage()
-        || lastUrl !== location.href) {
+      if (
+        document.visibilityState !== 'visible' ||
+        !isPlayerModePage() ||
+        lastUrl !== location.href
+      ) {
         return
       }
 
       const currentNavigationKey = getVideoNavigationKey(location.href)
-      if (lastAppliedPlayerModeNavigationKey === currentNavigationKey
-        || playerModeRetryTimer) {
+      if (lastAppliedPlayerModeNavigationKey === currentNavigationKey || playerModeRetryTimer) {
         return
       }
 
@@ -1431,8 +1782,7 @@ else if (shouldInitializeContentScript) {
     if (document.visibilityState === 'visible') {
       flushNativeVideoHeaderTasks()
       restoreDefaultPlayerModeAfterPageResume()
-    }
-    else {
+    } else {
       pausePlayerInitialization()
     }
   })
@@ -1448,7 +1798,8 @@ else if (shouldInitializeContentScript) {
     // 所有页面都先完成设置读取，避免启动期 watcher 基于默认值生成陈旧写入。
     await settingsReady
 
-    const changeHomePage = !isInIframe() && !settings.value.useOriginalBilibiliHomepage && isHomePage()
+    const changeHomePage =
+      !isInIframe() && !settings.value.useOriginalBilibiliHomepage && isHomePage()
     document.documentElement.classList.toggle('bewly-custom-homepage', changeHomePage)
 
     // 启用自定义首页时隐藏 B 站原始首页。
@@ -1467,12 +1818,27 @@ else if (shouldInitializeContentScript) {
       // 原版顶栏需要用时再 portal 到 body（见 ensureOriginalBilibiliTopBarAppended），
       // 避免「半隐藏的 B 站首页 Vue 树」与自定义首页双开抢资源。
       injectCSS(`
-      /* 自定义首页始终以当前可视视口为尺寸基准，避免原站最小宽度撑大文档。 */
-      html.bewly-custom-homepage,
+      /* 自定义首页使用浏览器原生文档滚动，避免固定视口容器与双滚动桥带来的每帧同步开销。 */
+      html.bewly-custom-homepage {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        overflow-x: clip !important;
+        overflow-y: auto !important;
+        scrollbar-gutter: stable;
+      }
+      html.bewly-custom-homepage.bewly-scroll-locked {
+        overflow-y: hidden !important;
+      }
+      html.bewly-custom-homepage.bewly-repainted-scrollbar {
+        scrollbar-width: none !important;
+        scrollbar-gutter: auto !important;
+      }
       html.bewly-custom-homepage > body {
         width: 100% !important;
         min-width: 0 !important;
         max-width: 100% !important;
+        min-height: 100dvh;
         /* hidden 会让纵向 visible 计算为 auto；body 仅剩顶栏高度时会裁掉所有 Pop。 */
         overflow-x: clip !important;
         overflow-y: visible !important;
@@ -1488,10 +1854,13 @@ else if (shouldInitializeContentScript) {
         position: absolute !important;
         left: -9999px !important;
       }
-      /* 顶栏 portal 到 body 后的定位；显隐由 .remove-top-bar 控制 */
+      /* 顶栏 portal 到 body 后固定在顶部且不占文档流高度，避免把自定义首页正文整体下推；显隐由 .remove-top-bar 控制 */
       html.bewly-custom-homepage > body > .bili-header {
-        position: relative !important;
+        position: fixed !important;
+        top: 0 !important;
         left: 0 !important;
+        width: 100% !important;
+        height: 0 !important;
         pointer-events: auto !important;
       }
     `)
@@ -1500,12 +1869,18 @@ else if (shouldInitializeContentScript) {
       cleanupBilibiliScripts()
 
       // 只有「顶栏可见性 + 原版顶栏」同时开启时才 portal 原生顶栏。
-      if (shouldShowOriginalBilibiliTopBar(settings.value.enableTopBarModule, settings.value.enableTopBar, settings.value.useOriginalBilibiliTopBar)) {
+      if (
+        shouldShowOriginalBilibiliTopBar(
+          settings.value.enableTopBarModule,
+          settings.value.enableTopBar,
+          settings.value.useOriginalBilibiliTopBar,
+        )
+      ) {
         ensureOriginalBilibiliTopBarAppended(document)
       }
 
       // 如果要使用方案1（删除DOM），取消注释以下代码并注释掉上面的 CSS 方案：
-    /*
+      /*
     // 清理 B 站脚本资源，避免内存泄漏和性能问题
     cleanupBilibiliScripts()
 
@@ -1526,9 +1901,11 @@ else if (shouldInitializeContentScript) {
     */
     }
 
+    // 确保首屏语言包就绪后再挂载 UI 与轻 DOM 增强，避免首次渲染闪现未翻译键名。
+    await localeReady
+
     // 首屏 UI 不等待空闲回调，否则繁忙页面会长时间保留原站外观。
-    if (isSupportedPages() || isSupportedIframePages())
-      injectApp()
+    if (isSupportedPages() || isSupportedIframePages()) injectApp()
 
     contentScriptGlobal.__BEWLYCAT_PAGE_LOADING__?.dispose()
 
@@ -1540,14 +1917,48 @@ else if (shouldInitializeContentScript) {
       initVideoScreenshotControl()
       initVideoPipButtonControl()
       initLocalLoudnessControl()
-      initAmbilightControl()
+      let ambilightControlLoaded = false
+      const maybeLoadAmbilightControl = () => {
+        if (ambilightControlLoaded || !settings.value.ambilightEnabled) return
+        // 环境光仅在视频/番剧播放页生效，避免在首页、搜索页、动态页等非播放页下载与执行 80KB+ 分块。
+        if (!isVideoPlaybackPage() && !isVideoOrBangumiPage()) return
+        ambilightControlLoaded = true
+        void import('./ambilightControl')
+          .then(({ initAmbilightControl }) => initAmbilightControl())
+          .catch((error) => {
+            ambilightControlLoaded = false
+            console.error('[BewlyCat] 加载环境光模块失败:', error)
+          })
+      }
+      maybeLoadAmbilightControl()
+      if (!ambilightControlLoaded) {
+        const stopAmbilightWatch = watch(
+          () => settings.value.ambilightEnabled,
+          (enabled) => {
+            if (!enabled) return
+            maybeLoadAmbilightControl()
+            if (ambilightControlLoaded) stopAmbilightWatch()
+          },
+        )
+        const onAmbilightRouteChange = () => {
+          queueMicrotask(() => {
+            maybeLoadAmbilightControl()
+            if (ambilightControlLoaded) {
+              stopAmbilightWatch()
+              window.removeEventListener('pushstate', onAmbilightRouteChange)
+              window.removeEventListener('popstate', onAmbilightRouteChange)
+            }
+          })
+        }
+        window.addEventListener('pushstate', onAmbilightRouteChange)
+        window.addEventListener('popstate', onAmbilightRouteChange)
+      }
       runWhenNativeVideoHeaderStable(initBewlyWidescreenControl)
       initTouchPlayerGestures()
       initFullscreenWheelVolume()
       initKeyboardVolumeStep()
     }
-    if (isVideoPlaybackPage() || isVideoOrBangumiPage())
-      setupShortcutHandlers()
+    if (isVideoPlaybackPage() || isVideoOrBangumiPage()) setupShortcutHandlers()
 
     // Initialize Favorite Dialog Enhancement (for video pages)
     if (isVideoOrBangumiPage()) {
@@ -1566,8 +1977,7 @@ else if (shouldInitializeContentScript) {
   }
   if (document.readyState !== 'loading') {
     initializePage()
-  }
-  else {
+  } else {
     document.addEventListener('DOMContentLoaded', initializePage, { once: true })
   }
 
@@ -1583,8 +1993,7 @@ else if (shouldInitializeContentScript) {
     const container = document.createElement('div') as BewlyHostElement
     container.id = 'bewly'
     container.setAttribute('data-version', version)
-    if (CONTENT_SCRIPT_COMMIT)
-      container.dataset.commit = CONTENT_SCRIPT_COMMIT
+    if (CONTENT_SCRIPT_COMMIT) container.dataset.commit = CONTENT_SCRIPT_COMMIT
 
     // 立即设置Shadow DOM容器的基准颜色，确保Vue组件能够访问到正确的CSS变量
     if (settings.value.darkModeBaseColor) {
@@ -1592,21 +2001,21 @@ else if (shouldInitializeContentScript) {
     }
 
     const root = document.createElement('div')
-    const useViewportLayout = !isInIframe() && !settings.value.useOriginalBilibiliHomepage && isHomePage()
+    const useViewportLayout =
+      !isInIframe() && !settings.value.useOriginalBilibiliHomepage && isHomePage()
 
     if (useViewportLayout) {
+      container.classList.add('bewly-viewport-host')
       Object.assign(container.style, {
-        position: 'fixed',
-        inset: '0',
-        width: 'auto',
+        position: 'relative',
+        width: '100%',
         minWidth: '0',
         maxWidth: 'none',
-        height: '100dvh',
-        overflow: 'hidden',
+        minHeight: '100dvh',
       })
       Object.assign(root.style, {
         width: '100%',
-        height: '100%',
+        minHeight: '100dvh',
         minWidth: '0',
       })
     }
@@ -1617,20 +2026,23 @@ else if (shouldInitializeContentScript) {
     const resetStyleEl = document.createElement('style')
     resetStyleEl.textContent = `${RESET_BEWLY_CSS}`
     shadowDOM.appendChild(resetStyleEl)
-    if ((shadowDOM as Node) !== container) {
-      const styleEl = document.createElement('style')
-      styleEl.setAttribute('data-bewly-bundled-styles', '')
-      styleEl.textContent = bundledShadowStyleText
-      shadowDOM.appendChild(styleEl)
-    }
+    const disposeShadowStyles =
+      (shadowDOM as Node) !== container ? mountShadowStyles(shadowDOM as ShadowRoot) : undefined
     shadowDOM.appendChild(root)
 
     // startShadowDOMStyleInjection()
 
-    // inject svg icons
+    // inject svg icons asynchronously so the sprite sheet stays out of the entry chunk
     const svgDiv = document.createElement('div')
-    svgDiv.innerHTML = SVG_ICONS
     shadowDOM.appendChild(svgDiv)
+    void loadSvgIcons()
+      .then((svgIcons) => {
+        if (svgDiv.isConnected && !shadowDOM.querySelector('#channel-ai'))
+          svgDiv.innerHTML = svgIcons
+      })
+      .catch((error) => {
+        console.error('[BewlyCat] 加载 SVG 图标集失败:', error)
+      })
 
     document.body.appendChild(container)
 
@@ -1641,9 +2053,9 @@ else if (shouldInitializeContentScript) {
 
     let appDisposed = false
     container.__bewlyCatDisposeApp__ = () => {
-      if (appDisposed)
-        return
+      if (appDisposed) return
       appDisposed = true
+      disposeShadowStyles?.()
       app.unmount()
       delete container.__bewlyCatDisposeApp__
     }
@@ -1652,17 +2064,18 @@ else if (shouldInitializeContentScript) {
   // 发送设置更新到网页环境
   function sendSettingsToPage(value: unknown) {
     const pageSettings = createPageSettingsPayload(value)
-    if (!pageSettings)
-      return
+    if (!pageSettings) return
 
     // 页面脚本下次在 document_start 据此决定是否安装 UA / 弹幕实验钩子。
-    if (isBilibiliWwwUrl(location.href))
-      writePageBootSnapshot(pageSettings)
+    if (isBilibiliWwwUrl(location.href)) writePageBootSnapshot(pageSettings)
 
-    window.postMessage({
-      type: 'BEWLY_SETTINGS_UPDATE',
-      data: pageSettings,
-    }, window.location.origin)
+    window.postMessage(
+      {
+        type: 'BEWLY_SETTINGS_UPDATE',
+        data: pageSettings,
+      },
+      window.location.origin,
+    )
   }
 
   void settingsReady.then(() => {
@@ -1685,12 +2098,13 @@ else if (shouldInitializeContentScript) {
           () => settings.value.customPlayOrderOverrides.watchLater,
           () => settings.value.customPlayOrderOverrides.playlist,
         ],
-        ([enabled, activationMode, minVideos, ...orderSettings], [previousEnabled, previousActivationMode, previousMinVideos, ...previousOrderSettings]) => {
+        (
+          [enabled, activationMode, minVideos, ...orderSettings],
+          [previousEnabled, previousActivationMode, previousMinVideos, ...previousOrderSettings],
+        ) => {
           if (enabled !== previousEnabled && isCustomPlayPage()) {
-            if (enabled)
-              applyEndPlaybackBehavior()
-            else
-              destroyRandomPlay()
+            if (enabled) applyEndPlaybackBehavior()
+            else destroyRandomPlay()
           }
 
           if (orderSettings.some((value, index) => value !== previousOrderSettings[index])) {
@@ -1698,10 +2112,7 @@ else if (shouldInitializeContentScript) {
             applyRandomPlayActivationSettings()
           }
 
-          if (
-            activationMode !== previousActivationMode
-            || minVideos !== previousMinVideos
-          ) {
+          if (activationMode !== previousActivationMode || minVideos !== previousMinVideos) {
             applyRandomPlayActivationSettings()
           }
         },
@@ -1717,25 +2128,23 @@ else if (shouldInitializeContentScript) {
       () => settings.value.enablePlayerEnhancements,
     ],
     ([enabled, playerEnhancementsEnabled]) => {
-      if (enabled && playerEnhancementsEnabled && isVideoOrBangumiPage())
-        initVerticalVideoZoom()
-      else
-        resetVerticalVideoZoom()
+      if (enabled && playerEnhancementsEnabled && isVideoOrBangumiPage()) initVerticalVideoZoom()
+      else resetVerticalVideoZoom()
     },
   )
 
   watch(
     () => settings.value.language,
-    () => syncRandomPlayUI(),
-  )
-
-  watch(
-    [() => settings.value.keyboard, () => settings.value.enablePlayerEnhancements],
-    () => {
-      if (isVideoPlaybackPage() || isVideoOrBangumiPage())
-        setupShortcutHandlers()
+    (nextLanguage) => {
+      void setActiveLocale(nextLanguage).then(() => {
+        syncRandomPlayUI()
+      })
     },
   )
+
+  watch([() => settings.value.keyboard, () => settings.value.enablePlayerEnhancements], () => {
+    if (isVideoPlaybackPage() || isVideoOrBangumiPage()) setupShortcutHandlers()
+  })
 
   // 只追踪网页脚本实际使用的字段，避免无关设置更新触发通信及评论重新处理。
   watch(() => createPageSettingsPayload(settings.value), sendSettingsToPage)
@@ -1751,8 +2160,7 @@ else if (shouldInitializeContentScript) {
       () => settings.value.autoPlayPlaylist,
     ],
     () => {
-      if (!isCustomPlayPage())
-        return
+      if (!isCustomPlayPage()) return
 
       cancelNativeVideoHeaderTask(applyEndPlaybackBehavior)
       clearTimeout(playbackSettingsTimer)
@@ -1763,34 +2171,35 @@ else if (shouldInitializeContentScript) {
     },
   )
 
-  watch(() => settings.value.externalWatchLaterButton, (enabled) => {
-    if (!isVideoPage())
-      return
+  watch(
+    () => settings.value.externalWatchLaterButton,
+    (enabled) => {
+      if (!isVideoPage()) return
 
-    watchLaterButtonAdded = false
-    if (enabled) {
-      scheduleAddWatchLaterButton()
-    }
-    else {
-      // 移除稍后再看按钮，并取消尚未完成的挂载等待。
-      import('~/utils/watchLaterButton')
-        .then(({ removeWatchLaterButton }) => removeWatchLaterButton())
-        .catch(err => console.error('移除稍后再看按钮失败:', err))
-    }
-  })
+      watchLaterButtonAdded = false
+      if (enabled) {
+        scheduleAddWatchLaterButton()
+      } else {
+        // 移除稍后再看按钮，并取消尚未完成的挂载等待。
+        try {
+          removeWatchLaterButton()
+        } catch (err) {
+          console.error('移除稍后再看按钮失败:', err)
+        }
+      }
+    },
+  )
 
   // 监听来自网页环境的请求
   window.addEventListener('message', (event) => {
-    if (event.source !== window)
-      return
+    if (event.source !== window) return
 
-    if (!event.data || typeof event.data !== 'object' || Array.isArray(event.data))
-      return
+    if (!event.data || typeof event.data !== 'object' || Array.isArray(event.data)) return
 
     const { type } = event.data
 
     if (type === 'BEWLY_REQUEST_SETTINGS') {
-    // 发送当前设置到网页环境
+      // 发送当前设置到网页环境
       void settingsReady.then(() => {
         sendSettingsToPage(settings.value)
       })
@@ -1802,110 +2211,134 @@ else if (shouldInitializeContentScript) {
   reportScrollbarGutterToParent()
 
   // 监听来自父页面的黑暗模式切换消息（用于iframe跨域场景）
-  window.addEventListener('message', (event) => {
-    if (event.source !== window.parent)
-      return
+  window.addEventListener(
+    'message',
+    (event) => {
+      if (event.source !== window.parent) return
 
-    if (!event.data || typeof event.data !== 'object' || Array.isArray(event.data))
-      return
+      if (!event.data || typeof event.data !== 'object' || Array.isArray(event.data)) return
 
-    const { type, isDark, darkModeBaseColor, useOriginalBilibiliTopBar, enableTopBar, enableTopBarModule } = event.data
+      const {
+        type,
+        isDark,
+        darkModeBaseColor,
+        useOriginalBilibiliTopBar,
+        enableTopBar,
+        enableTopBarModule,
+      } = event.data
 
-    if (type === IFRAME_DARK_MODE_CHANGE) {
-      // Check if we should apply selective dark mode (plugin UI only) on festival pages
-      const isSelectiveDark = isFestivalPage()
+      if (type === IFRAME_DARK_MODE_CHANGE) {
+        // 视频播放页开启独立主题时，优先遵循视频页自身设置，不被父窗口覆盖。
+        if (hasVideoPageThemeOverride()) return
 
-      if (isDark) {
-      // Always apply to plugin container if it exists
-        const bewlyElement = document.querySelector('#bewly')
-        if (bewlyElement) {
-          bewlyElement.classList.add('dark')
+        // Check if we should apply selective dark mode (plugin UI only) on festival pages
+        const isSelectiveDark = isFestivalPage()
+
+        if (isDark) {
+          // Always apply to plugin container if it exists
+          const bewlyElement = document.querySelector('#bewly')
+          if (bewlyElement) {
+            bewlyElement.classList.add('dark')
+          }
+
+          // Only apply global styles if not on festival pages
+          if (!isSelectiveDark) {
+            document.documentElement.classList.add('dark')
+            document.body?.classList.add('dark')
+          }
+
+          // 如果提供了深色模式基准颜色，则应用它
+          if (darkModeBaseColor) {
+            document.documentElement.style.setProperty('--bew-dark-base-color', darkModeBaseColor)
+          }
+        } else {
+          const bewlyElement = document.querySelector('#bewly')
+          if (bewlyElement) {
+            bewlyElement.classList.remove('dark')
+          }
+
+          // Only remove global classes if not in selective mode
+          if (!isSelectiveDark) {
+            document.documentElement.classList.remove('dark')
+            document.body?.classList.remove('dark')
+          }
         }
+      } else if (type === IFRAME_TOP_BAR_CHANGE) {
+        if (typeof useOriginalBilibiliTopBar !== 'boolean') return
 
-        // Only apply global styles if not on festival pages
-        if (!isSelectiveDark) {
-          document.documentElement.classList.add('dark')
-          document.body?.classList.add('dark')
-        }
+        // 模块关闭时顶栏完全交还给页面。
+        const moduleEnabled = enableTopBarModule !== false
+        const showOriginal =
+          moduleEnabled &&
+          (typeof enableTopBar === 'boolean'
+            ? shouldShowOriginalBilibiliTopBar(
+                moduleEnabled,
+                enableTopBar,
+                useOriginalBilibiliTopBar,
+              )
+            : useOriginalBilibiliTopBar)
+        document.documentElement.classList.toggle('remove-top-bar', moduleEnabled && !showOriginal)
 
-        // 如果提供了深色模式基准颜色，则应用它
-        if (darkModeBaseColor) {
-          document.documentElement.style.setProperty('--bew-dark-base-color', darkModeBaseColor)
+        const hideCustomNavbar =
+          typeof enableTopBar === 'boolean' ? enableTopBar : !useOriginalBilibiliTopBar
+        document.documentElement.classList.toggle(
+          'remove-custom-navbar',
+          moduleEnabled && hideCustomNavbar,
+        )
+
+        if (showOriginal) {
+          resetBilibiliTopBarInlineStyles(document)
         }
       }
-      else {
-        const bewlyElement = document.querySelector('#bewly')
-        if (bewlyElement) {
-          bewlyElement.classList.remove('dark')
-        }
-
-        // Only remove global classes if not in selective mode
-        if (!isSelectiveDark) {
-          document.documentElement.classList.remove('dark')
-          document.body?.classList.remove('dark')
-        }
-      }
-    }
-    else if (type === IFRAME_TOP_BAR_CHANGE) {
-      if (typeof useOriginalBilibiliTopBar !== 'boolean')
-        return
-
-      // 模块关闭时顶栏完全交还给页面。
-      const moduleEnabled = enableTopBarModule !== false
-      const showOriginal = moduleEnabled && (typeof enableTopBar === 'boolean'
-        ? shouldShowOriginalBilibiliTopBar(moduleEnabled, enableTopBar, useOriginalBilibiliTopBar)
-        : useOriginalBilibiliTopBar)
-      document.documentElement.classList.toggle('remove-top-bar', moduleEnabled && !showOriginal)
-
-      const hideCustomNavbar = typeof enableTopBar === 'boolean'
-        ? enableTopBar
-        : !useOriginalBilibiliTopBar
-      document.documentElement.classList.toggle('remove-custom-navbar', moduleEnabled && hideCustomNavbar)
-
-      if (showOriginal) {
-        resetBilibiliTopBarInlineStyles(document)
-      }
-    }
-  }, { passive: true })
+    },
+    { passive: true },
+  )
 
   // 验证和恢复本地壁纸
   async function validateAndRestoreLocalWallpaper() {
     // 只由顶层页面执行，避免每个 iframe 重复写入同样的清理结果。
-    if (isInIframe())
-      return
+    if (isInIframe()) return
 
-    // 两份本地存储读完后再判断。壁纸数据体积大、读取慢，提前判断会把仍存在的本地壁纸误判为丢失并清掉引用。
-    const [, wallpapersLoaded] = await Promise.all([localSettingsReady, localWallpapersLoaded])
-    if (!wallpapersLoaded)
-      return
+    // 本地存储与历史内联壁纸迁移完成后再校验，避免提前把仍存在或迁移中的壁纸误判为丢失。
+    const [, , wallpapersLoaded] = await Promise.all([
+      settingsReady,
+      localSettingsReady,
+      localWallpapersLoaded,
+    ])
+    if (!wallpapersLoaded) return
 
-    const localWallpaper = localSettings.value.locallyUploadedWallpaper
-    if (localWallpaper?.isLocal && localWallpaper.id) {
+    await waitForInlineWallpaperMigration()
+
+    for (const slotKey of LOCAL_WALLPAPER_SLOT_KEYS) {
+      const localWallpaper = localSettings.value[slotKey]
+      if (!localWallpaper?.isLocal || !localWallpaper.id) continue
+
       if (!hasLocalWallpaper(localWallpaper.id)) {
-        localSettings.value.locallyUploadedWallpaper = null
-
-        // 如果当前壁纸使用的是丢失的本地壁纸，也清理掉
-        if (isLocalWallpaperUrl(settings.value.wallpaper)) {
-          settings.value.wallpaper = ''
-        }
-        if (isLocalWallpaperUrl(settings.value.searchPageWallpaper)) {
-          settings.value.searchPageWallpaper = ''
-        }
-      }
-      else {
-      // 如果本地壁纸存在，确保当前壁纸URL使用正确的格式
+        localSettings.value[slotKey] = null
+      } else {
+        // 如果本地壁纸存在，确保当前壁纸URL使用正确的格式
         const expectedUrl = `local-wallpaper:${localWallpaper.id}`
         const base64Data = getLocalWallpaper(localWallpaper.id)
 
         if (base64Data) {
-        // 检查当前壁纸是否需要更新格式（从旧的base64格式迁移到新格式）
-          if (settings.value.wallpaper.startsWith('data:image/') && settings.value.wallpaper === base64Data) {
-            settings.value.wallpaper = expectedUrl
-          }
-          if (settings.value.searchPageWallpaper.startsWith('data:image/') && settings.value.searchPageWallpaper === base64Data) {
-            settings.value.searchPageWallpaper = expectedUrl
+          // 检查当前壁纸是否需要更新格式（从旧的base64格式迁移到新格式）
+          for (const settingKey of WALLPAPER_SETTING_KEYS) {
+            if (
+              settings.value[settingKey].startsWith('data:image/') &&
+              settings.value[settingKey] === base64Data
+            ) {
+              settings.value[settingKey] = expectedUrl
+            }
           }
         }
+      }
+    }
+
+    // 清理引用了已丢失本地壁纸的设置项
+    for (const settingKey of WALLPAPER_SETTING_KEYS) {
+      const wallpaperId = extractWallpaperId(settings.value[settingKey])
+      if (wallpaperId && !hasLocalWallpaper(wallpaperId)) {
+        settings.value[settingKey] = ''
       }
     }
   }
@@ -1917,9 +2350,13 @@ else if (shouldInitializeContentScript) {
   startAutoPlayUserChangeMonitoring()
 
   // 为 iframe 中运行时添加 ESC 键监听（消息页面、视频页面、动态详情）
-  const isMomentDetailPage = /https?:\/\/t\.bilibili\.com\/\d+/.test(currentUrl)
-    || /https?:\/\/(?:www\.)?bilibili\.com\/opus\/\d+/.test(currentUrl)
-  if (isInIframe() && (isNotificationPage() || isVideoOrBangumiPage() || isMomentDetailPage)) {
+  const isMomentDetailPage =
+    /https?:\/\/t\.bilibili\.com\/\d+/.test(currentUrl) ||
+    /https?:\/\/(?:www\.)?bilibili\.com\/opus\/\d+/.test(currentUrl)
+  if (
+    isInIframe() &&
+    (isNotificationPage() || isVideoOrBangumiPage() || isVideoPlaybackPage() || isMomentDetailPage)
+  ) {
     const playerEscapePrioritySelector = [
       '.bpx-player-ctrl-wide.bpx-state-entered',
       '.bilibili-player-video-btn-widescreen.bpx-state-entered',
@@ -1932,60 +2369,71 @@ else if (shouldInitializeContentScript) {
     ].join(', ')
 
     function hasIframeEscapePriorityState() {
-      const fullscreenElement = document.fullscreenElement
-        || (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement
+      const fullscreenElement =
+        document.fullscreenElement ||
+        (document as Document & { webkitFullscreenElement?: Element | null })
+          .webkitFullscreenElement
 
-      return !!fullscreenElement
-        || isPhotoViewerOpen()
-        || isBewlyWidescreenEngaged()
-        || (isVideoOrBangumiPage() && document.querySelector(playerEscapePrioritySelector) !== null)
+      return (
+        !!fullscreenElement ||
+        isPhotoViewerOpen() ||
+        isBewlyWidescreenEngaged() ||
+        ((isVideoOrBangumiPage() || isVideoPlaybackPage()) &&
+          document.querySelector(playerEscapePrioritySelector) !== null)
+      )
     }
 
-    window.addEventListener('keydown', (e: KeyboardEvent) => {
-      // 只处理 ESC 键；长按不应被当成连续两次关闭请求。
-      if (e.key !== 'Escape' && e.code !== 'Escape')
-        return
-      if (e.repeat || e.isComposing)
-        return
+    window.addEventListener(
+      'keydown',
+      (e: KeyboardEvent) => {
+        // 只处理 ESC 键；长按不应被当成连续两次关闭请求。
+        if (e.key !== 'Escape' && e.code !== 'Escape') return
+        if (e.repeat || e.isComposing) return
 
-      // 检查当前焦点元素
-      const activeElement = findLeafActiveElement(document)
-      const tagName = activeElement?.tagName?.toLowerCase()
+        // 检查当前焦点元素
+        const activeElement = findLeafActiveElement(document)
+        const tagName = activeElement?.tagName?.toLowerCase()
 
-      // 检查是否是输入框或可编辑元素
-      const isInputElement
-      = tagName === 'input'
-        || tagName === 'textarea'
-        || (activeElement instanceof HTMLElement && activeElement.isContentEditable)
+        // 检查是否是输入框或可编辑元素
+        const isInputElement =
+          tagName === 'input' ||
+          tagName === 'textarea' ||
+          (activeElement instanceof HTMLElement && activeElement.isContentEditable)
 
-      // 如果焦点在输入框内，不处理ESC键，让用户正常使用
-      if (isInputElement)
-        return
+        // 如果焦点在输入框内，不处理ESC键，让用户正常使用
+        if (isInputElement) return
 
-      // 捕获阶段只记录状态，不抢占按键。等本次键盘事件完成后，再判断是否需要关闭容器。
-      // 这样 Dialog、图片预览、Bewly 宽屏及原生播放器模式都能先消费 ESC。
-      const hadEscapePriorityState = hasIframeEscapePriorityState()
-      window.setTimeout(() => {
-        const wasHandledInternally = hadEscapePriorityState
-          || hasIframeEscapePriorityState()
-          || e.cancelBubble
+        // 捕获阶段只记录状态，不抢占按键。等本次键盘事件完成后，再判断是否需要关闭容器。
+        // 这样 Dialog、图片预览、Bewly 宽屏及原生播放器模式都能先消费 ESC。
+        const hadEscapePriorityState = hasIframeEscapePriorityState()
+        window.setTimeout(() => {
+          const wasHandledInternally =
+            hadEscapePriorityState || hasIframeEscapePriorityState() || e.cancelBubble
 
-        if (wasHandledInternally) {
-          window.parent.postMessage({
-            type: 'BEWLY_DRAWER_ESCAPE_HANDLED',
-            source: 'iframe',
-          }, '*')
-          return
-        }
+          if (wasHandledInternally) {
+            window.parent.postMessage(
+              {
+                type: BEWLY_DRAWER_ESCAPE_HANDLED,
+                source: 'iframe',
+              },
+              '*',
+            )
+            return
+          }
 
-        // Bilibili's video page prevents the default action for every ESC,
-        // even when no visible player layer consumes it. `defaultPrevented`
-        // alone therefore cannot block the drawer close request.
-        window.parent.postMessage({
-          type: 'BEWLY_DRAWER_CLOSE_REQUEST',
-          source: 'iframe',
-        }, '*')
-      }, 0)
-    }, true) // 使用捕获阶段
+          // Bilibili's video page prevents the default action for every ESC,
+          // even when no visible player layer consumes it. `defaultPrevented`
+          // alone therefore cannot block the drawer close request.
+          window.parent.postMessage(
+            {
+              type: BEWLY_DRAWER_CLOSE_REQUEST,
+              source: 'iframe',
+            },
+            '*',
+          )
+        }, 0)
+      },
+      true,
+    ) // 使用捕获阶段
   }
 }

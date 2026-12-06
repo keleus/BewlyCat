@@ -1,14 +1,19 @@
 // This bundle is also injected into the native document. Generic rules must
 // stay inside our UI or pages that explicitly enable style adaptation.
-:where(.bewly-wrapper, .bewly-wrapper *, .bewly-design, .bewly-design *) {
-  outline-color: var(--bew-theme-color-80);
-  font-feature-settings: "tnum";
-  // outline-width: 2px;
-  // outline-offset: 2px;
+// `font-feature-settings` is inherited, so scoping to the root avoids matching `*`
+// on every element during full-page style recalculations; `outline-color` only
+// takes effect on focused elements.
+:where(.bewly-wrapper, .bewly-design) {
+  font-feature-settings: 'tnum';
 }
 
-:host(.settings-open) {
-  position: relative;
+:where(.bewly-wrapper, .bewly-design) :focus {
+  outline-color: var(--bew-theme-color-80);
+}
+
+// 仅在自定义首页（#bewly 为 fixed 视口层叠上下文）打开设置浮层时提升宿主层级，
+// 避免在视频页等原生页面把 #bewly 变成层叠上下文，导致负层级背景盖住原站播放器与评论区。
+:host(.bewly-viewport-host.settings-open) {
   z-index: var(--bew-z-settings-host);
 }
 
@@ -94,7 +99,7 @@ html.dark.bewly-design {
   position: relative;
 
   &::before {
-    content: "";
+    content: '';
     display: block;
     width: 100%;
     height: 100%;
@@ -108,12 +113,11 @@ html.dark.bewly-design {
 .bewly-wrapper {
   font-size: var(--bew-base-font-size);
   line-height: 1.4;
-
-  * {
-    text-rendering: optimizeLegibility;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-  }
+  // 均为继承属性，声明在根容器即可，避免通配符 .bewly-wrapper * 在大列表插入节点时逐元素匹配，
+  // 同时让 VideoCard 自身的 text-rendering: optimizeSpeed 真正生效。
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 
   .bew-page-heading {
     margin: 0;
@@ -146,9 +150,9 @@ html.dark.bewly-design {
     input,
     select,
     textarea,
-    [role="button"],
-    [role="tab"],
-    [tabindex]:not([tabindex="-1"])
+    [role='button'],
+    [role='tab'],
+    [tabindex]:not([tabindex='-1'])
   ):focus-visible {
     outline: 2px solid var(--bew-theme-color-40);
     outline-offset: var(--bew-space-0-5);
@@ -516,15 +520,15 @@ html.dark.bewly-design {
     background-color var(--bew-duration-fast) var(--bew-ease-standard),
     box-shadow var(--bew-duration-fast) var(--bew-ease-standard);
 
-  &:hover:not(:disabled):not([data-active="true"]) {
+  &:hover:not(:disabled):not([data-active='true']) {
     background: var(--bew-fill-2);
   }
 
-  &:active:not(:disabled):not([data-active="true"]) {
+  &:active:not(:disabled):not([data-active='true']) {
     background: var(--bew-fill-3);
   }
 
-  &[data-active="true"] {
+  &[data-active='true'] {
     color: var(--bew-text-auto);
     background: var(--bew-theme-color-auto);
     box-shadow: var(--bew-shadow-2);
@@ -582,8 +586,8 @@ html.dark.bewly-design {
   transition: background-color var(--bew-duration-fast) var(--bew-ease-standard);
 
   &:hover,
-  &[aria-selected="true"],
-  &[aria-pressed="true"] {
+  &[aria-selected='true'],
+  &[aria-pressed='true'] {
     background: var(--bew-fill-2);
   }
 
@@ -610,7 +614,7 @@ html.dark.bewly-design {
     background: var(--bew-theme-color-10);
   }
 
-  &[aria-pressed="true"] {
+  &[aria-pressed='true'] {
     color: var(--bew-theme-color);
     background: transparent;
   }

@@ -1,12 +1,40 @@
 /**
  * 收藏弹窗增强工具函数
- * 用于在B站收藏弹窗添加清空已选按钮和放大样式
+ * 用于在B站收藏弹窗添加清空已选按钮、放大样式以及按整理规则自动勾选收藏夹
  */
 
 import { settings } from '~/logic'
+import type { FavoriteDialogAutoCheckPlan } from '~/utils/favoriteOrganizer'
+import {
+  getFavoriteDialogAutoCheckPlan,
+  hasActiveFavoriteOrganizerRules,
+} from '~/utils/favoriteOrganizer'
 import { i18n } from '~/utils/i18n'
+import {
+  getVideoPageSignature,
+  getVideoTargetKey,
+  reconcileNativeFavoriteButtonAfterDialogSubmit,
+  resolveCurrentVideoTarget,
+} from '~/utils/quickFavorite'
 
 let observer: MutationObserver | null = null
+
+interface AutoCheckSession {
+  videoKey: string
+  initialPageSignature: string
+  plan?: FavoriteDialogAutoCheckPlan | null
+  planLoaded: boolean
+  partialAllowed: boolean
+  isApplying: boolean
+  completed: boolean
+  cancelled: boolean
+  processedInputs: WeakSet<HTMLInputElement>
+  processedFolderIds: Set<number>
+  fallbackTimer?: number
+}
+
+const dialogAutoCheckSessions = new WeakMap<Element, AutoCheckSession>()
+const pendingSubmitDialogStates = new Map<Element, boolean>()
 
 /**
  * 创建清空已选按钮
@@ -30,7 +58,12 @@ function createClearButton(container: Element): HTMLElement {
  * 清空所有选中的收藏夹
  */
 function clearAllSelections(container: Element) {
-  const checkboxes = container.querySelectorAll<HTMLInputElement>('.group-list ul li input[type="checkbox"]:checked')
+  const session = dialogAutoCheckSessions.get(container)
+  if (session) cancelAutoCheckSession(session)
+
+  const checkboxes = container.querySelectorAll<HTMLInputElement>(
+    '.group-list ul li input[type="checkbox"]:checked',
+  )
 
   checkboxes.forEach((checkbox) => {
     // 模拟点击来取消选中，这样可以触发 Vue 的响应式更新
@@ -40,7 +73,10 @@ function clearAllSelections(container: Element) {
 
 const FAV_MARKED_ATTR = 'bewlyFavMarked'
 const FULL_GUARD_BOUND_ATTR = 'bewlyFullGuardBound'
+const SUBMIT_SYNC_BOUND_ATTR = 'bewlySubmitSyncBound'
+const AUTO_CHECK_INTERACTION_BOUND_ATTR = 'bewlyAutoCheckInteractionBound'
 const FULL_DISABLED_CLASS = 'bewly-full-disabled'
+const AUTO_CHECK_PARTIAL_FALLBACK_DELAY = 180
 
 /**
  * 判断收藏夹是否已满（原生会为其 label 添加 disable 类）
@@ -54,15 +90,12 @@ function isFullFolder(label: HTMLElement): boolean {
  */
 function markFullDisabledFolders(dialog: Element) {
   dialog.querySelectorAll<HTMLElement>('.group-list li label').forEach((label) => {
-    if (label.dataset[FAV_MARKED_ATTR])
-      return
+    if (label.dataset[FAV_MARKED_ATTR]) return
 
     const input = label.querySelector<HTMLInputElement>('input[type="checkbox"]')
-    if (!input)
-      return
+    if (!input) return
 
-    if (!input.checked && isFullFolder(label))
-      label.classList.add(FULL_DISABLED_CLASS)
+    if (!input.checked && isFullFolder(label)) label.classList.add(FULL_DISABLED_CLASS)
 
     label.dataset[FAV_MARKED_ATTR] = '1'
   })
@@ -72,8 +105,7 @@ function markFullDisabledFolders(dialog: Element) {
  * 是否应阻止勾选：收藏夹已满、当前未勾选，且视频原本不在其中
  */
 function shouldBlockFullFolderToggle(label: HTMLElement, target: Element): boolean {
-  if (!label.classList.contains(FULL_DISABLED_CLASS))
-    return false
+  if (!label.classList.contains(FULL_DISABLED_CLASS)) return false
 
   const input = label.querySelector<HTMLInputElement>('input[type="checkbox"]')
   // checkbox 的 click 捕获阶段已经执行预激活并翻转 checked；点击 label 时则尚未翻转。
@@ -85,7 +117,7 @@ function shouldBlockFullFolderToggle(label: HTMLElement, target: Element): boole
  * 显示与 B 站一致的「收藏夹已满」提示
  */
 function showFolderFullMessage(anchor: HTMLElement) {
-  document.querySelectorAll('.bili-msg').forEach(el => el.remove())
+  document.querySelectorAll('.bili-msg').forEach((el) => el.remove())
 
   const message = document.createElement('div')
   message.className = 'bili-msg error'
@@ -106,24 +138,260 @@ function showFolderFullMessage(anchor: HTMLElement) {
  */
 function bindFullFolderGuard(dialog: Element) {
   const element = dialog as HTMLElement
-  if (element.dataset[FULL_GUARD_BOUND_ATTR])
-    return
+  if (element.dataset[FULL_GUARD_BOUND_ATTR]) return
 
   element.dataset[FULL_GUARD_BOUND_ATTR] = '1'
 
-  element.addEventListener('click', (event) => {
+  element.addEventListener(
+    'click',
+    (event) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+
+      const label = target.closest<HTMLElement>('.group-list li label')
+      if (!label || !shouldBlockFullFolderToggle(label, target)) return
+
+      event.preventDefault()
+      event.stopPropagation()
+      showFolderFullMessage(label)
+    },
+    true,
+  )
+}
+
+/**
+ * 监听原生收藏弹窗确认按钮，关闭后与快速收藏手动点亮的按钮状态对齐。
+ */
+function bindDialogSubmitSync(dialog: Element) {
+  const element = dialog as HTMLElement
+  if (element.dataset[SUBMIT_SYNC_BOUND_ATTR]) return
+
+  element.dataset[SUBMIT_SYNC_BOUND_ATTR] = '1'
+  element.addEventListener(
+    'click',
+    (event) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+
+      const submitBtn = target.closest<HTMLElement>('.bottom .btn')
+      if (
+        !submitBtn ||
+        submitBtn.classList.contains('bewly-clear-selection-btn') ||
+        submitBtn.classList.contains('disable')
+      )
+        return
+
+      const hasCheckedFolders =
+        element.querySelectorAll('.group-list ul li input[type="checkbox"]:checked').length > 0
+      pendingSubmitDialogStates.set(element, hasCheckedFolders)
+    },
+    true,
+  )
+}
+
+function flushDisconnectedSubmitDialogs() {
+  for (const [dialog, hasCheckedFolders] of pendingSubmitDialogStates) {
+    if (dialog.isConnected) continue
+    pendingSubmitDialogStates.delete(dialog)
+    reconcileNativeFavoriteButtonAfterDialogSubmit(hasCheckedFolders)
+  }
+}
+
+function cancelAutoCheckSession(session: AutoCheckSession) {
+  session.cancelled = true
+  if (session.fallbackTimer !== undefined) {
+    window.clearTimeout(session.fallbackTimer)
+    session.fallbackTimer = undefined
+  }
+}
+
+function bindAutoCheckUserInteractionCancel(dialog: HTMLElement, session: AutoCheckSession) {
+  if (dialog.dataset[AUTO_CHECK_INTERACTION_BOUND_ATTR]) return
+
+  dialog.dataset[AUTO_CHECK_INTERACTION_BOUND_ATTR] = '1'
+  const handleUserInteraction = (event: Event) => {
+    if (!event.isTrusted || session.isApplying || session.completed || session.cancelled) return
+    if (event instanceof KeyboardEvent && event.key !== ' ' && event.key !== 'Enter') return
     const target = event.target
-    if (!(target instanceof Element))
+    if (!(target instanceof Element)) return
+
+    if (target.closest('.group-list ul li, .bewly-clear-selection-btn, .bottom .btn'))
+      cancelAutoCheckSession(session)
+  }
+
+  dialog.addEventListener('click', handleUserInteraction, true)
+  dialog.addEventListener('keydown', handleUserInteraction, true)
+  dialog.addEventListener('change', handleUserInteraction, true)
+}
+
+function collectPendingMatchedCheckboxes(
+  listItems: HTMLElement[],
+  plan: FavoriteDialogAutoCheckPlan,
+  session: AutoCheckSession,
+): HTMLInputElement[] {
+  const rows = listItems.map((item) => {
+    const label = item.querySelector<HTMLElement>('label')
+    const input = label?.querySelector<HTMLInputElement>('input[type="checkbox"]') ?? null
+    const title = label?.querySelector<HTMLElement>('.fav-title')?.textContent?.trim() ?? ''
+    return { label, input, title }
+  })
+
+  const planFolderIds = new Set(plan.folders.map((folder) => folder.id))
+  const prefixOrderMatch =
+    rows.length > 0 &&
+    rows.length <= plan.folders.length &&
+    rows.every((row, index) => row.title === plan.folders[index].title.trim())
+
+  const remainingMatchedIdsByTitle = new Map<string, number[]>()
+  for (const folder of plan.folders) {
+    if (!plan.matchedFolderIds.has(folder.id) || session.processedFolderIds.has(folder.id)) continue
+    const title = folder.title.trim()
+    const bucket = remainingMatchedIdsByTitle.get(title)
+    if (bucket) bucket.push(folder.id)
+    else remainingMatchedIdsByTitle.set(title, [folder.id])
+  }
+
+  const targets: HTMLInputElement[] = []
+  rows.forEach((row, index) => {
+    if (!row.label || !row.input) return
+    if (session.processedInputs.has(row.input)) return
+
+    let resolvedFolderId: number | null = null
+    let matchedFolderId: number | null = null
+    const valueId = Number(row.input.value)
+    if (Number.isSafeInteger(valueId) && valueId > 0 && planFolderIds.has(valueId)) {
+      resolvedFolderId = valueId
+      if (plan.matchedFolderIds.has(valueId)) matchedFolderId = valueId
+    } else if (prefixOrderMatch) {
+      resolvedFolderId = plan.folders[index].id
+      if (plan.matchedFolderIds.has(resolvedFolderId)) matchedFolderId = resolvedFolderId
+    } else if (row.title) {
+      const candidates = remainingMatchedIdsByTitle.get(row.title)
+      while (candidates?.length) {
+        const candidateId = candidates.shift()!
+        if (!session.processedFolderIds.has(candidateId)) {
+          matchedFolderId = candidateId
+          break
+        }
+      }
+    }
+
+    if (resolvedFolderId !== null) session.processedInputs.add(row.input)
+    if (matchedFolderId === null) return
+
+    session.processedInputs.add(row.input)
+    if (session.processedFolderIds.has(matchedFolderId)) return
+    session.processedFolderIds.add(matchedFolderId)
+
+    if (
+      isFullFolder(row.label) ||
+      row.label.classList.contains(FULL_DISABLED_CLASS) ||
+      row.input.disabled ||
+      row.input.checked
+    )
       return
 
-    const label = target.closest<HTMLElement>('.group-list li label')
-    if (!label || !shouldBlockFullFolderToggle(label, target))
-      return
+    targets.push(row.input)
+  })
 
-    event.preventDefault()
-    event.stopPropagation()
-    showFolderFullMessage(label)
-  }, true)
+  return targets
+}
+
+function tryApplyAutoCheck(dialog: HTMLElement, allowPartial = false) {
+  const session = dialogAutoCheckSessions.get(dialog)
+  if (!session || session.completed || session.cancelled || !session.planLoaded) return
+  if (!dialog.isConnected || !settings.value.favoriteOrganizerAutoCheckDialog) {
+    cancelAutoCheckSession(session)
+    return
+  }
+
+  const plan = session.plan
+  if (!plan || plan.isAlreadyFavorited || !plan.matchedFolderIds.size) {
+    session.completed = true
+    if (session.fallbackTimer !== undefined) {
+      window.clearTimeout(session.fallbackTimer)
+      session.fallbackTimer = undefined
+    }
+    return
+  }
+
+  if (getVideoPageSignature() !== session.initialPageSignature) {
+    cancelAutoCheckSession(session)
+    return
+  }
+
+  const listItems = Array.from(dialog.querySelectorAll<HTMLElement>('.group-list ul li'))
+  if (!listItems.length) return
+
+  if (allowPartial) session.partialAllowed = true
+
+  if (!session.partialAllowed && listItems.length < plan.folders.length) {
+    if (session.fallbackTimer === undefined) {
+      session.fallbackTimer = window.setTimeout(() => {
+        session.fallbackTimer = undefined
+        tryApplyAutoCheck(dialog, true)
+      }, AUTO_CHECK_PARTIAL_FALLBACK_DELAY)
+    }
+    return
+  }
+
+  if (session.fallbackTimer !== undefined) {
+    window.clearTimeout(session.fallbackTimer)
+    session.fallbackTimer = undefined
+  }
+
+  markFullDisabledFolders(dialog)
+  const checkboxes = collectPendingMatchedCheckboxes(listItems, plan, session)
+  session.isApplying = true
+  try {
+    for (const checkbox of checkboxes) {
+      if (session.cancelled || !dialog.isConnected) break
+      if (checkbox.disabled || checkbox.checked) continue
+      checkbox.click()
+    }
+  } finally {
+    session.isApplying = false
+  }
+
+  if (session.processedFolderIds.size >= plan.matchedFolderIds.size) session.completed = true
+}
+
+function startDialogAutoCheck(dialog: Element) {
+  if (!(dialog instanceof HTMLElement)) return
+  if (dialogAutoCheckSessions.has(dialog)) return
+  if (!settings.value.favoriteOrganizerAutoCheckDialog || !hasActiveFavoriteOrganizerRules()) return
+
+  const initialHref = location.href
+  const session: AutoCheckSession = {
+    videoKey: '',
+    initialPageSignature: getVideoPageSignature(initialHref),
+    planLoaded: false,
+    partialAllowed: false,
+    isApplying: false,
+    completed: false,
+    cancelled: false,
+    processedInputs: new WeakSet<HTMLInputElement>(),
+    processedFolderIds: new Set<number>(),
+  }
+  dialogAutoCheckSessions.set(dialog, session)
+  bindAutoCheckUserInteractionCancel(dialog, session)
+
+  void resolveCurrentVideoTarget(initialHref)
+    .then((target) => {
+      if (!target || !dialog.isConnected || session.cancelled) return null
+      session.videoKey = getVideoTargetKey(target)
+      return getFavoriteDialogAutoCheckPlan(target)
+    })
+    .then((plan) => {
+      if (!dialog.isConnected || session.cancelled) return
+      session.plan = plan
+      session.planLoaded = true
+      tryApplyAutoCheck(dialog)
+    })
+    .catch((error) => {
+      console.error('[BewlyCat] 原生收藏弹窗自动勾选计算失败:', error)
+      cancelAutoCheckSession(session)
+    })
 }
 
 /**
@@ -132,8 +400,7 @@ function bindFullFolderGuard(dialog: Element) {
 function applyEnlargedStyle(dialog: Element) {
   if (settings.value.enlargeFavoriteDialog) {
     dialog.classList.add('bewly-enlarged-favorite-dialog')
-  }
-  else {
+  } else {
     dialog.classList.remove('bewly-enlarged-favorite-dialog')
   }
 }
@@ -161,8 +428,7 @@ function injectClearButton(dialog: Element) {
   if (submitBtn) {
     // 将清空按钮插入到确认按钮之前
     bottomContainer.insertBefore(clearBtn, submitBtn)
-  }
-  else {
+  } else {
     // 如果没有确认按钮，直接追加到容器开头
     bottomContainer.prepend(clearBtn)
   }
@@ -181,6 +447,9 @@ function enhanceFavoriteDialog(dialog: Element) {
   // 标记已满且原本不在其中的收藏夹，并拦截对它们的勾选
   markFullDisabledFolders(dialog)
   bindFullFolderGuard(dialog)
+  bindDialogSubmitSync(dialog)
+  startDialogAutoCheck(dialog)
+  if (dialog instanceof HTMLElement) tryApplyAutoCheck(dialog)
 }
 
 /**
@@ -193,32 +462,79 @@ export function initFavoriteDialogEnhancement() {
     observer.disconnect()
   }
 
+  const PLAYER_CONTAINER_SELECTOR = '.bpx-player-container, .bilibili-player'
+  const pendingDisabledContexts = new Set<HTMLElement>()
+  let markFoldersQueued = false
+
+  const flushDisabledFolders = () => {
+    markFoldersQueued = false
+    for (const context of pendingDisabledContexts) {
+      if (context.isConnected) {
+        markFullDisabledFolders(context)
+        tryApplyAutoCheck(context)
+      }
+    }
+    pendingDisabledContexts.clear()
+  }
+
+  const scheduleMarkDisabledFolders = (context: HTMLElement) => {
+    pendingDisabledContexts.add(context)
+    if (markFoldersQueued) return
+    markFoldersQueued = true
+    queueMicrotask(flushDisabledFolders)
+  }
+
   // 创建 MutationObserver 监听 DOM 变化
   observer = new MutationObserver((mutations) => {
+    let hasRemovedNodes = false
     for (const mutation of mutations) {
-      // 检查新增的节点
-      for (const node of Array.from(mutation.addedNodes)) {
-        if (node instanceof HTMLElement) {
-          // 检查是否是收藏弹窗或包含收藏弹窗
-          const dialog = node.classList?.contains('collection-m-exp')
-            ? node
-            : node.querySelector?.('.collection-m-exp')
+      if (pendingSubmitDialogStates.size > 0 && mutation.removedNodes.length > 0)
+        hasRemovedNodes = true
+      if (mutation.addedNodes.length === 0) continue
+      // 跳过播放器内部高频弹幕与控件变更，收藏弹窗不会挂载在播放器内。
+      if (mutation.target instanceof Element && mutation.target.closest(PLAYER_CONTAINER_SELECTOR))
+        continue
 
+      // 检查新增的节点
+      for (let i = 0; i < mutation.addedNodes.length; i++) {
+        const node = mutation.addedNodes[i]
+        if (!(node instanceof HTMLElement)) {
+          const context =
+            mutation.target instanceof Element
+              ? mutation.target.closest<HTMLElement>('.collection-m-exp')
+              : null
+          if (context) scheduleMarkDisabledFolders(context)
+          continue
+        }
+
+        if (node.classList.contains('collection-m-exp')) {
+          startDialogAutoCheck(node)
+          // 延迟一点注入，确保弹窗内容已渲染
+          setTimeout(() => {
+            enhanceFavoriteDialog(node)
+          }, 100)
+          continue
+        }
+
+        // 收藏夹行异步渲染时补打灰色禁用标记并尝试自动勾选（同批微任务合并）
+        const context = node.closest<HTMLElement>('.collection-m-exp')
+        if (context) {
+          scheduleMarkDisabledFolders(context)
+          continue
+        }
+
+        if (node.childElementCount > 0) {
+          const dialog = node.querySelector<HTMLElement>('.collection-m-exp')
           if (dialog) {
-            // 延迟一点注入，确保弹窗内容已渲染
+            startDialogAutoCheck(dialog)
             setTimeout(() => {
               enhanceFavoriteDialog(dialog)
             }, 100)
           }
-
-          // 收藏夹行异步渲染时补打灰色禁用标记
-          const context = node.closest('.collection-m-exp')
-          if (context) {
-            markFullDisabledFolders(context)
-          }
         }
       }
     }
+    if (hasRemovedNodes && pendingSubmitDialogStates.size > 0) flushDisconnectedSubmitDialogs()
   })
 
   // 开始监听 body 的子节点变化
@@ -243,6 +559,8 @@ export function stopFavoriteDialogEnhancement() {
     observer = null
   }
 
+  pendingSubmitDialogStates.clear()
+
   // 移除所有已注入的按钮
-  document.querySelectorAll('.bewly-clear-selection-btn').forEach(btn => btn.remove())
+  document.querySelectorAll('.bewly-clear-selection-btn').forEach((btn) => btn.remove())
 }

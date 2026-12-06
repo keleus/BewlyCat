@@ -10,7 +10,13 @@ import SettingsItemGroup from '../components/SettingsItemGroup.vue'
 
 const { t } = useI18n()
 
-const isBewlyTopBarEnabled = computed(() => shouldShowBewlyTopBar(settings.value.enableTopBarModule, settings.value.enableTopBar, settings.value.useOriginalBilibiliTopBar))
+const isBewlyTopBarEnabled = computed(() =>
+  shouldShowBewlyTopBar(
+    settings.value.enableTopBarModule,
+    settings.value.enableTopBar,
+    settings.value.useOriginalBilibiliTopBar,
+  ),
+)
 
 const openModeOptions = computed(() => {
   return [
@@ -25,6 +31,35 @@ const openModeOptions = computed(() => {
     {
       label: t('settings.link_opening_behavior_opt.current_tab_if_homepage'),
       value: 'currentTabIfHomepage',
+    },
+    {
+      label: t('settings.link_opening_behavior_opt.background'),
+      value: 'background',
+    },
+    {
+      label: t('settings.link_opening_behavior_opt.new_tab'),
+      value: 'newTab',
+    },
+  ]
+})
+
+const searchBarOpenModeOptions = computed(() => {
+  return [
+    {
+      label: t('settings.link_opening_behavior_opt.current_tab'),
+      value: 'currentTab',
+    },
+    {
+      label: t('settings.link_opening_behavior_opt.current_tab_if_not_homepage'),
+      value: 'currentTabIfNotHomepage',
+    },
+    {
+      label: t('settings.link_opening_behavior_opt.current_tab_if_homepage'),
+      value: 'currentTabIfHomepage',
+    },
+    {
+      label: t('settings.link_opening_behavior_opt.current_tab_if_not_video_page'),
+      value: 'currentTabIfNotVideoPage',
     },
     {
       label: t('settings.link_opening_behavior_opt.background'),
@@ -92,7 +127,7 @@ const videoCardOpenModeOptions = computed(() => {
     >
       <Select
         v-model="settings.searchBarLinkOpenMode"
-        :options="openModeOptions"
+        :options="searchBarOpenModeOptions"
         w="160px"
       />
     </SettingsItem>
