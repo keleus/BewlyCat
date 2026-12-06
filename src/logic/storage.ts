@@ -193,6 +193,43 @@ export type DefaultVideoPlayerMode = 'default' | 'webFullscreen' | 'widescreen' 
 export type VideoPlayerScrollMode = 'sendingBar' | 'playerCenter'
 export type BewlyWidescreenSidebarPosition = 'left' | 'right'
 export type BewlyWidescreenSidebarPriority = 'video' | 'sidebar' | 'hidden'
+export type BewlyWidescreenTabPriorityItem =
+  | 'cheesePlaylist'
+  | 'bangumiPlaylist'
+  | 'comment'
+  | 'danmaku'
+  | 'playlist'
+  | 'recommend'
+export const DEFAULT_BEWLY_WIDESCREEN_TAB_PRIORITY: readonly BewlyWidescreenTabPriorityItem[] = [
+  'cheesePlaylist',
+  'comment',
+  'danmaku',
+  'playlist',
+  'bangumiPlaylist',
+  'recommend',
+]
+
+export function normalizeBewlyWidescreenTabPriority(
+  value: unknown,
+): BewlyWidescreenTabPriorityItem[] {
+  const validSet = new Set<BewlyWidescreenTabPriorityItem>(DEFAULT_BEWLY_WIDESCREEN_TAB_PRIORITY)
+  const normalized: BewlyWidescreenTabPriorityItem[] = []
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (
+        typeof item === 'string' &&
+        validSet.has(item as BewlyWidescreenTabPriorityItem) &&
+        !normalized.includes(item as BewlyWidescreenTabPriorityItem)
+      ) {
+        normalized.push(item as BewlyWidescreenTabPriorityItem)
+      }
+    }
+  }
+  for (const fallback of DEFAULT_BEWLY_WIDESCREEN_TAB_PRIORITY) {
+    if (!normalized.includes(fallback)) normalized.push(fallback)
+  }
+  return normalized
+}
 export type PlayerDefaultState = 'system' | 'remember' | 'on' | 'off'
 export type VideoAspectRatio = '0:0' | '4:3' | '16:9'
 export type VideoPlayerModeOverride = DefaultVideoPlayerMode | 'inherit'
@@ -700,6 +737,7 @@ export interface Settings {
   bewlyWidescreenSidebarPriority: BewlyWidescreenSidebarPriority // 兼容字段：video 自动收起侧栏，sidebar 始终显示侧栏，hidden 始终隐藏（悬停显示）
   bewlyWidescreenCenterVerticalVideo: boolean // 视频居中基准：false 侧栏外区域，true 整个浏览器窗口
   enableBewlyWidescreenSidebarResize: boolean // 允许手动调整 Bewly 宽屏侧栏宽度
+  bewlyWidescreenTabPriority: BewlyWidescreenTabPriorityItem[] // Bewly 宽屏侧栏标签优先级
   defaultDanmakuState: PlayerDefaultState
   defaultCaptionState: PlayerDefaultState
   skipConciseDanmaku: boolean // 弹幕开关跳过 B 站灰度的“精简弹幕”档位
@@ -1099,6 +1137,7 @@ export const originalSettings: Settings = {
   bewlyWidescreenSidebarPriority: 'video', // 默认根据可用空间自动收起侧栏
   bewlyWidescreenCenterVerticalVideo: false, // 默认在侧栏外区域居中
   enableBewlyWidescreenSidebarResize: false, // 默认使用自动布局
+  bewlyWidescreenTabPriority: [...DEFAULT_BEWLY_WIDESCREEN_TAB_PRIORITY],
   defaultDanmakuState: 'system',
   defaultCaptionState: 'system',
   skipConciseDanmaku: true,
@@ -1975,6 +2014,17 @@ export const settings = useSettingsStorage(originalSettings, {
     // 兼容旧配置和导入设置：手动调宽时侧栏必须保持展开，避免悬停布局与拖动冲突。
     if (record.enableBewlyWidescreenSidebarResize === true)
       record.bewlyWidescreenSidebarPriority = 'sidebar'
+
+    const normalizedTabPriority = normalizeBewlyWidescreenTabPriority(
+      record.bewlyWidescreenTabPriority,
+    )
+    if (
+      !Array.isArray(record.bewlyWidescreenTabPriority) ||
+      record.bewlyWidescreenTabPriority.length !== normalizedTabPriority.length ||
+      record.bewlyWidescreenTabPriority.some((item, index) => item !== normalizedTabPriority[index])
+    ) {
+      record.bewlyWidescreenTabPriority = normalizedTabPriority
+    }
 
     const modeOverrideContexts: VideoPlayerModeContext[] = [
       'multipart',

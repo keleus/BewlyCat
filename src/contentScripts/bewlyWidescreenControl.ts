@@ -10,13 +10,13 @@ import {
   showBewlyWidescreenSwitchHint,
 } from '~/utils/bewlyWidescreen'
 import { i18n } from '~/utils/i18n'
-import { isVideoOrBangumiPage } from '~/utils/main'
+import { isCheesePlaybackPage, isVideoOrBangumiPage } from '~/utils/main'
 
 import { schedulePlayerControlFit } from './playerControlFit'
 
 const PLAYER_CONTROL_BAR_SELECTOR = '.bpx-player-control-bottom-right'
 const PLAYER_ROOT_SELECTOR =
-  '#bilibili-player-wrap, #playerWrap, #bilibili-player, #bilibiliPlayer, .bpx-player-container, .bilibili-player'
+  '#bilibili-player-wrap, #playerWrap, #bilibili-player, #bilibiliPlayer, #edu-player, .bpx-player-container, .bilibili-player'
 const PLAYER_MODE_BUTTON_SELECTOR = '.bpx-player-ctrl-web, .bilibili-player-video-web-fullscreen'
 const BUTTON_CLASS = 'bewly-widescreen-control'
 const TOOLTIP_CLASS = 'bewly-player-tooltip'
@@ -73,7 +73,7 @@ function findPlayerControlBar(): HTMLElement | null {
 function findPlayerRoot(controlBar?: HTMLElement | null): HTMLElement | null {
   return (
     controlBar?.closest<HTMLElement>(
-      '#bilibili-player-wrap, #playerWrap, #bilibili-player, #bilibiliPlayer',
+      '#bilibili-player-wrap, #playerWrap, #bilibili-player, #bilibiliPlayer, #edu-player',
     ) ??
     controlBar?.closest<HTMLElement>('.bpx-player-container, .bilibili-player') ??
     document.querySelector<HTMLElement>(PLAYER_ROOT_SELECTOR)
@@ -98,7 +98,9 @@ function isControlUnavailable() {
 }
 
 function shouldManageControl() {
-  return settings.value.showBewlyWidescreenButton && isVideoOrBangumiPage()
+  return (
+    settings.value.showBewlyWidescreenButton && (isVideoOrBangumiPage() || isCheesePlaybackPage())
+  )
 }
 
 function updateControlState(button = controlContainer) {

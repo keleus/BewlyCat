@@ -625,6 +625,18 @@ settings:
     bewly_widescreen_video_alignment_viewport: 整个浏览器窗口（空间允许时）
     enable_bewly_widescreen_sidebar_resize: 允许手动调整 Bewly 宽屏侧栏宽度
     enable_bewly_widescreen_sidebar_resize_desc: 拖动视频与侧栏间的分隔线调整宽度，双击恢复默认。开启后会将侧栏切换为始终显示。
+    bewly_widescreen_tab_priority: 标签设置
+    bewly_widescreen_tab_priority_desc: 拖动或点击箭头调整 Bewly 宽屏侧栏标签的排序与默认激活优先级；进入宽屏时会自动定位到当前页面存在且优先级最高的标签。
+    bewly_widescreen_tab_cheese_playlist: 课堂选集
+    bewly_widescreen_tab_bangumi_playlist: 番剧选集
+    bewly_widescreen_tab_comment: 评论
+    bewly_widescreen_tab_danmaku: 弹幕
+    bewly_widescreen_tab_playlist: 选集
+    bewly_widescreen_tab_playlist_hint: 合集、分P、收藏/稍后再看列表
+    bewly_widescreen_tab_recommend: 推荐
+    bewly_widescreen_tab_recommend_hint: 无合集/分P的普通视频（仅推荐）
+    bewly_widescreen_tab_move_up: 将“{name}”上移
+    bewly_widescreen_tab_move_down: 将“{name}”下移
   video_player_scroll: 调整显示模式后滚动
   video_player_scroll_desc: 启用后，调整显示模式时会自动滚动到所选位置。
   video_player_scroll_mode:

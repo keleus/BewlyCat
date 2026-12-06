@@ -35,8 +35,8 @@ const _videoClassTag = {
     '.bpx-player-ctrl-full,.bilibili-player-video-btn-fullscreen,.squirtle-video-fullscreen',
   videoArea: '.bilibili-player-video-wrap,.bpx-player-video-area',
   video:
-    '#bilibiliPlayer video,#bilibili-player video,.bilibili-player video,.player-container video,#bilibiliPlayer bwp-video,#bilibili-player bwp-video,.bilibili-player bwp-video,.player-container bwp-video,#bofqi video,[aria-label="哔哩哔哩播放器"] video',
-  player: '#bilibili-player,.bpx-player-container',
+    '#bilibiliPlayer video,#bilibili-player video,#edu-player video,.bilibili-player video,.player-container video,#bilibiliPlayer bwp-video,#bilibili-player bwp-video,#edu-player bwp-video,.bilibili-player bwp-video,.player-container bwp-video,#bofqi video,[aria-label="哔哩哔哩播放器"] video',
+  player: '#bilibili-player,#edu-player,.bpx-player-container',
   autoPlaySwitchOn: '.auto-play .switch-btn.on',
   autoPlaySwitchOff: '.auto-play .switch-btn:not(.on)',
   upName: '.up-name,.up-info-name,.upinfo-btn-panel .name,.video-info-detail-list .name',

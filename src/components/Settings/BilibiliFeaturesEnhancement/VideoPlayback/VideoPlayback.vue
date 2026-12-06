@@ -1,7 +1,8 @@
 <script lang="ts" setup>
-import { useEventListener } from '@vueuse/core'
+import { useEventListener, usePreferredReducedMotion } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toastification'
+import Draggable from 'vuedraggable'
 
 import Button from '~/components/Button.vue'
 import Input from '~/components/Input.vue'
@@ -10,10 +11,15 @@ import Select from '~/components/Select.vue'
 import { settings } from '~/logic'
 import type {
   BewlyWidescreenSidebarPriority,
+  BewlyWidescreenTabPriorityItem,
   PlayerDefaultState,
   VideoPlayerModeContext,
   VideoPlayerScrollMode,
   VideoScreenshotAction,
+} from '~/logic/storage'
+import {
+  DEFAULT_BEWLY_WIDESCREEN_TAB_PRIORITY,
+  normalizeBewlyWidescreenTabPriority,
 } from '~/logic/storage'
 import { normalizeKeyboardVolumeStep } from '~/utils/keyboardVolume'
 import type { DownloadsPermissionStatus } from '~/utils/videoScreenshotDownload'
@@ -110,6 +116,70 @@ const bewlyWidescreenVideoAlignment = computed({
   get: () => (settings.value.bewlyWidescreenCenterVerticalVideo ? 'viewport' : 'sidebar'),
   set: (value) => (settings.value.bewlyWidescreenCenterVerticalVideo = value === 'viewport'),
 })
+
+const reducedMotion = usePreferredReducedMotion()
+
+interface BewlyWidescreenTabPriorityOption {
+  value: BewlyWidescreenTabPriorityItem
+  label: string
+  hint?: string
+}
+
+const bewlyWidescreenTabPriorityMeta = computed<
+  Record<BewlyWidescreenTabPriorityItem, { label: string; hint?: string }>
+>(() => ({
+  cheesePlaylist: {
+    label: t('settings.video_player_mode.bewly_widescreen_tab_cheese_playlist'),
+  },
+  bangumiPlaylist: {
+    label: t('settings.video_player_mode.bewly_widescreen_tab_bangumi_playlist'),
+  },
+  comment: {
+    label: t('settings.video_player_mode.bewly_widescreen_tab_comment'),
+  },
+  danmaku: {
+    label: t('settings.video_player_mode.bewly_widescreen_tab_danmaku'),
+  },
+  playlist: {
+    label: t('settings.video_player_mode.bewly_widescreen_tab_playlist'),
+    hint: t('settings.video_player_mode.bewly_widescreen_tab_playlist_hint'),
+  },
+  recommend: {
+    label: t('settings.video_player_mode.bewly_widescreen_tab_recommend'),
+    hint: t('settings.video_player_mode.bewly_widescreen_tab_recommend_hint'),
+  },
+}))
+
+const bewlyWidescreenTabPriorityList = computed<BewlyWidescreenTabPriorityOption[]>({
+  get: () =>
+    normalizeBewlyWidescreenTabPriority(settings.value.bewlyWidescreenTabPriority).map((value) => ({
+      value,
+      ...bewlyWidescreenTabPriorityMeta.value[value],
+    })),
+  set: (items) => {
+    settings.value.bewlyWidescreenTabPriority = normalizeBewlyWidescreenTabPriority(
+      items.map((item) => item.value),
+    )
+  },
+})
+
+const isDefaultWidescreenTabPriority = computed(() => {
+  const current = normalizeBewlyWidescreenTabPriority(settings.value.bewlyWidescreenTabPriority)
+  return current.every((item, index) => item === DEFAULT_BEWLY_WIDESCREEN_TAB_PRIORITY[index])
+})
+
+function moveWidescreenTabPriority(index: number, offset: number) {
+  const next = normalizeBewlyWidescreenTabPriority(settings.value.bewlyWidescreenTabPriority)
+  const target = index + offset
+  if (target < 0 || target >= next.length) return
+  const [moved] = next.splice(index, 1)
+  next.splice(target, 0, moved)
+  settings.value.bewlyWidescreenTabPriority = next
+}
+
+function resetWidescreenTabPriority() {
+  settings.value.bewlyWidescreenTabPriority = [...DEFAULT_BEWLY_WIDESCREEN_TAB_PRIORITY]
+}
 
 // 截图后行为选项
 const videoScreenshotActionOptions = computed(() => [
@@ -472,6 +542,91 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
       >
         <Radio v-model="bewlyWidescreenSidebarResize" />
       </SettingsItem>
+
+      <SettingsItem
+        :title="t('settings.video_player_mode.bewly_widescreen_tab_priority')"
+        :desc="t('settings.video_player_mode.bewly_widescreen_tab_priority_desc')"
+      >
+        <template #title>
+          <div class="widescreen-tab-priority__title">
+            <span>{{ t('settings.video_player_mode.bewly_widescreen_tab_priority') }}</span>
+            <Button
+              size="small"
+              type="secondary"
+              :disabled="isDefaultWidescreenTabPriority"
+              @click="resetWidescreenTabPriority"
+            >
+              <template #left>
+                <div i-mingcute:back-line />
+              </template>
+              {{ t('common.operation.reset') }}
+            </Button>
+          </div>
+        </template>
+
+        <template #bottom>
+          <Draggable
+            v-model="bewlyWidescreenTabPriorityList"
+            item-key="value"
+            handle=".widescreen-tab-priority__handle"
+            class="widescreen-tab-priority__list"
+            :animation="reducedMotion === 'reduce' ? 0 : 150"
+          >
+            <template #item="{ element, index }">
+              <div class="widescreen-tab-priority__row">
+                <span class="widescreen-tab-priority__handle" aria-hidden="true">
+                  <i i-mingcute:dots-line />
+                </span>
+                <span class="widescreen-tab-priority__rank">{{ index + 1 }}</span>
+                <div class="widescreen-tab-priority__label-wrap">
+                  <span class="widescreen-tab-priority__label">{{ element.label }}</span>
+                  <span v-if="element.hint" class="widescreen-tab-priority__hint">
+                    {{ element.hint }}
+                  </span>
+                </div>
+                <div class="widescreen-tab-priority__actions">
+                  <button
+                    type="button"
+                    class="widescreen-tab-priority__move-btn"
+                    :disabled="index === 0"
+                    :aria-label="
+                      t('settings.video_player_mode.bewly_widescreen_tab_move_up', {
+                        name: element.label,
+                      })
+                    "
+                    :title="
+                      t('settings.video_player_mode.bewly_widescreen_tab_move_up', {
+                        name: element.label,
+                      })
+                    "
+                    @click="moveWidescreenTabPriority(index, -1)"
+                  >
+                    <i i-mingcute:up-line aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    class="widescreen-tab-priority__move-btn"
+                    :disabled="index === bewlyWidescreenTabPriorityList.length - 1"
+                    :aria-label="
+                      t('settings.video_player_mode.bewly_widescreen_tab_move_down', {
+                        name: element.label,
+                      })
+                    "
+                    :title="
+                      t('settings.video_player_mode.bewly_widescreen_tab_move_down', {
+                        name: element.label,
+                      })
+                    "
+                    @click="moveWidescreenTabPriority(index, 1)"
+                  >
+                    <i i-mingcute:down-line aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </template>
+          </Draggable>
+        </template>
+      </SettingsItem>
     </SettingsItemGroup>
 
     <SettingsItemGroup :title="t('settings.group_danmaku_and_captions')">
@@ -724,6 +879,118 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
   flex-wrap: wrap;
   gap: var(--bew-space-2);
   padding: var(--bew-space-4) 0;
+}
+
+.widescreen-tab-priority__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bew-space-3);
+}
+
+.widescreen-tab-priority__list {
+  display: grid;
+  gap: var(--bew-space-2);
+  padding-top: var(--bew-space-2);
+}
+
+.widescreen-tab-priority__row {
+  display: flex;
+  align-items: center;
+  gap: var(--bew-space-2);
+  min-height: 40px;
+  padding: var(--bew-space-1) var(--bew-space-2);
+  border-radius: var(--bew-interactive-radius);
+  background: var(--bew-fill-1);
+  color: var(--bew-text-1);
+  font-size: var(--bew-font-size-control);
+  line-height: var(--bew-line-height-control);
+}
+
+.widescreen-tab-priority__handle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-width: 24px;
+  min-height: 24px;
+  color: var(--bew-text-2);
+  cursor: grab;
+  touch-action: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.widescreen-tab-priority__rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--bew-space-1);
+  border-radius: var(--bew-badge-radius);
+  background: var(--bew-theme-color-20);
+  color: var(--bew-theme-color);
+  font-size: var(--bew-font-size-caption);
+  font-weight: var(--bew-font-weight-semibold);
+  line-height: var(--bew-line-height-caption);
+}
+
+.widescreen-tab-priority__label-wrap {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--bew-space-1) var(--bew-space-2);
+  min-width: 0;
+}
+
+.widescreen-tab-priority__label {
+  font-weight: var(--bew-font-weight-medium);
+}
+
+.widescreen-tab-priority__hint {
+  color: var(--bew-text-2);
+  font-size: var(--bew-font-size-caption);
+  line-height: var(--bew-line-height-caption);
+}
+
+.widescreen-tab-priority__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bew-space-1);
+  flex: none;
+}
+
+.widescreen-tab-priority__move-btn {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: var(--bew-space-1);
+  border: 0;
+  border-radius: var(--bew-interactive-radius);
+  background: transparent;
+  color: var(--bew-text-2);
+  cursor: pointer;
+  transition:
+    background-color var(--bew-duration-fast) var(--bew-ease-standard),
+    color var(--bew-duration-fast) var(--bew-ease-standard);
+
+  &:hover:not(:disabled) {
+    background: var(--bew-fill-2);
+    color: var(--bew-text-1);
+  }
+
+  &:active:not(:disabled) {
+    background: var(--bew-fill-3);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
 }
 
 .screenshot-permission-badge {

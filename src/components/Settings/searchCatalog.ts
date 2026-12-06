@@ -732,6 +732,7 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     'settings.video_player_mode.bewly_widescreen_sidebar_position',
     'settings.video_player_mode.bewly_widescreen_video_alignment',
     'settings.video_player_mode.enable_bewly_widescreen_sidebar_resize',
+    'settings.video_player_mode.bewly_widescreen_tab_priority',
     'settings.group_danmaku_and_captions',
     'settings.skip_concise_danmaku',
     'settings.group_playback_rate',

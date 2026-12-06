@@ -8,7 +8,7 @@ import {
   isBewlyWidescreenActive,
   isBewlyWidescreenEngaged,
 } from '~/utils/bewlyWidescreen'
-import { isVideoOrBangumiPage, isVideoPlaybackPage } from '~/utils/main'
+import { isCheesePlaybackPage, isVideoOrBangumiPage, isVideoPlaybackPage } from '~/utils/main'
 // 导入需要的函数
 import {
   adjustVideoSize,
@@ -315,7 +315,7 @@ export function registerDefaultHandlers(): void {
       return
     }
 
-    if (!isVideoOrBangumiPage() || isPlayerFullscreen()) return
+    if (!(isVideoOrBangumiPage() || isCheesePlaybackPage()) || isPlayerFullscreen()) return
 
     applyBewlyWidescreen(settings.value.bewlyWidescreenSidebarPosition || 'right')
   })

@@ -69,6 +69,7 @@ import {
 import {
   getCookie,
   injectCSS,
+  isCheesePlaybackPage,
   isElectron,
   isHomePage,
   isInIframe,
@@ -246,6 +247,10 @@ if (shouldInitializeContentScript && isHomePage()) {
 
 function isFestivalPage(): boolean {
   return /https?:\/\/(?:www\.)?bilibili\.com\/festival\/.*/.test(document.URL)
+}
+
+function isPlayerModePage(url: string = location.href): boolean {
+  return isVideoOrBangumiPage(url) || isCheesePlaybackPage(url)
 }
 
 function isSupportedPages(url: string = location.href): boolean {
@@ -604,14 +609,14 @@ if (isElectronEnv) {
 
   window.addEventListener(BEWLY_MOUNTED, () => {
     // 根据设置应用默认播放器模式
-    if (isVideoOrBangumiPage()) applyDefaultPlayerMode()
+    if (isPlayerModePage()) applyDefaultPlayerMode()
   })
 
   if (document.readyState === 'loading') {
     document.addEventListener(
       'DOMContentLoaded',
       () => {
-        if (isVideoOrBangumiPage()) applyDefaultPlayerMode()
+        if (isPlayerModePage()) applyDefaultPlayerMode()
       },
       { once: true },
     )
@@ -892,7 +897,7 @@ if (isElectronEnv) {
       return
     }
 
-    if (!isVideoOrBangumiPage()) {
+    if (!isPlayerModePage()) {
       clearPlayerModeRetry()
       cancelPlayerModeApplication()
       clearPlaybackBehaviorTimer()
@@ -1009,8 +1014,8 @@ if (isElectronEnv) {
     }
 
     // 只延后会重排原站 DOM 的 Bewly 宽屏；主题色、普通播放器模式和 App
-    // 挂载继续沿用原有时序。
-    if (targetPlayerMode === 'bewlyWidescreen') {
+    // 挂载继续沿用原有时序。课堂页不会二次替换顶栏，无需额外等待顶栏稳定。
+    if (targetPlayerMode === 'bewlyWidescreen' && isVideoOrBangumiPage()) {
       const headerRemaining = getNativeVideoHeaderStableRemaining()
       if (headerRemaining > 0) {
         schedulePlayerModeRetry(
@@ -1193,7 +1198,7 @@ if (isElectronEnv) {
   function getVideoNavigationKey(url: string) {
     try {
       const urlObj = new URL(url)
-      if (!isVideoOrBangumiPage(urlObj.href)) return ''
+      if (!isPlayerModePage(urlObj.href)) return ''
 
       const semanticParams = ['avid', 'bvid', 'cid', 'ep_id', 'p', 'page', 'season_id']
       const params = new URLSearchParams()
@@ -1237,7 +1242,11 @@ if (isElectronEnv) {
   const widescreenCommentReloadRetryTimeout = 10_000
   let widescreenCommentReloadRequestId = 0
 
-  type VideoCommentIdentifier = { bvid: string } | { aid: string } | { epid: string }
+  type VideoCommentIdentifier =
+    | { bvid: string }
+    | { aid: string }
+    | { epid: string }
+    | { cheeseEpid: string }
 
   function getVideoCommentIdentifier(url = location.href): VideoCommentIdentifier | null {
     try {
@@ -1258,6 +1267,14 @@ if (isElectronEnv) {
       if (epPathMatch) {
         const epid = Number(epPathMatch[1])
         if (Number.isSafeInteger(epid) && epid > 0) return { epid: String(epid) }
+      }
+
+      // 课堂页评论使用 data-params="33,<ep_id>"，直接按 ep_id 重载即可在宽屏下原地切集。
+      const cheeseEpPathMatch = urlObj.pathname.match(/^\/cheese\/play\/ep(\d+)(?:\/|$)/)
+      if (cheeseEpPathMatch) {
+        const cheeseEpid = Number(cheeseEpPathMatch[1])
+        if (Number.isSafeInteger(cheeseEpid) && cheeseEpid > 0)
+          return { cheeseEpid: String(cheeseEpid) }
       }
 
       if (!urlObj.pathname.startsWith('/video/')) return null
@@ -1314,6 +1331,7 @@ if (isElectronEnv) {
   async function resolveCommentAid(
     identifier: VideoCommentIdentifier,
   ): Promise<number | undefined> {
+    if ('cheeseEpid' in identifier) return Number(identifier.cheeseEpid)
     if ('epid' in identifier) return (await resolvePgcEpisodeVideoIds(Number(identifier.epid)))?.aid
 
     const response = await api.video.getVideoInfo(identifier)
@@ -1414,7 +1432,7 @@ if (isElectronEnv) {
       recordVideoVisitFromUrl(lastUrl)
       if (isSupportedPages(lastUrl) || isSupportedIframePages(lastUrl)) applyBewlyDesignClasses()
 
-      if (!isVideoOrBangumiPage()) {
+      if (!isPlayerModePage()) {
         resetPlayerModeReadinessForNavigation()
         clearPendingWidescreenReloadNavigation()
         exitBewlyWidescreen()
@@ -1424,7 +1442,7 @@ if (isElectronEnv) {
         lastAppliedPlayerModeNavigationKey = undefined
       }
 
-      if (isVideoOrBangumiPage()) {
+      if (isPlayerModePage()) {
         if (!isMeaningfulVideoNavigation) {
           clearPendingWidescreenReloadNavigation()
           autoContinuationNavigationKey = undefined
@@ -1481,7 +1499,7 @@ if (isElectronEnv) {
             videoCommentIdentifier,
           )
         // 如果是视频页面内部跳转，延迟执行滚动
-        if (isVideoOrBangumiPage() && settings.value.enablePlayerEnhancements) {
+        if (isPlayerModePage() && settings.value.enablePlayerEnhancements) {
           handleVideoPageNavigation()
         }
       }
@@ -1528,7 +1546,7 @@ if (isElectronEnv) {
       (event) => {
         if (
           event.target === getVideoElement() &&
-          isVideoOrBangumiPage() &&
+          isPlayerModePage() &&
           lastAppliedPlayerModeNavigationKey !== getVideoNavigationKey(location.href)
         ) {
           // 已超过轮询预算的页面仍能由真正的媒体就绪事件恢复。
@@ -1545,7 +1563,7 @@ if (isElectronEnv) {
     // DOMContentLoaded 后已经开始观察原生顶栏；完整加载时沿用这段观察时间，
     // 避免把安全稳定期清零后再无条件多等一轮。
     clearPlayerModeRetry()
-    if (isVideoOrBangumiPage()) {
+    if (isPlayerModePage()) {
       applyDefaultPlayerMode()
     }
 
@@ -1732,11 +1750,7 @@ if (isElectronEnv) {
     )
   }
   function restoreDefaultPlayerModeAfterPageResume() {
-    if (
-      document.visibilityState !== 'visible' ||
-      !isVideoOrBangumiPage() ||
-      playerModeResumeQueued
-    ) {
+    if (document.visibilityState !== 'visible' || !isPlayerModePage() || playerModeResumeQueued) {
       return
     }
 
@@ -1748,7 +1762,7 @@ if (isElectronEnv) {
       playerModeResumeQueued = false
       if (
         document.visibilityState !== 'visible' ||
-        !isVideoOrBangumiPage() ||
+        !isPlayerModePage() ||
         lastUrl !== location.href
       ) {
         return

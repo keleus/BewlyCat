@@ -1,10 +1,11 @@
 import { watch } from 'vue'
 import browser from 'webextension-polyfill'
 
-import { localSettings, settings } from '~/logic'
+import type { BewlyWidescreenTabPriorityItem } from '~/logic'
+import { localSettings, normalizeBewlyWidescreenTabPriority, settings } from '~/logic'
 import { i18n } from '~/utils/i18n'
 
-import { injectCSS } from './main'
+import { injectCSS, isCheesePlaybackPage } from './main'
 import { isPhotoViewerOpen } from './photoViewer'
 import type { PlayerModeApplication } from './player'
 import { getVideoElement, isPlayerShowingEndingRecommendation } from './player'
@@ -35,12 +36,15 @@ interface BewlyWidescreenState {
   toolbarSlot: HTMLElement
   descriptionSlot: HTMLElement
   tagsSlot: HTMLElement
+  tablist: HTMLElement
   panels: Record<BewlyWidescreenTab, HTMLElement>
   tabButtons: Record<BewlyWidescreenTab, HTMLButtonElement>
   sidebarToggleButton: HTMLButtonElement
   movedNodes: MovedNode[]
   styleEl: HTMLStyleElement
   activeTab: BewlyWidescreenTab
+  hasPlaylist: boolean
+  userSelectedTab: boolean
   sidebarMode: BewlyWidescreenSidebarMode
   sidebarPosition: 'left' | 'right'
   customSidebarWidth: number
@@ -73,6 +77,7 @@ const DANMAKU_DOCK_SENDING_BAR = '.bewly-widescreen-danmaku-dock .bpx-player-sen
 const REVISED_SENDING_BAR = `#${ROOT_ID}:is([data-player-revision="1"], [data-player-revision="2"]) ${DANMAKU_DOCK_SENDING_BAR}`
 const REVISION_2_SENDING_BAR = `#${ROOT_ID}[data-player-revision="2"] ${DANMAKU_DOCK_SENDING_BAR}`
 const BANGUMI_SCOPE = 'html.animePlaybackAndMoviePage'
+const CHEESE_SCOPE = `#${ROOT_ID}[data-cheese-page="true"]`
 const LOADING_ROOT_ID = 'bewly-widescreen-loading'
 const LOADING_CLASS = 'bewly-widescreen-loading'
 const SWITCH_HINT_ID = 'bewly-widescreen-switch-hint'
@@ -89,6 +94,7 @@ const NATIVE_PAGE_CONTENT_SELECTOR = [
   '.playlist-container',
   '.home-container',
   '.main-container',
+  '.edu-play-main-container',
   '.bili-footer',
   '#bili-footer',
   '.international-footer',
@@ -98,12 +104,13 @@ const NATIVE_PAGE_CHROME_SELECTOR = [
   '#biliMainHeader',
   '#internationalHeader',
   '.fixed-sidenav-storage',
+  '.fixed-guide',
   '.mini-player-window',
 ].join(', ')
 const EMPTY_CLASS = 'bewly-widescreen-empty'
 const EPISODE_SECTION_CLASS = 'bewly-widescreen-episode-section'
 const EPISODE_ITEM_SELECTOR =
-  '.video-pod__item, .multi-page__item, .page-item, .list-item, .episode-item, .section-item, .collect-item, [class*="PlayerEpisodePanel_episodeRow"], [class*="EpisodeVirtualList_numberItem"], [class*="EpisodeVirtualList_listItem"]'
+  '.video-pod__item, .multi-page__item, .page-item, .list-item, .episode-item, .section-item, .section-season, .collect-item, [class*="PlayerEpisodePanel_episodeRow"], [class*="EpisodeVirtualList_numberItem"], [class*="EpisodeVirtualList_listItem"]'
 const BANGUMI_EPISODE_LIST_ROOT_SELECTOR = '[class*="PaginatedEpList_root"]'
 const BANGUMI_PLAYLIST_ROOT_SELECTOR = `${BANGUMI_EPISODE_LIST_ROOT_SELECTOR}, [class*="SectionPanel_panel"]`
 const BANGUMI_PLAYLIST_SKELETON_SELECTOR =
@@ -184,6 +191,7 @@ const selectors = {
     '#playerWrap',
     '#bilibili-player',
     '#bilibiliPlayer',
+    '#edu-player',
     '.bpx-player-container',
     '.player-wrap',
   ],
@@ -191,6 +199,7 @@ const selectors = {
     '.video-title',
     'h1.video-title',
     '.video-info-title h1',
+    '.archive-title-box-txt',
     '.bpx-player-top-title',
     '[class*="mediainfo_mediaTitle"]',
     '#viewbox_report .title',
@@ -202,10 +211,17 @@ const selectors = {
     '[class*="mediainfo_mediaInfoWrap"]',
     '.video-info-detail-list',
     '.video-info-detail-content',
+    '.archive-play-info-box',
   ],
-  upPanel: ['.up-panel-container', '.up-info-container', '.up-info', '.upinfo'],
-  toolbar: ['#arc_toolbar_report', '.video-toolbar-container', '.toolbar'],
-  description: ['#v_desc', '.video-desc-container'],
+  upPanel: [
+    '.up-panel-container',
+    '.up-info-container',
+    '.up-info',
+    '.upinfo',
+    '.archive-publishers-box',
+  ],
+  toolbar: ['#arc_toolbar_report', '.video-toolbar-container', '.toolbar', '.archive-tool-box'],
+  description: ['#v_desc', '.video-desc-container', '.archive-introduction-box'],
   tags: ['.video-tag-container', '#v_tag'],
   danmakuInput: [
     '.bpx-player-sending-bar',
@@ -216,8 +232,10 @@ const selectors = {
   danmakuFocusable: [
     '.danmaku-wrap .bui-collapse-header',
     '.danmaku-box .bui-collapse-header',
+    '.player-danmaku .bui-collapse-header',
     '.danmaku-wrap .bpx-player-dm-setting-left',
     '.danmaku-box .bpx-player-dm-setting-left',
+    '.player-danmaku .bpx-player-dm-setting-left',
   ],
   comment: [
     '#comment-module',
@@ -227,12 +245,15 @@ const selectors = {
     '.comment-container',
     '.bili-comment-container',
     '.bb-comment',
+    '.archive-comment',
   ],
   danmaku: [
     '#danmukuBox',
     '[class*="DanmukuBox_wrap"]',
     '.danmaku-box',
     '.danmaku-wrap',
+    '#playerDanmaku',
+    '.player-danmaku',
     '.bpx-player-dm-wrap',
   ],
   playlist: [
@@ -246,6 +267,7 @@ const selectors = {
     // Current bangumi pages hydrate a page-level episode module in the right
     // column. Prefer that over the player's lazily created episode popover.
     '[class*="PaginatedEpList_root"]',
+    '.season-catalogue',
     '.video-pod',
     '.video-pod__body',
     '.multi-page',
@@ -262,6 +284,7 @@ const selectors = {
     '.recommend-list',
     '.rec-list',
     '.next-play',
+    '.season-recommends',
   ],
 }
 
@@ -270,6 +293,47 @@ function isBangumiPage(): boolean {
     document.documentElement.classList.contains('animePlaybackAndMoviePage') ||
     /\/bangumi\/play\//.test(location.pathname)
   )
+}
+
+function isCheesePage(): boolean {
+  return isCheesePlaybackPage(location.href)
+}
+
+function resolvePlaylistPriorityCategory(hasPlaylist: boolean): BewlyWidescreenTabPriorityItem {
+  if (!hasPlaylist) return 'recommend'
+  if (isCheesePage()) return 'cheesePlaylist'
+  if (isBangumiPage()) return 'bangumiPlaylist'
+  return 'playlist'
+}
+
+function getOrderedTabs(hasPlaylist: boolean): BewlyWidescreenTab[] {
+  const priority = normalizeBewlyWidescreenTabPriority(settings.value.bewlyWidescreenTabPriority)
+  const categoryByTab: Record<BewlyWidescreenTab, BewlyWidescreenTabPriorityItem> = {
+    comment: 'comment',
+    danmaku: 'danmaku',
+    playlist: resolvePlaylistPriorityCategory(hasPlaylist),
+  }
+  const tabs: BewlyWidescreenTab[] = ['comment', 'danmaku', 'playlist']
+  return tabs.sort(
+    (a, b) => priority.indexOf(categoryByTab[a]) - priority.indexOf(categoryByTab[b]),
+  )
+}
+
+function syncTabPriorityLayout(
+  currentState: BewlyWidescreenState,
+  hasPlaylist: boolean,
+  deferScrollSync = false,
+) {
+  currentState.hasPlaylist = hasPlaylist
+  if (playlistOverride) return
+
+  const orderedTabs = getOrderedTabs(hasPlaylist)
+  const { tablist, tabButtons } = currentState
+  const needsReorder = orderedTabs.some((tab, index) => tablist.children[index] !== tabButtons[tab])
+  if (needsReorder) tablist.append(...orderedTabs.map((tab) => tabButtons[tab]))
+
+  if (!currentState.userSelectedTab && currentState.activeTab !== orderedTabs[0])
+    setActiveTab(orderedTabs[0], deferScrollSync)
 }
 
 function shouldSkipSelectorOnCurrentPage(selector: string, bangumi: boolean): boolean {
@@ -685,6 +749,7 @@ function createTabButton(tab: BewlyWidescreenTab, label: string) {
   button.addEventListener('click', (event) => {
     // dblclick 前会触发两次 click，保留首次点击前的状态，避免切换时误回顶。
     if (event.detail < 2) wasActiveOnFirstClick = state?.activeTab === tab
+    if (state) state.userSelectedTab = true
     if (state?.activeTab !== tab) setActiveTab(tab)
   })
   button.addEventListener('dblclick', () => {
@@ -1143,6 +1208,15 @@ function installSettingsWatchers() {
       applyCustomSidebarWidth(enabled ? localSettings.value.bewlyWidescreenSidebarWidth : 0)
     },
   )
+  watch(
+    () => settings.value.bewlyWidescreenTabPriority,
+    () => {
+      if (!state) return
+
+      syncTabPriorityLayout(state, state.hasPlaylist)
+    },
+    { deep: true },
+  )
 }
 
 export function prepareBewlyWidescreenLoading() {
@@ -1173,6 +1247,7 @@ function createRoot(sidebarPosition: 'left' | 'right' = 'right') {
   const root = document.createElement('div')
   root.id = ROOT_ID
   root.dataset.sidebarPosition = sidebarPosition
+  if (isCheesePage()) root.dataset.cheesePage = 'true'
 
   const stage = document.createElement('div')
   stage.className = 'bewly-widescreen-stage'
@@ -1255,6 +1330,7 @@ function createRoot(sidebarPosition: 'left' | 'right' = 'right') {
     toolbarSlot,
     descriptionSlot,
     tagsSlot,
+    tablist,
     panels,
     tabButtons,
     sidebarToggleButton,
@@ -1270,6 +1346,7 @@ function injectLayoutStyle() {
 
     body.${BODY_CLASS} .bili-header,
     body.${BODY_CLASS} .fixed-sidenav-storage,
+    body.${BODY_CLASS} .fixed-guide,
     body.${BODY_CLASS} .mini-player-window {
       display: none !important;
     }
@@ -1482,6 +1559,7 @@ function injectLayoutStyle() {
     #${ROOT_ID}[data-wide-video-priority="true"] .bewly-widescreen-player-frame > #playerWrap,
     #${ROOT_ID}[data-wide-video-priority="true"] .bewly-widescreen-player-frame > #bilibili-player,
     #${ROOT_ID}[data-wide-video-priority="true"] .bewly-widescreen-player-frame > #bilibiliPlayer,
+    #${ROOT_ID}[data-wide-video-priority="true"] .bewly-widescreen-player-frame > #edu-player,
     #${ROOT_ID}[data-wide-video-priority="true"] .bewly-widescreen-player-frame > .bpx-player-container,
     #${ROOT_ID}[data-wide-video-priority="true"] .bewly-widescreen-player-frame > .player-wrap {
       width: min(var(--bewly-widescreen-player-target-width), 100%) !important;
@@ -1653,6 +1731,7 @@ function injectLayoutStyle() {
     #${ROOT_ID} #playerWrap,
     #${ROOT_ID} #bilibili-player,
     #${ROOT_ID} #bilibiliPlayer,
+    #${ROOT_ID} #edu-player,
     #${ROOT_ID} .bpx-player-container,
     #${ROOT_ID} .player-wrap {
       position: relative !important;
@@ -1738,6 +1817,7 @@ function injectLayoutStyle() {
     #${ROOT_ID} #bilibili-player-wrap,
     #${ROOT_ID} #bilibili-player,
     #${ROOT_ID} #bilibiliPlayer,
+    #${ROOT_ID} #edu-player,
     #${ROOT_ID} .bpx-player-container {
       width: 100% !important;
       height: 100% !important;
@@ -2003,6 +2083,7 @@ function injectLayoutStyle() {
     #${ROOT_ID}[data-center-layout="true"] .bewly-widescreen-player-frame > #playerWrap,
     #${ROOT_ID}[data-center-layout="true"] .bewly-widescreen-player-frame > #bilibili-player,
     #${ROOT_ID}[data-center-layout="true"] .bewly-widescreen-player-frame > #bilibiliPlayer,
+    #${ROOT_ID}[data-center-layout="true"] .bewly-widescreen-player-frame > #edu-player,
     #${ROOT_ID}[data-center-layout="true"] .bewly-widescreen-player-frame > .bpx-player-container,
     #${ROOT_ID}[data-center-layout="true"] .bewly-widescreen-player-frame > .player-wrap {
       width: min(calc(100vw - var(--bewly-widescreen-sidebar-column-width)), 100%) !important;
@@ -3002,9 +3083,12 @@ function injectLayoutStyle() {
     ${BANGUMI_SCOPE} #${ROOT_ID} .bewly-widescreen-panel [class*="SectionPanel_panel"],
     ${BANGUMI_SCOPE} #${ROOT_ID} .bewly-widescreen-panel [class*="recommend_wrap"],
     #${ROOT_ID} .bewly-widescreen-panel #danmukuBox,
+    #${ROOT_ID} .bewly-widescreen-panel #playerDanmaku,
+    #${ROOT_ID} .bewly-widescreen-panel .player-danmaku,
     ${BANGUMI_SCOPE} #${ROOT_ID} .bewly-widescreen-panel [class*="DanmukuBox_wrap"],
     #${ROOT_ID} .bewly-widescreen-panel #comment-module,
-    #${ROOT_ID} .bewly-widescreen-panel #comment-body {
+    #${ROOT_ID} .bewly-widescreen-panel #comment-body,
+    #${ROOT_ID} .bewly-widescreen-panel .archive-comment {
       position: relative !important;
       left: auto !important;
       right: auto !important;
@@ -3027,9 +3111,164 @@ function injectLayoutStyle() {
        由内联高度定死 .bpx-player-wraplist 与 .bpx-player-dm-wrap，这里只改写
        这两层：前者扣除 44px 折叠标题栏，后者再扣除原站列头、底部按钮与
        间距共 71px；收起时（-folded）保持原站高度与动画。 */
-    #${ROOT_ID} .bewly-widescreen-panel-danmaku > :is(#danmukuBox, .danmaku-box, .danmaku-wrap),
+    #${ROOT_ID} .bewly-widescreen-panel-danmaku > :is(#danmukuBox, .danmaku-box, .danmaku-wrap, #playerDanmaku, .player-danmaku),
     ${BANGUMI_SCOPE} #${ROOT_ID} .bewly-widescreen-panel-danmaku > [class*="DanmukuBox_wrap"] {
       margin-bottom: 0 !important;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-info-slot .archive-play-info-box {
+      display: flex !important;
+      flex-wrap: wrap !important;
+      align-items: center !important;
+      gap: 4px 12px !important;
+      width: 100% !important;
+      height: auto !important;
+      margin: 0 !important;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-up-slot .archive-publishers-box {
+      width: 100% !important;
+      margin: 0 0 4px !important;
+      padding: 0 !important;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-up-slot .archive-publishers-box .publishers-head {
+      margin-bottom: 6px !important;
+      font-size: 13px !important;
+      line-height: 18px !important;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-up-slot .archive-publishers-box .only-owner {
+      display: flex !important;
+      align-items: center !important;
+      width: 100% !important;
+      min-width: 0 !important;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-up-slot .archive-publishers-box .only-owner .brief {
+      flex: 1 1 auto !important;
+      width: auto !important;
+      min-width: 0 !important;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-action-slot .archive-tool-box {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      flex-wrap: wrap !important;
+      gap: 8px !important;
+      width: 100% !important;
+      height: auto !important;
+      min-height: 32px !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-action-slot .archive-tool-box .layout-l,
+    ${CHEESE_SCOPE} .bewly-widescreen-action-slot .archive-tool-box .layout-r {
+      display: flex !important;
+      align-items: center !important;
+      gap: 12px !important;
+      height: auto !important;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-action-slot .archive-tool-box .layout-l > * {
+      width: auto !important;
+      height: 32px !important;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-action-slot .archive-tool-box .layout-l .tool-l-icon {
+      width: 20px !important;
+      height: 20px !important;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-description-slot .archive-introduction-box {
+      width: 100% !important;
+      max-width: 100% !important;
+      height: auto !important;
+      max-height: none !important;
+      margin: 0 !important;
+      color: var(--bewly-widescreen-text-secondary) !important;
+      font-size: 13px !important;
+      line-height: 20px !important;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-description-slot .archive-introduction-box p {
+      width: 100% !important;
+      margin: 0 !important;
+      color: inherit !important;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-description-slot .introduction-need-more-mask {
+      display: none !important;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-description-slot.is-collapsed .archive-introduction-box {
+      display: -webkit-box !important;
+      height: 40px !important;
+      overflow: hidden !important;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+
+    /* 课堂课程目录自带内层列表滚动（.season-catalogue-ul），外层保持 visible 以免裁切「章节选择」下拉菜单。 */
+    ${CHEESE_SCOPE} .bewly-widescreen-panel-playlist .season-catalogue,
+    ${CHEESE_SCOPE} .bewly-widescreen-panel-playlist .season-catalogue.${EPISODE_SECTION_CLASS} {
+      width: 100% !important;
+      max-width: 100% !important;
+      height: auto !important;
+      max-height: none !important;
+      margin: 0 0 12px !important;
+      overflow: visible !important;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-panel-playlist .season-catalogue .catalogue-title,
+    ${CHEESE_SCOPE} .bewly-widescreen-panel-playlist .season-catalogue .catalogue-pop-items,
+    ${CHEESE_SCOPE} .bewly-widescreen-panel-playlist .season-catalogue .season-catalogue-detail,
+    ${CHEESE_SCOPE} .bewly-widescreen-panel-playlist .season-catalogue .catalogue-nav-wrp,
+    ${CHEESE_SCOPE} .bewly-widescreen-panel-playlist .season-catalogue .season-catalogue-card,
+    ${CHEESE_SCOPE} .bewly-widescreen-panel-playlist .season-catalogue .section-card-list,
+    ${CHEESE_SCOPE} .bewly-widescreen-panel-playlist .season-catalogue .section-season {
+      width: 100% !important;
+      max-width: 100% !important;
+      box-sizing: border-box !important;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-panel-playlist .season-catalogue .season-catalogue-detail {
+      height: auto !important;
+      max-height: none !important;
+      overflow: visible !important;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-panel-playlist .season-catalogue .season-catalogue-ul {
+      width: 100% !important;
+      max-width: 100% !important;
+      height: auto !important;
+      max-height: min(56dvh, 600px) !important;
+      overflow-x: hidden !important;
+      overflow-y: auto !important;
+      scrollbar-gutter: stable;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-panel-playlist .season-recommends {
+      width: 100% !important;
+      max-width: 100% !important;
+      margin: 12px 0 0 !important;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-panel-playlist .season-recommends .season-recommend-card {
+      width: 100% !important;
+      max-width: 100% !important;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-panel-playlist .season-recommends .season-recommend-card .card-info {
+      flex: 1 1 auto !important;
+      width: auto !important;
+      min-width: 0 !important;
+    }
+
+    ${CHEESE_SCOPE} .bewly-widescreen-panel-playlist .season-recommends .season-recommend-card .card-info p {
+      width: 100% !important;
     }
 
     #${ROOT_ID} .bewly-widescreen-panel-danmaku .bui-collapse-wrap:not(.bui-collapse-wrap-folded) .bpx-player-wraplist {
@@ -4717,6 +4956,8 @@ function fillSidebar(currentState: BewlyWidescreenState, deferLayout = false) {
   if (!hasPlaylist && !hasRecommend)
     ensureEmptyPanel(currentState.panels.playlist, t('widescreen.list_loading'))
   else clearEmptyPanel(currentState.panels.playlist)
+
+  syncTabPriorityLayout(currentState, hasPlaylist, deferLayout)
 }
 
 function clearEmptyPanel(panel: HTMLElement) {
@@ -4830,6 +5071,7 @@ function applyNow(sidebarPosition: 'left' | 'right' = 'right') {
     toolbarSlot,
     descriptionSlot,
     tagsSlot,
+    tablist,
     panels,
     tabButtons,
     sidebarToggleButton,
@@ -4851,12 +5093,15 @@ function applyNow(sidebarPosition: 'left' | 'right' = 'right') {
     toolbarSlot,
     descriptionSlot,
     tagsSlot,
+    tablist,
     panels,
     tabButtons,
     sidebarToggleButton,
     movedNodes,
     styleEl,
     activeTab: 'comment',
+    hasPlaylist: false,
+    userSelectedTab: false,
     sidebarMode: 'fit',
     sidebarPosition,
     customSidebarWidth: 0,
@@ -4891,7 +5136,7 @@ function applyNow(sidebarPosition: 'left' | 'right' = 'right') {
   moveNode(player, playerFrame, movedNodes)
   fillSidebar(nextState, true)
   // setupAspectObservers 紧随其后统一批量同步侧栏布局与滚动状态，此处跳过同步读 scrollTop。
-  setActiveTab(playlistOverride ? 'playlist' : 'comment', true)
+  setActiveTab(playlistOverride ? 'playlist' : getOrderedTabs(nextState.hasPlaylist)[0], true)
   setupAspectObservers(nextState)
   setupDomRefreshObserver(nextState)
   setupSidebarInteractionTracking(nextState)
