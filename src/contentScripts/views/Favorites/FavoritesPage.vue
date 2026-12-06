@@ -24,6 +24,7 @@ import type {
 import { useTopBarStore } from '~/stores/topBarStore'
 import api from '~/utils/api'
 import { localizeBilibiliUrl } from '~/utils/bilibiliLocale'
+import { isValidUnixTimestamp } from '~/utils/dataFormatter'
 import {
   FAVORITE_SEASON_PAGE_SIZE,
   fetchFavoriteSeasonPage,
@@ -1220,6 +1221,7 @@ function transformFavoriteItem(item: FavoriteItem): Video {
     view: item.cnt_info.play,
     danmaku: item.cnt_info.danmaku,
     publishedTimestamp: item.pubtime,
+    favoriteTimestamp: isValidUnixTimestamp(item.fav_time) ? item.fav_time : undefined,
     bvid: isMusic(item) ? undefined : item.bvid,
     url: isMusic(item) ? `https://www.bilibili.com/audio/au${item.id}` : undefined,
     threePointV2: [],
@@ -1250,7 +1252,8 @@ function normalizeSeasonMedia(item: FavoriteSeasonMedia): FavoriteItem {
     link: item.bvid ? `https://www.bilibili.com/video/${item.bvid}` : '',
     ctime: item.pubtime,
     pubtime: item.pubtime,
-    fav_time: item.fav_time ?? item.pubtime,
+    // 订阅视频合集（type=21）不提供 fav_time，不能拿发布时间伪造收藏时间。
+    fav_time: isValidUnixTimestamp(item.fav_time) ? item.fav_time : 0,
     bv_id: item.bvid,
     bvid: item.bvid,
     season: null,

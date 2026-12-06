@@ -1861,6 +1861,7 @@ favorites:
   search_current_folder: current
   clear_search: Clear search
   search_placeholder: Search for current favorites
+  favorited_on: Favorited on {date}
 version_reminder:
   trigger: What's new
   title: BewlyCat has been updated

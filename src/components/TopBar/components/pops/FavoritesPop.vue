@@ -11,7 +11,12 @@ import { settings } from '~/logic'
 import { useTopBarStore } from '~/stores/topBarStore'
 import api from '~/utils/api'
 import { localizeBilibiliUrl } from '~/utils/bilibiliLocale'
-import { calcCurrentTime } from '~/utils/dataFormatter'
+import {
+  calcCurrentTime,
+  formatUnixDate,
+  formatUnixDateTime,
+  isValidUnixTimestamp,
+} from '~/utils/dataFormatter'
 import { getUserID, removeHttpFromUrl, scrollToTop } from '~/utils/main'
 
 import type { FavoriteCategory, FavoriteResource } from '../../types'
@@ -448,6 +453,16 @@ defineExpose({
                   {{ calcCurrentTime(item.duration) }}
                 </div>
               </template>
+              <template v-if="isValidUnixTimestamp(item.fav_time)" #meta>
+                <p
+                  class="bew-top-bar-media-meta favorite-pop-meta"
+                  :title="$t('favorites.favorited_on', { date: formatUnixDateTime(item.fav_time) })"
+                >
+                  <time :datetime="new Date(item.fav_time * 1000).toISOString()">
+                    {{ $t('favorites.favorited_on', { date: formatUnixDate(item.fav_time) }) }}
+                  </time>
+                </p>
+              </template>
             </PopMediaCard>
           </ALink>
         </TransitionGroup>
@@ -483,6 +498,15 @@ defineExpose({
 
 .activated-category {
   --uno: 'bg-$bew-theme-color text-white';
+}
+
+.favorite-pop-meta {
+  margin-top: var(--bew-space-1);
+  overflow: hidden;
+  color: var(--bew-text-2);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .favorite-category-label {

@@ -1802,6 +1802,7 @@ favorites:
   search_current_folder: 目前
   clear_search: 清空搜尋
   search_placeholder: 搜尋目前收藏夾
+  favorited_on: 收藏於 {date}
 version_reminder:
   trigger: 新版本說明
   title: BewlyCat 已更新

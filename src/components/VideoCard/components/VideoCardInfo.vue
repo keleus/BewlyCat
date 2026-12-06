@@ -2,7 +2,13 @@
 import { computed, ref } from 'vue'
 
 import { settings } from '~/logic'
-import { calcTimeSince, numFormatter } from '~/utils/dataFormatter'
+import {
+  calcTimeSince,
+  formatUnixDate,
+  formatUnixDateTime,
+  isValidUnixTimestamp,
+  numFormatter,
+} from '~/utils/dataFormatter'
 
 import VideoWatchedTag from '../../VideoWatchedTag.vue'
 import { vMetaOverflow } from '../directives/metaOverflow'
@@ -105,9 +111,18 @@ const content = computed(() => {
     showPublishTime ||
     showVideoType
 
+  const favoriteTime = isValidUnixTimestamp(video?.favoriteTimestamp)
+    ? {
+        date: formatUnixDate(video.favoriteTimestamp),
+        dateTime: formatUnixDateTime(video.favoriteTimestamp),
+        iso: new Date(video.favoriteTimestamp * 1000).toISOString(),
+      }
+    : undefined
+
   return {
     authorAvatarEnabled,
     authorNameEnabled,
+    favoriteTime,
     hasLegacyStats: showLegacyViewCount || showLegacyDanmakuCount,
     hasVisibleMeta,
     isCompactMeta: props.layout === 'modern' && !!props.compactMeta && showAuthorName,
@@ -796,6 +811,16 @@ const content = computed(() => {
             </div>
           </template>
         </template>
+
+        <time
+          v-if="content.favoriteTime"
+          class="video-card-favorite-time"
+          :class="{ 'video-card-favorite-time--legacy': !content.isModernLayout }"
+          :datetime="content.favoriteTime.iso"
+          :title="$t('favorites.favorited_on', { date: content.favoriteTime.dateTime })"
+        >
+          {{ $t('favorites.favorited_on', { date: content.favoriteTime.date }) }}
+        </time>
       </div>
     </template>
   </div>
@@ -899,5 +924,22 @@ const content = computed(() => {
 
 .video-card-tag--searchable:hover {
   background: var(--bew-theme-color-30);
+}
+
+.video-card-favorite-time {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--bew-text-3);
+  font-size: var(--bew-font-size-caption);
+  font-weight: var(--bew-font-weight-regular);
+  line-height: var(--bew-line-height-caption);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.video-card-favorite-time--legacy {
+  margin-top: var(--bew-space-2);
 }
 </style>

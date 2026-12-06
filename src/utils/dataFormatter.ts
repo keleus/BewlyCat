@@ -129,3 +129,31 @@ export function calcCurrentTime(totalSeconds: number) {
 
   return `${hours < 10 ? `0${hours}` : hours}:${minutes < 10 ? `0${minutes}` : minutes}:${seconds < 10 ? `0${seconds}` : seconds}`
 }
+
+const MAX_UNIX_TIMESTAMP_SECONDS = 8.64e12
+
+function padDatePart(value: number): string {
+  return value < 10 ? `0${value}` : String(value)
+}
+
+function formatLocalDate(date: Date): string {
+  return `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`
+}
+
+export function isValidUnixTimestamp(timestamp?: number | null): timestamp is number {
+  return (
+    typeof timestamp === 'number' &&
+    Number.isFinite(timestamp) &&
+    timestamp > 0 &&
+    timestamp <= MAX_UNIX_TIMESTAMP_SECONDS
+  )
+}
+
+export function formatUnixDate(timestamp: number): string {
+  return formatLocalDate(new Date(timestamp * 1000))
+}
+
+export function formatUnixDateTime(timestamp: number): string {
+  const date = new Date(timestamp * 1000)
+  return `${formatLocalDate(date)} ${padDatePart(date.getHours())}:${padDatePart(date.getMinutes())}:${padDatePart(date.getSeconds())}`
+}

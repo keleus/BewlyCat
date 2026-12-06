@@ -1787,6 +1787,7 @@ favorites:
   delete_folders_failed: 收藏夹删除失败，请稍后重试
   unfav_seasons_confirm: 确定取消收藏已选的 {count} 个合集吗？
   unfav_seasons_failed: '{count} 个合集取消收藏失败'
+  favorited_on: 收藏于 {date}
 version_reminder:
   trigger: 新版本说明
   title: BewlyCat 已更新
