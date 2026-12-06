@@ -639,7 +639,7 @@ settings:
     enable_bewly_widescreen_sidebar_resize: Allow manual Bewly Widescreen sidebar resizing
     enable_bewly_widescreen_sidebar_resize_desc: Drag the divider between the video and sidebar to resize it; double-click to restore the default. Enabling this switches the sidebar to always visible.
     bewly_widescreen_tab_priority: Tab Settings
-    bewly_widescreen_tab_priority_desc: Drag or use the arrows to set the sidebar tab order and default active priority in Bewly Widescreen. Entering widescreen automatically opens the highest-priority tab available on the current page.
+    bewly_widescreen_tab_priority_desc: Drag or use the arrows to set the sidebar tab order and default active priority in Bewly Widescreen, and click a row or switch to enable or disable it. Entering widescreen opens the highest-priority enabled tab on the current page.
     bewly_widescreen_tab_cheese_playlist: Course Episodes
     bewly_widescreen_tab_bangumi_playlist: Series / Movie Episodes
     bewly_widescreen_tab_comment: Comments
@@ -648,6 +648,7 @@ settings:
     bewly_widescreen_tab_playlist_hint: Collections, multi-part, favorites & watch later lists
     bewly_widescreen_tab_recommend: Recommendations
     bewly_widescreen_tab_recommend_hint: Standalone videos without episodes or collections
+    bewly_widescreen_tab_toggle: Enable or disable "{name}"
     bewly_widescreen_tab_move_up: Move "{name}" up
     bewly_widescreen_tab_move_down: Move "{name}" down
   enable_video_preview: Enable video preview feature (if possible)

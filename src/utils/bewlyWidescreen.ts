@@ -2,7 +2,12 @@ import { watch } from 'vue'
 import browser from 'webextension-polyfill'
 
 import type { BewlyWidescreenTabPriorityItem } from '~/logic'
-import { localSettings, normalizeBewlyWidescreenTabPriority, settings } from '~/logic'
+import {
+  localSettings,
+  normalizeBewlyWidescreenDisabledTabs,
+  normalizeBewlyWidescreenTabPriority,
+  settings,
+} from '~/logic'
 import { i18n } from '~/utils/i18n'
 
 import { injectCSS, isCheesePlaybackPage } from './main'
@@ -37,6 +42,7 @@ interface BewlyWidescreenState {
   descriptionSlot: HTMLElement
   tagsSlot: HTMLElement
   tablist: HTMLElement
+  panelWrap: HTMLElement
   panels: Record<BewlyWidescreenTab, HTMLElement>
   tabButtons: Record<BewlyWidescreenTab, HTMLButtonElement>
   sidebarToggleButton: HTMLButtonElement
@@ -306,17 +312,32 @@ function resolvePlaylistPriorityCategory(hasPlaylist: boolean): BewlyWidescreenT
   return 'playlist'
 }
 
-function getOrderedTabs(hasPlaylist: boolean): BewlyWidescreenTab[] {
-  const priority = normalizeBewlyWidescreenTabPriority(settings.value.bewlyWidescreenTabPriority)
-  const categoryByTab: Record<BewlyWidescreenTab, BewlyWidescreenTabPriorityItem> = {
+function getTabPriorityCategories(
+  hasPlaylist: boolean,
+): Record<BewlyWidescreenTab, BewlyWidescreenTabPriorityItem> {
+  return {
     comment: 'comment',
     danmaku: 'danmaku',
     playlist: resolvePlaylistPriorityCategory(hasPlaylist),
   }
+}
+
+function getOrderedTabs(hasPlaylist: boolean): BewlyWidescreenTab[] {
+  const priority = normalizeBewlyWidescreenTabPriority(settings.value.bewlyWidescreenTabPriority)
+  const categoryByTab = getTabPriorityCategories(hasPlaylist)
   const tabs: BewlyWidescreenTab[] = ['comment', 'danmaku', 'playlist']
   return tabs.sort(
     (a, b) => priority.indexOf(categoryByTab[a]) - priority.indexOf(categoryByTab[b]),
   )
+}
+
+function getEnabledOrderedTabs(hasPlaylist: boolean): BewlyWidescreenTab[] {
+  const orderedTabs = getOrderedTabs(hasPlaylist)
+  const disabledSet = new Set(
+    normalizeBewlyWidescreenDisabledTabs(settings.value.bewlyWidescreenDisabledTabs),
+  )
+  const categoryByTab = getTabPriorityCategories(hasPlaylist)
+  return orderedTabs.filter((tab) => !disabledSet.has(categoryByTab[tab]))
 }
 
 function syncTabPriorityLayout(
@@ -325,15 +346,50 @@ function syncTabPriorityLayout(
   deferScrollSync = false,
 ) {
   currentState.hasPlaylist = hasPlaylist
-  if (playlistOverride) return
+  const { tablist, panelWrap, tabButtons, panels } = currentState
+
+  if (playlistOverride) {
+    tablist.hidden = false
+    panelWrap.hidden = false
+    for (const tab of ['comment', 'danmaku', 'playlist'] as BewlyWidescreenTab[])
+      tabButtons[tab].hidden = false
+    return
+  }
 
   const orderedTabs = getOrderedTabs(hasPlaylist)
-  const { tablist, tabButtons } = currentState
+  const enabledTabs = getEnabledOrderedTabs(hasPlaylist)
+  const enabledSet = new Set(enabledTabs)
+
   const needsReorder = orderedTabs.some((tab, index) => tablist.children[index] !== tabButtons[tab])
   if (needsReorder) tablist.append(...orderedTabs.map((tab) => tabButtons[tab]))
 
-  if (!currentState.userSelectedTab && currentState.activeTab !== orderedTabs[0])
-    setActiveTab(orderedTabs[0], deferScrollSync)
+  for (const tab of orderedTabs) {
+    const enabled = enabledSet.has(tab)
+    tabButtons[tab].hidden = !enabled
+    if (!enabled) {
+      tabButtons[tab].classList.remove('is-active')
+      tabButtons[tab].setAttribute('aria-selected', 'false')
+      panels[tab].hidden = true
+    }
+  }
+
+  const hasAnyEnabledTab = enabledTabs.length > 0
+  tablist.hidden = !hasAnyEnabledTab
+  panelWrap.hidden = !hasAnyEnabledTab
+
+  if (!hasAnyEnabledTab) {
+    delete currentState.root.dataset.activeTab
+    if (!deferScrollSync) scheduleSidebarScrollStateSync(currentState)
+    return
+  }
+
+  const activeTabEnabled = enabledSet.has(currentState.activeTab)
+  if (!activeTabEnabled || !currentState.userSelectedTab) {
+    setActiveTab(enabledTabs[0], deferScrollSync)
+  } else {
+    // 确保当前激活标签的面板和按钮处于激活态（例如从全禁用恢复启用后）。
+    setActiveTab(currentState.activeTab, deferScrollSync)
+  }
 }
 
 function shouldSkipSelectorOnCurrentPage(selector: string, bangumi: boolean): boolean {
@@ -1209,11 +1265,16 @@ function installSettingsWatchers() {
     },
   )
   watch(
-    () => settings.value.bewlyWidescreenTabPriority,
+    () =>
+      [
+        settings.value.bewlyWidescreenTabPriority,
+        settings.value.bewlyWidescreenDisabledTabs,
+      ] as const,
     () => {
       if (!state) return
 
       syncTabPriorityLayout(state, state.hasPlaylist)
+      scheduleWidescreenLayoutSync(state)
     },
     { deep: true },
   )
@@ -1331,6 +1392,7 @@ function createRoot(sidebarPosition: 'left' | 'right' = 'right') {
     descriptionSlot,
     tagsSlot,
     tablist,
+    panelWrap,
     panels,
     tabButtons,
     sidebarToggleButton,
@@ -2945,16 +3007,22 @@ function injectLayoutStyle() {
       position: sticky;
       top: var(--bewly-widescreen-header-height, 0px);
       z-index: 2;
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      display: flex;
       flex: 0 0 auto;
       height: 42px;
       background: var(--bewly-widescreen-surface-bg);
       border-bottom: 1px solid var(--bewly-widescreen-divider);
     }
 
+    #${ROOT_ID} .bewly-widescreen-tabs[hidden],
+    #${ROOT_ID} .bewly-widescreen-tab[hidden],
+    #${ROOT_ID} .bewly-widescreen-panels[hidden] {
+      display: none !important;
+    }
+
     #${ROOT_ID} .bewly-widescreen-tab {
       position: relative;
+      flex: 1 1 0;
       min-width: 0;
       border: 0;
       color: var(--bewly-widescreen-text-secondary);
@@ -3855,14 +3923,13 @@ function syncWidescreenLayout(currentState: BewlyWidescreenState, syncDesc = fal
 
   // 批处理所有几何读取（含简介折叠探测），再集中写入 DOM、CSS 变量与 dataset，
   // 避免单帧内写后即读反复触发强制同步重排。
-  const { sidebarEl, sidebarTop, sidebarDetails, tabButtons, danmakuDock, playerFrame } =
-    currentState
+  const { sidebarEl, sidebarTop, sidebarDetails, tablist, danmakuDock, playerFrame } = currentState
   const danmakuHeight =
     danmakuDock.childElementCount > 0 ? danmakuDock.getBoundingClientRect().height : 0
   const playerFrameHeight = playerFrame.getBoundingClientRect().height
   const headerHeight = sidebarTop.getBoundingClientRect().height
   const detailsHeight = sidebarDetails.getBoundingClientRect().height
-  const tabsHeight = tabButtons.comment.parentElement?.getBoundingClientRect().height ?? 0
+  const tabsHeight = tablist.hidden ? 0 : tablist.getBoundingClientRect().height
   const rightInset = sidebarEl.offsetWidth - sidebarEl.clientWidth - sidebarEl.clientLeft
   const scrollTop = sidebarEl.scrollTop
   const descriptionMeasurement = syncDesc ? measureDescription(currentState) : null
@@ -5072,6 +5139,7 @@ function applyNow(sidebarPosition: 'left' | 'right' = 'right') {
     descriptionSlot,
     tagsSlot,
     tablist,
+    panelWrap,
     panels,
     tabButtons,
     sidebarToggleButton,
@@ -5094,6 +5162,7 @@ function applyNow(sidebarPosition: 'left' | 'right' = 'right') {
     descriptionSlot,
     tagsSlot,
     tablist,
+    panelWrap,
     panels,
     tabButtons,
     sidebarToggleButton,
@@ -5136,7 +5205,8 @@ function applyNow(sidebarPosition: 'left' | 'right' = 'right') {
   moveNode(player, playerFrame, movedNodes)
   fillSidebar(nextState, true)
   // setupAspectObservers 紧随其后统一批量同步侧栏布局与滚动状态，此处跳过同步读 scrollTop。
-  setActiveTab(playlistOverride ? 'playlist' : getOrderedTabs(nextState.hasPlaylist)[0], true)
+  if (playlistOverride) setActiveTab('playlist', true)
+  else syncTabPriorityLayout(nextState, nextState.hasPlaylist, true)
   setupAspectObservers(nextState)
   setupDomRefreshObserver(nextState)
   setupSidebarInteractionTracking(nextState)

@@ -661,7 +661,7 @@ settings:
     enable_bewly_widescreen_sidebar_resize: 允許手動調整 Bewly 寬螢幕側欄寬度
     enable_bewly_widescreen_sidebar_resize_desc: 拖曳影片與側欄間的分隔線調整寬度，按兩下恢復預設。開啟後會將側欄切換為始終顯示。
     bewly_widescreen_tab_priority: 標籤設定
-    bewly_widescreen_tab_priority_desc: 拖曳或點擊箭頭調整 Bewly 寬螢幕側欄標籤的排序與預設啟用優先順序；進入寬螢幕時會自動切換到目前頁面存在且優先順序最高的標籤。
+    bewly_widescreen_tab_priority_desc: 拖曳或點擊箭頭調整 Bewly 寬螢幕側欄標籤的排序與預設啟用優先順序，點擊項目或開關可啟用/關閉對應標籤；進入寬螢幕時會自動切換到目前頁面已啟用且優先順序最高的標籤。
     bewly_widescreen_tab_cheese_playlist: 課堂選集
     bewly_widescreen_tab_bangumi_playlist: 番劇選集
     bewly_widescreen_tab_comment: 留言
@@ -670,6 +670,7 @@ settings:
     bewly_widescreen_tab_playlist_hint: 合集、分P、收藏/稍後觀看列表
     bewly_widescreen_tab_recommend: 推薦
     bewly_widescreen_tab_recommend_hint: 無合集/分P的一般影片（僅推薦）
+    bewly_widescreen_tab_toggle: 啟用或關閉「{name}」
     bewly_widescreen_tab_move_up: 將「{name}」上移
     bewly_widescreen_tab_move_down: 將「{name}」下移
   enable_video_preview: 啟用影片預覽功能（如果可以的話）

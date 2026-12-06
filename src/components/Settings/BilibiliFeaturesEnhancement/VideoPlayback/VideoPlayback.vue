@@ -19,6 +19,7 @@ import type {
 } from '~/logic/storage'
 import {
   DEFAULT_BEWLY_WIDESCREEN_TAB_PRIORITY,
+  normalizeBewlyWidescreenDisabledTabs,
   normalizeBewlyWidescreenTabPriority,
 } from '~/logic/storage'
 import { normalizeKeyboardVolumeStep } from '~/utils/keyboardVolume'
@@ -123,6 +124,7 @@ interface BewlyWidescreenTabPriorityOption {
   value: BewlyWidescreenTabPriorityItem
   label: string
   hint?: string
+  enabled: boolean
 }
 
 const bewlyWidescreenTabPriorityMeta = computed<
@@ -150,11 +152,16 @@ const bewlyWidescreenTabPriorityMeta = computed<
   },
 }))
 
+const bewlyWidescreenDisabledTabSet = computed(
+  () => new Set(normalizeBewlyWidescreenDisabledTabs(settings.value.bewlyWidescreenDisabledTabs)),
+)
+
 const bewlyWidescreenTabPriorityList = computed<BewlyWidescreenTabPriorityOption[]>({
   get: () =>
     normalizeBewlyWidescreenTabPriority(settings.value.bewlyWidescreenTabPriority).map((value) => ({
       value,
       ...bewlyWidescreenTabPriorityMeta.value[value],
+      enabled: !bewlyWidescreenDisabledTabSet.value.has(value),
     })),
   set: (items) => {
     settings.value.bewlyWidescreenTabPriority = normalizeBewlyWidescreenTabPriority(
@@ -164,9 +171,23 @@ const bewlyWidescreenTabPriorityList = computed<BewlyWidescreenTabPriorityOption
 })
 
 const isDefaultWidescreenTabPriority = computed(() => {
+  if (bewlyWidescreenDisabledTabSet.value.size > 0) return false
   const current = normalizeBewlyWidescreenTabPriority(settings.value.bewlyWidescreenTabPriority)
   return current.every((item, index) => item === DEFAULT_BEWLY_WIDESCREEN_TAB_PRIORITY[index])
 })
+
+function setWidescreenTabEnabled(tab: BewlyWidescreenTabPriorityItem, enabled: boolean) {
+  const nextDisabled = new Set(bewlyWidescreenDisabledTabSet.value)
+  if (enabled) nextDisabled.delete(tab)
+  else nextDisabled.add(tab)
+  settings.value.bewlyWidescreenDisabledTabs = normalizeBewlyWidescreenDisabledTabs([
+    ...nextDisabled,
+  ])
+}
+
+function toggleWidescreenTabEnabled(tab: BewlyWidescreenTabPriorityItem) {
+  setWidescreenTabEnabled(tab, bewlyWidescreenDisabledTabSet.value.has(tab))
+}
 
 function moveWidescreenTabPriority(index: number, offset: number) {
   const next = normalizeBewlyWidescreenTabPriority(settings.value.bewlyWidescreenTabPriority)
@@ -179,6 +200,7 @@ function moveWidescreenTabPriority(index: number, offset: number) {
 
 function resetWidescreenTabPriority() {
   settings.value.bewlyWidescreenTabPriority = [...DEFAULT_BEWLY_WIDESCREEN_TAB_PRIORITY]
+  settings.value.bewlyWidescreenDisabledTabs = []
 }
 
 // 截图后行为选项
@@ -568,12 +590,18 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
           <Draggable
             v-model="bewlyWidescreenTabPriorityList"
             item-key="value"
-            handle=".widescreen-tab-priority__handle"
             class="widescreen-tab-priority__list"
             :animation="reducedMotion === 'reduce' ? 0 : 150"
           >
             <template #item="{ element, index }">
-              <div class="widescreen-tab-priority__row">
+              <div
+                class="widescreen-tab-priority__row bew-settings-option--lift"
+                :class="{
+                  'is-enabled': element.enabled,
+                  'is-disabled': !element.enabled,
+                }"
+                @click="toggleWidescreenTabEnabled(element.value)"
+              >
                 <span class="widescreen-tab-priority__handle" aria-hidden="true">
                   <i i-mingcute:dots-line />
                 </span>
@@ -584,7 +612,16 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
                     {{ element.hint }}
                   </span>
                 </div>
-                <div class="widescreen-tab-priority__actions">
+                <div class="widescreen-tab-priority__actions" @click.stop>
+                  <Radio
+                    :model-value="element.enabled"
+                    :aria-label="
+                      t('settings.video_player_mode.bewly_widescreen_tab_toggle', {
+                        name: element.label,
+                      })
+                    "
+                    @update:model-value="setWidescreenTabEnabled(element.value, Boolean($event))"
+                  />
                   <button
                     type="button"
                     class="widescreen-tab-priority__move-btn"
@@ -898,12 +935,26 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
   align-items: center;
   gap: var(--bew-space-2);
   min-height: 40px;
-  padding: var(--bew-space-1) var(--bew-space-2);
-  border-radius: var(--bew-interactive-radius);
+  padding: var(--bew-space-1) var(--bew-space-3);
+  border-radius: var(--bew-radius);
   background: var(--bew-fill-1);
   color: var(--bew-text-1);
   font-size: var(--bew-font-size-control);
   line-height: var(--bew-line-height-control);
+  cursor: pointer;
+  transition:
+    background-color var(--bew-duration-moderate) var(--bew-ease-standard),
+    color var(--bew-duration-moderate) var(--bew-ease-standard),
+    opacity var(--bew-duration-fast) var(--bew-ease-standard);
+
+  &.is-enabled {
+    background: var(--bew-theme-color-20);
+    color: var(--bew-theme-color);
+  }
+
+  &.is-disabled {
+    opacity: 0.72;
+  }
 }
 
 .widescreen-tab-priority__handle {
@@ -912,7 +963,8 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
   flex: none;
   min-width: 24px;
   min-height: 24px;
-  color: var(--bew-text-2);
+  color: inherit;
+  opacity: 0.72;
   cursor: grab;
   touch-action: none;
 
@@ -930,11 +982,16 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
   height: 20px;
   padding: 0 var(--bew-space-1);
   border-radius: var(--bew-badge-radius);
-  background: var(--bew-theme-color-20);
-  color: var(--bew-theme-color);
+  background: var(--bew-fill-2);
+  color: var(--bew-text-2);
   font-size: var(--bew-font-size-caption);
   font-weight: var(--bew-font-weight-semibold);
   line-height: var(--bew-line-height-caption);
+}
+
+.widescreen-tab-priority__row.is-enabled .widescreen-tab-priority__rank {
+  background: var(--bew-theme-color-30);
+  color: var(--bew-theme-color);
 }
 
 .widescreen-tab-priority__label-wrap {
@@ -959,7 +1016,7 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
 .widescreen-tab-priority__actions {
   display: inline-flex;
   align-items: center;
-  gap: var(--bew-space-1);
+  gap: var(--bew-space-2);
   flex: none;
 }
 
@@ -972,23 +1029,25 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
   border: 0;
   border-radius: var(--bew-interactive-radius);
   background: transparent;
-  color: var(--bew-text-2);
+  color: inherit;
+  opacity: 0.8;
   cursor: pointer;
   transition:
     background-color var(--bew-duration-fast) var(--bew-ease-standard),
-    color var(--bew-duration-fast) var(--bew-ease-standard);
+    opacity var(--bew-duration-fast) var(--bew-ease-standard);
 
   &:hover:not(:disabled) {
     background: var(--bew-fill-2);
-    color: var(--bew-text-1);
+    opacity: 1;
   }
 
   &:active:not(:disabled) {
     background: var(--bew-fill-3);
+    opacity: 1;
   }
 
   &:disabled {
-    opacity: 0.4;
+    opacity: 0.35;
     cursor: not-allowed;
   }
 }

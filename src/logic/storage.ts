@@ -230,6 +230,25 @@ export function normalizeBewlyWidescreenTabPriority(
   }
   return normalized
 }
+
+export function normalizeBewlyWidescreenDisabledTabs(
+  value: unknown,
+): BewlyWidescreenTabPriorityItem[] {
+  const validSet = new Set<BewlyWidescreenTabPriorityItem>(DEFAULT_BEWLY_WIDESCREEN_TAB_PRIORITY)
+  const normalized: BewlyWidescreenTabPriorityItem[] = []
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (
+        typeof item === 'string' &&
+        validSet.has(item as BewlyWidescreenTabPriorityItem) &&
+        !normalized.includes(item as BewlyWidescreenTabPriorityItem)
+      ) {
+        normalized.push(item as BewlyWidescreenTabPriorityItem)
+      }
+    }
+  }
+  return normalized
+}
 export type PlayerDefaultState = 'system' | 'remember' | 'on' | 'off'
 export type VideoAspectRatio = '0:0' | '4:3' | '16:9'
 export type VideoPlayerModeOverride = DefaultVideoPlayerMode | 'inherit'
@@ -738,6 +757,7 @@ export interface Settings {
   bewlyWidescreenCenterVerticalVideo: boolean // 视频居中基准：false 侧栏外区域，true 整个浏览器窗口
   enableBewlyWidescreenSidebarResize: boolean // 允许手动调整 Bewly 宽屏侧栏宽度
   bewlyWidescreenTabPriority: BewlyWidescreenTabPriorityItem[] // Bewly 宽屏侧栏标签优先级
+  bewlyWidescreenDisabledTabs: BewlyWidescreenTabPriorityItem[] // Bewly 宽屏侧栏禁用的标签类别
   defaultDanmakuState: PlayerDefaultState
   defaultCaptionState: PlayerDefaultState
   skipConciseDanmaku: boolean // 弹幕开关跳过 B 站灰度的“精简弹幕”档位
@@ -1138,6 +1158,7 @@ export const originalSettings: Settings = {
   bewlyWidescreenCenterVerticalVideo: false, // 默认在侧栏外区域居中
   enableBewlyWidescreenSidebarResize: false, // 默认使用自动布局
   bewlyWidescreenTabPriority: [...DEFAULT_BEWLY_WIDESCREEN_TAB_PRIORITY],
+  bewlyWidescreenDisabledTabs: [],
   defaultDanmakuState: 'system',
   defaultCaptionState: 'system',
   skipConciseDanmaku: true,
@@ -2024,6 +2045,19 @@ export const settings = useSettingsStorage(originalSettings, {
       record.bewlyWidescreenTabPriority.some((item, index) => item !== normalizedTabPriority[index])
     ) {
       record.bewlyWidescreenTabPriority = normalizedTabPriority
+    }
+
+    const normalizedDisabledTabs = normalizeBewlyWidescreenDisabledTabs(
+      record.bewlyWidescreenDisabledTabs,
+    )
+    if (
+      !Array.isArray(record.bewlyWidescreenDisabledTabs) ||
+      record.bewlyWidescreenDisabledTabs.length !== normalizedDisabledTabs.length ||
+      record.bewlyWidescreenDisabledTabs.some(
+        (item, index) => item !== normalizedDisabledTabs[index],
+      )
+    ) {
+      record.bewlyWidescreenDisabledTabs = normalizedDisabledTabs
     }
 
     const modeOverrideContexts: VideoPlayerModeContext[] = [
