@@ -1,8 +1,10 @@
-.bewly-design {
+.bewly-design:not(.forceDark) {
   body {
     background-color: var(--bew-bg);
   }
+}
 
+.bewly-design {
   .z-top-container {
     background-color: transparent;
     box-shadow: none;
@@ -27,7 +29,7 @@
   // #endregion
 
   // #region dark mode adaption part
-  &.dark {
+  &.dark:not(.forceDark) {
     .card-loaded,
     .van-popover {
       background-color: var(--bew-elevated-solid);

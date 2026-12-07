@@ -85,6 +85,7 @@ const PAGE_STYLE_CLASSES = [
   'topicPage',
   'error404Page',
   'forceDark',
+  'forceDarkIframe',
   'creativeCenterPage',
   'accountSettingsPage',
   'premiumPage',
@@ -353,9 +354,15 @@ async function setupStyles() {
     await activatePage(['error404Page'], 'error404Page')
   }
 
-  // creative center page 创作中心页
-  else if (/^https?:\/\/member\.bilibili\.com\/platform.*$/.test(currentUrl)) {
-    await activatePage(['forceDark', 'creativeCenterPage'], 'forceDark', 'creativeCenterPage')
+  // creative center page 创作中心页（含内嵌同域子应用 iframe，如数据中心 /york/*）
+  else if (
+    /^https?:\/\/member\.bilibili\.com\/platform.*$/.test(currentUrl) ||
+    (isInIframe() && /^https?:\/\/member\.bilibili\.com\/.*/.test(currentUrl))
+  ) {
+    const classes = isInIframe()
+      ? ['forceDark', 'forceDarkIframe', 'creativeCenterPage']
+      : ['forceDark', 'creativeCenterPage']
+    await activatePage(['forceDark', 'creativeCenterPage'], ...classes)
   }
 
   // account settings page 帳戶設定頁，除了大會員頁

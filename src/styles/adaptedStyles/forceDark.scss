@@ -1,4 +1,5 @@
-html.bewly-design.forceDark.dark {
+// 嵌在 forceDark 父页内的同域子页（forceDarkIframe）直接继承父页滤镜，不再重复反色，仅在内部反反色媒体元素。
+html.bewly-design.forceDark:not(.forceDarkIframe).dark {
   filter: var(--bew-filter-force-dark) !important;
   background-color: white;
 }

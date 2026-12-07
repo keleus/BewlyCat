@@ -347,6 +347,13 @@ export function isSupportedIframePages(url: string = location.href): boolean {
   }
 }
 
+function isStyleOnlyIframePage(url: string = location.href): boolean {
+  if (!isInIframe()) return false
+  const normalizedUrl = stripBilibiliLocaleUrl(url)
+  // 创作中心内嵌子页（如数据中心 /york/data-center-web）只需同步暗色类与媒体反反色，不挂载独立插件 UI。
+  return /^https?:\/\/member\.bilibili\.com\/.*/.test(normalizedUrl)
+}
+
 if (isElectronEnv) {
   console.warn('[BewlyCat] Detected Electron environment, extension disabled.')
 } else if (shouldInitializeContentScript) {
@@ -575,7 +582,8 @@ if (isElectronEnv) {
 
   // 原生页面的适配也要等真实设置，避免启动时短暂套用默认开启的样式。
   void settingsReady.then(() => {
-    if (!isSupportedPages() && !isSupportedIframePages()) return
+    const styleOnlyIframe = isStyleOnlyIframePage()
+    if (!isSupportedPages() && !isSupportedIframePages() && !styleOnlyIframe) return
 
     // 玻璃风格和视频页独立主题仅在视频播放页触发，避免把主题同步扩散到未适配的其他页面。
     if (
@@ -586,10 +594,23 @@ if (isElectronEnv) {
       useDark()
 
     const shouldApplyFullStyles = applyInitialBewlyDesignClasses()
+    if (styleOnlyIframe) {
+      let styleOnlyIframeDarkStarted = settings.value.adaptToOtherPageStyles
+      watch(
+        () => settings.value.adaptToOtherPageStyles,
+        (enabled) => {
+          if (enabled && !styleOnlyIframeDarkStarted) {
+            styleOnlyIframeDarkStarted = true
+            useDark()
+          }
+          applyInitialBewlyDesignClasses()
+        },
+      )
+    }
 
-    // opus 详情分栏布局与图片查看器检测都不依赖“适配其他页样式”，只要在 iframe 内就启用；
+    // opus 详情分栏布局与图片查看器检测都不依赖“适配其他页样式”，只要在插件抽屉 iframe 内就启用；
     // 否则关闭该设置后，首页 iframe 内打开大图时父页面顶栏不会隐藏，遮住关闭按钮（#1298）
-    if (isInIframe()) {
+    if (isInIframe() && !styleOnlyIframe) {
       void import('./features/opusDetailDrawerLayout')
         .then(({ setupOpusDetailDrawerLayout }) => setupOpusDetailDrawerLayout())
         .catch((error) => {
@@ -1430,7 +1451,12 @@ if (isElectronEnv) {
       lastUrl = location.href
       lastVideoNavigationKey = currentVideoNavigationKey
       recordVideoVisitFromUrl(lastUrl)
-      if (isSupportedPages(lastUrl) || isSupportedIframePages(lastUrl)) applyBewlyDesignClasses()
+      if (
+        isSupportedPages(lastUrl) ||
+        isSupportedIframePages(lastUrl) ||
+        isStyleOnlyIframePage(lastUrl)
+      )
+        applyBewlyDesignClasses()
 
       if (!isPlayerModePage()) {
         resetPlayerModeReadinessForNavigation()

@@ -17,6 +17,13 @@
     .bmc-video-card .video-preview__duration,
     .setting .watermark-setting .watermark-wrp .watermark-position-wrp,
     .chief-recommend-module .carousel-box .carousel-module .panel .title,
+    // 新版创作中心（cc-layout-v2）彩色按钮、标签与轮播深色遮罩标题
+    .cc-nav-v2__upload,
+    .cc-header-v2__assistant,
+    .activity-banner__title,
+    .activity-banner__tag,
+    .activity__tag,
+    .fan-rank__btn.is-primary,
     micro-app[name="video-up"] .cover-editor-panel-image,
     micro-app[name="video-up"] canvas.upper-canvas,
     micro-app[name="video-up"] canvas.lower-canvas,
@@ -30,6 +37,9 @@
     }
 
     .nav-item.message iframe,
+    .nav-item.cc-header-v2__message iframe,
+    .iframe-comp-container iframe,
+    #cc-body iframe[src*='member.bilibili.com'],
     .setting .watermark-setting .watermark-wrp .watermark-position-wrp .preview-img,
     micro-app[name='video-up'] .cover-editor-sidebar-item-icon {
       filter: none !important;
