@@ -884,8 +884,9 @@ function getItemKey(item: VideoItem) {
 .watch-later-sidebar-panel {
   position: sticky;
   top: 120px;
+  display: flex;
+  flex-direction: column;
   width: 100%;
-  height: 230px;
   margin: var(--bew-space-10) 0;
   overflow: hidden;
   border-radius: var(--bew-panel-radius);
@@ -893,8 +894,7 @@ function getItemKey(item: VideoItem) {
 
 @media (min-width: 768px) {
   .watch-later-sidebar-panel {
-    height: calc(100vh - 160px);
-    min-height: 230px;
+    max-height: calc(100vh - 160px);
   }
 }
 
@@ -915,9 +915,11 @@ function getItemKey(item: VideoItem) {
 
 .watch-later-sidebar-content {
   position: relative;
+  flex: 0 1 auto;
   width: 100%;
-  height: 100%;
-  overflow: auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
   box-sizing: border-box;
   overscroll-behavior: contain;
 }
