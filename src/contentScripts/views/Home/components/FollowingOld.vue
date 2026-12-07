@@ -177,7 +177,6 @@ async function getLiveVideoList() {
   // 检查页面是否可见，如果不可见则不进行请求
   if (!isPageVisible.value) return
 
-  const lastLiveVideoListLength = liveVideoList.value.length
   try {
     const response: FollowingLiveResult = await api.live.getFollowingLiveList({
       page: livePage.value,
@@ -205,21 +204,15 @@ async function getLiveVideoList() {
         if (isLiveStreamingItem(item)) resData.push(item)
       })
 
-      // when videoList has length property, it means it is the first time to load
-      if (!liveVideoList.value.length) {
-        liveVideoList.value = resData.map((item) => ({
-          uniqueId: `${item.roomid}`,
-          item,
-          displayData: mapLiveItemToVideo(item),
-        }))
-      } else {
-        resData.forEach((item, index) => {
-          liveVideoList.value[lastLiveVideoListLength + index] = {
-            uniqueId: `${item.roomid}`,
-            item,
-            displayData: mapLiveItemToVideo(item),
-          }
-        })
+      const nextLiveItems: LiveVideoElement[] = resData.map((item) => ({
+        uniqueId: `${item.roomid}`,
+        item,
+        displayData: mapLiveItemToVideo(item),
+      }))
+      if (nextLiveItems.length > 0) {
+        liveVideoList.value = liveVideoList.value.length
+          ? [...liveVideoList.value, ...nextLiveItems]
+          : nextLiveItems
       }
     } else if (response.code === -101) {
       needToLoginFirst.value = true
@@ -251,6 +244,7 @@ async function getFollowedUsersVideos() {
 
   try {
     const lastVideoListLength = videoList.value.length
+    const previousOffset = offset.value
 
     const response: MomentResult = await api.moment.getMoments({
       type: 'video',
@@ -267,12 +261,14 @@ async function getFollowedUsersVideos() {
     }
 
     if (response.code === 0) {
-      offset.value = response.data.offset
+      const nextOffset = response.data.offset
+      offset.value = nextOffset
       updateBaseline.value = response.data.update_baseline
 
+      const items = response.data.items ?? []
       const resData = [] as VideoElement[]
 
-      response.data.items.forEach((item: MomentItem) => {
+      items.forEach((item: MomentItem) => {
         // 如果应该过滤该视频（充电专属视频/动态视频），则跳过
         if (shouldFilterVideo(item)) return
 
@@ -307,19 +303,22 @@ async function getFollowedUsersVideos() {
         })
       })
 
-      // when videoList has length property, it means it is the first time to load
-      if (!videoList.value.length) {
-        videoList.value = resData.map((video) => ({
-          ...video,
-          displayData: mapMomentItemToVideo(video.item, video.authorList),
-        }))
-      } else {
-        resData.forEach((video, index) => {
-          videoList.value[lastVideoListLength + index] = {
-            ...video,
-            displayData: mapMomentItemToVideo(video.item, video.authorList),
-          }
-        })
+      const nextVideos: VideoElement[] = resData.map((video) => ({
+        ...video,
+        displayData: mapMomentItemToVideo(video.item, video.authorList),
+      }))
+      if (nextVideos.length > 0) {
+        videoList.value = videoList.value.length ? [...videoList.value, ...nextVideos] : nextVideos
+      }
+
+      if (
+        items.length === 0 ||
+        response.data.has_more === false ||
+        !nextOffset ||
+        nextOffset === '0' ||
+        nextOffset === previousOffset
+      ) {
+        noMoreContent.value = true
       }
 
       // 预加载由 VideoCardGrid 的虚拟滚动机制控制
