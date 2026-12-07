@@ -54,9 +54,20 @@ export function useSettingsSearch(options: UseSettingsSearchOptions) {
     return entry.contextTitleKey ? `${t(entry.contextTitleKey)} · ${pageLocation}` : pageLocation
   }
 
+  function isCompiledI18nMessage(message: unknown): boolean {
+    if (!message || typeof message !== 'object' || Array.isArray(message)) return false
+    const record = message as Record<string, unknown>
+    const type = 't' in record ? record.t : record.type
+    return type === 0 && ('b' in record || 'body' in record)
+  }
+
   function getTranslatedSearchTerms(key: string): string[] {
     const collectTerms = (message: unknown): string[] => {
-      if (typeof message === 'string' || typeof message === 'function')
+      if (
+        typeof message === 'string' ||
+        typeof message === 'function' ||
+        isCompiledI18nMessage(message)
+      )
         return [rt(message as Parameters<typeof rt>[0])]
       if (Array.isArray(message)) return message.flatMap(collectTerms)
       if (message && typeof message === 'object')
