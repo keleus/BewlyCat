@@ -981,6 +981,7 @@ async function loadAllViewVideos(maxPages: number = 3, token?: number) {
 
     let tempOffset = allViewOffset.value || undefined
     let pageCount = 0
+    const loadedIds = new Set(videoList.value.map((video) => video.uniqueId))
 
     while (pageCount < maxPages && tabState.isCurrent()) {
       pageCount++
@@ -1006,26 +1007,21 @@ async function loadAllViewVideos(maxPages: number = 3, token?: number) {
 
       if (response.code === 0) {
         const newOffset = response.data.offset
+        const items = response.data.items ?? []
         allViewUpdateBaseline.value = response.data.update_baseline
 
-        // 检查是否有数据
-        if (!response.data.items || response.data.items.length === 0) {
-          noMoreContent.value = true
-          console.log('[Following] No items returned in ALL view')
-          break
-        }
-
-        if (newOffset === '0' || newOffset === tempOffset) {
-          noMoreContent.value = true
-          console.log('[Following] No more content in ALL view')
-          break
-        } else {
-          tempOffset = newOffset
-          allViewOffset.value = newOffset
-        }
+        const reachedEnd =
+          items.length === 0 ||
+          response.data.has_more === false ||
+          !newOffset ||
+          newOffset === '0' ||
+          newOffset === tempOffset
 
         const pageItems: VideoElement[] = []
-        response.data.items.forEach((item: MomentItem) => {
+        items.forEach((item: MomentItem) => {
+          const uniqueId = `following-all-${item.id_str}`
+          if (loadedIds.has(uniqueId)) return
+
           // 如果应该过滤该视频（充电专属视频），则跳过
           if (shouldFilterVideo(item)) {
             return
@@ -1048,8 +1044,9 @@ async function loadAllViewVideos(maxPages: number = 3, token?: number) {
           }
 
           const major = item.modules?.module_dynamic?.major
+          loadedIds.add(uniqueId)
           pageItems.push({
-            uniqueId: `following-all-${item.id_str}`,
+            uniqueId,
             bvid: major?.archive?.bvid || major?.ugc_season?.bvid,
             item,
             authorList: authors,
@@ -1064,6 +1061,15 @@ async function loadAllViewVideos(maxPages: number = 3, token?: number) {
           `[Following] ALL view page ${pageCount} loaded. Total videos:`,
           videoList.value.length,
         )
+
+        if (reachedEnd) {
+          noMoreContent.value = true
+          console.log('[Following] No more content in ALL view')
+          break
+        } else {
+          tempOffset = newOffset
+          allViewOffset.value = newOffset
+        }
       } else {
         console.error('[Following] API returned error code:', response.code)
         requestFailed.value = true

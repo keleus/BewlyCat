@@ -14,6 +14,7 @@ import type {
 import type { DataItem as MomentItem, MomentResult } from '~/models/moment/moment'
 import { BadgeText } from '~/models/moment/moment'
 import api from '~/utils/api'
+import type { ApiErrorReportSource } from '~/utils/apiDiagnostics'
 import { parseStatNumber } from '~/utils/dataFormatter'
 import { decodeHtmlEntities } from '~/utils/htmlDecode'
 import { resolveMomentAuthor } from '~/utils/momentAuthor'
@@ -59,6 +60,11 @@ const isPageVisible = ref<boolean>(true) // 页面可见性状态
 const offset = tabState.ref<string>('offset', '')
 const updateBaseline = tabState.ref<string>('updateBaseline', '')
 const noMoreContent = tabState.ref<boolean>('noMoreContent', false)
+const requestFailed = tabState.ref<boolean>('requestFailed', false)
+const errorReportSource: ApiErrorReportSource = {
+  scene: '正在关注',
+  queries: ['getMoments', 'getFollowingLiveList'],
+}
 const liveNoMoreContent = tabState.ref<boolean>('liveNoMoreContent', false)
 const isInitialized = tabState.ref<boolean>('isInitialized', false)
 const { handlePageRefresh, handleReachBottom, canRefreshHomeSubPage } = useBewlyApp()
@@ -146,6 +152,7 @@ async function initData() {
   livePage.value = 1
   videoList.value = []
   noMoreContent.value = false
+  requestFailed.value = false
   liveNoMoreContent.value = false
   recursionDepth.value = 0
 
@@ -204,11 +211,19 @@ async function getLiveVideoList() {
         if (isLiveStreamingItem(item)) resData.push(item)
       })
 
-      const nextLiveItems: LiveVideoElement[] = resData.map((item) => ({
-        uniqueId: `${item.roomid}`,
-        item,
-        displayData: mapLiveItemToVideo(item),
-      }))
+      const seenLiveIds = new Set(liveVideoList.value.map((live) => live.uniqueId))
+      const nextLiveItems: LiveVideoElement[] = resData.flatMap((item) => {
+        const uniqueId = `${item.roomid}`
+        if (seenLiveIds.has(uniqueId)) return []
+        seenLiveIds.add(uniqueId)
+        return [
+          {
+            uniqueId,
+            item,
+            displayData: mapLiveItemToVideo(item),
+          },
+        ]
+      })
       if (nextLiveItems.length > 0) {
         liveVideoList.value = liveVideoList.value.length
           ? [...liveVideoList.value, ...nextLiveItems]
@@ -261,14 +276,19 @@ async function getFollowedUsersVideos() {
     }
 
     if (response.code === 0) {
+      requestFailed.value = false
       const nextOffset = response.data.offset
       offset.value = nextOffset
       updateBaseline.value = response.data.update_baseline
 
       const items = response.data.items ?? []
+      const seenIds = new Set(videoList.value.map((video) => video.uniqueId))
       const resData = [] as VideoElement[]
 
       items.forEach((item: MomentItem) => {
+        const uniqueId = `${item.id_str}`
+        if (seenIds.has(uniqueId)) return
+
         // 如果应该过滤该视频（充电专属视频/动态视频），则跳过
         if (shouldFilterVideo(item)) return
 
@@ -295,8 +315,9 @@ async function getFollowedUsersVideos() {
         }
 
         const major = item.modules?.module_dynamic?.major
+        seenIds.add(uniqueId)
         resData.push({
-          uniqueId: `${item.id_str}`,
+          uniqueId,
           bvid: major?.archive?.bvid || major?.ugc_season?.bvid,
           item,
           authorList: authors,
@@ -326,9 +347,11 @@ async function getFollowedUsersVideos() {
       if (lastVideoListLength === 0 && videoList.value.length < 30 && !noMoreContent.value) {
         await getFollowedUsersVideos()
       }
-    } else if (response.code === -101) {
-      needToLoginFirst.value = true
+    } else {
+      requestFailed.value = true
     }
+  } catch {
+    if (tabState.isCurrent()) requestFailed.value = true
   } finally {
     recursionDepth.value--
   }
@@ -492,6 +515,8 @@ function getItemKey(item: VideoElement | LiveVideoElement) {
       :loading="isLoading"
       :no-more-content="noMoreContent"
       :need-to-login-first="needToLoginFirst"
+      :request-failed="requestFailed"
+      :error-report-source="errorReportSource"
       :transform-item="transformCombinedItem"
       :get-item-key="getItemKey"
       :show-watcher-later="false"
