@@ -25,6 +25,12 @@ const BEWLY_WIDESCREEN_STAGE_SELECTOR = '#bewly-widescreen-root .bewly-widescree
 const FULLSCREEN_STAGE_SELECTOR =
   '.bpx-player-video-area, .bilibili-player-video-wrap, .squirtle-video-wrap'
 const FULLSCREEN_FALLBACK_STAGE_SELECTOR = '.bpx-player-container, .bilibili-player'
+const MINI_PLAYER_SELECTOR =
+  '.bpx-player-container[data-screen="mini"], .bpx-player-container.bpx-state-mini, #bilibili-player.mini-player, .bilibili-player.mini-player, .mini-player-window, [class*="NanoPlayer_"][class*="Mini"], [class*="NanoPlayer_"][class*="mini"]'
+const LAYOUT_ANCHOR_SELECTOR = '.left-container, .playlist-container--left, .plp-l, .scroll-sticky'
+// 视频文档坐标单帧跳变超过该阈值（如评论区加载完成导致吸顶 .left-container 瞬间回弹）时立即隐藏，
+// 避免低分辨率画布在评论区背景上残留 480ms 淡出拖影。
+const VIDEO_POSITION_JUMP_THRESHOLD_PX = 24
 // 求解精度只改变扩散场网格大小，默认 medium 与原有 160×90 完全一致。
 const DIFFUSION_QUALITY_RESOLUTIONS: Record<
   AmbilightDiffusionQuality,
@@ -107,6 +113,9 @@ export class AmbilightEngine {
   private hostResizeTimer: ReturnType<typeof setTimeout> | null = null
   private isViewportLocked = false
   private videoResizeObserver: ResizeObserver | null = null
+  private videoIntersectionObserver: IntersectionObserver | null = null
+  private anchorResizeObserver: ResizeObserver | null = null
+  private anchorStyleObserver: MutationObserver | null = null
   private stageResizeObserver: ResizeObserver | null = null
   private widescreenRootObserver: MutationObserver | null = null
   private videoStyleObserver: MutationObserver | null = null
@@ -133,14 +142,65 @@ export class AmbilightEngine {
     this.backdropProbe = backdropProbe
   }
 
+  private isMiniPlayer(): boolean {
+    if (this.mode === 'mini') return true
+    return Boolean(this.video?.isConnected && this.video.closest(MINI_PLAYER_SELECTOR))
+  }
+
   private isAllowed(): boolean {
     return (
       !this.isHidden &&
       !this.isSleeping &&
+      this.mode !== 'mini' &&
       this.options.enabled &&
       Boolean(this.video?.isConnected) &&
       Boolean(this.hostElem)
     )
+  }
+
+  private cancelLayoutRefresh() {
+    if (this.layoutRafId !== null) {
+      cancelAnimationFrame(this.layoutRafId)
+      this.layoutRafId = null
+    }
+    this.layoutDirty = false
+  }
+
+  private sleepForMiniPlayer() {
+    if (this.stageElem || this.observedStageElem) this.unmountHostFromStage(true, true)
+    this.cancelLayoutRefresh()
+    this.setSleeping(true, true, true)
+  }
+
+  private didVideoPositionJump(r: DOMRectReadOnly): boolean {
+    if (!this.layout) return false
+    const documentContentLeft = r.left + window.scrollX + this.layout.contentOffsetX
+    const documentContentTop = r.top + window.scrollY + this.layout.contentOffsetY
+    return (
+      Math.abs(documentContentLeft - this.layout.documentContentLeft) >=
+        VIDEO_POSITION_JUMP_THRESHOLD_PX ||
+      Math.abs(documentContentTop - this.layout.documentContentTop) >=
+        VIDEO_POSITION_JUMP_THRESHOLD_PX
+    )
+  }
+
+  private collapseViewportLockForSleep(): void {
+    const host = this.hostElem
+    if (!host || !this.isViewportLocked) return
+    this.cancelHostResize()
+    this.isViewportLocked = false
+    host.classList.remove('is-viewport-locked')
+    host.style.position = 'absolute'
+    host.style.width = '100%'
+    host.style.height = '0px'
+    this.hostSized = false
+  }
+
+  private wakeAfterLayout(): void {
+    if (!this.isSleeping) return
+    this.isSleeping = false
+    this.hostElem?.classList.remove('is-sleeping', 'is-sleeping-immediate')
+    this.needsForceDraw = true
   }
 
   public invalidate(force = false) {
@@ -165,12 +225,21 @@ export class AmbilightEngine {
   // 滚动由浏览器原生完成；这里只做视口可见性、sticky/fixed 兜底和文字采样。
   public handleScroll() {
     if (!this.video || !this.canvas || !this.hostElem || this.isHidden) return
+    if (this.isMiniPlayer()) {
+      this.sleepForMiniPlayer()
+      return
+    }
     if (this.mode === 'fullscreen' && this.getFullscreenElement()) return
     if (this.scrollRafId !== null) return
 
     this.scrollRafId = requestAnimationFrame(() => {
       this.scrollRafId = null
       if (!this.video || !this.canvas || !this.hostElem || this.isHidden) return
+
+      if (this.isMiniPlayer()) {
+        this.sleepForMiniPlayer()
+        return
+      }
 
       if (this.mode === 'fullscreen') {
         const visible = this.isVideoVisible(this.video.getBoundingClientRect())
@@ -195,11 +264,12 @@ export class AmbilightEngine {
 
       const r = this.video.getBoundingClientRect()
       if (!this.isVideoVisible(r)) {
-        this.setSleeping(true, true)
+        this.setSleeping(true, true, this.isViewportLocked || this.didVideoPositionJump(r))
         return
       }
       if (this.isSleeping) {
-        this.setSleeping(false)
+        // 先经 updateLayout 校验非小窗/可见性并对齐宿主坐标，再解除休眠，避免旧画布错位闪现。
+        this.invalidate(true)
         return
       }
       if (!this.layout) {
@@ -211,8 +281,8 @@ export class AmbilightEngine {
       // （如关闭评论区后的 .left-container.scroll-sticky）时切为 fixed 视口锁定，避免环境光随滚轮上下抖动。
       const shouldLock = this.isVideoViewportAnchored()
       const lockChanged = shouldLock !== this.isViewportLocked
-      if (lockChanged) this.setViewportLocked(shouldLock)
-      this.syncCanvasPosition(r, lockChanged)
+      const freshRect = lockChanged ? this.setViewportLocked(shouldLock) : null
+      this.syncCanvasPosition(freshRect ?? r, lockChanged)
 
       if (this.video.paused) this.sampleBackdrop(performance.now(), false)
       else if (this.rafId === null) this.startLoop()
@@ -250,11 +320,15 @@ export class AmbilightEngine {
     }, 250)
   }
 
-  public setSleeping(sleeping: boolean, clearBackdrop = false) {
+  public setSleeping(sleeping: boolean, clearBackdrop = false, immediate = false) {
     if (sleeping && clearBackdrop && this.mode !== 'fullscreen') {
       this.cancelBackdropSample()
       this.lastBackdropSampleTime = 0
       this.backdropProbe?.onSleep?.()
+    }
+    if (sleeping && immediate && this.hostElem) {
+      this.hostElem.classList.add('is-sleeping-immediate')
+      this.collapseViewportLockForSleep()
     }
     if (this.isSleeping === sleeping) return
     this.isSleeping = sleeping
@@ -267,7 +341,7 @@ export class AmbilightEngine {
       this.cancelBackdropSample()
       this.stopLoop()
     } else {
-      this.hostElem.classList.remove('is-sleeping')
+      this.hostElem.classList.remove('is-sleeping', 'is-sleeping-immediate')
       this.invalidate(true)
     }
   }
@@ -313,10 +387,7 @@ export class AmbilightEngine {
     this.cancelBackdropSample()
     this.cancelScrollRefresh()
     this.cancelHostResize()
-    if (this.layoutRafId !== null) {
-      cancelAnimationFrame(this.layoutRafId)
-      this.layoutRafId = null
-    }
+    this.cancelLayoutRefresh()
     this.video = null
     this.hasPainted = false
     this.isScrolledOut = false
@@ -336,8 +407,7 @@ export class AmbilightEngine {
     if (!this.hostElem) return
 
     if (mode === 'mini') {
-      this.unmountHostFromStage(true, true)
-      this.setSleeping(true, true)
+      this.sleepForMiniPlayer()
       return
     }
 
@@ -352,14 +422,8 @@ export class AmbilightEngine {
       this.diffusionNeedsReset = true
     }
 
-    if (mode === 'fullscreen') {
-      // 全屏模式须等布局确认存在黑边后再唤醒，避免铺满屏幕时无谓绘制。
-      this.invalidate(true)
-      return
-    }
-
-    this.setSleeping(false)
-    this.invalidate()
+    // 统一在 updateLayout 确认视频可见、非小窗态并完成坐标对齐后再唤醒，避免旧画布错位闪现。
+    this.invalidate(true)
   }
 
   public setHidden(hidden: boolean) {
@@ -367,10 +431,9 @@ export class AmbilightEngine {
     if (hidden) {
       this.stopLoop()
       this.setSleeping(true)
-    } else if (this.mode === 'fullscreen') {
-      this.invalidate(true)
+    } else if (this.isMiniPlayer()) {
+      this.sleepForMiniPlayer()
     } else {
-      this.setSleeping(false)
       this.invalidate(true)
     }
   }
@@ -380,10 +443,7 @@ export class AmbilightEngine {
     this.stopLoop()
     this.cancelScrollRefresh()
     this.cancelHostResize()
-    if (this.layoutRafId !== null) {
-      cancelAnimationFrame(this.layoutRafId)
-      this.layoutRafId = null
-    }
+    this.cancelLayoutRefresh()
     this.unmountHostFromStage(false, true)
     if (this.hostElem) {
       this.hostElem.remove()
@@ -477,6 +537,33 @@ export class AmbilightEngine {
     this.invalidate(true)
   }
 
+  private handleAnchorChange = () => {
+    if (!this.video || !this.canvas || !this.hostElem || this.isHidden) return
+    if (this.mode === 'fullscreen') return
+    if (this.isMiniPlayer()) {
+      this.sleepForMiniPlayer()
+      return
+    }
+    if (this.layoutRafId !== null) return
+    this.handleScroll()
+  }
+
+  private findLayoutAnchorTargets(): HTMLElement[] {
+    if (!this.video) return []
+    const targets = new Set<HTMLElement>()
+    let current = this.video.parentElement
+    while (current && current !== document.body && current !== document.documentElement) {
+      if (
+        current.matches(LAYOUT_ANCHOR_SELECTOR) ||
+        window.getComputedStyle(current).position === 'sticky'
+      ) {
+        targets.add(current)
+      }
+      current = current.parentElement
+    }
+    return Array.from(targets)
+  }
+
   private bindVideoEvents() {
     if (!this.video) return
 
@@ -508,6 +595,69 @@ export class AmbilightEngine {
       this.videoResizeObserver.observe(this.video)
     }
 
+    if (typeof IntersectionObserver !== 'undefined') {
+      this.videoIntersectionObserver?.disconnect()
+      this.videoIntersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[entries.length - 1]
+          if (!entry || !this.video || !this.hostElem || this.isHidden) return
+          if (this.isMiniPlayer()) {
+            this.sleepForMiniPlayer()
+            return
+          }
+          if (this.mode === 'fullscreen' && this.getFullscreenElement()) return
+
+          if (!entry.isIntersecting) {
+            if (this.mode === 'fullscreen') {
+              this.isScrolledOut = true
+              this.setSleeping(true)
+            } else {
+              // 评论区异步加载完成导致 .left-container.scroll-sticky 取消吸顶时，
+              // 视频会在无 scroll 事件的情况下瞬间回弹到视口外，此时需立即休眠隐藏画布。
+              this.setSleeping(
+                true,
+                true,
+                this.isViewportLocked || this.didVideoPositionJump(entry.boundingClientRect),
+              )
+            }
+            return
+          }
+
+          if (this.mode === 'fullscreen') {
+            if (this.isScrolledOut) {
+              this.isScrolledOut = false
+              this.invalidate()
+            }
+          } else if (this.isSleeping) {
+            this.invalidate(true)
+          }
+        },
+        { rootMargin: '50px' },
+      )
+      this.videoIntersectionObserver.observe(this.video)
+    }
+
+    // 监听左栏/吸顶祖先的尺寸与 class/style 变更：评论加载后左栏高度暴涨或移除 scroll-sticky 时，
+    // 即使视频仍部分在视口内或处于暂停态，也能立刻同步解除 fixed 锁定并重新对齐画布。
+    const anchorTargets = this.findLayoutAnchorTargets()
+    this.anchorResizeObserver?.disconnect()
+    this.anchorResizeObserver = null
+    this.anchorStyleObserver?.disconnect()
+    this.anchorStyleObserver = null
+    if (anchorTargets.length > 0) {
+      if (typeof ResizeObserver !== 'undefined') {
+        this.anchorResizeObserver = new ResizeObserver(this.handleAnchorChange)
+        for (const target of anchorTargets) this.anchorResizeObserver.observe(target)
+      }
+      this.anchorStyleObserver = new MutationObserver(this.handleAnchorChange)
+      for (const target of anchorTargets) {
+        this.anchorStyleObserver.observe(target, {
+          attributes: true,
+          attributeFilter: ['class', 'style'],
+        })
+      }
+    }
+
     // 播放器设置调整播放比例或画面缩放时可能只改写 style/class（如 transform、object-fit），
     // ResizeObserver 无法感知 CSS transform 变化，在此补齐监听。
     this.videoStyleObserver?.disconnect()
@@ -532,6 +682,12 @@ export class AmbilightEngine {
   private unbindVideoEvents() {
     this.videoResizeObserver?.disconnect()
     this.videoResizeObserver = null
+    this.videoIntersectionObserver?.disconnect()
+    this.videoIntersectionObserver = null
+    this.anchorResizeObserver?.disconnect()
+    this.anchorResizeObserver = null
+    this.anchorStyleObserver?.disconnect()
+    this.anchorStyleObserver = null
     this.videoStyleObserver?.disconnect()
     this.videoStyleObserver = null
     if (!this.video) return
@@ -847,7 +1003,7 @@ export class AmbilightEngine {
     if (this.layout?.signature === signature) {
       this.canvas.style.left = `${stageCanvasLeft}px`
       this.canvas.style.top = `${stageCanvasTop}px`
-      this.setSleeping(false)
+      this.wakeAfterLayout()
       return
     }
 
@@ -881,7 +1037,7 @@ export class AmbilightEngine {
     this.applyCanvasStyles(visualBlur)
     this.updateDiffusionLayout()
     this.needsForceDraw = true
-    this.setSleeping(false)
+    this.wakeAfterLayout()
   }
 
   // 只在尺寸、播放器模式、spread/blur 等本地参数变化时执行；普通滚动不进入这里。
@@ -890,9 +1046,8 @@ export class AmbilightEngine {
 
     if (!this.video || !this.canvas || !this.hostElem || this.isHidden) return
 
-    if (this.mode === 'mini' || this.video.closest('.bpx-player-container[data-screen="mini"]')) {
-      this.unmountHostFromStage(true, true)
-      this.setSleeping(true, true)
+    if (this.isMiniPlayer()) {
+      this.sleepForMiniPlayer()
       return
     }
 
@@ -905,7 +1060,7 @@ export class AmbilightEngine {
 
     const r = this.video.getBoundingClientRect()
     if (!this.isVideoVisible(r)) {
-      this.setSleeping(true, true)
+      this.setSleeping(true, true, this.isViewportLocked || this.didVideoPositionJump(r))
       return
     }
 
@@ -928,8 +1083,9 @@ export class AmbilightEngine {
 
     const wasViewportLocked = this.isViewportLocked
     const shouldLock = this.isVideoViewportAnchored()
-    this.setViewportLocked(shouldLock)
-    const lockChanged = wasViewportLocked !== this.isViewportLocked
+    const lockChanged = wasViewportLocked !== shouldLock
+    const unlockedRect = lockChanged ? this.setViewportLocked(shouldLock) : null
+    const layoutRect = unlockedRect ?? r
 
     const glowBlur = this.usesDiffusion() ? 0 : this.options.blur
     const effectiveSpread = this.getEffectiveSpread()
@@ -961,27 +1117,35 @@ export class AmbilightEngine {
     ].join(':')
 
     if (this.layout?.signature === signature) {
-      if (!this.isViewportLocked && !lockChanged && !this.hostSized) this.resizeHostToDocument()
-      this.applyCanvasPosition(r, true)
-      this.setSleeping(false)
+      const freshRect =
+        !this.isViewportLocked && !lockChanged && !this.hostSized
+          ? this.resizeHostToDocument()
+          : null
+      this.applyCanvasPosition(freshRect ?? layoutRect, true)
+      this.wakeAfterLayout()
       return
     }
 
+    let finalRect = layoutRect
     if (!this.isViewportLocked && !lockChanged) {
       // 首次布局需立即测量宿主原点；后续播放器缩放/模式切换期间延后重测文档高度，
       // 避免写 height: 0px 后立即可见地触发整页强制同步重排。
-      if (!this.hostSized) this.resizeHostToDocument()
+      if (!this.hostSized) finalRect = this.resizeHostToDocument() ?? layoutRect
       else this.scheduleHostResizeToDocument()
     }
 
-    const documentContentLeft = content.left + window.scrollX
-    const documentContentTop = content.top + window.scrollY
+    const contentOffsetX = content.left - r.left
+    const contentOffsetY = content.top - r.top
+    const viewportContentLeft = finalRect.left + contentOffsetX
+    const viewportContentTop = finalRect.top + contentOffsetY
+    const documentContentLeft = viewportContentLeft + window.scrollX
+    const documentContentTop = viewportContentTop + window.scrollY
     this.layout = {
       signature,
       contentWidth: content.width,
       contentHeight: content.height,
-      contentOffsetX: content.left - r.left,
-      contentOffsetY: content.top - r.top,
+      contentOffsetX,
+      contentOffsetY,
       marginX: glow.marginX,
       marginY: glow.marginY,
       glowWidth: glow.width,
@@ -993,8 +1157,8 @@ export class AmbilightEngine {
       videoHeight: this.video.videoHeight,
       documentContentLeft,
       documentContentTop,
-      viewportContentLeft: content.left,
-      viewportContentTop: content.top,
+      viewportContentLeft,
+      viewportContentTop,
       openBoundary: false,
       fullscreenBleed: 0,
     }
@@ -1004,9 +1168,9 @@ export class AmbilightEngine {
     this.canvas.style.height = `${glow.height}px`
     this.applyCanvasStyles(visualBlur)
     this.updateDiffusionLayout()
-    this.applyCanvasPosition(r, true)
+    this.applyCanvasPosition(finalRect, true)
     this.needsForceDraw = true
-    this.setSleeping(false)
+    this.wakeAfterLayout()
   }
 
   // 让文档层的裁剪范围贴合视口宽度与整篇文档高度，避免画布自身扩大页面滚动区域。
@@ -1058,9 +1222,9 @@ export class AmbilightEngine {
     return false
   }
 
-  private setViewportLocked(locked: boolean): void {
+  private setViewportLocked(locked: boolean): DOMRect | null {
     const host = this.hostElem
-    if (!host || this.isViewportLocked === locked) return
+    if (!host || this.isViewportLocked === locked) return null
 
     this.isViewportLocked = locked
     host.classList.toggle('is-viewport-locked', locked)
@@ -1070,11 +1234,12 @@ export class AmbilightEngine {
       host.style.width = '100%'
       host.style.height = '100%'
       this.hostSized = false
-    } else {
-      this.cancelHostResize()
-      host.style.position = 'absolute'
-      this.resizeHostToDocument()
+      return null
     }
+
+    this.cancelHostResize()
+    host.style.position = 'absolute'
+    return this.resizeHostToDocument()
   }
 
   // 设置画布坐标：文档流模式下写入文档坐标，吸顶/固定模式下写入视口坐标。
@@ -1810,6 +1975,72 @@ export class AmbilightEngine {
     return samples
   }
 
+  // 绘制前校验视频是否仍可见、未进入小窗且未发生无滚动位移（如评论加载完成导致吸顶解除），
+  // 正常静态播放时仅做一次布局读取，不触发样式重算或 DOM 写入。
+  private syncBeforeFrame(): boolean {
+    if (!this.video || !this.hostElem) return false
+
+    if (this.isMiniPlayer()) {
+      this.sleepForMiniPlayer()
+      return false
+    }
+
+    if (!this.layout) {
+      this.invalidate(true)
+      return false
+    }
+
+    if (this.mode === 'fullscreen') {
+      if (this.getFullscreenElement()) return true
+      const r = this.video.getBoundingClientRect()
+      if (!this.isVideoVisible(r)) {
+        this.isScrolledOut = true
+        this.setSleeping(true)
+        return false
+      }
+      return true
+    }
+
+    const r = this.video.getBoundingClientRect()
+    if (!this.isVideoVisible(r)) {
+      this.setSleeping(true, true, this.isViewportLocked || this.didVideoPositionJump(r))
+      return false
+    }
+
+    if (
+      Math.abs(r.width - this.layout.videoRectWidth) >= 0.5 ||
+      Math.abs(r.height - this.layout.videoRectHeight) >= 0.5
+    ) {
+      this.invalidate(true)
+      return false
+    }
+
+    const viewportContentLeft = r.left + this.layout.contentOffsetX
+    const viewportContentTop = r.top + this.layout.contentOffsetY
+    const documentContentLeft = viewportContentLeft + window.scrollX
+    const documentContentTop = viewportContentTop + window.scrollY
+
+    if (this.isViewportLocked) {
+      const shouldLock = this.isVideoViewportAnchored()
+      const lockChanged = shouldLock !== this.isViewportLocked
+      const freshRect = lockChanged ? this.setViewportLocked(shouldLock) : null
+      this.applyCanvasPosition(freshRect ?? r, lockChanged)
+      return true
+    }
+
+    if (
+      Math.abs(documentContentLeft - this.layout.documentContentLeft) >= 0.5 ||
+      Math.abs(documentContentTop - this.layout.documentContentTop) >= 0.5
+    ) {
+      const shouldLock = this.isVideoViewportAnchored()
+      const lockChanged = shouldLock !== this.isViewportLocked
+      const freshRect = lockChanged ? this.setViewportLocked(shouldLock) : null
+      this.applyCanvasPosition(freshRect ?? r, true)
+    }
+
+    return true
+  }
+
   public startLoop() {
     if (this.rafId !== null) return
 
@@ -1826,6 +2057,7 @@ export class AmbilightEngine {
       const force = this.needsForceDraw || !this.hasPainted
       const interval = 1000 / Math.max(8, this.options.fps)
       if (force || now - this.lastDrawTime >= interval) {
+        if (!this.syncBeforeFrame()) return
         this.drawSingleFrame(force, now)
         this.lastDrawTime = now
         this.needsForceDraw = false

@@ -579,13 +579,33 @@ function findTargetVideo(): HTMLVideoElement | null {
 let lastDisplayMode: AmbilightDisplayMode | null = null
 let lastStageContext = ''
 
+const MINI_PLAYER_SELECTOR =
+  '.bpx-player-container[data-screen="mini"], .bpx-player-container.bpx-state-mini, #bilibili-player.mini-player, .bilibili-player.mini-player, .mini-player-window, [class*="NanoPlayer_"][class*="Mini"], [class*="NanoPlayer_"][class*="mini"]'
+
 // data-screen 位于 .bpx-player-container；#playerWrap / #bilibili-player-wrap 是其外层兜底
-function findPlayerContainer(): HTMLElement | null {
+function findPlayerContainer(video: HTMLVideoElement | null = currentVideo): HTMLElement | null {
   return (
+    (video?.isConnected ? video.closest<HTMLElement>('.bpx-player-container') : null) ||
     document.querySelector<HTMLElement>('.bpx-player-container') ||
     document.getElementById('playerWrap') ||
     document.getElementById('bilibili-player-wrap')
   )
+}
+
+function isMiniPlayerActive(
+  playerContainer: HTMLElement | null,
+  video: HTMLVideoElement | null = currentVideo,
+): boolean {
+  if (
+    playerContainer?.getAttribute('data-screen') === 'mini' ||
+    playerContainer?.classList.contains('bpx-state-mini') ||
+    playerContainer?.classList.contains('mini-player')
+  )
+    return true
+  if (video?.isConnected && video.closest(MINI_PLAYER_SELECTOR)) return true
+  const bilibiliPlayer = document.getElementById('bilibili-player')
+  if (bilibiliPlayer?.classList.contains('mini-player')) return true
+  return false
 }
 
 function getFullscreenElement(): HTMLElement | null {
@@ -599,6 +619,8 @@ function getModeTargets(): Element[] {
   const targets = new Set<Element>()
   const playerContainer = findPlayerContainer()
   if (playerContainer) targets.add(playerContainer)
+  const bilibiliPlayer = document.getElementById('bilibili-player')
+  if (bilibiliPlayer) targets.add(bilibiliPlayer)
   // 番剧页宽屏与网页全屏可能写在 .home-container.wide、#player_module 或内层 video_playerFullScreen 上
   if (isBangumiPage()) {
     const bangumiHome = document.querySelector('.home-container')
@@ -661,11 +683,13 @@ function getStageContext(): string {
 // - letterbox：不限是否全屏或宽屏，除小窗外一律在播放器黑边舞台内生效；
 // - all：默认/宽屏点亮页面背景，全屏/网页全屏/Bewly 宽屏切入舞台黑边模式；
 // - page：仅默认/宽屏点亮页面背景，其余形态停用。
-function resolveDisplayMode(): AmbilightDisplayMode | null {
+function resolveDisplayMode(
+  video: HTMLVideoElement | null = currentVideo,
+): AmbilightDisplayMode | null {
   const isStageFullscreen = isFullscreenOrWebFullscreen()
-  const playerContainer = findPlayerContainer()
+  const playerContainer = findPlayerContainer(video)
   const screen = playerContainer?.getAttribute('data-screen')
-  if (!isStageFullscreen && screen === 'mini') return 'mini'
+  if (!isStageFullscreen && isMiniPlayerActive(playerContainer, video)) return 'mini'
 
   const scope = settings.value.ambilightScope
   if (scope === 'letterbox') return 'fullscreen'
@@ -745,7 +769,7 @@ function updateLayout() {
   lastDisplayMode = mode
   lastStageContext = getStageContext()
   engine.setDisplayMode(mode)
-  engine.invalidate()
+  if (mode !== 'mini') engine.invalidate()
 }
 
 function cancelPendingModeTransitions() {
@@ -805,7 +829,7 @@ function handlePlayerModeChange(forceInvalidate = false) {
       lastDisplayMode = mode
       lastStageContext = getStageContext()
       engine.setDisplayMode(mode)
-      engine.invalidate(true)
+      if (mode !== 'mini') engine.invalidate(true)
       return
     }
   }
@@ -827,7 +851,7 @@ function handlePlayerModeChange(forceInvalidate = false) {
     lastDisplayMode = mode
     lastStageContext = stageContext
     engine.setDisplayMode(mode)
-    engine.invalidate(true)
+    if (mode !== 'mini') engine.invalidate(true)
   } else if (mode === 'fullscreen' && (forceInvalidate || stageContext !== lastStageContext)) {
     // 网页全屏、原生全屏、Bewly 宽屏与普通/宽屏互切时 displayMode 同为 fullscreen，仍需重新解析舞台容器与尺寸
     lastStageContext = stageContext
@@ -967,13 +991,13 @@ function sync() {
 
   lastRegionQueryTime = 0
   observePlayerContainer()
-  const mode = resolveDisplayMode()
+  const target = findTargetVideo()
+  const mode = resolveDisplayMode(target ?? currentVideo)
   if (!mode) {
     teardownEngine()
     return
   }
 
-  const target = findTargetVideo()
   if (!target) {
     clearPageAmbilightChrome()
     return
@@ -997,12 +1021,13 @@ function sync() {
   if (currentVideo !== target) {
     currentVideo = target
     engine.bindVideo(target)
+    observePlayerContainer()
   }
 
   lastDisplayMode = mode
   lastStageContext = getStageContext()
   engine.setDisplayMode(mode)
-  engine.invalidate(true)
+  if (mode !== 'mini') engine.invalidate(true)
 }
 
 export function initAmbilightControl() {

@@ -40,6 +40,10 @@
     visibility: hidden !important;
   }
 
+  &.is-sleeping-immediate {
+    transition: none !important;
+  }
+
   canvas {
     position: absolute;
     left: 0;
