@@ -241,7 +241,6 @@ settings:
   category_appearance_desc: 設定視覺效果、主題顏色、頁面樣式、桌布、字型和自訂樣式。
   category_shortcuts_desc: 啟用、修改或還原 BewlyCat 與播放器快速鍵。
   breadcrumb: 設定位置
-  usage_guide: 使用說明
   group_modules_interface: 介面模組
   group_modules_interface_desc: 關閉後恢復 B 站原有介面，只服務於該模組的設定也會一併隱藏。
   module_bewly_pages: Bewly 頁面
@@ -1821,8 +1820,6 @@ version_reminder:
   title: BewlyCat 已更新
   current_version: 目前版本 v{version}
   description: 查看此版本的更新記錄與最新動態。確認後，此版本將不再顯示提醒。
-  usage_guide: 使用說明
-  usage_guide_desc: 觀看 BewlyCat 功能講解影片合集，了解各項功能的用法
   github_releases: GitHub Releases
   github_releases_desc: 查看完整版本記錄與下載資訊
   bilibili_dynamic: Bilibili 動態

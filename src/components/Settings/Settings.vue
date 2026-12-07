@@ -4,7 +4,6 @@ import { useI18n } from 'vue-i18n'
 
 import type { SettingsMenu, SettingsNavigationTarget } from '~/composables/useAppProvider'
 import { useBewlyApp } from '~/composables/useAppProvider'
-import { USAGE_GUIDE_URL } from '~/constants/usageGuide'
 import { settings } from '~/logic'
 import { buildSettingsPageHash } from '~/utils/settingsPage'
 
@@ -295,15 +294,6 @@ const brandIconUrl = browser.runtime.getURL('/assets/icon-512.png')
           </li>
         </ul>
       </nav>
-      <a
-        class="settings-sidebar__item settings-sidebar__guide"
-        :href="USAGE_GUIDE_URL"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        <span class="settings-sidebar__icon i-mingcute:question-line" />
-        <span>{{ $t('settings.usage_guide') }}</span>
-      </a>
     </aside>
 
     <div class="settings-content">
@@ -571,11 +561,6 @@ const brandIconUrl = browser.runtime.getURL('/assets/icon-512.png')
   transform: none;
 }
 
-.settings-sidebar__guide {
-  flex: 0 0 auto;
-  color: var(--bew-text-2);
-}
-
 .settings-subnav {
   display: none;
 }
@@ -758,7 +743,6 @@ const brandIconUrl = browser.runtime.getURL('/assets/icon-512.png')
   }
 
   .settings-sidebar__brand,
-  .settings-sidebar__guide,
   .settings-sidebar__toggle {
     display: none;
   }

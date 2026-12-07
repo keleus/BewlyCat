@@ -241,7 +241,6 @@ settings:
   category_appearance_desc: Configure visual effects, theme colors, page styles, wallpaper, fonts, and custom CSS.
   category_shortcuts_desc: Enable, customize, or restore BewlyCat and player shortcuts.
   breadcrumb: Settings location
-  usage_guide: Help
   group_modules_interface: Interface
   group_modules_interface_desc: Turning one off restores the original Bilibili interface and hides the settings that only serve it.
   module_bewly_pages: Bewly pages
@@ -1880,8 +1879,6 @@ version_reminder:
   title: BewlyCat has been updated
   current_version: Current version v{version}
   description: View the release notes and latest updates for this version. After confirmation, this version will not be shown again.
-  usage_guide: Help & tutorials
-  usage_guide_desc: Watch the BewlyCat feature guide video series to learn how each feature works
   github_releases: GitHub Releases
   github_releases_desc: View the full release history and downloads
   bilibili_dynamic: Bilibili posts

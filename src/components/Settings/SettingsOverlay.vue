@@ -3,7 +3,6 @@ import { useEventListener } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 
 import type { SettingsNavigationTarget } from '~/composables/useAppProvider'
-import { USAGE_GUIDE_URL } from '~/constants/usageGuide'
 import { settings } from '~/logic'
 import { openSettingsPage } from '~/utils/settingsPage'
 import { createTransformer } from '~/utils/transformer'
@@ -448,8 +447,7 @@ onBeforeUnmount(() => {
           of-x-hidden
           style="padding-top: 92px"
         >
-          <!-- 底部留白高于右下角帮助按钮（16px 边距 + 32px），让末行内容可滚到按钮上方 -->
-          <main w-full min-h="[calc(100%-92px)]" p="x-12 b-20">
+          <main w-full min-h="[calc(100%-92px)]" p="x-12 b-10">
             <!-- <div h-80px mt--8 /> -->
 
             <template v-if="isSearching">
@@ -475,27 +473,6 @@ onBeforeUnmount(() => {
             </Transition>
           </main>
         </div>
-
-        <!-- 右下角落在内容区 x-12 内边距内，不遮挡设置项右侧控件 -->
-        <Tooltip
-          class="settings-usage-guide"
-          :content="$t('settings.usage_guide')"
-          placement="left"
-          floating
-          floating-z-index="var(--bew-z-settings-tooltip)"
-        >
-          <a
-            :href="USAGE_GUIDE_URL"
-            target="_blank"
-            rel="noopener noreferrer"
-            :aria-label="$t('settings.usage_guide')"
-            :style="{
-              backdropFilter: settings.enableFrostedGlass ? 'var(--bew-filter-glass-1)' : 'none',
-            }"
-          >
-            <i i-mingcute:question-line />
-          </a>
-        </Tooltip>
       </div>
     </div>
   </div>
@@ -620,46 +597,6 @@ onBeforeUnmount(() => {
   strong:last-child {
     flex: 1 1 auto;
   }
-}
-
-/* 需高于 Tooltip 根节点自带的 relative 定位 */
-.settings-content .settings-usage-guide {
-  position: absolute;
-  right: var(--bew-space-4);
-  bottom: var(--bew-space-4);
-  z-index: 1;
-
-  a {
-    display: flex;
-    box-sizing: border-box;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    color: var(--bew-text-2);
-    font-size: 16px;
-    background: var(--bew-elevated);
-    border: 1px solid var(--bew-border-color);
-    border-radius: 50%;
-    box-shadow: var(--bew-shadow-edge-glow-1), var(--bew-shadow-2);
-    transition:
-      color var(--bew-duration-moderate) var(--bew-ease-standard),
-      background-color var(--bew-duration-moderate) var(--bew-ease-standard);
-  }
-
-  a:hover {
-    color: var(--bew-theme-color);
-    background: var(--bew-theme-color-30);
-  }
-
-  a:focus-visible {
-    outline: 2px solid var(--bew-theme-color-40);
-    outline-offset: 2px;
-  }
-}
-
-.dark .settings-content .settings-usage-guide a:not(:hover) {
-  background: var(--bew-fill-1);
 }
 
 .settings-header-actions {
