@@ -126,7 +126,9 @@ function initPageAction() {
   handlePageRefresh.value = refreshHandler
 }
 
-async function getTrendingVideos(version: number): Promise<boolean> {
+const MAX_INITIAL_RECURSION_DEPTH = 5
+
+async function getTrendingVideos(version: number, depth = 0): Promise<boolean> {
   if (noMoreContent.value) return true
 
   const requestPage = pn.value
@@ -139,12 +141,13 @@ async function getTrendingVideos(version: number): Promise<boolean> {
 
     if (!isRequestCurrent(version) || response.code !== 0) return false
 
-    noMoreContent.value = response.data.no_more
+    const list = response.data.list ?? []
+    noMoreContent.value = Boolean(response.data.no_more) || list.length === 0
     pn.value = requestPage + 1
 
     // 热门榜单在翻页间会变动，同一视频可能出现在相邻两页；卡片 key 必须唯一。
     const seenIds = new Set(videoList.value.map((video) => video.uniqueId))
-    const newItems = response.data.list.flatMap((item: VideoItem) => {
+    const newItems = list.flatMap((item: VideoItem) => {
       const uniqueId = `${item.aid}`
       if (seenIds.has(uniqueId)) return []
       seenIds.add(uniqueId)
@@ -157,13 +160,19 @@ async function getTrendingVideos(version: number): Promise<boolean> {
       ]
     })
 
-    videoList.value = [...videoList.value, ...newItems]
+    if (newItems.length > 0) {
+      videoList.value = [...videoList.value, ...newItems]
+    }
 
     // 初次加载且数据不足时继续加载
-    if (videoList.value.length < 30 && !noMoreContent.value) {
+    if (
+      videoList.value.length < 30 &&
+      !noMoreContent.value &&
+      depth < MAX_INITIAL_RECURSION_DEPTH
+    ) {
       if (!isRequestCurrent(version)) return true
 
-      return await getTrendingVideos(version)
+      return await getTrendingVideos(version, depth + 1)
     }
 
     return true
