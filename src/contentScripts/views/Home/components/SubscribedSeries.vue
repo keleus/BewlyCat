@@ -34,7 +34,6 @@ const updateBaseline = tabState.ref<string>('updateBaseline', '')
 const noMoreContent = tabState.ref<boolean>('noMoreContent', false)
 const requestFailed = tabState.ref<boolean>('requestFailed', false)
 const errorReportSource: ApiErrorReportSource = { scene: '追番追剧', queries: ['getMoments'] }
-const noMoreContentWarning = tabState.ref<boolean>('noMoreContentWarning', false)
 const hasLoaded = tabState.ref<boolean>('hasLoaded', false)
 const { handleReachBottom, handlePageRefresh } = useBewlyApp()
 // 刷新会作废仍在进行的加载更多，避免旧页拼进新列表后重复请求同一页、产生重复卡片。
@@ -55,7 +54,6 @@ async function initData() {
   updateBaseline.value = ''
   videoList.value = []
   noMoreContent.value = false
-  noMoreContentWarning.value = false
   requestFailed.value = false
   hasLoaded.value = false
 
@@ -124,11 +122,7 @@ function initPageAction() {
 }
 
 async function reachBottomHandler() {
-  if (!tabState.isCurrent() || isLoading.value) return
-  if (noMoreContent.value) {
-    noMoreContentWarning.value = true
-    return
-  }
+  if (!tabState.isCurrent() || isLoading.value || noMoreContent.value) return
 
   await handleLoadMore()
 }
@@ -147,6 +141,8 @@ async function getSubscribedSeriesVideos(version: number): Promise<boolean> {
     return true
   }
 
+  const previousOffset = offset.value
+
   try {
     const response: MomentResult = await api.moment.getMoments({
       type: 'pgc',
@@ -164,16 +160,38 @@ async function getSubscribedSeriesVideos(version: number): Promise<boolean> {
 
     if (response.code !== 0) return false
 
-    offset.value = response.data.offset
+    const nextOffset = response.data.offset
+    offset.value = nextOffset
     updateBaseline.value = response.data.update_baseline
 
-    const newItems = response.data.items.map((item: MomentItem) => ({
-      uniqueId: `${item.id_str}`,
-      item,
-      displayData: transformSubscribedSeriesVideo({ uniqueId: `${item.id_str}`, item }),
-    }))
+    const items = response.data.items ?? []
+    const seenIds = new Set(videoList.value.map((video) => video.uniqueId))
+    const newItems = items.flatMap((item: MomentItem) => {
+      const uniqueId = `${item.id_str}`
+      if (seenIds.has(uniqueId)) return []
+      seenIds.add(uniqueId)
+      return [
+        {
+          uniqueId,
+          item,
+          displayData: transformSubscribedSeriesVideo({ uniqueId, item }),
+        },
+      ]
+    })
 
-    videoList.value = [...videoList.value, ...newItems]
+    if (newItems.length > 0) {
+      videoList.value = [...videoList.value, ...newItems]
+    }
+
+    if (
+      items.length === 0 ||
+      response.data.has_more === false ||
+      !nextOffset ||
+      nextOffset === '0' ||
+      nextOffset === previousOffset
+    ) {
+      noMoreContent.value = true
+    }
     return true
   } catch {
     // 忽略错误
@@ -224,7 +242,7 @@ function getItemKey(item: VideoElement) {
       :items="videoList"
       :grid-layout="gridLayout"
       :loading="isLoading"
-      :no-more-content="noMoreContentWarning"
+      :no-more-content="noMoreContent"
       :need-to-login-first="needToLoginFirst"
       :request-failed="requestFailed"
       :error-report-source="errorReportSource"
