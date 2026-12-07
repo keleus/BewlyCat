@@ -53,6 +53,7 @@ import {
 } from '~/utils/bilibiliTopBar'
 import { isFirefoxBuild } from '~/utils/buildTarget'
 import { subscribeDocumentScroll } from '~/utils/documentScroll'
+import { findLeafActiveElement } from '~/utils/element'
 import {
   SELECTION_FALLBACK_CLASS,
   supportsHighlightInheritance,
@@ -1071,10 +1072,29 @@ const useFirefoxScrollbar = computed(
 // 仅在 iframe 原版页面时由内部页面报告滚动条占位；原生文档滚动下 fixed 元素天然止于滚动条左侧。
 const iframeScrollbarGutter = ref<number | null>(null)
 
+function blurActiveElementOnBackgroundMouseDown(target: EventTarget | null) {
+  const activeElement = findLeafActiveElement(document) ?? getActiveElement()
+  if (
+    !activeElement ||
+    activeElement === target ||
+    activeElement === document.body ||
+    activeElement === document.documentElement
+  )
+    return
+
+  if (activeElement instanceof HTMLElement || activeElement instanceof SVGElement)
+    activeElement.blur()
+}
+
 function handlePageBackgroundMouseDown(event: MouseEvent) {
   // Only background elements bind this with .self. Avoid starting a native
   // selection across the feed from its gutters, while keeping card text selectable.
-  if (activatedPage.value === AppPage.Home && event.button === 0) event.preventDefault()
+  if (activatedPage.value !== AppPage.Home || event.button !== 0) return
+
+  // Preventing default mousedown suppresses native drag-selection, but also
+  // suppresses the browser's default focus clearing (blur) on focused controls.
+  event.preventDefault()
+  blurActiveElementOnBackgroundMouseDown(event.currentTarget)
 }
 const loadMoreSentinelRef = ref<HTMLElement>() // ✅ IntersectionObserver 哨兵元素
 const handlePageRefresh = ref<() => void>()

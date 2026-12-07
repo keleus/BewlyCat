@@ -212,11 +212,17 @@ watch(isFocus, async (focus) => {
   }
 })
 
-// 点击外部关闭搜索框
-onClickOutside(searchWrapRef, () => {
+function dismissSearchFocus() {
   isFocus.value = false
   resetKeyboardSelection()
-})
+  const activeElement = findLeafActiveElement(document)
+  if (activeElement instanceof HTMLElement && searchWrapRef.value?.contains(activeElement)) {
+    activeElement.blur()
+  }
+}
+
+// 点击外部关闭搜索框
+onClickOutside(searchWrapRef, dismissSearchFocus)
 
 // 加载热搜数据
 async function loadHotSearchData() {
@@ -606,7 +612,7 @@ function handleClearKeyword() {
       w="full"
       h="full"
       content="~"
-      @click="isFocus = false"
+      @click="dismissSearchFocus"
     />
     <Transition name="mask">
       <div
@@ -615,7 +621,7 @@ function handleClearKeyword() {
         w-full
         h-full
         bg="black opacity-60"
-        @click="isFocus = false"
+        @click="dismissSearchFocus"
       />
     </Transition>
 
