@@ -1157,9 +1157,11 @@ function recordWebRecommendationClick(element: VideoElement | AppVideoElement) {
   const goto = `${item.goto || ''}`.trim()
   if (!goto || !item.id) return
 
-  webLastClicklist.value.push(`${goto}_${item.id}`)
-  if (webLastClicklist.value.length > WEB_LAST_CLICKLIST_MAX_ITEMS)
-    webLastClicklist.value = webLastClicklist.value.slice(-WEB_LAST_CLICKLIST_MAX_ITEMS)
+  const nextClicklist = [...webLastClicklist.value, `${goto}_${item.id}`]
+  webLastClicklist.value =
+    nextClicklist.length > WEB_LAST_CLICKLIST_MAX_ITEMS
+      ? nextClicklist.slice(-WEB_LAST_CLICKLIST_MAX_ITEMS)
+      : nextClicklist
 }
 
 function waitForRecommendRetry(delayMs: number): Promise<void> {
