@@ -18,7 +18,7 @@ import type {
 } from '~/utils/refreshPrompt'
 import {
   getRefreshPromptCopy,
-  getRefreshPromptLocale,
+  getRefreshPromptSettings,
   showRefreshPrompt,
 } from '~/utils/refreshPrompt'
 
@@ -512,11 +512,8 @@ export async function promptContentScriptRefresh(
       pageInjection ??
       (startupAutoReloadedTabs.has(tabId) ? { startupAutoReloadAttempted: true } : undefined),
   }
-  const copy = getRefreshPromptCopy(
-    await getRefreshPromptLocale(),
-    currentIdentity.version,
-    diagnostic,
-  )
+  const { locale, appearance } = await getRefreshPromptSettings()
+  const copy = getRefreshPromptCopy(locale, currentIdentity.version, diagnostic, appearance)
   if (!(await stillEligible())) return 'ineligible'
 
   await extensionApi.scripting.executeScript({

@@ -58,8 +58,24 @@ export interface RefreshPromptDiagnostic {
   backgroundBoot?: BackgroundBootState
 }
 
+export interface RefreshPromptAppearance {
+  theme?: 'light' | 'dark' | 'auto' | 'scheduled'
+  themeScheduleStart?: string
+  themeScheduleEnd?: string
+  adaptToOtherPageStyles?: boolean
+  useOriginalBilibiliHomepage?: boolean
+  videoPageFollowGlobalTheme?: boolean
+  videoPageTheme?: 'light' | 'dark'
+  videoPageGlassStyle?: boolean
+  themeColor?: string
+  darkModeBaseColor?: string
+  enableFrostedGlass?: boolean
+  enableShadow?: boolean
+}
+
 export interface RefreshPromptCopy {
   diagnostic?: RefreshPromptDiagnostic
+  appearance?: RefreshPromptAppearance
   reasonTitle?: string
   reasonDescription?: string
   reloadedDescription?: string
@@ -399,10 +415,12 @@ export function getRefreshPromptCopy(
   locale: string,
   currentVersion: string,
   diagnostic?: RefreshPromptDiagnostic,
+  appearance?: RefreshPromptAppearance,
 ): RefreshPromptCopy {
   const copy = {
     ...getBaseRefreshPromptCopy(locale, currentVersion),
     currentCommit: CONTENT_SCRIPT_COMMIT,
+    appearance,
   }
   if (!diagnostic) return copy
 
@@ -435,7 +453,7 @@ export function getRefreshPromptCopy(
   }
 }
 
-function getStoredLanguage(value: unknown): string | undefined {
+function parseStoredSettings(value: unknown): Record<string, unknown> | undefined {
   let storedSettings = value
 
   if (typeof storedSettings === 'string') {
@@ -453,23 +471,79 @@ function getStoredLanguage(value: unknown): string | undefined {
   )
     return undefined
 
-  const language = (storedSettings as Record<string, unknown>).language
+  return storedSettings as Record<string, unknown>
+}
+
+function getStoredLanguage(storedSettings?: Record<string, unknown>): string | undefined {
+  const language = storedSettings?.language
   return typeof language === 'string' && language ? language : undefined
 }
 
-export async function getRefreshPromptLocale(): Promise<string> {
+function getStoredAppearance(
+  storedSettings?: Record<string, unknown>,
+): RefreshPromptAppearance | undefined {
+  if (!storedSettings) return undefined
+
+  const appearance: RefreshPromptAppearance = {}
+  const {
+    theme,
+    themeScheduleStart,
+    themeScheduleEnd,
+    adaptToOtherPageStyles,
+    useOriginalBilibiliHomepage,
+    videoPageFollowGlobalTheme,
+    videoPageTheme,
+    videoPageGlassStyle,
+    themeColor,
+    darkModeBaseColor,
+    enableFrostedGlass,
+    enableShadow,
+  } = storedSettings
+
+  if (theme === 'light' || theme === 'dark' || theme === 'auto' || theme === 'scheduled')
+    appearance.theme = theme
+  if (typeof themeScheduleStart === 'string' && themeScheduleStart)
+    appearance.themeScheduleStart = themeScheduleStart
+  if (typeof themeScheduleEnd === 'string' && themeScheduleEnd)
+    appearance.themeScheduleEnd = themeScheduleEnd
+  if (typeof adaptToOtherPageStyles === 'boolean')
+    appearance.adaptToOtherPageStyles = adaptToOtherPageStyles
+  if (typeof useOriginalBilibiliHomepage === 'boolean')
+    appearance.useOriginalBilibiliHomepage = useOriginalBilibiliHomepage
+  if (typeof videoPageFollowGlobalTheme === 'boolean')
+    appearance.videoPageFollowGlobalTheme = videoPageFollowGlobalTheme
+  if (videoPageTheme === 'light' || videoPageTheme === 'dark')
+    appearance.videoPageTheme = videoPageTheme
+  if (typeof videoPageGlassStyle === 'boolean') appearance.videoPageGlassStyle = videoPageGlassStyle
+  if (typeof themeColor === 'string' && themeColor.trim()) appearance.themeColor = themeColor.trim()
+  if (typeof darkModeBaseColor === 'string' && darkModeBaseColor.trim())
+    appearance.darkModeBaseColor = darkModeBaseColor.trim()
+  if (typeof enableFrostedGlass === 'boolean') appearance.enableFrostedGlass = enableFrostedGlass
+  if (typeof enableShadow === 'boolean') appearance.enableShadow = enableShadow
+
+  return Object.keys(appearance).length > 0 ? appearance : undefined
+}
+
+export async function getRefreshPromptSettings(): Promise<{
+  locale: string
+  appearance?: RefreshPromptAppearance
+}> {
+  let storedSettings: Record<string, unknown> | undefined
   try {
     const stored = await browser.storage.local.get('settings')
-    const storedLanguage = getStoredLanguage(stored.settings)
-    if (storedLanguage) return storedLanguage
+    storedSettings = parseStoredSettings(stored.settings)
   } catch {
     // storage may be unavailable after the extension context is invalidated
   }
 
+  const appearance = getStoredAppearance(storedSettings)
+  const storedLanguage = getStoredLanguage(storedSettings)
+  if (storedLanguage) return { locale: storedLanguage, appearance }
+
   try {
-    return browser.i18n.getUILanguage()
+    return { locale: browser.i18n.getUILanguage(), appearance }
   } catch {
-    return globalThis.navigator?.language || 'en'
+    return { locale: globalThis.navigator?.language || 'en', appearance }
   }
 }
 
@@ -598,6 +672,7 @@ export function showRefreshPrompt(...args: unknown[]): void {
       !hasMoreSpecificReason &&
       sameCommit &&
       existingPrompt.dataset.promptVersion === copy.currentVersion &&
+      existingPrompt.dataset.themeSynced === '1' &&
       existingPrompt.shadowRoot?.querySelector('[data-refresh-all]')
     ) {
       return
@@ -615,23 +690,15 @@ export function showRefreshPrompt(...args: unknown[]): void {
     }
   }
 
+  type RefreshPromptHostElement = HTMLElement & {
+    __bewlyCatCleanupThemeSync__?: () => void
+  }
+
   const versionChanged = Boolean(runningVersion && runningVersion !== copy.currentVersion)
-  const pageUsesDarkTheme =
-    document.documentElement.classList.contains('dark') ||
-    document.documentElement.classList.contains('bili_dark') ||
-    document.body?.classList.contains('dark') === true
-  const theme = bewlyContainer
-    ? bewlyContainer.classList.contains('dark')
-      ? 'dark'
-      : 'light'
-    : pageUsesDarkTheme || matchMedia('(prefers-color-scheme: dark)').matches
-      ? 'dark'
-      : 'light'
   const edgeOffset = matchMedia('(max-width: 560px)').matches ? '16px' : '24px'
-  const host = existingPrompt ?? document.createElement('div')
+  const host = (existingPrompt ?? document.createElement('div')) as RefreshPromptHostElement
   host.id = promptId
   host.hidden = false
-  host.dataset.theme = theme
   host.dataset.promptVersion = copy.currentVersion
   host.dataset.promptCommit = copy.currentCommit ?? ''
   host.dataset.reason = copy.diagnostic?.reason ?? 'unknown'
@@ -643,61 +710,215 @@ export function showRefreshPrompt(...args: unknown[]): void {
   host.style.setProperty('bottom', edgeOffset, 'important')
   host.style.setProperty('z-index', '2147483647', 'important')
   host.style.setProperty('display', 'block', 'important')
+  // 清理旧版本写入在宿主上的 --bew-* 内联变量，避免跨版本复用弹窗时残留旧主题值。
+  for (const property of Array.from(host.style)) {
+    if (property.startsWith('--bew-')) host.style.removeProperty(property)
+  }
 
-  const themeSource = bewlyContainer ?? document.documentElement
-  const themeStyles = getComputedStyle(themeSource)
-  const themeProperties = [
-    '--bew-theme-color',
-    '--bew-theme-color-80',
-    '--bew-theme-color-40',
-    '--bew-dark-base-color',
-    '--bew-text-1',
-    '--bew-text-2',
-    '--bew-border-color',
-    '--bew-elevated',
-    '--bew-elevated-solid',
-    '--bew-elevated-solid-hover',
-    '--bew-fill-1',
-    '--bew-fill-2',
-    '--bew-filter-glass-1',
-    '--bew-radius',
-    '--bew-panel-radius',
-    '--bew-interactive-radius',
-    '--bew-font-size-control',
-    '--bew-font-size-title',
-    '--bew-line-height-control',
-    '--bew-line-height-title',
-    '--bew-font-weight-regular',
-    '--bew-font-weight-semibold',
-    '--bew-space-2',
-    '--bew-space-3',
-    '--bew-space-1',
-    '--bew-control-height',
-    '--bew-control-item-padding-x',
-    '--bew-duration-fast',
-    '--bew-duration-moderate',
-    '--bew-ease-emphasized',
-    '--bew-ease-standard',
-    '--bew-shadow-3',
-    '--bew-shadow-edge-glow-1',
+  const neutralTokenPairs: ReadonlyArray<readonly [string, string]> = [
+    ['--bew-filter-glass-1', '--prompt-filter-glass-1'],
+    ['--bew-radius', '--prompt-radius'],
+    ['--bew-panel-radius', '--prompt-panel-radius'],
+    ['--bew-interactive-radius', '--prompt-interactive-radius'],
+    ['--bew-font-size-control', '--prompt-font-size-control'],
+    ['--bew-font-size-title', '--prompt-font-size-title'],
+    ['--bew-line-height-control', '--prompt-line-height-control'],
+    ['--bew-line-height-title', '--prompt-line-height-title'],
+    ['--bew-font-weight-regular', '--prompt-font-weight-regular'],
+    ['--bew-font-weight-semibold', '--prompt-font-weight-semibold'],
+    ['--bew-space-1', '--prompt-space-1'],
+    ['--bew-space-2', '--prompt-space-2'],
+    ['--bew-space-3', '--prompt-space-3'],
+    ['--bew-control-height', '--prompt-control-height'],
+    ['--bew-control-item-padding-x', '--prompt-control-item-padding-x'],
+    ['--bew-duration-fast', '--prompt-duration-fast'],
+    ['--bew-duration-moderate', '--prompt-duration-moderate'],
+    ['--bew-ease-emphasized', '--prompt-ease-emphasized'],
+    ['--bew-ease-standard', '--prompt-ease-standard'],
   ]
-  themeProperties.forEach((property) => {
-    const value = themeStyles.getPropertyValue(property).trim()
-    if (value) host.style.setProperty(property, value)
-  })
-  if (themeStyles.fontFamily)
-    host.style.setProperty('font-family', themeStyles.fontFamily, 'important')
+  const modeTokenPairs: ReadonlyArray<readonly [string, string]> = [
+    ['--bew-text-1', '--prompt-text-1'],
+    ['--bew-text-2', '--prompt-text-2'],
+    ['--bew-border-color', '--prompt-border-color'],
+    ['--bew-elevated-solid', '--prompt-elevated-solid'],
+    ['--bew-fill-2', '--prompt-fill-2'],
+    ['--bew-shadow-3', '--prompt-shadow-3'],
+    ['--bew-shadow-edge-glow-1', '--prompt-shadow-edge-glow-1'],
+  ]
+
+  const isValidCssColor = (value?: string): value is string => {
+    const trimmed = value?.trim()
+    if (!trimmed) return false
+    return typeof CSS === 'undefined' || typeof CSS.supports !== 'function'
+      ? true
+      : CSS.supports('color', trimmed)
+  }
+
+  const resolveAppearanceTheme = (
+    appearance?: RefreshPromptAppearance,
+  ): 'dark' | 'light' | undefined => {
+    if (!appearance) return undefined
+    const strippedPathname = location.pathname.replace(/^\/[a-z]{2}(?:-[a-z]{2})?(?=\/|$)/i, '')
+    const isBilibiliWww =
+      location.hostname === 'www.bilibili.com' || location.hostname === 'bilibili.com'
+    const isVideoPlayback =
+      isBilibiliWww &&
+      /^\/(?:video|list|bangumi\/play|cheese\/play|medialist\/play)(?:\/|$)/.test(strippedPathname)
+    if (
+      isVideoPlayback &&
+      appearance.videoPageFollowGlobalTheme === false &&
+      (appearance.videoPageTheme === 'dark' || appearance.videoPageTheme === 'light')
+    ) {
+      return appearance.videoPageTheme
+    }
+    const isPluginHomepage =
+      isBilibiliWww &&
+      (strippedPathname === '/' || strippedPathname === '/index.html') &&
+      appearance.useOriginalBilibiliHomepage !== true
+    const isVideoGlassPage = isVideoPlayback && appearance.videoPageGlassStyle === true
+    const isThemeManagedPage =
+      appearance.adaptToOtherPageStyles !== false || isPluginHomepage || isVideoGlassPage
+    if (!isThemeManagedPage) return 'light'
+    if (appearance.theme === 'dark' || appearance.theme === 'light') return appearance.theme
+    if (appearance.theme === 'scheduled') {
+      const parseMinutes = (value: string | undefined, fallback: number) => {
+        const match = typeof value === 'string' ? /^(\d{2}):(\d{2})$/.exec(value) : null
+        if (!match) return fallback
+        const hours = Number(match[1])
+        const minutes = Number(match[2])
+        if (hours > 23 || minutes > 59) return fallback
+        return hours * 60 + minutes
+      }
+      const now = new Date()
+      const current = now.getHours() * 60 + now.getMinutes()
+      const start = parseMinutes(appearance.themeScheduleStart, 6 * 60)
+      const end = parseMinutes(appearance.themeScheduleEnd, 18 * 60)
+      const isLight =
+        start === end
+          ? true
+          : start < end
+            ? current >= start && current < end
+            : current >= start || current < end
+      return isLight ? 'light' : 'dark'
+    }
+    return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  }
+
+  const setOrRemovePromptProperty = (property: string, value?: string) => {
+    const trimmed = value?.trim()
+    if (trimmed) host.style.setProperty(property, trimmed)
+    else host.style.removeProperty(property)
+  }
+
+  const syncPromptTheme = () => {
+    const root = document.documentElement
+    const currentBewly = document.querySelector<HTMLElement>('#bewly')
+    const bewlyIsDark = currentBewly?.classList.contains('dark') === true
+    const rootIsDark = root.classList.contains('dark')
+    const pageUsesDarkTheme =
+      rootIsDark ||
+      root.classList.contains('bili_dark') ||
+      document.body?.classList.contains('dark') === true
+    const pageInitialized = Boolean(currentBewly) || root.classList.contains('bewly-design')
+    const theme: 'dark' | 'light' = currentBewly
+      ? bewlyIsDark || rootIsDark
+        ? 'dark'
+        : 'light'
+      : pageUsesDarkTheme
+        ? 'dark'
+        : root.classList.contains('bewly-design')
+          ? 'light'
+          : (resolveAppearanceTheme(copy.appearance) ??
+            (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))
+
+    host.dataset.theme = theme
+
+    const wantsDark = theme === 'dark'
+    const themeSource =
+      currentBewly && bewlyIsDark === wantsDark
+        ? currentBewly
+        : rootIsDark === wantsDark
+          ? root
+          : (currentBewly ?? root)
+    const sourceMatchesTheme = themeSource.classList.contains('dark') === wantsDark
+    const themeStyles = getComputedStyle(themeSource)
+
+    neutralTokenPairs.forEach(([sourceProp, targetProp]) => {
+      setOrRemovePromptProperty(targetProp, themeStyles.getPropertyValue(sourceProp))
+    })
+
+    // 仅当样式源的明暗态与弹窗目标明暗态一致时才镜像明暗敏感变量；
+    // 否则移除内联覆盖，退回 Shadow DOM 自身对应明暗态的兜底配色，避免 document_start 阶段把浅色 :root 冻结到深色弹窗上。
+    if (sourceMatchesTheme) {
+      modeTokenPairs.forEach(([sourceProp, targetProp]) => {
+        setOrRemovePromptProperty(targetProp, themeStyles.getPropertyValue(sourceProp))
+      })
+    } else {
+      modeTokenPairs.forEach(([, targetProp]) => {
+        host.style.removeProperty(targetProp)
+      })
+      if (wantsDark) {
+        const darkBaseColor =
+          currentBewly?.style.getPropertyValue('--bew-dark-base-color').trim() ||
+          root.style.getPropertyValue('--bew-dark-base-color').trim() ||
+          copy.appearance?.darkModeBaseColor?.trim()
+        if (isValidCssColor(darkBaseColor)) {
+          const supportsColorMix =
+            typeof CSS !== 'undefined' &&
+            typeof CSS.supports === 'function' &&
+            CSS.supports('background', 'color-mix(in oklab, black, white)')
+          host.style.setProperty(
+            '--prompt-elevated-solid',
+            supportsColorMix ? `color-mix(in oklab, ${darkBaseColor}, white 6%)` : darkBaseColor,
+          )
+        }
+      }
+    }
+
+    // 优先读取页面已写入的内联主题色，其次使用当前扩展存储的主题色，最后才退回样式表默认值，
+    // 避免 document_start 尚未应用主题色时把 :root 默认蓝色冻结到弹窗上。
+    const themeColorCandidates = [
+      currentBewly?.style.getPropertyValue('--bew-theme-color'),
+      root.style.getPropertyValue('--bew-theme-color'),
+      copy.appearance?.themeColor,
+      themeStyles.getPropertyValue('--bew-theme-color'),
+    ]
+    const resolvedThemeColor = themeColorCandidates.find((candidate) => isValidCssColor(candidate))
+    setOrRemovePromptProperty('--prompt-theme-color', resolvedThemeColor)
+
+    const frostedGlassDisabled =
+      currentBewly?.classList.contains('disable-frosted-glass') === true ||
+      root.classList.contains('disable-frosted-glass') ||
+      (!pageInitialized && copy.appearance?.enableFrostedGlass === false)
+    if (frostedGlassDisabled) {
+      host.style.setProperty('--prompt-filter-glass-1', 'none')
+      host.style.setProperty('--prompt-shadow-edge-glow-1', '0 0 0 transparent')
+    }
+
+    const shadowDisabled =
+      currentBewly?.classList.contains('disable-shadow') === true ||
+      root.classList.contains('disable-shadow') ||
+      (!pageInitialized && copy.appearance?.enableShadow === false)
+    if (shadowDisabled) {
+      host.style.setProperty('--prompt-shadow-3', '0 0 0 transparent')
+    }
+
+    if (themeStyles.fontFamily)
+      host.style.setProperty('font-family', themeStyles.fontFamily, 'important')
+  }
 
   const shadow = host.shadowRoot ?? host.attachShadow({ mode: 'open' })
   const style = shadow.querySelector('style') ?? document.createElement('style')
   style.textContent = `
     /*
      * This prompt runs in an isolated Shadow DOM after the previous content script
-     * becomes unavailable. Mirror the shared tokens when present and keep fallbacks
-     * so pages from older extension versions still render consistently.
+     * becomes unavailable. Mirror tokens onto prompt-scoped variables so light/dark
+     * :root variables on <html> cannot leak into a mismatched prompt theme.
      */
     :host {
       font-family: inherit;
+      --prompt-theme-color-80: color-mix(in oklab, var(--prompt-theme-color, #00aeec), transparent 20%);
+      --prompt-theme-color-40: color-mix(in oklab, var(--prompt-theme-color, #00aeec), transparent 60%);
     }
     :host([data-theme="light"]) {
       color-scheme: light;
@@ -713,43 +934,43 @@ export function showRefreshPrompt(...args: unknown[]): void {
       overflow-y: auto;
       overscroll-behavior: contain;
       min-height: 0;
-      padding: var(--bew-space-3, 12px);
-      color: var(--bew-text-1, #18191c);
-      background: var(--bew-elevated-solid, rgb(255 255 255 / 96%));
-      background: color-mix(in oklab, var(--bew-elevated-solid, white) 90%, transparent);
-      border: 1px solid var(--bew-border-color, rgb(0 0 0 / 10%));
-      border-radius: var(--bew-panel-radius, var(--bew-radius, 12px));
-      box-shadow: var(--bew-shadow-edge-glow-1, 0 0 0 transparent), var(--bew-shadow-3, 0 8px 30px rgb(0 0 0 / 18%));
-      backdrop-filter: var(--bew-filter-glass-1, blur(12px));
-      animation: prompt-in var(--bew-duration-moderate, 300ms) var(--bew-ease-emphasized, ease) both;
+      padding: var(--prompt-space-3, 12px);
+      color: var(--prompt-text-1, #18191c);
+      background: var(--prompt-elevated-solid, rgb(255 255 255 / 96%));
+      background: color-mix(in oklab, var(--prompt-elevated-solid, white) 90%, transparent);
+      border: 1px solid var(--prompt-border-color, rgb(0 0 0 / 10%));
+      border-radius: var(--prompt-panel-radius, var(--prompt-radius, 12px));
+      box-shadow: var(--prompt-shadow-edge-glow-1, 0 0 0 transparent), var(--prompt-shadow-3, 0 8px 30px rgb(0 0 0 / 18%));
+      backdrop-filter: var(--prompt-filter-glass-1, blur(12px));
+      animation: prompt-in var(--prompt-duration-moderate, 300ms) var(--prompt-ease-emphasized, ease) both;
       overflow-x: hidden;
     }
     .content {
       min-width: 0;
       display: flex;
       flex-direction: column;
-      gap: var(--bew-space-1, 4px);
+      gap: var(--prompt-space-1, 4px);
     }
     .title {
       margin: 0;
-      font-size: var(--bew-font-size-title, 15px);
-      font-weight: var(--bew-font-weight-semibold, 600);
-      line-height: var(--bew-line-height-title, 22px);
+      font-size: var(--prompt-font-size-title, 15px);
+      font-weight: var(--prompt-font-weight-semibold, 600);
+      line-height: var(--prompt-line-height-title, 22px);
       overflow-wrap: anywhere;
     }
     .description {
       margin: 0;
-      color: var(--bew-text-2, #61666d);
-      font-size: var(--bew-font-size-control, 13px);
-      font-weight: var(--bew-font-weight-regular, 400);
-      line-height: var(--bew-line-height-control, 18px);
+      color: var(--prompt-text-2, #61666d);
+      font-size: var(--prompt-font-size-control, 13px);
+      font-weight: var(--prompt-font-weight-regular, 400);
+      line-height: var(--prompt-line-height-control, 18px);
       overflow-wrap: anywhere;
     }
     details {
-      margin-top: var(--bew-space-2, 8px);
-      font-size: var(--bew-font-size-control, 13px);
-      line-height: var(--bew-line-height-control, 18px);
-      font-weight: var(--bew-font-weight-regular, 400);
+      margin-top: var(--prompt-space-2, 8px);
+      font-size: var(--prompt-font-size-control, 13px);
+      line-height: var(--prompt-line-height-control, 18px);
+      font-weight: var(--prompt-font-weight-regular, 400);
     }
     summary {
       min-height: 24px;
@@ -757,11 +978,11 @@ export function showRefreshPrompt(...args: unknown[]): void {
     }
     summary:focus-visible,
     .diagnostic-copy:focus-visible {
-      outline: 2px solid var(--bew-theme-color, #00aeec);
+      outline: 2px solid var(--prompt-theme-color, #00aeec);
       outline-offset: 2px;
     }
     .diagnostic-lines {
-      margin: var(--bew-space-2, 8px) 0;
+      margin: var(--prompt-space-2, 8px) 0;
       white-space: pre-wrap;
       overflow-wrap: anywhere;
     }
@@ -770,7 +991,7 @@ export function showRefreshPrompt(...args: unknown[]): void {
       align-items: center;
       min-height: 24px;
       color: inherit;
-      font-weight: var(--bew-font-weight-regular, 400);
+      font-weight: var(--prompt-font-weight-regular, 400);
       text-decoration: underline;
       text-underline-offset: 2px;
       cursor: pointer;
@@ -785,8 +1006,8 @@ export function showRefreshPrompt(...args: unknown[]): void {
       display: flex;
       flex-wrap: wrap;
       justify-content: flex-end;
-      gap: var(--bew-space-2, 8px);
-      margin-top: var(--bew-space-3, 12px);
+      gap: var(--prompt-space-2, 8px);
+      margin-top: var(--prompt-space-3, 12px);
     }
     button {
       appearance: none;
@@ -794,32 +1015,32 @@ export function showRefreshPrompt(...args: unknown[]): void {
       align-items: center;
       justify-content: center;
       box-sizing: border-box;
-      min-height: var(--bew-control-height, 34px);
+      min-height: var(--prompt-control-height, 34px);
       max-width: 100%;
       overflow-wrap: anywhere;
-      padding: 0 var(--bew-control-item-padding-x, 12px);
-      color: var(--bew-text-1, #18191c);
+      padding: 0 var(--prompt-control-item-padding-x, 12px);
+      color: var(--prompt-text-1, #18191c);
       font: inherit;
-      font-size: var(--bew-font-size-control, 13px);
-      font-weight: var(--bew-font-weight-semibold, 600);
-      line-height: var(--bew-line-height-control, 18px);
+      font-size: var(--prompt-font-size-control, 13px);
+      font-weight: var(--prompt-font-weight-semibold, 600);
+      line-height: var(--prompt-line-height-control, 18px);
       background: transparent;
       border: 0;
-      border-radius: var(--bew-interactive-radius, 8px);
+      border-radius: var(--prompt-interactive-radius, 8px);
       cursor: pointer;
       transition:
-        background-color var(--bew-duration-moderate, 300ms) var(--bew-ease-standard, ease),
-        transform var(--bew-duration-moderate, 300ms) var(--bew-ease-emphasized, ease);
+        background-color var(--prompt-duration-moderate, 300ms) var(--prompt-ease-standard, ease),
+        transform var(--prompt-duration-moderate, 300ms) var(--prompt-ease-emphasized, ease);
     }
     button:hover:not(:disabled) {
-      color: var(--bew-text-1, #18191c);
-      background: var(--bew-fill-2, rgb(0 0 0 / 8%));
+      color: var(--prompt-text-1, #18191c);
+      background: var(--prompt-fill-2, rgb(0 0 0 / 8%));
     }
     button:active:not(:disabled) {
       transform: scale(0.95);
     }
     button:focus-visible {
-      outline: 2px solid var(--bew-theme-color-40, rgb(0 174 236 / 40%));
+      outline: 2px solid var(--prompt-theme-color-40, rgb(0 174 236 / 40%));
       outline-offset: 2px;
     }
     button:disabled {
@@ -828,39 +1049,47 @@ export function showRefreshPrompt(...args: unknown[]): void {
     }
     .primary {
       color: white;
-      background: var(--bew-theme-color, #00aeec);
+      background: var(--prompt-theme-color, #00aeec);
     }
     .primary:hover {
       color: white;
-      background: var(--bew-theme-color-80, var(--bew-theme-color, #00aeec));
+      background: var(--prompt-theme-color-80, var(--prompt-theme-color, #00aeec));
     }
     :host([data-theme="dark"]) .prompt {
-      color: var(--bew-text-1, #f1f2f3);
-      background: var(--bew-elevated-solid, #2b2d31);
-      background: color-mix(in oklab, var(--bew-elevated-solid, #2b2d31) 90%, transparent);
-      border-color: var(--bew-border-color, rgb(255 255 255 / 12%));
-      box-shadow: var(--bew-shadow-edge-glow-1, 0 0 0 transparent), var(--bew-shadow-3, 0 8px 30px rgb(0 0 0 / 38%));
+      color: var(--prompt-text-1, #f1f2f3);
+      background: var(--prompt-elevated-solid, #2b2d31);
+      background: color-mix(in oklab, var(--prompt-elevated-solid, #2b2d31) 90%, transparent);
+      border-color: var(--prompt-border-color, rgb(255 255 255 / 12%));
+      box-shadow: var(--prompt-shadow-edge-glow-1, 0 0 0 transparent), var(--prompt-shadow-3, 0 8px 30px rgb(0 0 0 / 38%));
     }
     :host([data-theme="dark"]) .description {
-      color: var(--bew-text-2, #c9ccd0);
+      color: var(--prompt-text-2, #c9ccd0);
     }
     :host([data-theme="dark"]) button {
-      color: var(--bew-text-2, #c9ccd0);
-      border-color: var(--bew-border-color, rgb(255 255 255 / 14%));
+      color: var(--prompt-text-2, #c9ccd0);
+      border-color: var(--prompt-border-color, rgb(255 255 255 / 14%));
+    }
+    :host([data-theme="dark"]) button:hover:not(:disabled) {
+      color: var(--prompt-text-1, #f1f2f3);
+      background: var(--prompt-fill-2, rgb(255 255 255 / 14%));
     }
     :host([data-theme="dark"]) .primary,
     :host([data-theme="dark"]) .primary:hover {
       color: white;
     }
     :host([data-theme="dark"]) .primary {
-      background: var(--bew-theme-color, #00aeec);
+      background: var(--prompt-theme-color, #00aeec);
     }
     :host([data-theme="dark"]) .primary:hover {
-      background: var(--bew-theme-color-80, var(--bew-theme-color, #00aeec));
+      background: var(--prompt-theme-color-80, var(--prompt-theme-color, #00aeec));
     }
     @supports not (background: color-mix(in oklab, black, white)) {
+      :host {
+        --prompt-theme-color-80: var(--prompt-theme-color, #00aeec);
+        --prompt-theme-color-40: rgb(0 174 236 / 40%);
+      }
       :host([data-theme="dark"]) .prompt {
-        background: #2b2d31;
+        background: var(--prompt-elevated-solid, #2b2d31);
       }
     }
     @keyframes prompt-in {
@@ -925,6 +1154,7 @@ export function showRefreshPrompt(...args: unknown[]): void {
       host.dataset.dismissedVersion = host.dataset.promptVersion
       host.hidden = true
       host.style.setProperty('display', 'none', 'important')
+      host.__bewlyCatCleanupThemeSync__?.()
     })
   }
 
@@ -1061,6 +1291,7 @@ export function showRefreshPrompt(...args: unknown[]): void {
   }
   header.append(content)
   if (existingPrompt) {
+    if (!style.isConnected) shadow.prepend(style)
     prompt.querySelector('.header')!.replaceWith(header)
   } else {
     actions.append(laterButton, refreshAllButton, refreshButton)
@@ -1068,6 +1299,90 @@ export function showRefreshPrompt(...args: unknown[]): void {
     shadow.append(style, prompt)
     document.documentElement.appendChild(host)
   }
+
+  host.__bewlyCatCleanupThemeSync__?.()
+  const syncRevision = String(Number(host.dataset.syncRevision || '0') + 1)
+  host.dataset.syncRevision = syncRevision
+  host.dataset.themeSynced = '1'
+  syncPromptTheme()
+
+  // document_start 或跨版本接管期间，#bewly 与根元素主题类/内联主题色会陆续就绪或切换，持续跟踪以保持样式一致。
+  let observedBody: HTMLElement | null = null
+  let observedBewly: HTMLElement | null = null
+  let themeSyncFrame: number | undefined
+  let themeSyncCleanedUp = false
+  const colorSchemeQuery = matchMedia('(prefers-color-scheme: dark)')
+
+  const cleanupThemeSync = () => {
+    if (themeSyncCleanedUp) return
+    themeSyncCleanedUp = true
+    if (themeSyncFrame !== undefined) {
+      cancelAnimationFrame(themeSyncFrame)
+      themeSyncFrame = undefined
+    }
+    rootObserver.disconnect()
+    bodyObserver.disconnect()
+    bewlyObserver.disconnect()
+    colorSchemeQuery.removeEventListener('change', scheduleThemeSync)
+    if (host.__bewlyCatCleanupThemeSync__ === cleanupThemeSync)
+      delete host.__bewlyCatCleanupThemeSync__
+  }
+
+  const bindDynamicObservers = () => {
+    if (document.body && document.body !== observedBody) {
+      bodyObserver.disconnect()
+      observedBody = document.body
+      bodyObserver.observe(observedBody, {
+        childList: true,
+        attributes: true,
+        attributeFilter: ['class'],
+      })
+    }
+    const nextBewly = document.querySelector<HTMLElement>('#bewly')
+    if (nextBewly !== observedBewly) {
+      bewlyObserver.disconnect()
+      observedBewly = nextBewly
+      if (observedBewly) {
+        bewlyObserver.observe(observedBewly, {
+          attributes: true,
+          attributeFilter: ['class', 'style'],
+        })
+      }
+    }
+  }
+
+  const scheduleThemeSync = () => {
+    if (themeSyncCleanedUp) return
+    if (!host.isConnected || host.hidden || host.dataset.syncRevision !== syncRevision) {
+      cleanupThemeSync()
+      return
+    }
+    bindDynamicObservers()
+    if (themeSyncFrame !== undefined) return
+    themeSyncFrame = requestAnimationFrame(() => {
+      themeSyncFrame = undefined
+      if (themeSyncCleanedUp) return
+      if (!host.isConnected || host.hidden || host.dataset.syncRevision !== syncRevision) {
+        cleanupThemeSync()
+        return
+      }
+      bindDynamicObservers()
+      syncPromptTheme()
+    })
+  }
+
+  const rootObserver = new MutationObserver(scheduleThemeSync)
+  const bodyObserver = new MutationObserver(scheduleThemeSync)
+  const bewlyObserver = new MutationObserver(scheduleThemeSync)
+  rootObserver.observe(document.documentElement, {
+    childList: true,
+    attributes: true,
+    attributeFilter: ['class', 'style'],
+  })
+  bindDynamicObservers()
+  colorSchemeQuery.addEventListener('change', scheduleThemeSync)
+  host.__bewlyCatCleanupThemeSync__ = cleanupThemeSync
+
   bindRefreshAll(host)
 }
 
@@ -1170,7 +1485,7 @@ export function promptPageRefreshFromContentScript(
   pendingRefreshPrompt = request
   void (async () => {
     try {
-      const locale = await getRefreshPromptLocale()
+      const { locale, appearance } = await getRefreshPromptSettings()
       if (request.reason === 'background-unreachable' && revision !== backgroundRecoveryRevision)
         return
       let expected: ContentScriptIdentity | undefined
@@ -1196,14 +1511,19 @@ export function promptPageRefreshFromContentScript(
           // 部分浏览器或未开放 session storage 访问级别时忽略。
         }
       }
-      const copy = getRefreshPromptCopy(locale, extensionVersion, {
-        reason: request.reason,
-        source: 'content-script',
-        attempts: request.attempts,
-        expected,
-        pageScript: request.pageScript,
-        backgroundBoot,
-      })
+      const copy = getRefreshPromptCopy(
+        locale,
+        extensionVersion,
+        {
+          reason: request.reason,
+          source: 'content-script',
+          attempts: request.attempts,
+          expected,
+          pageScript: request.pageScript,
+          backgroundBoot,
+        },
+        appearance,
+      )
       showRefreshPrompt(copy)
     } catch (error) {
       console.warn('[BewlyCat] Failed to show the refresh prompt.', error)
