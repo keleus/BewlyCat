@@ -516,7 +516,7 @@ if (!isInIframe()) {
 
 <template>
   <div
-    pos="absolute top-0 left-0"
+    pos="fixed top-0 left-0"
     of-hidden
     w-full
     h-full
