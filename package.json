@@ -1,7 +1,7 @@
 {
   "name": "bewly-cat",
   "displayName": "BewlyCat",
-  "version": "1.8.6",
+  "version": "1.8.7",
   "private": true,
   "description": "Just make a few small changes to your Bilibili homepage.",
   "homepage": "https://github.com/keleus/BewlyCat",
