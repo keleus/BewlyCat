@@ -188,12 +188,22 @@ function handlePageMouseDown(event: MouseEvent) {
     color var(--bew-duration-normal) var(--bew-ease-standard);
 
   &:hover:not(.active) {
-    background: var(--bew-fill-2);
+    background: var(--bew-theme-color-10);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--bew-theme-color-40);
+    outline-offset: -2px;
   }
 
   &.active {
-    color: var(--bew-text-auto);
-    background: var(--bew-theme-color-auto);
+    color: var(--bew-text-1);
+    background: var(--bew-theme-color-20);
+    font-weight: var(--bew-font-weight-semibold);
+
+    .settings-category-icon {
+      color: var(--bew-theme-color);
+    }
   }
 
   > span:last-child {
