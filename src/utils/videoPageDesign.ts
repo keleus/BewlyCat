@@ -1,7 +1,11 @@
 import { settings } from '~/logic'
 import { stripBilibiliLocaleUrl } from '~/utils/bilibiliLocale'
 import { syncHostFeatureStyle } from '~/utils/hostFeatureStyles'
-import { isGlassSupportedPlaybackPage, isVideoPlaybackPage } from '~/utils/main'
+import {
+  isGlassSupportedPlaybackPage,
+  isVideoOrBangumiPage,
+  isVideoPlaybackPage,
+} from '~/utils/main'
 
 export type VideoPageTheme = 'light' | 'dark'
 
@@ -28,6 +32,15 @@ export function isVideoPageGlassStyleEnabled(url: string = location.href): boole
   return settings.value.videoPageGlassStyle && isGlassSupportedPlaybackPage(url)
 }
 
+export function isVideoPageImmersiveSurfaceSupported(url: string = location.href): boolean {
+  return (
+    isVideoPageGlassStyleEnabled(url) ||
+    (settings.value.ambilightEnabled &&
+      settings.value.ambilightScope !== 'letterbox' &&
+      isVideoOrBangumiPage(url))
+  )
+}
+
 /** 关闭「适应其他页面样式」时，这些视频页专属开关仍需要 bewly-design 样式。 */
 function isVideoPageDesignEnabled(url: string = location.href): boolean {
   return resolveVideoPageThemeOverride(url) === 'dark' || isVideoPageGlassStyleEnabled(url)
@@ -45,6 +58,7 @@ export function applyBewlyDesignClasses(
     !settings.value.adaptToOtherPageStyles && isVideoPageDesignEnabled(url)
   const glassEnabled = isVideoPageGlassStyleEnabled(url)
   const glassOverlayEnabled = glassEnabled && settings.value.videoPageGlassStyleOverlay
+  const immersiveSurfaceEnabled = isVideoPageImmersiveSurfaceSupported(url)
   const roundedPlayerEnabled = settings.value.roundedVideoPlayer && !festivalPage
 
   const root = doc.documentElement
@@ -52,6 +66,11 @@ export function applyBewlyDesignClasses(
   root.classList.toggle('bewly-video-dark-only', shouldApplyVideoDarkOnly)
   root.classList.toggle('bewly-video-glass', glassEnabled)
   root.classList.toggle('bewly-video-glass-overlay', glassOverlayEnabled)
+  if (immersiveSurfaceEnabled) {
+    root.setAttribute('data-bewly-video-surface', settings.value.videoPageSurfaceStyle)
+  } else {
+    root.removeAttribute('data-bewly-video-surface')
+  }
   root.classList.toggle('rounded-video-player', roundedPlayerEnabled)
 
   // 仅在播放页且对应开关启用时按需注入重型视频页样式，避免首页等非播放页同步解析。

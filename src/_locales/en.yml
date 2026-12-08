@@ -1106,6 +1106,12 @@ settings:
   video_page_glass_style_desc: Show the background on video and anime playback pages (including Bewly widescreen), letting content blend directly into it. Wallpaper, mask, gradient and blur follow the appearance settings. Course pages are excluded.
   video_page_glass_style_overlay: Optimize video page glass text readability
   video_page_glass_style_overlay_desc: Add an extra translucent frosted glass layer above the background to improve text readability on playback pages. Turn off to match the appearance wallpaper mask and blur settings exactly.
+  video_page_surface_style: Video page panel style
+  video_page_surface_style_desc: Choose how danmaku list, episode panels and secondary action buttons appear under video page glass style and ambilight.
+  video_page_surface_style_opt:
+    seamless: Seamless
+    card: Frosted cards
+  video_page_ambilight_entry_desc: Add real-time ambient glow to video and anime playback pages. Shares the panel style setting with video page glass style.
   rounded_video_player: Rounded video player
   rounded_video_player_desc: Add rounded corners to the video player on video and anime pages, while keeping fullscreen, web fullscreen and mini player corners square.
   prevent_mobile_redirect: Prevent mobile redirect

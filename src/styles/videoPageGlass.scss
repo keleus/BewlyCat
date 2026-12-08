@@ -13,20 +13,12 @@ html.bewly-video-glass.bewly-design {
     display: none !important;
   }
 
+  @include surfaces.video-page-surface-tokens;
+
   // 吸顶/吸底与悬浮控件统一复用外观毛玻璃与深色基准色 token，随全局毛玻璃开关和模糊强度联动；
   // 叠加全页底衬后局部模糊仅保留纯模糊，避免二次叠乘饱和度。
   --bew-video-glass-sticky-bg: color-mix(in oklab, var(--bew-bg) 72%, transparent);
-  --bew-video-glass-sticky-filter: var(--bew-filter-glass-1);
-  // 关注/充电等关键操作按钮与选集面板需要更高的背景模糊与底衬对比度，避免与复杂壁纸混成一片。
-  --bew-video-glass-control-bg: color-mix(in oklab, var(--bew-content-solid) 48%, transparent);
-  --bew-video-glass-control-bg-hover: color-mix(
-    in oklab,
-    var(--bew-content-solid) 62%,
-    transparent
-  );
-  --bew-video-glass-control-filter: var(--bew-filter-glass-2);
-  --bew-video-glass-panel-bg: color-mix(in oklab, var(--bew-content-solid) 44%, transparent);
-  --bew-video-glass-panel-filter: var(--bew-filter-glass-2);
+  --bew-video-glass-sticky-filter: var(--bew-video-popover-filter);
   // 评论回复加载遮罩与吸底展开栏位于页面内容流内，使用轻量半透明毛玻璃替代近实色暗块，避免玻璃页出现突兀黑框
   --bew-video-glass-replies-mask-bg: color-mix(in oklab, var(--bew-content-solid) 38%, transparent);
   --bew-video-glass-sticky-footer-bg: color-mix(
@@ -90,13 +82,6 @@ html.bewly-video-glass.bewly-design {
 
   &.dark {
     --bew-video-glass-sticky-bg: color-mix(in oklab, var(--bew-bg) 76%, transparent);
-    --bew-video-glass-control-bg: color-mix(in oklab, var(--bew-content-solid) 42%, transparent);
-    --bew-video-glass-control-bg-hover: color-mix(
-      in oklab,
-      var(--bew-content-solid) 56%,
-      transparent
-    );
-    --bew-video-glass-panel-bg: color-mix(in oklab, var(--bew-content-solid) 38%, transparent);
     --bew-video-glass-replies-mask-bg: color-mix(
       in oklab,
       var(--bew-content-solid) 30%,
@@ -111,20 +96,11 @@ html.bewly-video-glass.bewly-design {
   }
 
   &.bewly-video-glass-overlay {
-    --bew-video-glass-sticky-filter: var(--bew-filter-glass-blur-1);
-    --bew-video-glass-control-filter: var(--bew-filter-glass-blur-2);
-    --bew-video-glass-panel-filter: var(--bew-filter-glass-blur-2);
     --bew-video-glass-drawer-bg: var(--bew-content);
   }
 
   &.disable-frosted-glass {
     --bew-video-glass-sticky-bg: var(--bew-content-solid);
-    --bew-video-glass-sticky-filter: none;
-    --bew-video-glass-control-bg: var(--bew-content-solid);
-    --bew-video-glass-control-bg-hover: var(--bew-content-solid-hover);
-    --bew-video-glass-control-filter: none;
-    --bew-video-glass-panel-bg: color-mix(in oklab, var(--bew-content-solid) 88%, transparent);
-    --bew-video-glass-panel-filter: none;
     --bew-video-glass-replies-mask-bg: color-mix(
       in oklab,
       var(--bew-content-solid) 88%,
@@ -203,19 +179,7 @@ html.bewly-video-glass.bewly-design {
 
     @include surfaces.transparent-video-page-surfaces;
     @include surfaces.transparent-player-sending-area;
-
-    // 原生实色控件（多为写死的 #f1f2f3 / #f6f7f8 / #e3e5e7）改用插件的半透明填充，与玻璃底融合
-    .bpx-player-video-inputbar,
-    .tag-panel .tag-link,
-    .video-tag-container .show-more-btn,
-    .random-play-order-select,
-    .rec-footer,
-    .activity-m-v1,
-    .video-argue .video-argue-inner.general {
-      background: var(--bew-fill-1) !important;
-      border-color: transparent !important;
-      box-shadow: none !important;
-    }
+    @include surfaces.video-page-unified-controls;
 
     // 旧版评论输入框与新版评论框共用同套轻量半透明填充与边框状态
     :is(.bb-comment, .comment-bilibili-fold)
@@ -225,48 +189,6 @@ html.bewly-video-glass.bewly-design {
       background: var(--bew-comment-box-bg) !important;
       border-color: var(--bew-comment-box-border) !important;
       box-shadow: var(--bew-comment-box-shadow) !important;
-    }
-
-    // UP 主操作按钮：使用更清晰的毛玻璃底衬与边框，避免在复杂壁纸上文字发虚；「+ 关注」保留主题色实底
-    .upinfo-btn-panel :is(.charge-btn-icon, .follow-btn-inner) {
-      background-color: transparent !important;
-      box-shadow: none !important;
-    }
-
-    .upinfo-btn-panel > :is(.not-follow-charge-btn, .new-charge-btn) {
-      background: var(--bew-video-glass-control-bg) !important;
-      box-shadow: none !important;
-      -webkit-backdrop-filter: var(--bew-video-glass-control-filter);
-      backdrop-filter: var(--bew-video-glass-control-filter);
-
-      &:hover {
-        background: color-mix(
-          in oklab,
-          currentColor 12%,
-          var(--bew-video-glass-control-bg)
-        ) !important;
-      }
-    }
-
-    .upinfo-btn-panel > :is(.follow-btn, .btn-follow-up):not(.not-follow) {
-      background: var(--bew-video-glass-control-bg) !important;
-      box-shadow: inset 0 0 0 1px var(--bew-border-color) !important;
-      -webkit-backdrop-filter: var(--bew-video-glass-control-filter);
-      backdrop-filter: var(--bew-video-glass-control-filter);
-
-      &:hover {
-        background: var(--bew-video-glass-control-bg-hover) !important;
-      }
-    }
-
-    // 推荐视频顶部标签横滑遮罩原本写死 --bew-bg 渐变
-    .rcmd-tab-switcher .rcmd-tab-move .rcmd-tab-move-inner {
-      background: transparent !important;
-    }
-
-    // 原生的 .focus 类常驻，不代表真实聚焦；悬停与聚焦维持中性半透明加深，不跳成白块
-    .bpx-player-video-inputbar:is(:hover, :focus-within) {
-      background: var(--bew-fill-2) !important;
     }
 
     :is(.bb-comment, .comment-bilibili-fold)
@@ -284,56 +206,6 @@ html.bewly-video-glass.bewly-design {
       background: var(--bew-comment-box-bg-active) !important;
       border-color: var(--bew-comment-box-border-active) !important;
       box-shadow: var(--bew-comment-box-active-shadow) !important;
-    }
-
-    .tag-panel .tag-link:hover,
-    .video-tag-container .show-more-btn:hover,
-    .random-play-order-select:is(:hover, :active, [aria-expanded='true']):not(:disabled),
-    .rec-footer:hover {
-      background: var(--bew-fill-2) !important;
-    }
-
-    // 选集与播放列表外层容器提供独立毛玻璃底衬与边界，提升列表文字与背景壁纸的区分度；
-    // 内部子容器仍保持透明，避免出现多层嵌套暗块。
-    .video-pod,
-    .multi-page-v1,
-    .video-sections-v1,
-    :is(.playlist-app, #bewly-widescreen-root) .action-list-container {
-      background: var(--bew-video-glass-panel-bg) !important;
-      border-radius: var(--bew-panel-radius) !important;
-      box-shadow: inset 0 0 0 1px var(--bew-border-color) !important;
-      -webkit-backdrop-filter: var(--bew-video-glass-panel-filter);
-      backdrop-filter: var(--bew-video-glass-panel-filter);
-    }
-
-    // 选集与播放列表条目覆盖原站/第三方适配的实色 hover 底色，改为半透明反馈
-    :is(.video-pod, .video-pod .video-pod__list)
-      :is(.simple-base-item, .normal-base-item, .pod-item):is(:hover, .normal:hover),
-    .multi-page-v1 .cur-list .list-box li:hover,
-    .video-sections-v1 .video-episode-card:hover,
-    :is(.playlist-app, #bewly-widescreen-root)
-      :is(.singlep-list-item-inner, .multip-list-item-inner):hover {
-      background-color: var(--bew-fill-2) !important;
-    }
-
-    :is(.video-pod, .video-pod .video-pod__list)
-      :is(.simple-base-item, .normal-base-item, .pod-item):is(.active, .active:hover),
-    .multi-page-v1 .cur-list .list-box li:is(.on, .watched),
-    .video-sections-v1 .video-episode-card:is(.video-episode-card__info-playing, .active),
-    :is(.playlist-app, #bewly-widescreen-root)
-      :is(.singlep-list-item-inner, .multip-list-item-inner):is(.active, .on, .siglep-active) {
-      background-color: var(--bew-theme-color-10) !important;
-    }
-
-    // Bilibili 的合集模块展开菜单是浮动 Pop，不能继承页面流的轻量 graph 背景色。
-    // 复用 Bewly 的 Pop surface tokens 与视频页局部滤镜，兼容 Overlay、明暗主题及关闭毛玻璃设置。
-    .video-pod .pod-slide-more-panel {
-      background-color: var(--bew-elevated) !important;
-      border: 1px solid var(--bew-popover-border-color) !important;
-      border-radius: var(--bew-popover-surface-radius) !important;
-      box-shadow: var(--bew-shadow-2) !important;
-      -webkit-backdrop-filter: var(--bew-video-glass-sticky-filter);
-      backdrop-filter: var(--bew-video-glass-sticky-filter);
     }
 
     // 右下角原生悬浮按钮（视频页）浮在内容上，改为与 Dock 一致的毛玻璃
@@ -354,62 +226,7 @@ html.bewly-video-glass.bewly-design {
   // 避免普通视频页在超长合集节点上遍历番剧专属 [class*="..."] 选择器。
   &.animePlaybackAndMoviePage body {
     @include surfaces.transparent-bangumi-page-surfaces;
-
-    [class*='upinfo_upInfoCard'],
-    [class*='rankList_sponsor_rank_item'][class*='rankList_pos_rank_module']
-      [class*='rankList_sp_right']
-      [class*='rankList_sp_msg'],
-    .sponsor-rank-item.pos-rank-module .sp-right .sp-msg,
-    :is(.main-container, #bewly-widescreen-root)
-      .review-module
-      .review-list
-      .review-item
-      .review-body,
-    :is(.main-container, #bewly-widescreen-root) .season-list .ss-list-wrapper .expand-more,
-    :is(.main-container, #bewly-widescreen-root)
-      .media-info
-      .media-right
-      .media-tool-bar
-      .btn-rating,
-    :is(.main-container, #bewly-widescreen-root)
-      .ep-list-wrapper
-      .list-wrapper.simple
-      ul
-      .ep-item:not(.cursor):not(:hover) {
-      background: var(--bew-fill-1) !important;
-      border-color: var(--bew-border-color) !important;
-      box-shadow: none !important;
-    }
-
-    [class*='follow_btnFollow'][class*='follow_followed'] {
-      background: var(--bew-video-glass-control-bg) !important;
-      box-shadow: inset 0 0 0 1px var(--bew-border-color) !important;
-      -webkit-backdrop-filter: var(--bew-video-glass-control-filter);
-      backdrop-filter: var(--bew-video-glass-control-filter);
-
-      &:hover {
-        background: var(--bew-video-glass-control-bg-hover) !important;
-      }
-    }
-
-    [class*='eplist_ep_list_wrapper'],
-    [class*='PaginatedEpList_root'],
-    :is(.main-container, #bewly-widescreen-root) .ep-list-wrapper {
-      background: var(--bew-video-glass-panel-bg) !important;
-      border-radius: var(--bew-panel-radius) !important;
-      box-shadow: inset 0 0 0 1px var(--bew-border-color) !important;
-      -webkit-backdrop-filter: var(--bew-video-glass-panel-filter);
-      backdrop-filter: var(--bew-video-glass-panel-filter);
-    }
-
-    // 番剧数字选集格子（选中态保留主题色底）
-    [class*='numberListItem_number_list_item']:not([class*='numberListItem_select']) {
-      --bg1: var(--bew-fill-1);
-
-      &:hover {
-        --bg1: var(--bew-fill-2);
-      }
-    }
+    @include surfaces.bangumi-page-unified-controls;
 
     [class*='navTools_navItem'],
     [class*='navTools_toolItem'],
@@ -435,11 +252,6 @@ html.bewly-video-glass.bewly-design {
     .bpx-docker-major,
     .bpx-player-container {
       box-shadow: none !important;
-    }
-
-    // 联合投稿创作团队标题栏若有原生分隔线，改为柔和玻璃边框色
-    .membersinfo-normal .header {
-      border-color: var(--bew-border-color) !important;
     }
   }
 

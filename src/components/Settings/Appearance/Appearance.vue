@@ -2,13 +2,16 @@
 import { useThrottleFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 
+import Button from '~/components/Button.vue'
 import Select from '~/components/Select.vue'
+import { useBewlyApp } from '~/composables/useAppProvider'
 import {
   FROSTED_GLASS_BLUR_MAX_PX,
   FROSTED_GLASS_BLUR_MIN_PX,
   localSettings,
   settings,
 } from '~/logic'
+import type { VideoPageSurfaceStyle } from '~/logic/storage'
 import { requestBilibiliTab } from '~/utils/settingsPage'
 
 import ChangeWallpaper from '../components/ChangeWallpaper.vue'
@@ -17,6 +20,22 @@ import SettingsItemGroup from '../components/SettingsItemGroup.vue'
 import SettingsSectionHeading from '../components/SettingsSectionHeading.vue'
 
 const { t } = useI18n()
+const { openSettings } = useBewlyApp()
+
+const videoPageSurfaceStyleOptions = computed<
+  Array<{ value: VideoPageSurfaceStyle; label: string }>
+>(() => [
+  { value: 'seamless', label: t('settings.video_page_surface_style_opt.seamless') },
+  { value: 'card', label: t('settings.video_page_surface_style_opt.card') },
+])
+
+function openAmbilightSettings() {
+  openSettings({
+    menu: 'Bilibili',
+    secondaryPage: 'ambilight',
+    targetTitleKey: 'settings.ambilight.title',
+  })
+}
 
 const themeScheduleStart = ref(settings.value.themeScheduleStart)
 const themeScheduleEnd = ref(settings.value.themeScheduleEnd)
@@ -477,11 +496,49 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
         <Radio v-model="settings.videoPageGlassStyleOverlay" />
       </SettingsItem>
       <SettingsItem
+        v-if="
+          settings.videoPageGlassStyle ||
+          (settings.ambilightEnabled && settings.ambilightScope !== 'letterbox')
+        "
+        :title="$t('settings.video_page_surface_style')"
+        :desc="$t('settings.video_page_surface_style_desc')"
+        right-width="auto"
+      >
+        <div
+          class="bew-segment-control bew-segment-control--surface bew-segment-control--static"
+          role="radiogroup"
+          :aria-label="$t('settings.video_page_surface_style')"
+        >
+          <button
+            v-for="option in videoPageSurfaceStyleOptions"
+            :key="option.value"
+            type="button"
+            class="bew-segment-control__item"
+            data-segment-item
+            :data-active="settings.videoPageSurfaceStyle === option.value"
+            role="radio"
+            :aria-checked="settings.videoPageSurfaceStyle === option.value"
+            @click="settings.videoPageSurfaceStyle = option.value"
+          >
+            <span>{{ option.label }}</span>
+          </button>
+        </div>
+      </SettingsItem>
+      <SettingsItem
         :title="$t('settings.rounded_video_player')"
         :desc="$t('settings.rounded_video_player_desc')"
         right-width="auto"
       >
         <Radio v-model="settings.roundedVideoPlayer" />
+      </SettingsItem>
+      <SettingsItem
+        :title="$t('settings.ambilight.title')"
+        :desc="$t('settings.video_page_ambilight_entry_desc')"
+        right-width="auto"
+      >
+        <Button type="secondary" center @click="openAmbilightSettings">
+          {{ $t('settings.btn.open_settings') }}
+        </Button>
       </SettingsItem>
     </SettingsItemGroup>
 

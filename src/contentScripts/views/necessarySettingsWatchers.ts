@@ -339,6 +339,9 @@ export function setupNecessarySettingsWatchers() {
       () => settings.value.videoPageTheme,
       () => settings.value.videoPageGlassStyle,
       () => settings.value.videoPageGlassStyleOverlay,
+      () => settings.value.videoPageSurfaceStyle,
+      () => settings.value.ambilightEnabled,
+      () => settings.value.ambilightScope,
       () => settings.value.roundedVideoPlayer,
     ],
     () => {

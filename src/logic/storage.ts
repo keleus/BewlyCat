@@ -41,6 +41,8 @@ import { normalizeWheelVolumeStep } from '~/utils/wheelVolume'
 export type { AppAuthTokens } from './appAuthStorage'
 export { appAuthTokens, defaultAppAuthTokens, resetAppAuthTokens } from './appAuthStorage'
 
+export type VideoPageSurfaceStyle = 'seamless' | 'card'
+
 export interface NoCookieForYouRecommendationState {
   showlistGroups: string[]
   nextFreshIdx: number
@@ -629,6 +631,7 @@ export interface Settings {
   videoPageTheme: 'light' | 'dark'
   videoPageGlassStyle: boolean
   videoPageGlassStyleOverlay: boolean
+  videoPageSurfaceStyle: VideoPageSurfaceStyle
   roundedVideoPlayer: boolean
   themeColor: string
   darkModeBaseColor: string // 深色模式基准颜色
@@ -1037,6 +1040,7 @@ export const originalSettings: Settings = {
   videoPageTheme: 'dark',
   videoPageGlassStyle: false,
   videoPageGlassStyleOverlay: true,
+  videoPageSurfaceStyle: 'seamless',
   roundedVideoPlayer: false,
   themeColor: '#00a1d6',
   darkModeBaseColor: '#2a2d32', // 默认深色模式基准颜色
@@ -1785,6 +1789,8 @@ export const settings = useSettingsStorage(originalSettings, {
       record.videoPageGlassStyle = originalSettings.videoPageGlassStyle
     if (typeof record.videoPageGlassStyleOverlay !== 'boolean')
       record.videoPageGlassStyleOverlay = originalSettings.videoPageGlassStyleOverlay
+    if (record.videoPageSurfaceStyle !== 'seamless' && record.videoPageSurfaceStyle !== 'card')
+      record.videoPageSurfaceStyle = originalSettings.videoPageSurfaceStyle
     if (typeof record.roundedVideoPlayer !== 'boolean')
       record.roundedVideoPlayer = originalSettings.roundedVideoPlayer
 

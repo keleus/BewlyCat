@@ -51,3 +51,11 @@
 - 顶栏搜索、设置搜索、搜索筛选等同类 Pop 默认与触发控件等宽，并复用 `.bew-popover-surface`；不要在组件内重复维护背景、边框、圆角、阴影和毛玻璃参数。
 - Pop 与视口或所属主面板至少保留 `8px` 安全边距；窄屏允许扩展到所属内容区的安全宽度，但不能依赖固定宽度越界后再裁切。
 - 结果数量可能变化的 Pop 必须根据下方可用空间限制 `max-height`，内容超出时只在 Pop 内部滚动，并使用 `overscroll-behavior: contain` 避免滚动穿透。
+
+### 视频页沉浸式表面契约
+
+- 视频页玻璃风格（`src/styles/videoPageGlass.scss`）与视频环境光（`src/styles/ambilight.scss`）共享 `src/styles/_videoPageSurfaces.scss` 中的 `video-page-surface-tokens`、`video-page-unified-controls` 与 `bangumi-page-unified-controls`，不要在两份样式表中分别硬编码选集、弹幕列表、标签、输入框或关注/充电按钮的外观。
+- 表面形态统一由 `html[data-bewly-video-surface="seamless" | "card"]` 驱动：`seamless` 下 L2 面板（弹幕列表、选集/合集、播放列表）完全透明穿透，`card` 下同级面板统一使用 `--bew-video-panel-*`（含统一的 `--bew-panel-radius` 圆角与内边框）；主操作按钮保持主题色实底，次级操作按钮统一消费 `--bew-video-control-*`。
+- `card` 底衬由基色 `--bew-video-card-base` 与不透明度 `--bew-video-panel-alpha` / `--bew-video-control-alpha` 组合；按明暗、环境光（光晕可能很亮，需更高不透明度）或关闭毛玻璃调整时只改这些 token，不要重新拼写 `color-mix`。
+- 播放列表多 P 条目的 `.multip-list-item-inner` 包含整组分 P，悬停/选中底色只加在 `.singlep-list-item-inner` 与单个 `.multip-list-item` 上，避免整组容器与分 P 叠加两层底色。
+- L3 浮层（吸顶栏、吸底评论栏、合集展开菜单、宽屏抽屉、右下角悬浮按钮）不受 `seamless` / `card` 影响，始终保留独立防叠字底衬。

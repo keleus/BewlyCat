@@ -39,12 +39,14 @@
 }
 
 @mixin transparent-video-page-surfaces {
-  // 点播播放页包裹层
+  // 点播与播放列表播放页包裹层
   #app,
   .bili-app,
   #bili-app,
   #video-page-app,
-  .video-container-v1 {
+  .video-container-v1,
+  .playlist-app,
+  .playlist-container {
     background-color: transparent !important;
   }
 
@@ -126,11 +128,15 @@
     box-shadow: none !important;
   }
 
-  // 稍后再看与播放列表播放页（兼容被搬入 Bewly 宽屏侧栏的选集容器）
-  :is(.playlist-app, #bewly-widescreen-root)
+  // 稍后再看与播放列表播放页（兼容被搬入 Bewly 宽屏侧栏的选集容器）。
+  // 注意：不要把 #playlistToolbar / #playlist-video-action-list 等 ID 选择器混入下方的 :is()，
+  // 否则 CSS :is() 会将整条规则抬升到双 ID 优先级 (2,0,0)，压过下方 card 面板与条目悬停/选中态。
+  :is(.playlist-app, .playlist-container, #bewly-widescreen-root)
+    :is(#playlistToolbar, #playlist-video-action-list),
+  :is(.playlist-app, .playlist-container, #bewly-widescreen-root)
     :is(
       .video-info-container,
-      #playlistToolbar,
+      .playlist-container--left,
       .playlist-container--right,
       .up-panel-container,
       .recommend-list-container,
@@ -146,6 +152,7 @@
       .action-list-item,
       .singlep-list-item-inner,
       .multip-list-item-inner,
+      .invalid-list-item-inner,
       .multip-list,
       .multip-list-item
     ) {
@@ -214,5 +221,346 @@
   [class*='mediainfo_mediaRight'] [class*='mediainfo_media_desc'] i,
   :is(.main-container, #bewly-widescreen-root) .media-info .media-right .media-desc i {
     background: transparent !important;
+  }
+}
+
+// 视频页沉浸式画布（壁纸毛玻璃 / 视频环境光）共用的 L2/L3 语义表面 Token。
+// 将表面风格（一体沉浸 seamless vs 分组卡片 card）与画布来源解耦，
+// 避免 videoPageGlass.scss 与 ambilight.scss 对同一批控件各自覆写产生冲突。
+@mixin video-page-surface-tokens {
+  // 默认：一体沉浸（seamless），面板完全透明穿透融入画布，控件采用轻量半透明填充
+  --bew-video-panel-bg: transparent;
+  --bew-video-panel-border: transparent;
+  --bew-video-panel-shadow: none;
+  --bew-video-panel-filter: none;
+  --bew-video-panel-radius: var(--bew-panel-radius);
+
+  --bew-video-control-bg: var(--bew-fill-1);
+  --bew-video-control-bg-hover: var(--bew-fill-2);
+  --bew-video-control-border: var(--bew-border-color);
+  --bew-video-control-shadow: inset 0 0 0 1px var(--bew-video-control-border);
+  --bew-video-control-filter: none;
+
+  --bew-video-chip-bg: var(--bew-fill-1);
+  --bew-video-chip-bg-hover: var(--bew-fill-2);
+  --bew-video-chip-border: transparent;
+
+  --bew-video-item-hover-bg: var(--bew-fill-2);
+  --bew-video-item-active-bg: var(--bew-theme-color-10);
+  --bew-video-divider-color: var(--bew-border-color);
+
+  --bew-video-popover-filter: var(--bew-filter-glass-1);
+
+  // 分组卡片（card）：弹幕列表、选集/合集面板与次级操作按钮统一使用同套毛玻璃底衬与 12px 圆角。
+  // 底衬基色与不透明度拆成独立 token，按明暗、画布来源与毛玻璃开关分别调整，避免多处重复拼 color-mix。
+  &[data-bewly-video-surface='card'] {
+    --bew-video-card-base: var(--bew-content-solid);
+    --bew-video-card-base-hover: var(--bew-content-solid-hover);
+    --bew-video-panel-alpha: 44%;
+    --bew-video-control-alpha: 48%;
+    --bew-video-control-hover-alpha: 62%;
+
+    --bew-video-panel-bg: color-mix(
+      in oklab,
+      var(--bew-video-card-base) var(--bew-video-panel-alpha),
+      transparent
+    );
+    --bew-video-panel-border: var(--bew-border-color);
+    --bew-video-panel-shadow: inset 0 0 0 1px var(--bew-video-panel-border);
+    --bew-video-panel-filter: var(--bew-filter-glass-2);
+
+    --bew-video-control-bg: color-mix(
+      in oklab,
+      var(--bew-video-card-base) var(--bew-video-control-alpha),
+      transparent
+    );
+    --bew-video-control-bg-hover: color-mix(
+      in oklab,
+      var(--bew-video-card-base) var(--bew-video-control-hover-alpha),
+      transparent
+    );
+    --bew-video-control-filter: var(--bew-filter-glass-2);
+
+    &.dark {
+      --bew-video-panel-alpha: 38%;
+      --bew-video-control-alpha: 42%;
+      --bew-video-control-hover-alpha: 56%;
+    }
+
+    // 环境光光晕随画面实时变化且可能非常明亮，卡片内文字按页面主题极性显示，
+    // 需要更高的底衬不透明度，避免浅字或主题色文字落在高亮光晕上失去对比度。
+    &[data-bewly-ambilight] {
+      --bew-video-panel-alpha: 72%;
+      --bew-video-control-alpha: 76%;
+      --bew-video-control-hover-alpha: 86%;
+    }
+
+    // 未开启「适应其他页面样式」但 B 站原生深色生效（bili_dark）且开启环境光卡片模式时，
+    // 避免沿用浅色 --bew-content-solid 导致深色页浮出白底卡片。
+    &.bili_dark:not(.dark) {
+      --bew-video-card-base: var(--bg2, #232527);
+      --bew-video-card-base-hover: var(--Ga2, #2f3134);
+      --bew-video-panel-border: var(--line_regular, rgb(255 255 255 / 14%));
+      --bew-video-control-border: var(--line_regular, rgb(255 255 255 / 14%));
+    }
+
+    &.bewly-video-glass-overlay {
+      --bew-video-panel-filter: var(--bew-filter-glass-blur-2);
+      --bew-video-control-filter: var(--bew-filter-glass-blur-2);
+    }
+
+    &.disable-frosted-glass {
+      --bew-video-panel-alpha: 88%;
+      --bew-video-control-alpha: 100%;
+      --bew-video-control-bg-hover: var(--bew-video-card-base-hover);
+      --bew-video-panel-filter: none;
+      --bew-video-control-filter: none;
+    }
+  }
+
+  &.bewly-video-glass-overlay {
+    --bew-video-popover-filter: var(--bew-filter-glass-blur-1);
+  }
+
+  &.disable-frosted-glass {
+    --bew-video-popover-filter: none;
+  }
+
+  // 环境光启用实时文字自适应时，透明控件与分割线随区域自适应字色同步调整对比度；
+  // 需同时挂在根节点与 [data-bewly-ambilight-tone] 上，确保局部区域翻转极性时按该区域的 --text1/--text3 重新求值。
+  &[data-bewly-ambilight-ink] {
+    &,
+    [data-bewly-ambilight-tone] {
+      --bew-video-divider-color: color-mix(in srgb, var(--text3) 20%, transparent);
+      --bew-video-chip-bg: color-mix(in oklab, var(--text1) 10%, transparent);
+      --bew-video-chip-bg-hover: color-mix(in oklab, var(--text1) 16%, transparent);
+      --bew-video-item-hover-bg: color-mix(in oklab, var(--text1) 12%, transparent);
+    }
+
+    &:not([data-bewly-video-surface='card']) {
+      &,
+      [data-bewly-ambilight-tone] {
+        --bew-video-control-bg: color-mix(in oklab, var(--text1) 10%, transparent);
+        --bew-video-control-bg-hover: color-mix(in oklab, var(--text1) 16%, transparent);
+        --bew-video-control-border: color-mix(in srgb, var(--text3) 24%, transparent);
+      }
+    }
+  }
+}
+
+// 点播视频页与播放列表页共用的 L2 面板、按钮、轻量控件与 L3 浮层规则。
+@mixin video-page-unified-controls {
+  // 轻量页内控件（弹幕输入框、标签、展开更多、播放顺序、底部提示与争议条）
+  .bpx-player-video-inputbar,
+  .bilibili-player-video-inputbar,
+  .tag-panel .tag-link,
+  .video-tag-container .tag-link,
+  .video-tag-container .show-more-btn,
+  .random-play-order-select,
+  .rec-footer,
+  .activity-m-v1,
+  .video-argue .video-argue-inner.general {
+    background: var(--bew-video-chip-bg) !important;
+    border-color: var(--bew-video-chip-border) !important;
+    box-shadow: none !important;
+  }
+
+  // 原生的 .focus 类常驻，不代表真实聚焦；悬停与聚焦维持中性半透明加深，不跳成白块
+  .bpx-player-video-inputbar:is(:hover, :focus-within),
+  .bilibili-player-video-inputbar:is(:hover, :focus-within),
+  .tag-panel .tag-link:hover,
+  .video-tag-container .tag-link:hover,
+  .video-tag-container .show-more-btn:hover,
+  .random-play-order-select:is(:hover, :active, [aria-expanded='true']):not(:disabled),
+  .rec-footer:hover {
+    background: var(--bew-video-chip-bg-hover) !important;
+  }
+
+  .bpx-player-dm-input {
+    border-color: transparent !important;
+
+    &::placeholder {
+      color: var(--text3) !important;
+    }
+  }
+
+  // UP 主操作按钮：主操作（+ 关注）保留主题色实底，次级操作（充电 / 已关注）走统一控制面 token
+  .upinfo-btn-panel :is(.charge-btn-icon, .follow-btn-inner) {
+    background-color: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .upinfo-btn-panel
+    > :is(.not-follow-charge-btn, .following-charge-btn, .new-charge-btn, .charge-btn) {
+    background: var(--bew-video-control-bg) !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: var(--bew-video-control-filter);
+    backdrop-filter: var(--bew-video-control-filter);
+
+    &:hover {
+      background: color-mix(in oklab, currentColor 12%, var(--bew-video-control-bg)) !important;
+    }
+  }
+
+  .upinfo-btn-panel > :is(.follow-btn, .btn-follow-up):not(.not-follow) {
+    background: var(--bew-video-control-bg) !important;
+    border-color: transparent !important;
+    box-shadow: var(--bew-video-control-shadow) !important;
+    -webkit-backdrop-filter: var(--bew-video-control-filter);
+    backdrop-filter: var(--bew-video-control-filter);
+
+    &:hover {
+      background: var(--bew-video-control-bg-hover) !important;
+    }
+  }
+
+  // 推荐视频顶部标签横滑遮罩原本写死实色渐变
+  .rcmd-tab-switcher .rcmd-tab-move .rcmd-tab-move-inner {
+    background: transparent !important;
+  }
+
+  // L2 功能面板（弹幕列表、选集、合集、播放列表）：一体沉浸模式下完全穿透，分组卡片模式下统一毛玻璃与圆角
+  :is(#danmukuBox, .danmaku-box:not(#danmukuBox *)),
+  .video-pod,
+  .multi-page-v1,
+  .video-sections-v1,
+  :is(.playlist-app, .playlist-container, #bewly-widescreen-root) .action-list-container {
+    background: var(--bew-video-panel-bg) !important;
+    border-radius: var(--bew-video-panel-radius) !important;
+    box-shadow: var(--bew-video-panel-shadow) !important;
+    -webkit-backdrop-filter: var(--bew-video-panel-filter);
+    backdrop-filter: var(--bew-video-panel-filter);
+  }
+
+  // 选集与播放列表条目覆盖原站/第三方适配的实色 hover 底色，改为半透明反馈。
+  // 多 P 条目的 .multip-list-item-inner 会把整组分 P（.multip-list）包在内部，只给单个分 P 加底色，
+  // 避免悬停分 P 时整组容器与分 P 叠加两层半透明底色。
+  :is(.video-pod, .video-pod .video-pod__list)
+    :is(.simple-base-item, .normal-base-item, .pod-item):is(:hover, .normal:hover),
+  .multi-page-v1 .cur-list .list-box li:hover,
+  .video-sections-v1 .video-episode-card:hover,
+  :is(.playlist-app, .playlist-container, #bewly-widescreen-root)
+    :is(.singlep-list-item-inner, .multip-list-item, .invalid-list-item-inner):hover {
+    background-color: var(--bew-video-item-hover-bg) !important;
+  }
+
+  :is(.video-pod, .video-pod .video-pod__list)
+    :is(.simple-base-item, .normal-base-item, .pod-item):is(.active, .active:hover),
+  .multi-page-v1 .cur-list .list-box li:is(.on, .watched),
+  .video-sections-v1 .video-episode-card:is(.video-episode-card__info-playing, .active),
+  :is(.playlist-app, .playlist-container, #bewly-widescreen-root)
+    :is(
+      .singlep-list-item-inner:is(.active, .on, .siglep-active),
+      .multip-list-item:is(.active, .on, .multip-list-item-active)
+    ) {
+    background-color: var(--bew-video-item-active-bg) !important;
+  }
+
+  // 分隔线统一随画布极性柔化
+  .video-tag-container,
+  .video-toolbar-container,
+  .video-pod__header,
+  .video-pod .header-bottom,
+  .video-pod .header-top,
+  .video-sections-head,
+  .multi-page-v1 .head-con,
+  .membersinfo-normal .header {
+    border-color: var(--bew-video-divider-color) !important;
+  }
+
+  .video-pod .split-line,
+  .video-pod .pod-line,
+  .video-sections-v1 .split-line,
+  .action-list-body > .split-line {
+    background-color: var(--bew-video-divider-color) !important;
+  }
+
+  // Bilibili 的合集模块展开菜单是 L3 浮动 Pop，始终复用 Bewly 的 Pop surface tokens
+  .video-pod .pod-slide-more-panel {
+    background-color: var(--bew-elevated) !important;
+    border: 1px solid var(--bew-popover-border-color) !important;
+    border-radius: var(--bew-popover-surface-radius) !important;
+    box-shadow: var(--bew-shadow-2) !important;
+    -webkit-backdrop-filter: var(--bew-video-popover-filter);
+    backdrop-filter: var(--bew-video-popover-filter);
+  }
+}
+
+// 番剧与电影播放页共用的 L2 面板、按钮与轻量控件规则（限定在 animePlaybackAndMoviePage 内调用）。
+@mixin bangumi-page-unified-controls {
+  [class*='upinfo_upInfoCard'],
+  [class*='rankList_sponsor_rank_item'][class*='rankList_pos_rank_module']
+    [class*='rankList_sp_right']
+    [class*='rankList_sp_msg'],
+  .sponsor-rank-item.pos-rank-module .sp-right .sp-msg,
+  :is(.main-container, #bewly-widescreen-root)
+    .review-module
+    .review-list
+    .review-item
+    .review-body,
+  :is(.main-container, #bewly-widescreen-root) .season-list .ss-list-wrapper .expand-more,
+  :is(.main-container, #bewly-widescreen-root) .media-info .media-right .media-tool-bar .btn-rating,
+  :is(.main-container, #bewly-widescreen-root)
+    .ep-list-wrapper
+    .list-wrapper.simple
+    ul
+    .ep-item:not(.cursor):not(:hover) {
+    background: var(--bew-video-chip-bg) !important;
+    border-color: var(--bew-video-divider-color) !important;
+    box-shadow: none !important;
+  }
+
+  [class*='follow_btnFollow'][class*='follow_followed'] {
+    background: var(--bew-video-control-bg) !important;
+    box-shadow: var(--bew-video-control-shadow) !important;
+    -webkit-backdrop-filter: var(--bew-video-control-filter);
+    backdrop-filter: var(--bew-video-control-filter);
+
+    &:hover {
+      background: var(--bew-video-control-bg-hover) !important;
+    }
+  }
+
+  // L2 功能面板（弹幕列表与番剧选集）与点播页共用同一组 panel token
+  [class*='DanmukuBox_wrap'],
+  [class*='eplist_ep_list_wrapper'],
+  [class*='PaginatedEpList_root'],
+  :is(.main-container, #bewly-widescreen-root) .ep-list-wrapper {
+    background: var(--bew-video-panel-bg) !important;
+    border-radius: var(--bew-video-panel-radius) !important;
+    box-shadow: var(--bew-video-panel-shadow) !important;
+    -webkit-backdrop-filter: var(--bew-video-panel-filter);
+    backdrop-filter: var(--bew-video-panel-filter);
+  }
+
+  // 番剧数字选集格子（选中态保留主题色底）
+  [class*='numberListItem_number_list_item']:not([class*='numberListItem_select']) {
+    --bg1: var(--bew-video-chip-bg);
+
+    &:hover {
+      --bg1: var(--bew-video-chip-bg-hover);
+    }
+  }
+
+  [class*='EpisodeVirtualList_numberItem']:not([class*='EpisodeVirtualList_activeNumber']) {
+    background: var(--bew-video-chip-bg) !important;
+    border-color: transparent !important;
+
+    &:hover {
+      background: var(--bew-video-chip-bg-hover) !important;
+    }
+  }
+
+  .plp-l .toolbar,
+  [class*='toolbar_toolbar'],
+  [class*='mediainfo_mediaInfo'],
+  [class*='recommend_wrap'],
+  [class*='sponsor_sponsor_module'],
+  .main-container .tool-bar,
+  .main-container .media-info,
+  .main-container .review-module,
+  .main-container .sponsor-module,
+  .main-container .plp-l .split-line {
+    border-color: var(--bew-video-divider-color) !important;
   }
 }
