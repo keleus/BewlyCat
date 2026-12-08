@@ -13,13 +13,34 @@ export function useAccountSync() {
   let disposed = false
   // 后台恢复的标签页推迟到首次可见时再初始化，避免多个标签页同时挤占后台请求。
   let initDataDeferred = false
+  let initDataPromise: Promise<void> | null = null
 
-  async function initData() {
-    try {
-      await topBarStore.initData()
-    } catch (error) {
-      console.error('初始化账号数据失败:', error)
-    }
+  function initData() {
+    if (initDataPromise) return initDataPromise
+
+    initDataPromise = topBarStore
+      .initData()
+      .catch((error) => {
+        console.error('初始化账号数据失败:', error)
+      })
+      .finally(() => {
+        initDataPromise = null
+      })
+    return initDataPromise
+  }
+
+  function startTimerAfterInitialization() {
+    if (disposed || document.hidden) return
+    topBarStore.startUpdateTimer()
+  }
+
+  function handleInitializedAccount() {
+    startTimerAfterInitialization()
+  }
+
+  function hasMissingAccountProfile() {
+    // 后台创建的标签页可能在首次渲染时短暂可见，账号请求失败后不能只等 60 秒轮询。
+    return topBarStore.isLogin && !topBarStore.userInfo.mid
   }
 
   // 页面重新可见时按本地 Cookie 校正登录态：覆盖「他处登录/登出后
@@ -30,11 +51,9 @@ export function useAccountSync() {
       return
     }
 
-    if (initDataDeferred) {
+    if (initDataDeferred || hasMissingAccountProfile()) {
       initDataDeferred = false
-      void initData().then(() => {
-        if (!disposed && !document.hidden) topBarStore.startUpdateTimer()
-      })
+      void initData().then(handleInitializedAccount)
       return
     }
 
@@ -51,9 +70,7 @@ export function useAccountSync() {
     (needed) => {
       if (!needed || document.hidden) return
 
-      void initData().then(() => {
-        if (!disposed) topBarStore.startUpdateTimer()
-      })
+      void initData().then(startTimerAfterInitialization)
     },
   )
 
@@ -65,7 +82,7 @@ export function useAccountSync() {
 
       // 启动定时器：已登录时同步角标/补填 userInfo；未登录时不启动轮询，
       // 登录态由本地 Cookie 事实与事件驱动维护（见 issue #921）
-      topBarStore.startUpdateTimer()
+      startTimerAfterInitialization()
       document.addEventListener('visibilitychange', handleVisibilityChange)
     })
   })

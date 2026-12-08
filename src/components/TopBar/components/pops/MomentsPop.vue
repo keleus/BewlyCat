@@ -83,6 +83,13 @@ function onClickTab(tab: MomentTab) {
 }
 
 async function initData() {
+  // 后台打开的标签页可能尚未完成账号初始化；此时 userInfo.mid 为空，
+  // 直接请求动态会被 isCurrentAccount 拒绝并让弹层一直停在加载态。
+  if (!topBarStore.userInfo.mid) {
+    await topBarStore.initData()
+    if (!topBarStore.userInfo.mid) return
+  }
+
   void ensureWatchLaterState()
   await loadFromStart((type) => topBarStore.initMomentsData(type))
 }

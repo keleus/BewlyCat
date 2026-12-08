@@ -980,13 +980,21 @@ export const useTopBarStore = defineStore('topBar', () => {
 
     // 先取未读 ID 再请求列表：首页请求会推进服务端已读位置，之后就拿不到分界点了
     const accountId = userInfo.mid
+    if (!isCurrentAccount(accountId)) {
+      isLoadingMoments.value = false
+      return
+    }
+
     const generation = momentsGeneration
     let unreadIds: string[] | null = options.lastSeenIds ?? null
     if (!options.lastSeenIds) {
       isLoadingMoments.value = true
-      unreadIds = await fetchUnreadMomentIds()
+      try {
+        unreadIds = await fetchUnreadMomentIds()
+      } finally {
+        if (generation === momentsGeneration) isLoadingMoments.value = false
+      }
       if (generation !== momentsGeneration || !isCurrentAccount(accountId)) return
-      isLoadingMoments.value = false
     }
 
     momentUnreadIds.value = unreadIds || []
