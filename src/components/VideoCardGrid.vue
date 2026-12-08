@@ -286,6 +286,7 @@ const dynamicSkeletonCount = computed(() => {
 const consecutiveEmptyLoads = ref(0)
 const MAX_CONSECUTIVE_EMPTY_LOADS = 2
 const lastItemsCount = ref(0)
+let itemsCountAtLoadStart = props.loading ? props.items.length : 0
 
 // 连续请求失败保护机制
 const consecutiveFailures = ref(0)
@@ -671,6 +672,8 @@ function getMissingItemsInLastRow(): number {
 watch(
   () => props.loading,
   (newLoading, oldLoading) => {
+    if (newLoading && !oldLoading) itemsCountAtLoadStart = props.items.length
+
     if (newLoading && isLoadMoreSentinelIntersecting.value && props.items.length > 0)
       reachedLoadMoreDuringLoading.value = true
 
@@ -689,8 +692,8 @@ watch(
         }
       }
 
-      // 检测空加载：loading 结束但 items 数量没变化
-      if (lastItemsCount.value > 0 && props.items.length === lastItemsCount.value) {
+      // 检测空加载：与本轮 loading 开始时的条数对比，避免父组件先追加 items 再异步结束 loading 被误判
+      if (oldLoading && itemsCountAtLoadStart > 0 && props.items.length === itemsCountAtLoadStart) {
         consecutiveEmptyLoads.value++
       }
     }
@@ -741,6 +744,7 @@ watch(
       consecutiveEmptyLoads.value = 0
       consecutiveFailures.value = 0
       lastItemsCount.value = 0
+      itemsCountAtLoadStart = 0
       reachedLoadMoreDuringLoading.value = false
       exposedCardKeys.clear()
       resetScrollPreloadState()
