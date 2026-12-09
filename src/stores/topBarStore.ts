@@ -140,6 +140,8 @@ export const useTopBarStore = defineStore('topBar', () => {
   const isLoadingNewerMoments = ref<boolean>(false)
   // 打开下拉/切换 Tab 时递增，丢弃上一轮初始化的在途响应
   let momentsGeneration = 0
+  // 区分不同次 initMomentsData 调用（不受首次填充 userInfo 时 resetAccountScopedState 递增 momentsGeneration 的影响）
+  let momentsInitSequence = 0
 
   // B币领取状态
   const privilegeInfo = reactive<PrivilegeInfo>({} as PrivilegeInfo)
@@ -963,6 +965,7 @@ export const useTopBarStore = defineStore('topBar', () => {
   // options.lastSeenIds：跳到上次看到的位置时复用已取到的未读 ID。首页请求后服务端已读位置已推进，
   // 重新请求 entrance 只会得到空列表。
   async function initMomentsData(selectedType: string, options: { lastSeenIds?: string[] } = {}) {
+    const initSequence = ++momentsInitSequence
     // 重置所有相关状态
     moments.splice(0) // 使用 splice 正确清空响应式数组
     momentUpdateBaseline.value = ''
@@ -973,20 +976,49 @@ export const useTopBarStore = defineStore('topBar', () => {
     collaborativeVideoMap.clear()
     resetMomentsLastSeenState()
 
+    // 后台标签页恢复或上次 nav 瞬态失败时 userInfo.mid 可能尚未就绪；
+    // 先在加载态下复用/补拉账号资料，避免直接进入动态请求导致状态卡死或误闪空态。
+    if (isLogin.value && !userInfo.mid) {
+      isLoadingMoments.value = true
+      let status: LoginStatus
+      try {
+        status = await fetchUserInfoOnce()
+      } finally {
+        if (initSequence === momentsInitSequence) isLoadingMoments.value = false
+      }
+
+      if (initSequence !== momentsInitSequence) return
+
+      if (status === LoginStatus.LoggedIn) {
+        startUpdateTimer()
+        void syncSharedData().catch((error) => {
+          console.error('补初始化账号资料后同步顶栏共享状态失败:', error)
+        })
+      }
+
+      if (!popupVisible.moments) return
+    }
+
+    const accountId = userInfo.mid
+    if (!isCurrentAccount(accountId)) return
+
     if (selectedType === 'live') {
-      getTopBarLiveMoments()
+      await getTopBarLiveMoments()
       return
     }
 
     // 先取未读 ID 再请求列表：首页请求会推进服务端已读位置，之后就拿不到分界点了
-    const accountId = userInfo.mid
     const generation = momentsGeneration
     let unreadIds: string[] | null = options.lastSeenIds ?? null
     if (!options.lastSeenIds) {
       isLoadingMoments.value = true
-      unreadIds = await fetchUnreadMomentIds()
-      if (generation !== momentsGeneration || !isCurrentAccount(accountId)) return
-      isLoadingMoments.value = false
+      try {
+        unreadIds = await fetchUnreadMomentIds()
+      } finally {
+        if (generation === momentsGeneration) isLoadingMoments.value = false
+      }
+      if (generation !== momentsGeneration || !isCurrentAccount(accountId) || !popupVisible.moments)
+        return
     }
 
     momentUnreadIds.value = unreadIds || []
@@ -1004,7 +1036,7 @@ export const useTopBarStore = defineStore('topBar', () => {
 
   function getMomentsData(selectedType: string) {
     if (selectedType !== 'live') void getTopBarMoments(selectedType)
-    else getTopBarLiveMoments()
+    else void getTopBarLiveMoments()
   }
 
   /** 过滤、合并联合投稿并映射为顶栏条目；返回值需由调用方插入列表后再 linkCollaborativeMoments */
@@ -1260,53 +1292,56 @@ export const useTopBarStore = defineStore('topBar', () => {
     return newItems
   }
 
-  function getTopBarLiveMoments() {
+  function getTopBarLiveMoments(): Promise<void> {
     const accountId = userInfo.mid
-    if (!isCurrentAccount(accountId) || isLoadingMoments.value) return
-    if (noMoreMomentsContent.value) return
+    if (!isCurrentAccount(accountId) || isLoadingMoments.value || noMoreMomentsContent.value)
+      return Promise.resolve()
     if (moments.length >= MAX_TOP_BAR_MOMENTS) {
       noMoreMomentsContent.value = true
-      return
+      return Promise.resolve()
     }
 
+    const generation = momentsGeneration
+    const isCurrentRequest = () => generation === momentsGeneration && isCurrentAccount(accountId)
     isLoadingMoments.value = true
     const pageSize = 10
-    api.moment
+    return api.moment
       .getTopBarLiveMoments({
         page: livePage.value,
         pagesize: pageSize,
       })
       .then((res: any) => {
-        if (res.code === 0 && isCurrentAccount(accountId)) {
-          const { list } = res.data
+        if (res.code !== 0 || !isCurrentRequest()) return
 
-          // if the length of this list is less then the pageSize, it means that it have no more contents
-          if (list.length < pageSize) {
-            noMoreMomentsContent.value = true
-          }
+        const list = Array.isArray(res.data?.list) ? res.data.list : []
 
-          // if the length of this list is equal to the pageSize, this means that it may have the next page.
-          if (list.length === pageSize) livePage.value++
-
-          const remaining = Math.max(0, MAX_TOP_BAR_MOMENTS - moments.length)
-          moments.push(
-            ...list.slice(0, remaining).map((item: any) => ({
-              type: 'live',
-              title: item.title,
-              author: item.uname,
-              authorFace: item.face,
-              cover: item.pic,
-              link: item.link,
-              authorJumpUrl: item.link,
-              // TransitionGroup 子元素需要唯一 key
-              id_str: item.roomid ? `live-${item.roomid}` : item.link,
-            })),
-          )
-          if (moments.length >= MAX_TOP_BAR_MOMENTS) noMoreMomentsContent.value = true
+        // if the length of this list is less then the pageSize, it means that it have no more contents
+        if (list.length < pageSize) {
+          noMoreMomentsContent.value = true
         }
+
+        // if the length of this list is equal to the pageSize, this means that it may have the next page.
+        if (list.length === pageSize) livePage.value++
+
+        const remaining = Math.max(0, MAX_TOP_BAR_MOMENTS - moments.length)
+        moments.push(
+          ...list.slice(0, remaining).map((item: any) => ({
+            type: 'live',
+            title: item.title,
+            author: item.uname,
+            authorFace: item.face,
+            cover: item.pic,
+            link: item.link,
+            authorJumpUrl: item.link,
+            // TransitionGroup 子元素需要唯一 key
+            id_str: item.roomid ? `live-${item.roomid}` : item.link,
+          })),
+        )
+        if (moments.length >= MAX_TOP_BAR_MOMENTS) noMoreMomentsContent.value = true
       })
+      .catch((error) => console.error(error))
       .finally(() => {
-        if (isCurrentAccount(accountId)) isLoadingMoments.value = false
+        if (isCurrentRequest()) isLoadingMoments.value = false
       })
   }
 
@@ -1645,6 +1680,7 @@ export const useTopBarStore = defineStore('topBar', () => {
   }
 
   function cleanup() {
+    momentsInitSequence++
     stopUpdateTimer()
     invalidateLoginStateRequests()
 

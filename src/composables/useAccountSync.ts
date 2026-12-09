@@ -59,14 +59,22 @@ export function useAccountSync() {
 
   onMounted(() => {
     nextTick(async () => {
-      if (document.hidden) initDataDeferred = true
-      else await initData()
+      if (disposed) return
+
+      // 先注册可见性监听，避免首轮 initData 含重试耗时期间漏掉标签页切走/切回。
+      document.addEventListener('visibilitychange', handleVisibilityChange)
+
+      if (document.hidden) {
+        initDataDeferred = true
+        return
+      }
+
+      await initData()
       if (disposed) return
 
       // 启动定时器：已登录时同步角标/补填 userInfo；未登录时不启动轮询，
       // 登录态由本地 Cookie 事实与事件驱动维护（见 issue #921）
       topBarStore.startUpdateTimer()
-      document.addEventListener('visibilitychange', handleVisibilityChange)
     })
   })
 
