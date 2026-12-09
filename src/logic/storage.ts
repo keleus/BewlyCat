@@ -34,6 +34,8 @@ import {
   storeLocalWallpaperDataUrl,
 } from '~/utils/localWallpaper'
 import { isInIframe } from '~/utils/main'
+import type { MomentsBlockedUser } from '~/utils/momentsBlockedUsers'
+import { normalizeMomentsBlockedUsers } from '~/utils/momentsBlockedUsers'
 import { normalizePlaybackRate, normalizePlaybackRateStep } from '~/utils/playbackRate'
 import { normalizeVideoScreenshotSubfolder } from '~/utils/videoScreenshotDownload'
 import { normalizeWheelVolumeStep } from '~/utils/wheelVolume'
@@ -53,6 +55,8 @@ export const noCookieForYouRecommendationState = useStorageLocal<NoCookieForYouR
   { showlistGroups: [], nextFreshIdx: 1 },
   { mergeDefaults: true, writeDefaults: false },
 )
+
+export type { MomentsBlockedUser }
 
 export interface MomentsPinnedUser {
   mid: string
@@ -597,6 +601,8 @@ export interface Settings {
   momentsEnableKeywordFilter: boolean
   /** 逗号分隔的动态屏蔽关键词 */
   momentsBlockedKeywords: string
+  /** 动态流中屏蔽的指定 UP 主（仅作用于全部/分组动态，进入该 UP 单独视图仍可见） */
+  momentsBlockedUsers: MomentsBlockedUser[]
   momentsCardOpenMode: MomentsCardOpenMode
   /** 视频投稿动态卡片的独立点击行为；inherit 跟随通用动态卡片设置 */
   momentsVideoCardOpenMode: MomentsVideoCardOpenMode
@@ -1012,6 +1018,7 @@ export const originalSettings: Settings = {
   momentsHideArticleDynamics: false,
   momentsEnableKeywordFilter: false,
   momentsBlockedKeywords: '',
+  momentsBlockedUsers: [],
   momentsCardOpenMode: 'dialog',
   momentsVideoCardOpenMode: 'inherit',
 
@@ -2113,6 +2120,7 @@ export const settings = useSettingsStorage(originalSettings, {
     Reflect.deleteProperty(record, 'videoPageDarkMode')
 
     if (!['1', '2', '3', '4'].includes(record.momentsGridColumns)) record.momentsGridColumns = '2'
+    record.momentsBlockedUsers = normalizeMomentsBlockedUsers(record.momentsBlockedUsers)
 
     record.commentStaticFilterDisplayMode = normalizeCommentAiFilterDisplayMode(
       record.commentStaticFilterDisplayMode,

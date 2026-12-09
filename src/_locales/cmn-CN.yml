@@ -489,6 +489,8 @@ settings:
   moments_keyword_filter: 按关键词屏蔽动态
   moments_keyword_filter_desc: 开启后，过滤作者、标题或内容（含转发原动态）中包含任一关键词的动态。多个关键词用逗号分隔，不区分大小写。
   moments_keyword_filter_placeholder: 输入关键词，用逗号分隔
+  moments_blocked_users: 屏蔽指定 UP 主动态
+  moments_blocked_users_desc: 屏蔽指定 UP 主在全部动态与分组动态中的内容（无需取关或拉黑，单独点进该 UP 主动态仍可见）。
   moments_hide_charge_exclusive: 隐藏充电专属动态
   moments_hide_charge_exclusive_desc: 从插件动态流中过滤所有充电专属动态。
   moments_card_open_mode: 动态卡片点击行为
@@ -1143,6 +1145,12 @@ settings:
     remove_pinned: 取消固定 {name}
     remove_pinned_title: 取消固定
     pinned_empty: 尚未添加固定 UP 主。添加后会显示在动态栏右侧。
+    blocked_already: 该 UP 主已在屏蔽列表中
+    blocked_added: 已屏蔽 {name} 的动态
+    blocked_removed: 已取消屏蔽 {name} 的动态
+    remove_blocked: 取消屏蔽 {name}
+    remove_blocked_title: 取消屏蔽
+    blocked_empty: 尚未添加屏蔽 UP 主。也可以在动态卡片右上角菜单中快速屏蔽。
   authorization_success: 授权成功
   filter_by_title: 按标题筛选
   filter_by_title_desc: >
@@ -2126,6 +2134,10 @@ moment_card:
   delete_confirm: 确定要删除此条动态吗？
   delete_success: 删除成功
   delete_failed: 动态删除失败，请稍后重试
+  block_uploader_moments: 屏蔽该 UP 动态
+  unblock_uploader_moments: 取消屏蔽该 UP 动态
+  block_uploader_moments_success: 已屏蔽「{name}」的动态
+  unblock_uploader_moments_success: 已取消屏蔽「{name}」的动态
   report_title: 举报动态
   report_select_reason: 请选择举报理由
   report_remark_placeholder: 请补充问题类型和出现位置等详细信息

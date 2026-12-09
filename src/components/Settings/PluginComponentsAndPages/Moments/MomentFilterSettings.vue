@@ -10,6 +10,7 @@ import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
 import SettingsSearchContainer from '../../components/SettingsSearchContainer.vue'
 import SettingsToggleTag from '../../components/SettingsToggleTag.vue'
+import BlockedUsersManager from './BlockedUsersManager.vue'
 
 const { t } = useI18n()
 
@@ -69,6 +70,14 @@ const filterOptions = computed(() =>
         />
         <Radio v-model="settings.momentsEnableKeywordFilter" />
       </div>
+    </SettingsItem>
+    <SettingsItem
+      :title="$t('settings.moments_blocked_users')"
+      :desc="$t('settings.moments_blocked_users_desc')"
+    >
+      <template #bottom>
+        <BlockedUsersManager />
+      </template>
     </SettingsItem>
   </SettingsItemGroup>
 </template>

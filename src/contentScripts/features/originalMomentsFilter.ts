@@ -1,6 +1,7 @@
 import { watch } from 'vue'
 
 import { settings, settingsReady } from '~/logic'
+import { normalizeMomentsBlockedUsers } from '~/utils/momentsBlockedUsers'
 
 import {
   isOriginalMomentsFeed,
@@ -22,11 +23,69 @@ function getBlockedKeywords(): string[] {
     : []
 }
 
-function shouldHide(card: HTMLElement, keywords = getBlockedKeywords()) {
+interface BlockedUsersMatcher {
+  mids: Set<string>
+  names: Set<string>
+}
+
+function getBlockedUsersMatcher(): BlockedUsersMatcher {
+  const users = normalizeMomentsBlockedUsers(settings.value.momentsBlockedUsers)
+  return {
+    mids: new Set(users.map((user) => user.mid)),
+    names: new Set(users.map((user) => user.name.trim().toLowerCase()).filter(Boolean)),
+  }
+}
+
+function extractOriginalCardAuthorMid(card: HTMLElement): string {
+  const headerContainers = Array.from(
+    card.querySelectorAll<HTMLElement>(
+      '.bili-dyn-item__header, .bili-dyn-item__avatar, .bili-dyn-title',
+    ),
+  )
+  for (const container of headerContainers) {
+    const profileId =
+      container.dataset.userProfileId ||
+      container.querySelector<HTMLElement>('[data-user-profile-id]')?.dataset.userProfileId
+    if (profileId && /^\d+$/.test(profileId)) return profileId
+
+    const spaceLink = container.querySelector<HTMLAnchorElement>('a[href*="space.bilibili.com/"]')
+    const match = spaceLink?.href.match(/space\.bilibili\.com\/(\d+)/)
+    if (match) return match[1]
+  }
+  return ''
+}
+
+/** 在原版动态页顶部 UP 栏选中单个 UP 时，不屏蔽该 UP 自己的动态流。 */
+function isViewingSingleOriginalUp(authorName: string): boolean {
+  const activeUp = document.querySelector<HTMLElement>('.bili-dyn-up-list__item.active')
+  if (!activeUp || activeUp.classList.contains('bili-dyn-up-list__item--all')) return false
+  const activeName =
+    activeUp.querySelector<HTMLElement>('.bili-dyn-up-list__item__name')?.textContent?.trim() || ''
+  if (!activeName || activeName === '全部动态') return false
+  return activeName.toLowerCase() === authorName.toLowerCase()
+}
+
+function shouldHide(
+  card: HTMLElement,
+  keywords = getBlockedKeywords(),
+  blockedUsers = getBlockedUsersMatcher(),
+) {
   const config = settings.value
+  const authorName = card.querySelector('.bili-dyn-title__text')?.textContent?.trim() || ''
+  if (
+    (blockedUsers.mids.size > 0 || blockedUsers.names.size > 0) &&
+    !isViewingSingleOriginalUp(authorName)
+  ) {
+    const authorMid = extractOriginalCardAuthorMid(card)
+    if (authorMid) {
+      if (blockedUsers.mids.has(authorMid)) return true
+    } else if (authorName && blockedUsers.names.has(authorName.toLowerCase())) {
+      return true
+    }
+  }
+
   const content = card.querySelector('.bili-dyn-content')
-  const searchableText =
-    `${card.querySelector('.bili-dyn-title__text')?.textContent || ''} ${content?.textContent || ''}`.toLowerCase()
+  const searchableText = `${authorName} ${content?.textContent || ''}`.toLowerCase()
   if (keywords.some((word) => searchableText.includes(word))) return true
 
   const has = (selector: string) => card.querySelector(selector) !== null
@@ -83,16 +142,22 @@ export function setupOriginalMomentsFilter() {
 
   function scan(root: Element) {
     const keywords = getBlockedKeywords()
+    const blockedUsers = getBlockedUsersMatcher()
     root
       .querySelectorAll<HTMLElement>(CARD_SELECTOR)
-      .forEach((card) => card.classList.toggle(HIDDEN_CLASS, shouldHide(card, keywords)))
+      .forEach((card) =>
+        card.classList.toggle(HIDDEN_CLASS, shouldHide(card, keywords, blockedUsers)),
+      )
   }
 
   function flush() {
     frame = undefined
     const keywords = getBlockedKeywords()
+    const blockedUsers = getBlockedUsersMatcher()
     pending.forEach(
-      (card) => card.isConnected && card.classList.toggle(HIDDEN_CLASS, shouldHide(card, keywords)),
+      (card) =>
+        card.isConnected &&
+        card.classList.toggle(HIDDEN_CLASS, shouldHide(card, keywords, blockedUsers)),
     )
     pending.clear()
   }
@@ -206,6 +271,10 @@ export function setupOriginalMomentsFilter() {
         () => settings.value.momentsHideArticleDynamics,
         () => settings.value.momentsEnableKeywordFilter,
         () => settings.value.momentsBlockedKeywords,
+        () =>
+          normalizeMomentsBlockedUsers(settings.value.momentsBlockedUsers)
+            .map((user) => `${user.mid}:${user.name}`)
+            .join(','),
       ],
       refresh,
       { immediate: true },

@@ -517,6 +517,8 @@ settings:
   moments_keyword_filter: 按關鍵詞屏蔽動態
   moments_keyword_filter_desc: 開啟之後，作者、標題或者內容（包括轉發原動態）包含任何一個關鍵詞嘅動態都會被過濾。多個關鍵詞請用逗號分隔，唔區分大小寫。
   moments_keyword_filter_placeholder: 輸入關鍵詞，用逗號分隔
+  moments_blocked_users: 屏蔽指定 UP 主動態
+  moments_blocked_users_desc: 屏蔽指定 UP 主喺全部動態同分組動態入面嘅內容（唔使取消關注或者拉黑，單獨入去睇嗰個 UP 主動態仲會顯示）。
   moments_hide_charge_exclusive: 隱藏充電專屬動態
   moments_hide_charge_exclusive_desc: 喺插件動態流入面過濾所有充電專屬動態。
   moments_card_open_mode: 動態卡片點擊行為
@@ -966,6 +968,12 @@ settings:
     remove_pinned: 取消固定 {name}
     remove_pinned_title: 取消固定
     pinned_empty: 仲未固定 UP 主。加咗之後會顯示喺動態欄右邊。
+    blocked_already: 呢個 UP 主已經喺屏蔽名單入面
+    blocked_added: 已屏蔽 {name} 嘅動態
+    blocked_removed: 已取消屏蔽 {name} 嘅動態
+    remove_blocked: 取消屏蔽 {name}
+    remove_blocked_title: 取消屏蔽
+    blocked_empty: 仲未加屏蔽 UP 主。亦都可以喺動態卡片右上角選單快速屏蔽。
   authorization_success: 授權成功
   filter_by_title: 根據標題篩選
   filter_by_title_desc: >
@@ -2141,6 +2149,10 @@ moment_card:
   delete_confirm: 確定要刪除呢條動態？
   delete_success: 刪除咗
   delete_failed: 動態刪除唔到，請稍後再試
+  block_uploader_moments: 屏蔽呢個 UP 動態
+  unblock_uploader_moments: 取消屏蔽呢個 UP 動態
+  block_uploader_moments_success: 已屏蔽「{name}」嘅動態
+  unblock_uploader_moments_success: 已取消屏蔽「{name}」嘅動態
   report_title: 舉報動態
   report_select_reason: 請揀舉報理由
   report_remark_placeholder: 請補充問題類型同出現位置等詳細資料

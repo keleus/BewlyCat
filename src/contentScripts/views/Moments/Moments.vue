@@ -48,6 +48,7 @@ import { getCSRF, isProgrammaticScrollActive } from '~/utils/main'
 import { MasonryColumnMetrics } from '~/utils/masonryColumnMetrics'
 import emitter from '~/utils/mitt'
 import { resolveMomentAuthor } from '~/utils/momentAuthor'
+import { normalizeMomentsBlockedUsers } from '~/utils/momentsBlockedUsers'
 import {
   fetchNewerMoments,
   fetchUnreadMomentIds,
@@ -1677,6 +1678,10 @@ const blockedMomentKeywords = computed(() =>
   ),
 )
 
+const blockedMomentUserMids = computed(
+  () => new Set(normalizeMomentsBlockedUsers(settings.value.momentsBlockedUsers).map((u) => u.mid)),
+)
+
 function matchesBlockedMomentKeyword(moment: DisplayMoment) {
   if (!settings.value.momentsEnableKeywordFilter || !blockedMomentKeywords.value.length)
     return false
@@ -1700,7 +1705,7 @@ function matchesBlockedMomentKeyword(moment: DisplayMoment) {
 }
 
 /** 任一动态过滤开启时都只允许通过按钮继续分页。 */
-function hasActiveMomentFilters() {
+function hasActiveMomentFilters(hostMid = selectedHostMid.value) {
   return (
     settings.value.momentsFilterUpRecommendation ||
     settings.value.momentsHideChargeExclusive ||
@@ -1713,7 +1718,8 @@ function hasActiveMomentFilters() {
     settings.value.momentsHideForwardDynamics ||
     settings.value.momentsHidePgcDynamics ||
     settings.value.momentsHideArticleDynamics ||
-    (settings.value.momentsEnableKeywordFilter && blockedMomentKeywords.value.length > 0)
+    (settings.value.momentsEnableKeywordFilter && blockedMomentKeywords.value.length > 0) ||
+    (!hostMid && blockedMomentUserMids.value.size > 0)
   )
 }
 
@@ -1728,7 +1734,9 @@ function requiresManualMomentPaging() {
   return filterScanKeptCount.value / filterScanRawCount.value <= FILTER_MANUAL_PAGING_KEEP_RATIO
 }
 
-function passesMomentSettings(moment: DisplayMoment) {
+function passesMomentSettings(moment: DisplayMoment, hostMid = selectedHostMid.value) {
+  if (!hostMid && moment.author.mid && blockedMomentUserMids.value.has(moment.author.mid))
+    return false
   if (matchesBlockedMomentKeyword(moment)) return false
   if (settings.value.momentsFilterUpRecommendation && moment.isUpRecommendation) return false
   if (settings.value.momentsHideChargeExclusive && moment.isChargeExclusive) return false
@@ -2245,7 +2253,7 @@ async function loadNewerMoments() {
         'moments-page',
       )
       const items = normalizedItems
-        .filter(passesMomentSettings)
+        .filter((moment) => passesMomentSettings(moment, requestHostMid))
         .sort((a, b) => b.publishedAt - a.publishedAt)
       filterScanRawCount.value += normalizedItems.length
       filterScanKeptCount.value += items.length
@@ -3026,6 +3034,22 @@ function removeMoment(moment: DisplayMoment) {
   updateVirtualColumns()
 }
 
+/** 屏蔽 UP 后就地移除该作者当前已加载的所有动态，保持滚动位置不变。 */
+function removeMomentsByAuthorMids(mids: ReadonlySet<string>) {
+  if (!mids.size) return
+  const removedIds = new Set<string>()
+  for (const item of moments.value) {
+    if (item.author.mid && mids.has(item.author.mid)) removedIds.add(item.id)
+  }
+  if (!removedIds.size) return
+  const keep = (item: DisplayMoment) => !removedIds.has(item.id)
+  moments.value = moments.value.filter(keep)
+  momentColumns.value = momentColumns.value.map((column) => column.filter(keep))
+  releaseMomentState(removedIds)
+  rebuildColumnMetrics()
+  updateVirtualColumns()
+}
+
 function updateMomentById(id: string, updater: (moment: DisplayMoment) => DisplayMoment) {
   let updated: DisplayMoment | undefined
   const nextMoments = moments.value.map((item) => {
@@ -3228,7 +3252,7 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     if (requestHostMid) {
       // 按 UP 主筛选：走 feed/all + host_mid
       let nextPage = momentsFeedPage.value
-      if (hasActiveMomentFilters()) {
+      if (hasActiveMomentFilters(requestHostMid)) {
         let scanOffset = offset.value
         let scanUpdateBaseline = updateBaseline.value
         let canContinue = true
@@ -3295,7 +3319,7 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
         nextPage += 1
       }
       momentsFeedPage.value = nextPage
-    } else if (hasActiveMomentFilters()) {
+    } else if (hasActiveMomentFilters(requestHostMid)) {
       // 过滤开启：单次最多请求两页原始动态，再交给本地过滤
       let scanOffset = offset.value
       let scanUpdateBaseline = updateBaseline.value
@@ -3364,7 +3388,7 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
       'moments-page',
     )
     const items = normalizedItems
-      .filter(passesMomentSettings)
+      .filter((moment) => passesMomentSettings(moment, requestHostMid))
       .sort((a, b) => b.publishedAt - a.publishedAt)
     if (!isFeedRequestCurrent(requestToken, requestType, requestHostMid)) {
       return
@@ -3823,6 +3847,37 @@ watch(
   async () => {
     await nextTick()
     updateUpListScrollState()
+  },
+)
+
+watch(
+  () => Array.from(blockedMomentUserMids.value).join(','),
+  (nextValue, prevValue) => {
+    if (nextValue === prevValue) return
+    if (selectedHostMid.value) return
+
+    const nextMids = new Set(nextValue ? nextValue.split(',') : [])
+    const prevMids = new Set(prevValue ? prevValue.split(',') : [])
+    const addedMids = new Set<string>()
+    let hasRemoved = false
+
+    for (const mid of nextMids) {
+      if (!prevMids.has(mid)) addedMids.add(mid)
+    }
+    for (const mid of prevMids) {
+      if (!nextMids.has(mid)) {
+        hasRemoved = true
+        break
+      }
+    }
+
+    if (!hasRemoved && addedMids.size > 0) {
+      removeMomentsByAuthorMids(addedMids)
+      return
+    }
+
+    resetMomentsScroll()
+    void loadMoments(true)
   },
 )
 

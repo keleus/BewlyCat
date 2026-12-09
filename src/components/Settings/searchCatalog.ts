@@ -316,6 +316,7 @@ const sharedMomentFilterTitleKeys = [
   'settings.moments_filter_live_reservation',
   'settings.moments_filter_live_dynamic',
   'settings.moments_keyword_filter',
+  'settings.moments_blocked_users',
 ] as const
 
 const baseSettingsSearchEntries: SettingsSearchEntry[] = [

@@ -9,6 +9,7 @@ import { settings } from '~/logic'
 import { useUserRelationStore } from '~/stores/userRelationStore'
 import api from '~/utils/api'
 import { getCSRF, getUserID, openLinkToNewTab } from '~/utils/main'
+import { isMomentsBlockedUser, normalizeMomentsBlockedUsers } from '~/utils/momentsBlockedUsers'
 
 import type { Video } from '../VideoCard/types'
 import FollowUserConfirmDialog from '../VideoCard/VideoCardContextMenu/components/FollowUserConfirmDialog.vue'
@@ -42,8 +43,15 @@ const deleting = ref(false)
 let removed = false
 
 const authorMid = computed(() => Number(props.moment.author.mid) || undefined)
+const authorMidStr = computed(() => String(props.moment.author.mid || '').trim())
 const isOwnMoment = computed(() =>
   Boolean(authorMid.value && authorMid.value === userRelationStore.accountMid),
+)
+const canBlockUploader = computed(
+  () => Boolean(authorMid.value && authorMidStr.value) && !isOwnMoment.value,
+)
+const isAuthorBlocked = computed(() =>
+  isMomentsBlockedUser(authorMidStr.value, settings.value.momentsBlockedUsers),
 )
 // 旧缓存没有三点菜单字段，按作者是否为当前账号推断，与 Web 端的展示一致。
 const canDelete = computed(() => props.moment.canDelete ?? isOwnMoment.value)
@@ -127,8 +135,45 @@ const baseGroups = computed((): ContextMenuPanelItem[][] => {
   return groups
 })
 
+function toggleBlockUploaderMoments() {
+  const mid = authorMidStr.value
+  if (!mid || isOwnMoment.value) return
+  const name = props.moment.author.name || `UID ${mid}`
+  const current = normalizeMomentsBlockedUsers(settings.value.momentsBlockedUsers)
+  if (isMomentsBlockedUser(mid, current)) {
+    settings.value.momentsBlockedUsers = current.filter((user) => user.mid !== mid)
+    toast.info(t('moment_card.unblock_uploader_moments_success', { name }))
+  } else {
+    settings.value.momentsBlockedUsers = [
+      ...current,
+      { mid, name, face: props.moment.author.face || '' },
+    ]
+    toast.success(t('moment_card.block_uploader_moments_success', { name }))
+  }
+  emit('close')
+}
+
 const momentGroups = computed((): ContextMenuPanelItem[][] => [
   [
+    ...(canBlockUploader.value
+      ? [
+          isAuthorBlocked.value
+            ? {
+                key: 'unblock-uploader-moments',
+                name: t('moment_card.unblock_uploader_moments'),
+                icon: 'i-solar:user-check-bold-duotone',
+                color: 'text-blue-500',
+                select: toggleBlockUploaderMoments,
+              }
+            : {
+                key: 'block-uploader-moments',
+                name: t('moment_card.block_uploader_moments'),
+                icon: 'i-solar:user-block-bold-duotone',
+                color: 'text-orange-500',
+                select: toggleBlockUploaderMoments,
+              },
+        ]
+      : []),
     ...(canReport.value
       ? [
           {

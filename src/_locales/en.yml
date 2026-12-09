@@ -492,6 +492,8 @@ settings:
   moments_keyword_filter: Block dynamics by keyword
   moments_keyword_filter_desc: When enabled, dynamics are filtered if the author, title, or content (including reposted originals) contains any keyword. Separate keywords with commas; matching is case-insensitive.
   moments_keyword_filter_placeholder: Enter comma-separated keywords
+  moments_blocked_users: Block uploaders in moments
+  moments_blocked_users_desc: Hide posts from specific uploaders in All and Group feeds without unfollowing or blocking them (still visible when viewing that uploader individually).
   moments_hide_charge_exclusive: Hide charge-exclusive dynamics
   moments_hide_charge_exclusive_desc: Filter all charge-exclusive dynamics out of the extension feed.
   moments_card_open_mode: Dynamic card click behavior
@@ -1026,6 +1028,12 @@ settings:
     remove_pinned: Unpin {name}
     remove_pinned_title: Unpin
     pinned_empty: No uploaders pinned. Pinned uploaders appear on the right of the dynamic feed.
+    blocked_already: This uploader is already blocked
+    blocked_added: Blocked moments from {name}
+    blocked_removed: Unblocked moments from {name}
+    remove_blocked: Unblock {name}
+    remove_blocked_title: Unblock
+    blocked_empty: No uploaders blocked. You can also quickly block an uploader from the card menu.
   authorization_success: Authorization successful
   filter_by_title: Filter by title
   filter_by_title_desc: >-
@@ -2204,6 +2212,10 @@ moment_card:
   delete_confirm: Are you sure you want to delete this post?
   delete_success: Post deleted
   delete_failed: Failed to delete the post. Please try again later
+  block_uploader_moments: Hide posts from this uploader
+  unblock_uploader_moments: Show posts from this uploader
+  block_uploader_moments_success: Hid posts from "{name}"
+  unblock_uploader_moments_success: Restored posts from "{name}"
   report_title: Report post
   report_select_reason: Select a reason for reporting
   report_remark_placeholder: Describe the issue and where it appears

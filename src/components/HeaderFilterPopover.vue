@@ -71,7 +71,16 @@ function toggle() {
   else show()
 }
 
-onClickOutside(rootRef, () => close())
+onClickOutside(rootRef, (event) => {
+  const path = event.composedPath()
+  if (
+    path.some(
+      (node) => node instanceof HTMLElement && node.classList.contains('user-search-picker__list'),
+    )
+  )
+    return
+  close()
+})
 useEventListener(window, 'resize', () => {
   if (open.value) placePanel()
 })
