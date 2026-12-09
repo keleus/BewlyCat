@@ -36,7 +36,7 @@ import {
 } from '~/constants/globalEvents'
 import { settings } from '~/logic'
 import { parseDedeUserID } from '~/logic/loginStatus'
-import { momentsPinnedUsers } from '~/logic/storage'
+import { MAX_MOMENTS_PINNED_GROUPS, momentsPinnedGroups, momentsPinnedUsers } from '~/logic/storage'
 import { recordUploaderLatestVideoTimes } from '~/logic/uploaderLatestVideoTimes'
 import { ensureWatchLaterState } from '~/logic/watchLaterState'
 import type { DataItem, MomentResult } from '~/models/moment/moment'
@@ -44,7 +44,8 @@ import { useTopBarStore } from '~/stores/topBarStore'
 import api from '~/utils/api'
 import { numFormatter } from '~/utils/dataFormatter'
 import { subscribeDocumentScroll } from '~/utils/documentScroll'
-import { getCSRF, isProgrammaticScrollActive } from '~/utils/main'
+import type { FollowingGroupsResult } from '~/utils/followingGroups'
+import { getCSRF, getUserID, isProgrammaticScrollActive } from '~/utils/main'
 import { MasonryColumnMetrics } from '~/utils/masonryColumnMetrics'
 import emitter from '~/utils/mitt'
 import { resolveMomentAuthor } from '~/utils/momentAuthor'
@@ -74,6 +75,29 @@ import {
 import { recordVideoVisit } from '~/utils/videoVisitHistory'
 
 import MomentsFilterEntry from './MomentsFilterEntry.vue'
+import type {
+  MomentsGroupAggregateState,
+  MomentsGroupAggregateStrategy,
+  MomentsGroupMemberCursor,
+} from './momentsGroupAggregate'
+import {
+  compareMomentCandidatesDesc,
+  createMomentsGroupAggregateState,
+  createMomentsGroupMemberCursor,
+  extractNonPinnedTailTs,
+  momentBelongsToGroup,
+  MOMENTS_LARGE_GROUP_MAX_EMPTY_RAW_ITEMS,
+  MOMENTS_LARGE_GROUP_MAX_PAGES_PER_LOAD,
+  MOMENTS_LARGE_GROUP_TARGET_ITEMS_PER_LOAD,
+  MOMENTS_SMALL_GROUP_BATCH_SIZE,
+  MOMENTS_SMALL_GROUP_MAX_EMPTY_PAGES_PER_MEMBER,
+  MOMENTS_SMALL_GROUP_MAX_PAGES_PER_MEMBER_PER_LOAD,
+  MOMENTS_SMALL_GROUP_MEMBER_THRESHOLD,
+  MOMENTS_SMALL_GROUP_MIN_AUTO_LOAD_MORE_ITEMS,
+  MOMENTS_SMALL_GROUP_REQUEST_CONCURRENCY,
+  runWithConcurrency,
+  shouldRefillMomentsGroupCursor,
+} from './momentsGroupAggregate'
 import MomentsHotSearch from './MomentsHotSearch.vue'
 
 const loadingGifUrl = browser.runtime.getURL('/assets/loading.gif')
@@ -216,8 +240,17 @@ const showSidebarLiveCard = computed(
       (portalLiveCount.value !== 0 && (isSidebarLiveLoading.value || sidebarLiveLoadFailed.value))),
 )
 const portalUpList = ref<MomentsPortalUpItem[]>([])
-/** 选中的经常访问 UP 主 mid；空字符串表示“全部动态” */
+/** 选中的经常访问 UP 主 mid；空字符串表示未选中单个 UP 主 */
 const selectedHostMid = ref('')
+/** 选中的关注分组 tagid；null 表示未按分组查看 */
+const selectedGroupId = ref<number | null>(null)
+const groupLoadMorePaused = ref(false)
+const groupEmptyScanCount = ref(0)
+const groupAggregateStrategy = ref<MomentsGroupAggregateStrategy>('empty')
+const groupLoadFailed = ref(false)
+let groupAggregateState: MomentsGroupAggregateState = createMomentsGroupAggregateState()
+const groupMemberMidsCache = new Map<number, number[]>()
+let pinnedGroupsSyncToken = 0
 const isPortalLoading = ref(true)
 const upListScrollerRef = ref<HTMLElement | null>(null)
 const canScrollUpListLeft = ref(false)
@@ -468,13 +501,19 @@ let detailImageViewerDragOriginY = 0
 const settledHeights = new Set<string>()
 
 const pinnedUserMids = computed(() => new Set(momentsPinnedUsers.value.map((user) => user.mid)))
+const visiblePinnedGroups = computed(() =>
+  momentsPinnedGroups.value.slice(0, MAX_MOMENTS_PINNED_GROUPS),
+)
 const visiblePortalUpList = computed(() =>
   portalUpList.value.filter((up) => !pinnedUserMids.value.has(up.mid)),
 )
 const showMomentsUpList = computed(
   () =>
     settings.value.momentsShowUpList &&
-    (isPortalLoading.value || portalUpList.value.length > 0 || momentsPinnedUsers.value.length > 0),
+    (isPortalLoading.value ||
+      portalUpList.value.length > 0 ||
+      momentsPinnedUsers.value.length > 0 ||
+      visiblePinnedGroups.value.length > 0),
 )
 
 const pinnedListCount = computed(() => Math.max(1, momentsPinnedUsers.value.length))
@@ -1495,11 +1534,22 @@ function prepareMomentListTransition() {
 /** 选择“全部动态”或某个经常访问的 UP 主；切换时 reset 列表与分页 */
 function handleUpFilterChange(mid = '') {
   const nextMid = mid ? String(mid) : ''
-  if (selectedHostMid.value === nextMid) return
+  if (selectedHostMid.value === nextMid && selectedGroupId.value === null) return
 
   prepareMomentListTransition()
   selectedHostMid.value = nextMid
+  selectedGroupId.value = null
   if (nextMid) clearUpUpdateDot(nextMid)
+  void loadMoments(true)
+}
+
+/** 选择固定在顶部左侧的关注分组；切换时 reset 列表与分页 */
+function handleGroupFilterChange(tagid: number) {
+  if (selectedGroupId.value === tagid && !selectedHostMid.value) return
+
+  prepareMomentListTransition()
+  selectedHostMid.value = ''
+  selectedGroupId.value = tagid
   void loadMoments(true)
 }
 
@@ -1549,15 +1599,21 @@ function setupUpListScrollerObserver() {
   updateUpListScrollState()
 }
 
-type UpNavTargetKey = 'all' | `mid:${string}`
+type UpNavTargetKey = 'all' | `group:${number}` | `mid:${string}`
 interface UpNavTarget {
   key: UpNavTargetKey
   activate: () => void
 }
 
-/** 键盘左右切换时按视觉顺序遍历：全部 → 经常访问 UP → 固定 UP */
+/** 键盘左右切换时按视觉顺序遍历：全部 → 固定分组 → 经常访问 UP → 固定 UP */
 const upNavTargets = computed<UpNavTarget[]>(() => {
   const targets: UpNavTarget[] = [{ key: 'all', activate: () => handleUpFilterChange('') }]
+  for (const group of visiblePinnedGroups.value) {
+    targets.push({
+      key: `group:${group.tagid}`,
+      activate: () => handleGroupFilterChange(group.tagid),
+    })
+  }
   for (const up of visiblePortalUpList.value) {
     targets.push({ key: `mid:${up.mid}`, activate: () => handleUpFilterChange(up.mid) })
   }
@@ -1567,9 +1623,11 @@ const upNavTargets = computed<UpNavTarget[]>(() => {
   return targets
 })
 
-const activeUpNavKey = computed<UpNavTargetKey>(() =>
-  selectedHostMid.value ? `mid:${selectedHostMid.value}` : 'all',
-)
+const activeUpNavKey = computed<UpNavTargetKey>(() => {
+  if (selectedHostMid.value) return `mid:${selectedHostMid.value}`
+  if (selectedGroupId.value !== null) return `group:${selectedGroupId.value}`
+  return 'all'
+})
 
 function isEditableFocusTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
@@ -1583,8 +1641,10 @@ function isEditableFocusTarget(target: EventTarget | null): boolean {
 }
 
 function findUpNavButton(key: UpNavTargetKey) {
-  const selector =
-    key === 'all' ? `[data-up-nav="${key}"]` : `[data-up-nav-mid="${CSS.escape(key.slice(4))}"]`
+  let selector: string
+  if (key === 'all') selector = `[data-up-nav="${key}"]`
+  else if (key.startsWith('group:')) selector = `[data-up-nav-group="${CSS.escape(key.slice(6))}"]`
+  else selector = `[data-up-nav-mid="${CSS.escape(key.slice(4))}"]`
   return pageRef.value?.querySelector<HTMLElement>(selector) ?? null
 }
 
@@ -1605,7 +1665,10 @@ function revealUpNavTarget(key: UpNavTargetKey) {
 /** 判断当前键盘焦点是否已在 UP 导航栏内（用户通过 Tab 进入后再按方向键的场景） */
 function isUpNavFocused(event: KeyboardEvent): boolean {
   const target = event.composedPath()[0]
-  return target instanceof HTMLElement && Boolean(target.closest('[data-up-nav],[data-up-nav-mid]'))
+  return (
+    target instanceof HTMLElement &&
+    Boolean(target.closest('[data-up-nav],[data-up-nav-group],[data-up-nav-mid]'))
+  )
 }
 
 function handleUpNavKeydown(event: KeyboardEvent) {
@@ -1655,11 +1718,13 @@ function isFeedRequestCurrent(
   requestToken: number,
   requestType: MomentFilter,
   requestHostMid: string,
+  requestGroupId: number | null,
 ) {
   return (
     requestToken === feedRequestToken &&
     requestType === activeMomentFilter.value &&
-    requestHostMid === selectedHostMid.value
+    requestHostMid === selectedHostMid.value &&
+    requestGroupId === selectedGroupId.value
   )
 }
 
@@ -1730,6 +1795,7 @@ const filterScanRawCount = ref(0)
 const filterScanKeptCount = ref(0)
 
 function requiresManualMomentPaging() {
+  if (groupLoadMorePaused.value) return true
   if (filterScanRawCount.value < FILTER_MANUAL_PAGING_MIN_RAW) return false
   return filterScanKeptCount.value / filterScanRawCount.value <= FILTER_MANUAL_PAGING_KEEP_RATIO
 }
@@ -1942,8 +2008,8 @@ const lastSeenMomentId = computed(() => {
   return lastSeenId
 })
 
-function canLocateLastSeen(filter: MomentFilter, hostMid: string) {
-  return !hostMid && (filter === 'all' || filter === 'video')
+function canLocateLastSeen(filter: MomentFilter, hostMid: string, groupId: number | null) {
+  return !hostMid && groupId === null && (filter === 'all' || filter === 'video')
 }
 
 function jumpToLatestMoments() {
@@ -1960,7 +2026,7 @@ const canJumpToLastSeen = computed(
     !hasTrimmedHead.value &&
     unreadMomentIds.value.length > MOMENTS_LAST_SEEN_MIN_UNREAD &&
     !lastSeenMomentId.value &&
-    canLocateLastSeen(activeMomentFilter.value, selectedHostMid.value),
+    canLocateLastSeen(activeMomentFilter.value, selectedHostMid.value, selectedGroupId.value),
 )
 
 /** 滚回已回收区域附近时提示较早的动态已释放 */
@@ -2219,7 +2285,9 @@ async function loadNewerMoments() {
   const requestToken = feedRequestToken
   const requestType = activeMomentFilter.value
   const requestHostMid = selectedHostMid.value
-  const isCurrent = () => isFeedRequestCurrent(requestToken, requestType, requestHostMid)
+  const requestGroupId = selectedGroupId.value
+  const isCurrent = () =>
+    isFeedRequestCurrent(requestToken, requestType, requestHostMid, requestGroupId)
   isLoadingNewerMoments.value = true
   try {
     // 本地过滤可能把一批全部滤掉；列表停在顶部时无法再触发滚动，因此继续向上直到有内容可插入
@@ -3175,8 +3243,417 @@ function handleDocumentVisibilityChange() {
   scheduleHeadTrim()
 }
 
+async function resolveCurrentUserMid(): Promise<number> {
+  const storeMid = Number(topBarStore.userInfo.mid || 0)
+  if (Number.isInteger(storeMid) && storeMid > 0) return storeMid
+  const portalMid = Number(portalUser.value?.mid || 0)
+  if (Number.isInteger(portalMid) && portalMid > 0) return portalMid
+  const cookieMid = Number(getUserID() || 0)
+  if (Number.isInteger(cookieMid) && cookieMid > 0) return cookieMid
+
+  try {
+    const response = await api.user.getUserInfo()
+    const navMid = Number(response?.code === 0 ? response?.data?.mid : 0)
+    return Number.isInteger(navMid) && navMid > 0 ? navMid : 0
+  } catch {
+    return 0
+  }
+}
+
+async function fetchGroupMemberMids(
+  tagid: number,
+  isCurrent: () => boolean,
+): Promise<{ mids: number[]; failed: boolean; loginRequired: boolean }> {
+  const cached = groupMemberMidsCache.get(tagid)
+  if (cached) return { mids: cached, failed: false, loginRequired: false }
+
+  const currentMid = await resolveCurrentUserMid()
+  if (!isCurrent()) return { mids: [], failed: false, loginRequired: false }
+  if (!currentMid) return { mids: [], failed: false, loginRequired: true }
+
+  const pageSize = 50
+  const maxPages = 100
+  const collected = new Set<number>()
+
+  try {
+    for (let page = 1; page <= maxPages; page += 1) {
+      const response = await api.user.getFollowingGroupMembers({
+        mid: String(currentMid),
+        tagid: String(tagid),
+        pn: page,
+        ps: pageSize,
+      })
+      if (!isCurrent()) return { mids: [], failed: false, loginRequired: false }
+      if (response?.code === -101) return { mids: [], failed: false, loginRequired: true }
+
+      if (response?.code === 0 && Array.isArray(response.data)) {
+        for (const item of response.data) {
+          const mid = Number(item?.mid || 0)
+          if (Number.isInteger(mid) && mid > 0) collected.add(mid)
+        }
+        if (response.data.length < pageSize) break
+        continue
+      }
+
+      // 特别关注分组（tagid=-10）在部分场景下可通过 /x/relation/special 兜底获取 UID 列表。
+      if (page === 1 && tagid === -10) {
+        const specialResponse = await api.user.getFollowingSpecial()
+        if (!isCurrent()) return { mids: [], failed: false, loginRequired: false }
+        if (specialResponse?.code === -101) return { mids: [], failed: false, loginRequired: true }
+        if (specialResponse?.code === 0 && Array.isArray(specialResponse.data)) {
+          for (const rawMid of specialResponse.data) {
+            const mid = Number(rawMid || 0)
+            if (Number.isInteger(mid) && mid > 0) collected.add(mid)
+          }
+          break
+        }
+      }
+
+      return { mids: [], failed: true, loginRequired: false }
+    }
+
+    const mids = Array.from(collected)
+    groupMemberMidsCache.set(tagid, mids)
+    return { mids, failed: false, loginRequired: false }
+  } catch (error) {
+    console.error(`[Moments] Failed to load members for group ${tagid}:`, error)
+    return { mids: [], failed: true, loginRequired: false }
+  }
+}
+
+async function fetchSmallGroupMemberPage(
+  cursor: MomentsGroupMemberCursor,
+  requestType: MomentFilter,
+  isFirstPage: boolean,
+  isCurrent: () => boolean,
+): Promise<'ok' | 'failed' | 'login_required' | 'aborted'> {
+  try {
+    const response = (await api.moment.getMomentsByUp({
+      host_mid: String(cursor.mid),
+      type: requestType,
+      offset: cursor.offset || undefined,
+      update_baseline: cursor.updateBaseline || undefined,
+      page: cursor.page,
+      platform: 'web',
+      features: MOMENT_FEED_FEATURES,
+      web_location: '333.1365',
+    })) as MomentResult
+
+    if (!isCurrent()) return 'aborted'
+    if (response.code === -101) return 'login_required'
+    if (response.code !== 0 || !response.data) {
+      cursor.failed = true
+      return 'failed'
+    }
+
+    const pageItems = response.data.items || []
+    const newOffset = response.data.offset || ''
+    cursor.updateBaseline = response.data.update_baseline || ''
+    cursor.page += 1
+
+    const reachedEnd =
+      !response.data.has_more ||
+      !newOffset ||
+      newOffset === '0' ||
+      newOffset === cursor.offset ||
+      pageItems.length === 0
+
+    const pageTailTs = extractNonPinnedTailTs(pageItems, isFirstPage)
+    if (pageTailTs > 0) {
+      cursor.frontierTs =
+        cursor.frontierTs > 0 ? Math.min(cursor.frontierTs, pageTailTs) : pageTailTs
+    }
+
+    if (pageItems.length > 0) {
+      void recordUploaderLatestVideoTimes(collectVideoPublicationTimes(pageItems), 'moments-page')
+    }
+
+    let addedCount = 0
+    for (const item of pageItems) {
+      if (cursor.seenIds.has(item.id_str)) continue
+      const mapped = mapMoment(item)
+      if (!passesMomentSettings(mapped, '')) continue
+      const pubTs = Number(item.modules?.module_author?.pub_ts || mapped.publishedAt || 0)
+      cursor.seenIds.add(item.id_str)
+      cursor.buffer.push({
+        raw: item,
+        moment: mapped,
+        pubTs,
+        idStr: item.id_str,
+      })
+      addedCount += 1
+    }
+
+    if (addedCount > 0) {
+      cursor.buffer.sort(compareMomentCandidatesDesc)
+      cursor.consecutiveEmptyPages = 0
+    } else {
+      cursor.consecutiveEmptyPages += 1
+    }
+
+    if (
+      reachedEnd ||
+      cursor.consecutiveEmptyPages >= MOMENTS_SMALL_GROUP_MAX_EMPTY_PAGES_PER_MEMBER
+    ) {
+      cursor.hasMore = false
+    } else {
+      cursor.offset = newOffset
+    }
+
+    return 'ok'
+  } catch (error) {
+    if (!isCurrent()) return 'aborted'
+    console.error(`[Moments] Failed to load moments for group member ${cursor.mid}:`, error)
+    cursor.failed = true
+    return 'failed'
+  }
+}
+
+async function loadSmallGroupMomentsBatch(
+  requestType: MomentFilter,
+  isCurrent: () => boolean,
+): Promise<{ items: DisplayMoment[]; failed: boolean; exhausted: boolean; paused: boolean }> {
+  const state = groupAggregateState
+  const pagesFetchedThisLoad = new Map<number, number>()
+  let succeededRequests = 0
+  let failedRequests = 0
+  let loginRequired = false
+
+  const isAborted = () => !isCurrent() || loginRequired
+
+  const refillCursors = async (targets: MomentsGroupMemberCursor[]) => {
+    const eligible = targets.filter(
+      (cursor) =>
+        shouldRefillMomentsGroupCursor(cursor) &&
+        (pagesFetchedThisLoad.get(cursor.mid) ?? 0) <
+          MOMENTS_SMALL_GROUP_MAX_PAGES_PER_MEMBER_PER_LOAD,
+    )
+    if (!eligible.length) return
+
+    await runWithConcurrency(
+      eligible,
+      MOMENTS_SMALL_GROUP_REQUEST_CONCURRENCY,
+      async (cursor) => {
+        while (
+          !isAborted() &&
+          shouldRefillMomentsGroupCursor(cursor) &&
+          (pagesFetchedThisLoad.get(cursor.mid) ?? 0) <
+            MOMENTS_SMALL_GROUP_MAX_PAGES_PER_MEMBER_PER_LOAD
+        ) {
+          const isFirstPage = cursor.offset === ''
+          pagesFetchedThisLoad.set(cursor.mid, (pagesFetchedThisLoad.get(cursor.mid) ?? 0) + 1)
+          const status = await fetchSmallGroupMemberPage(
+            cursor,
+            requestType,
+            isFirstPage,
+            isCurrent,
+          )
+          if (status === 'login_required') {
+            loginRequired = true
+            return
+          }
+          if (status === 'aborted') return
+          if (status === 'failed') {
+            failedRequests += 1
+            return
+          }
+          succeededRequests += 1
+        }
+      },
+      isAborted,
+    )
+  }
+
+  await refillCursors(state.cursors)
+  if (isAborted()) return { items: [], failed: false, exhausted: loginRequired, paused: false }
+
+  const batchItems: DisplayMoment[] = []
+  while (batchItems.length < MOMENTS_SMALL_GROUP_BATCH_SIZE && !isAborted()) {
+    let bestCursor: MomentsGroupMemberCursor | null = null
+    for (const cursor of state.cursors) {
+      if (cursor.buffer.length === 0 || shouldRefillMomentsGroupCursor(cursor)) continue
+      if (
+        bestCursor === null ||
+        compareMomentCandidatesDesc(cursor.buffer[0], bestCursor.buffer[0]) < 0
+      ) {
+        bestCursor = cursor
+      }
+    }
+
+    if (!bestCursor) {
+      const canRefillMore = state.cursors.some(
+        (cursor) =>
+          shouldRefillMomentsGroupCursor(cursor) &&
+          (pagesFetchedThisLoad.get(cursor.mid) ?? 0) <
+            MOMENTS_SMALL_GROUP_MAX_PAGES_PER_MEMBER_PER_LOAD,
+      )
+      if (!canRefillMore) break
+      await refillCursors(state.cursors)
+      continue
+    }
+
+    const candidate = bestCursor.buffer.shift()!
+    if (!state.seenIds.has(candidate.moment.id)) {
+      state.seenIds.add(candidate.moment.id)
+      batchItems.push(candidate.moment)
+    }
+
+    if (
+      batchItems.length < MOMENTS_SMALL_GROUP_BATCH_SIZE &&
+      shouldRefillMomentsGroupCursor(bestCursor) &&
+      (pagesFetchedThisLoad.get(bestCursor.mid) ?? 0) <
+        MOMENTS_SMALL_GROUP_MAX_PAGES_PER_MEMBER_PER_LOAD
+    ) {
+      await refillCursors([bestCursor])
+    }
+  }
+
+  if (isAborted()) return { items: [], failed: false, exhausted: loginRequired, paused: false }
+
+  const allExhausted = state.cursors.every(
+    (cursor) => cursor.buffer.length === 0 && (!cursor.hasMore || cursor.failed),
+  )
+  const failed = failedRequests > 0 && succeededRequests === 0 && batchItems.length === 0
+  const paused =
+    !failed && !allExhausted && batchItems.length < MOMENTS_SMALL_GROUP_MIN_AUTO_LOAD_MORE_ITEMS
+
+  return { items: batchItems, failed, exhausted: allExhausted, paused }
+}
+
+async function loadLargeGroupMomentsBatch(
+  requestType: MomentFilter,
+  isCurrent: () => boolean,
+): Promise<{
+  items: DisplayMoment[]
+  failed: boolean
+  exhausted: boolean
+  paused: boolean
+  emptyScanCount: number
+}> {
+  const state = groupAggregateState
+  let tempOffset = state.allFeedOffset || undefined
+  let fetchedPages = 0
+  let rawScannedInBatch = 0
+  let rawSinceLastMatch = 0
+  const batchItems: DisplayMoment[] = []
+  let reachedEnd = false
+  let paused = false
+
+  while (
+    batchItems.length < MOMENTS_LARGE_GROUP_TARGET_ITEMS_PER_LOAD &&
+    fetchedPages < MOMENTS_LARGE_GROUP_MAX_PAGES_PER_LOAD
+  ) {
+    fetchedPages += 1
+    const response = (await api.moment.getMoments({
+      type: requestType,
+      offset: tempOffset,
+      update_baseline: state.allFeedUpdateBaseline || undefined,
+      features: MOMENT_FEED_FEATURES,
+    })) as MomentResult
+
+    if (!isCurrent()) {
+      return { items: [], failed: false, exhausted: false, paused: false, emptyScanCount: 0 }
+    }
+    if (response.code === -101) {
+      return {
+        items: batchItems,
+        failed: false,
+        exhausted: true,
+        paused: false,
+        emptyScanCount: 0,
+      }
+    }
+    if (response.code !== 0 || !response.data) {
+      return {
+        items: batchItems,
+        failed: batchItems.length === 0,
+        exhausted: false,
+        paused: false,
+        emptyScanCount: 0,
+      }
+    }
+
+    const pageItems = response.data.items || []
+    const newOffset = response.data.offset || ''
+    state.allFeedUpdateBaseline = response.data.update_baseline || ''
+    rawScannedInBatch += pageItems.length
+
+    reachedEnd =
+      !response.data.has_more ||
+      !newOffset ||
+      newOffset === '0' ||
+      newOffset === tempOffset ||
+      pageItems.length === 0
+
+    if (pageItems.length > 0) {
+      void recordUploaderLatestVideoTimes(collectVideoPublicationTimes(pageItems), 'moments-page')
+    }
+
+    let matchedOnPage = 0
+    for (const item of pageItems) {
+      if (!momentBelongsToGroup(item, state.memberMids)) continue
+      if (state.seenIds.has(item.id_str)) continue
+      const mapped = mapMoment(item)
+      if (!passesMomentSettings(mapped, '')) continue
+      state.seenIds.add(mapped.id)
+      batchItems.push(mapped)
+      matchedOnPage += 1
+    }
+
+    if (matchedOnPage > 0) rawSinceLastMatch = 0
+    else rawSinceLastMatch += pageItems.length
+
+    if (reachedEnd) break
+
+    tempOffset = newOffset
+    state.allFeedOffset = newOffset
+
+    // 大分组空扫保护：累计扫描原始动态达到 50 条仍未命中该分组任何动态时立即停止，
+    // 暂停自动加载并交由用户手动继续查找更早动态。
+    if (rawSinceLastMatch >= MOMENTS_LARGE_GROUP_MAX_EMPTY_RAW_ITEMS) {
+      paused = true
+      break
+    }
+  }
+
+  if (!reachedEnd && batchItems.length < MOMENTS_LARGE_GROUP_TARGET_ITEMS_PER_LOAD) {
+    paused = true
+  }
+
+  return {
+    items: batchItems,
+    failed: false,
+    exhausted: reachedEnd,
+    paused,
+    emptyScanCount: batchItems.length === 0 ? rawScannedInBatch : 0,
+  }
+}
+
+async function syncPinnedGroupNames() {
+  if (!visiblePinnedGroups.value.length) return
+  const token = ++pinnedGroupsSyncToken
+  try {
+    const response = (await api.user.getFollowingGroups()) as FollowingGroupsResult
+    if (token !== pinnedGroupsSyncToken || response.code !== 0 || !Array.isArray(response.data))
+      return
+    const nameById = new Map(response.data.map((group) => [group.tagid, group.name]))
+    let changed = false
+    const next = momentsPinnedGroups.value.map((group) => {
+      const latestName = nameById.get(group.tagid)
+      if (latestName && latestName !== group.name) {
+        changed = true
+        return { ...group, name: latestName }
+      }
+      return group
+    })
+    if (changed) momentsPinnedGroups.value = next
+  } catch {
+    // 分组名称同步失败时沿用本地缓存名称
+  }
+}
+
 async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = false) {
-  // 低保留率类型过滤开启时只允许按钮触发后续批次，避免滚动自动连刷。
+  // 低保留率类型过滤或分组空扫保护触发时，只允许按钮触发后续批次，避免滚动自动连刷。
   if (!reset && requiresManualMomentPaging() && !manualPaging) return
   if ((!reset && isLoading.value) || (!reset && noMoreContent.value)) return
 
@@ -3202,10 +3679,18 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     hasFeedScrollSinceReset = false
     filterScanRawCount.value = 0
     filterScanKeptCount.value = 0
+    groupLoadMorePaused.value = false
+    groupEmptyScanCount.value = 0
+    groupLoadFailed.value = false
+    groupAggregateStrategy.value = 'empty'
+    groupAggregateState = createMomentsGroupAggregateState()
   }
   const requestToken = feedRequestToken
   const requestType = activeMomentFilter.value
   const requestHostMid = selectedHostMid.value
+  const requestGroupId = selectedGroupId.value
+  const isCurrent = () =>
+    isFeedRequestCurrent(requestToken, requestType, requestHostMid, requestGroupId)
   let pageApplied = false
   let preservedPaginationScrollTop: number | null = null
   isLoading.value = true
@@ -3227,53 +3712,201 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
   }
 
   try {
-    let rawItems: DataItem[] = []
-    let hasMore = false
-    let nextOffset = ''
-    let nextUpdateBaseline = ''
+    if (requestGroupId !== null) {
+      groupLoadMorePaused.value = false
+      groupLoadFailed.value = false
 
-    if (reset && canLocateLastSeen(requestType, requestHostMid)) {
-      // 先取未读 ID 再请求列表：首页请求会推进服务端已读位置，之后就拿不到分界点了
-      const reusedIds = pendingLastSeenIds
-      const useLastSeen =
-        Boolean(reusedIds) || (settings.value.momentsStartFromLastSeen && !skipLastSeenOnce)
-      skipLastSeenOnce = false
-      pendingLastSeenIds = null
-      const unreadIds = reusedIds ?? (await fetchUnreadMomentIds())
-      if (!isFeedRequestCurrent(requestToken, requestType, requestHostMid)) return
-      unreadMomentIds.value = unreadIds || []
-      if (useLastSeen && unreadMomentIds.value.length > MOMENTS_LAST_SEEN_MIN_UNREAD) {
-        offset.value = getLastSeenStartOffset(unreadMomentIds.value, MOMENTS_LAST_SEEN_CONTEXT)
-        isLastSeenSession = Boolean(offset.value)
-        hasNewerMoments.value = isLastSeenSession
+      if (reset) {
+        const memberResult = await fetchGroupMemberMids(requestGroupId, isCurrent)
+        if (!isCurrent()) return
+        if (memberResult.loginRequired) {
+          noMoreContent.value = true
+          pageApplied = true
+          return
+        }
+        if (memberResult.failed) {
+          groupLoadFailed.value = true
+          noMoreContent.value = true
+          pageApplied = true
+          return
+        }
+
+        const activeMemberMids = memberResult.mids.filter(
+          (mid) => !blockedMomentUserMids.value.has(String(mid)),
+        )
+        groupAggregateState = createMomentsGroupAggregateState()
+        groupAggregateState.groupId = requestGroupId
+        groupAggregateState.memberMids = new Set(activeMemberMids)
+
+        if (activeMemberMids.length === 0) {
+          groupAggregateState.strategy = 'empty'
+          groupAggregateStrategy.value = 'empty'
+          noMoreContent.value = true
+          pageApplied = true
+          return
+        }
+
+        if (activeMemberMids.length <= MOMENTS_SMALL_GROUP_MEMBER_THRESHOLD) {
+          groupAggregateState.strategy = 'small'
+          groupAggregateStrategy.value = 'small'
+          groupAggregateState.cursors = activeMemberMids.map((mid) =>
+            createMomentsGroupMemberCursor(mid),
+          )
+        } else {
+          groupAggregateState.strategy = 'large'
+          groupAggregateStrategy.value = 'large'
+        }
       }
-    }
 
-    if (requestHostMid) {
-      // 按 UP 主筛选：走 feed/all + host_mid
-      let nextPage = momentsFeedPage.value
-      if (hasActiveMomentFilters(requestHostMid)) {
-        let scanOffset = offset.value
-        let scanUpdateBaseline = updateBaseline.value
-        let canContinue = true
-        const scanned: DataItem[] = []
+      if (groupAggregateState.groupId !== requestGroupId) return
 
-        let requestPages = 0
-        while (canContinue && requestPages < FILTERED_MAX_REQUEST_PAGES) {
+      if (groupAggregateState.strategy === 'empty') {
+        noMoreContent.value = true
+        pageApplied = true
+        return
+      }
+
+      if (groupAggregateState.strategy === 'small') {
+        const result = await loadSmallGroupMomentsBatch(requestType, isCurrent)
+        if (!isCurrent()) return
+        if (!reset) preservedPaginationScrollTop = scrollViewportRef.value?.scrollTop ?? null
+        if (!reset) suppressBottomRebalanceUntil = Date.now() + 1500
+        if (result.items.length > 0) appendMoments(result.items)
+        if (reset) {
+          await nextTick()
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          )
+        }
+        groupLoadFailed.value = result.failed
+        groupLoadMorePaused.value = result.paused
+        noMoreContent.value = result.exhausted || (result.failed && moments.value.length === 0)
+        pageApplied = true
+      } else {
+        const result = await loadLargeGroupMomentsBatch(requestType, isCurrent)
+        if (!isCurrent()) return
+        if (!reset) preservedPaginationScrollTop = scrollViewportRef.value?.scrollTop ?? null
+        if (!reset) suppressBottomRebalanceUntil = Date.now() + 1500
+        if (result.items.length > 0) {
+          groupEmptyScanCount.value = 0
+          appendMoments(result.items)
+        } else if (result.emptyScanCount > 0) {
+          groupEmptyScanCount.value += result.emptyScanCount
+        }
+        if (reset) {
+          await nextTick()
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          )
+        }
+        groupLoadFailed.value = result.failed
+        groupLoadMorePaused.value = result.paused
+        noMoreContent.value = result.exhausted || (result.failed && moments.value.length === 0)
+        pageApplied = true
+      }
+    } else {
+      let rawItems: DataItem[] = []
+      let hasMore = false
+      let nextOffset = ''
+      let nextUpdateBaseline = ''
+
+      if (reset && canLocateLastSeen(requestType, requestHostMid, requestGroupId)) {
+        // 先取未读 ID 再请求列表：首页请求会推进服务端已读位置，之后就拿不到分界点了
+        const reusedIds = pendingLastSeenIds
+        const useLastSeen =
+          Boolean(reusedIds) || (settings.value.momentsStartFromLastSeen && !skipLastSeenOnce)
+        skipLastSeenOnce = false
+        pendingLastSeenIds = null
+        const unreadIds = reusedIds ?? (await fetchUnreadMomentIds())
+        if (!isCurrent()) return
+        unreadMomentIds.value = unreadIds || []
+        if (useLastSeen && unreadMomentIds.value.length > MOMENTS_LAST_SEEN_MIN_UNREAD) {
+          offset.value = getLastSeenStartOffset(unreadMomentIds.value, MOMENTS_LAST_SEEN_CONTEXT)
+          isLastSeenSession = Boolean(offset.value)
+          hasNewerMoments.value = isLastSeenSession
+        }
+      }
+
+      if (requestHostMid) {
+        // 按 UP 主筛选：走 feed/all + host_mid
+        let nextPage = momentsFeedPage.value
+        if (hasActiveMomentFilters(requestHostMid)) {
+          let scanOffset = offset.value
+          let scanUpdateBaseline = updateBaseline.value
+          let canContinue = true
+          const scanned: DataItem[] = []
+
+          let requestPages = 0
+          while (canContinue && requestPages < FILTERED_MAX_REQUEST_PAGES) {
+            const response = (await api.moment.getMomentsByUp({
+              host_mid: requestHostMid,
+              type: requestType,
+              offset: scanOffset || undefined,
+              update_baseline: scanUpdateBaseline || undefined,
+              page: nextPage,
+              platform: 'web',
+              features: MOMENT_FEED_FEATURES,
+              web_location: '333.1365',
+            })) as MomentResult
+            if (!isCurrent() || response.code !== 0) {
+              return
+            }
+
+            const pageItems = response.data?.items || []
+            scanned.push(...pageItems)
+            requestPages += 1
+            const responseOffset = response.data?.offset || ''
+            scanUpdateBaseline = response.data?.update_baseline || ''
+            canContinue =
+              Boolean(response.data?.has_more) &&
+              pageItems.length > 0 &&
+              responseOffset !== scanOffset
+            scanOffset = responseOffset
+            nextPage += 1
+          }
+
+          rawItems = scanned
+          hasMore = canContinue
+          nextOffset = scanOffset
+          nextUpdateBaseline = scanUpdateBaseline
+        } else {
           const response = (await api.moment.getMomentsByUp({
             host_mid: requestHostMid,
             type: requestType,
-            offset: scanOffset || undefined,
-            update_baseline: scanUpdateBaseline || undefined,
+            offset: offset.value || undefined,
+            update_baseline: updateBaseline.value || undefined,
             page: nextPage,
             platform: 'web',
             features: MOMENT_FEED_FEATURES,
             web_location: '333.1365',
           })) as MomentResult
-          if (
-            !isFeedRequestCurrent(requestToken, requestType, requestHostMid) ||
-            response.code !== 0
-          ) {
+          if (!isCurrent() || response.code !== 0) {
+            return
+          }
+          rawItems = response.data?.items || []
+          nextOffset = response.data?.offset || ''
+          hasMore =
+            Boolean(response.data?.has_more) && rawItems.length > 0 && nextOffset !== offset.value
+          nextUpdateBaseline = response.data?.update_baseline || ''
+          nextPage += 1
+        }
+        momentsFeedPage.value = nextPage
+      } else if (hasActiveMomentFilters(requestHostMid)) {
+        // 过滤开启：单次最多请求两页原始动态，再交给本地过滤
+        let scanOffset = offset.value
+        let scanUpdateBaseline = updateBaseline.value
+        let canContinue = true
+        const scanned: DataItem[] = []
+        let requestPages = 0
+
+        while (canContinue && requestPages < FILTERED_MAX_REQUEST_PAGES) {
+          const response = (await api.moment.getMoments({
+            type: requestType,
+            offset: scanOffset || undefined,
+            update_baseline: scanUpdateBaseline || undefined,
+            features: MOMENT_FEED_FEATURES,
+          })) as MomentResult
+          if (!isCurrent() || response.code !== 0) {
             return
           }
 
@@ -3287,28 +3920,21 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
             pageItems.length > 0 &&
             responseOffset !== scanOffset
           scanOffset = responseOffset
-          nextPage += 1
         }
 
+        // 以整页推进 offset，本批原始条数取决于服务端单页大小
         rawItems = scanned
         hasMore = canContinue
         nextOffset = scanOffset
         nextUpdateBaseline = scanUpdateBaseline
       } else {
-        const response = (await api.moment.getMomentsByUp({
-          host_mid: requestHostMid,
+        const response = (await api.moment.getMoments({
           type: requestType,
           offset: offset.value || undefined,
           update_baseline: updateBaseline.value || undefined,
-          page: nextPage,
-          platform: 'web',
           features: MOMENT_FEED_FEATURES,
-          web_location: '333.1365',
         })) as MomentResult
-        if (
-          !isFeedRequestCurrent(requestToken, requestType, requestHostMid) ||
-          response.code !== 0
-        ) {
+        if (!isCurrent() || response.code !== 0) {
           return
         }
         rawItems = response.data?.items || []
@@ -3316,110 +3942,53 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
         hasMore =
           Boolean(response.data?.has_more) && rawItems.length > 0 && nextOffset !== offset.value
         nextUpdateBaseline = response.data?.update_baseline || ''
-        nextPage += 1
-      }
-      momentsFeedPage.value = nextPage
-    } else if (hasActiveMomentFilters(requestHostMid)) {
-      // 过滤开启：单次最多请求两页原始动态，再交给本地过滤
-      let scanOffset = offset.value
-      let scanUpdateBaseline = updateBaseline.value
-      let canContinue = true
-      const scanned: DataItem[] = []
-      let requestPages = 0
-
-      while (canContinue && requestPages < FILTERED_MAX_REQUEST_PAGES) {
-        const response = (await api.moment.getMoments({
-          type: requestType,
-          offset: scanOffset || undefined,
-          update_baseline: scanUpdateBaseline || undefined,
-          features: MOMENT_FEED_FEATURES,
-        })) as MomentResult
-        if (
-          !isFeedRequestCurrent(requestToken, requestType, requestHostMid) ||
-          response.code !== 0
-        ) {
-          return
-        }
-
-        const pageItems = response.data?.items || []
-        scanned.push(...pageItems)
-        requestPages += 1
-        const responseOffset = response.data?.offset || ''
-        scanUpdateBaseline = response.data?.update_baseline || ''
-        canContinue =
-          Boolean(response.data?.has_more) && pageItems.length > 0 && responseOffset !== scanOffset
-        scanOffset = responseOffset
       }
 
-      // 以整页推进 offset，本批原始条数取决于服务端单页大小
-      rawItems = scanned
-      hasMore = canContinue
-      nextOffset = scanOffset
-      nextUpdateBaseline = scanUpdateBaseline
-    } else {
-      const response = (await api.moment.getMoments({
-        type: requestType,
-        offset: offset.value || undefined,
-        update_baseline: updateBaseline.value || undefined,
-        features: MOMENT_FEED_FEATURES,
-      })) as MomentResult
-      if (!isFeedRequestCurrent(requestToken, requestType, requestHostMid) || response.code !== 0) {
+      const normalizedItems = rawItems.map(mapMoment)
+      if (reset && rawItems[0]?.id_str) newestLoadedMomentId = rawItems[0].id_str
+      void recordUploaderLatestVideoTimes(
+        [
+          ...collectVideoPublicationTimes(rawItems),
+          ...normalizedItems
+            .filter((moment) => moment.isVideo && !moment.isForward && Boolean(moment.author.mid))
+            .map((moment) => ({
+              mid: moment.author.mid,
+              time: moment.publishedAt * 1000,
+            })),
+        ],
+        'moments-page',
+      )
+      const items = normalizedItems
+        .filter((moment) => passesMomentSettings(moment, requestHostMid))
+        .sort((a, b) => b.publishedAt - a.publishedAt)
+      if (!isCurrent()) {
         return
       }
-      rawItems = response.data?.items || []
-      nextOffset = response.data?.offset || ''
-      hasMore =
-        Boolean(response.data?.has_more) && rawItems.length > 0 && nextOffset !== offset.value
-      nextUpdateBaseline = response.data?.update_baseline || ''
-    }
+      filterScanRawCount.value += normalizedItems.length
+      filterScanKeptCount.value += items.length
+      if (!reset) preservedPaginationScrollTop = scrollViewportRef.value?.scrollTop ?? null
+      if (!reset) suppressBottomRebalanceUntil = Date.now() + 1500
+      appendMoments(items)
+      if (reset) {
+        await nextTick()
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        )
+      }
 
-    const normalizedItems = rawItems.map(mapMoment)
-    if (reset && rawItems[0]?.id_str) newestLoadedMomentId = rawItems[0].id_str
-    void recordUploaderLatestVideoTimes(
-      [
-        ...collectVideoPublicationTimes(rawItems),
-        ...normalizedItems
-          .filter((moment) => moment.isVideo && !moment.isForward && Boolean(moment.author.mid))
-          .map((moment) => ({
-            mid: moment.author.mid,
-            time: moment.publishedAt * 1000,
-          })),
-      ],
-      'moments-page',
-    )
-    const items = normalizedItems
-      .filter((moment) => passesMomentSettings(moment, requestHostMid))
-      .sort((a, b) => b.publishedAt - a.publishedAt)
-    if (!isFeedRequestCurrent(requestToken, requestType, requestHostMid)) {
-      return
+      offset.value = nextOffset
+      updateBaseline.value = nextUpdateBaseline
+      noMoreContent.value = !hasMore
+      pageApplied = true
     }
-    filterScanRawCount.value += normalizedItems.length
-    filterScanKeptCount.value += items.length
-    if (!reset) preservedPaginationScrollTop = scrollViewportRef.value?.scrollTop ?? null
-    if (!reset) suppressBottomRebalanceUntil = Date.now() + 1500
-    appendMoments(items)
-    if (reset) {
-      await nextTick()
-      await new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      )
-    }
-
-    offset.value = nextOffset
-    updateBaseline.value = nextUpdateBaseline
-    noMoreContent.value = !hasMore
-    pageApplied = true
   } finally {
-    if (isFeedRequestCurrent(requestToken, requestType, requestHostMid)) {
+    if (isCurrent()) {
       isLoading.value = false
       isInitialLoading.value = false
     }
   }
 
-  if (
-    preservedPaginationScrollTop !== null &&
-    isFeedRequestCurrent(requestToken, requestType, requestHostMid)
-  ) {
+  if (preservedPaginationScrollTop !== null && isCurrent()) {
     // 等卡片、虚拟 spacer 和底部加载提示完成更新后，恢复分页前的滚动位置
     pendingPaginationScrollRestores += 1
     try {
@@ -3436,12 +4005,7 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
   }
 
   // 定位到上次看到的位置后先向上预取一批：页面停在顶部时无法再触发向上滚动
-  if (
-    pageApplied &&
-    reset &&
-    hasNewerMoments.value &&
-    isFeedRequestCurrent(requestToken, requestType, requestHostMid)
-  ) {
+  if (pageApplied && reset && hasNewerMoments.value && isCurrent()) {
     await nextTick()
     void loadNewerMoments()
   }
@@ -3453,7 +4017,7 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     noMoreContent.value ||
     requiresManualMomentPaging() ||
     autoFillDepth >= MAX_POST_LOAD_AUTOFILL_PAGES ||
-    !isFeedRequestCurrent(requestToken, requestType, requestHostMid)
+    !isCurrent()
   ) {
     return
   }
@@ -3621,9 +4185,11 @@ function handleSidebarLiveScroll(event: Event) {
 }
 
 function refresh() {
+  groupMemberMidsCache.clear()
   isInitialLoading.value = moments.value.length === 0
   void loadMoments(true)
   void loadMomentsPortal()
+  void syncPinnedGroupNames()
   reloadSidebarLive()
   void ensureWatchLaterState()
 }
@@ -3798,9 +4364,13 @@ watch(
 
 watch(sidebarLiveAccount, (account, prevAccount) => {
   if (account === prevAccount) return
+  groupMemberMidsCache.clear()
   portalLiveUsers.value = []
   portalLiveCount.value = undefined
-  if (account !== undefined) void loadMomentsPortal()
+  if (account !== undefined) {
+    void loadMomentsPortal()
+    void syncPinnedGroupNames()
+  }
   reloadSidebarLive()
 })
 
@@ -3851,6 +4421,20 @@ watch(
 )
 
 watch(
+  () => visiblePinnedGroups.value.map((group) => `${group.tagid}:${group.name}`).join(','),
+  async () => {
+    if (
+      selectedGroupId.value !== null &&
+      !visiblePinnedGroups.value.some((group) => group.tagid === selectedGroupId.value)
+    ) {
+      handleUpFilterChange('')
+    }
+    await nextTick()
+    updateUpListScrollState()
+  },
+)
+
+watch(
   () => Array.from(blockedMomentUserMids.value).join(','),
   (nextValue, prevValue) => {
     if (nextValue === prevValue) return
@@ -3873,6 +4457,18 @@ watch(
 
     if (!hasRemoved && addedMids.size > 0) {
       removeMomentsByAuthorMids(addedMids)
+      if (selectedGroupId.value !== null) {
+        for (const midStr of addedMids) {
+          const midNum = Number(midStr)
+          groupAggregateState.memberMids.delete(midNum)
+        }
+        for (const cursor of groupAggregateState.cursors) {
+          if (addedMids.has(String(cursor.mid))) {
+            cursor.hasMore = false
+            cursor.buffer = []
+          }
+        }
+      }
       return
     }
 
@@ -4174,9 +4770,11 @@ watch(
             <button
               type="button"
               class="moments-up-list__item"
-              :class="{ 'moments-up-list__item--active': !selectedHostMid }"
+              :class="{
+                'moments-up-list__item--active': !selectedHostMid && selectedGroupId === null,
+              }"
               role="listitem"
-              :aria-pressed="!selectedHostMid"
+              :aria-pressed="!selectedHostMid && selectedGroupId === null"
               data-up-nav="all"
               :title="t('moments.all_posts')"
               @click="handleUpFilterChange('')"
@@ -4184,11 +4782,64 @@ watch(
               <span class="moments-up-list__avatar moments-up-list__avatar--all" aria-hidden="true">
                 <span
                   class="moments-up-list__all-icon"
-                  :class="!selectedHostMid ? 'i-tabler-windmill-filled' : 'i-tabler-windmill'"
+                  :class="
+                    !selectedHostMid && selectedGroupId === null
+                      ? 'i-tabler-windmill-filled'
+                      : 'i-tabler-windmill'
+                  "
                 />
               </span>
               <span class="moments-up-list__name">{{ t('moments.all_posts') }}</span>
             </button>
+            <div
+              v-if="isLayoutEditing || visiblePinnedGroups.length"
+              class="moments-up-list__pinned-groups"
+              data-layout-edit-target="moments-pinned-groups"
+              data-layout-settings-menu="BewlyPages"
+              data-layout-settings-page="moments"
+              data-layout-settings-title-key="settings.group_moments_pinned_groups"
+            >
+              <span
+                v-if="isLayoutEditing && !visiblePinnedGroups.length"
+                class="moments-up-list__editor-placeholder"
+              >
+                {{ $t('settings.group_moments_pinned_groups') }}
+              </span>
+              <button
+                v-for="group in visiblePinnedGroups"
+                :key="group.tagid"
+                type="button"
+                class="moments-up-list__item"
+                :class="{ 'moments-up-list__item--active': selectedGroupId === group.tagid }"
+                role="listitem"
+                :aria-pressed="selectedGroupId === group.tagid"
+                :data-up-nav-group="group.tagid"
+                :title="group.name"
+                @click="handleGroupFilterChange(group.tagid)"
+              >
+                <span
+                  class="moments-up-list__avatar moments-up-list__avatar--all"
+                  aria-hidden="true"
+                >
+                  <span
+                    class="moments-up-list__all-icon"
+                    :class="
+                      group.tagid === -10
+                        ? 'i-mingcute:star-fill'
+                        : selectedGroupId === group.tagid
+                          ? 'i-mingcute:folder-2-fill'
+                          : 'i-mingcute:folder-2-line'
+                    "
+                  />
+                </span>
+                <span class="moments-up-list__name">{{ group.name }}</span>
+              </button>
+              <span
+                v-if="visiblePinnedGroups.length"
+                class="moments-up-list__divider"
+                aria-hidden="true"
+              />
+            </div>
           </div>
 
           <div class="moments-up-list__main">
@@ -4454,24 +5105,46 @@ watch(
           </div>
           <div v-else-if="!isInitialLoading" class="moments-page__empty">
             <span i-tabler-windmill text="size-$bew-icon-size-xl" />
-            <p>{{ t('moments.empty') }}</p>
-            <Button
-              type="secondary"
-              :disabled="isLoading"
-              @click="
-                requiresManualMomentPaging() && !noMoreContent ? loadMoreMoments() : refresh()
-              "
-            >
+            <p>
               {{
-                isLoading
-                  ? t('common.loading')
-                  : requiresManualMomentPaging()
-                    ? !noMoreContent
-                      ? t('common.load_more')
-                      : t('moments.reload')
-                    : t('moments.reload')
+                selectedGroupId !== null && groupLoadFailed
+                  ? t('common.load_failed')
+                  : selectedGroupId !== null && groupLoadMorePaused && !noMoreContent
+                    ? groupEmptyScanCount > 0
+                      ? t('moments.group_empty_paused_scanned', { count: groupEmptyScanCount })
+                      : t('moments.group_empty_paused')
+                    : selectedGroupId !== null && groupAggregateStrategy === 'empty'
+                      ? t('moments.group_empty_members')
+                      : t('moments.empty')
               }}
-            </Button>
+            </p>
+            <div class="moments-page__empty-actions">
+              <Button
+                type="secondary"
+                :disabled="isLoading"
+                @click="
+                  requiresManualMomentPaging() && !noMoreContent ? loadMoreMoments() : refresh()
+                "
+              >
+                {{
+                  isLoading
+                    ? t('common.loading')
+                    : groupLoadMorePaused && !noMoreContent
+                      ? t('moments.group_continue_loading')
+                      : requiresManualMomentPaging() && !noMoreContent
+                        ? t('common.load_more')
+                        : t('moments.reload')
+                }}
+              </Button>
+              <Button
+                v-if="selectedGroupId !== null && groupLoadMorePaused && !noMoreContent"
+                type="tertiary"
+                :disabled="isLoading"
+                @click="refresh()"
+              >
+                {{ t('moments.reload') }}
+              </Button>
+            </div>
           </div>
           <button
             v-if="requiresManualMomentPaging() && moments.length && !isLoading && !noMoreContent"
@@ -4480,7 +5153,7 @@ watch(
             @click="loadMoreMoments()"
           >
             <span i-tabler-arrow-down />
-            {{ t('common.load_more') }}
+            {{ groupLoadMorePaused ? t('moments.group_continue_loading') : t('common.load_more') }}
           </button>
           <p
             v-if="!isInitialLoading && moments.length"
@@ -4835,6 +5508,12 @@ watch(
   align-items: center;
   gap: var(--bew-space-1);
   margin-right: var(--bew-space-2);
+}
+.moments-up-list__pinned-groups {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--bew-space-1);
 }
 .moments-up-list__scroller {
   display: flex;
@@ -5692,6 +6371,11 @@ watch(
 }
 .moments-page__empty p {
   margin: 0;
+}
+.moments-page__empty-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--bew-space-2);
 }
 .moment-detail-frame {
   position: relative;

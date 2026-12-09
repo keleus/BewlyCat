@@ -110,6 +110,28 @@ const API_USER = {
     },
     afterHandle: AHS.J_D,
   },
+  // https://github.com/SocialSisterYi/bilibili-API-collect/blob/master/docs/user/relation.md#查询关注分组明细
+  getFollowingGroupMembers: {
+    url: 'https://api.bilibili.com/x/relation/tag',
+    _fetch: {
+      method: 'get',
+    },
+    params: {
+      mid: '',
+      tagid: '',
+      pn: 1,
+      ps: 50,
+    },
+    afterHandle: AHS.J_D,
+  },
+  // 特别关注分组（tagid=-10）的 UID 列表兜底接口
+  getFollowingSpecial: {
+    url: 'https://api.bilibili.com/x/relation/special',
+    _fetch: {
+      method: 'get',
+    },
+    afterHandle: AHS.J_D,
+  },
   // 分组管理：同文档的创建分组、重命名分组、删除分组、复制关注到分组。
   createFollowingGroup: {
     url: 'https://api.bilibili.com/x/relation/tag/create',

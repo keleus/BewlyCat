@@ -506,6 +506,9 @@ settings:
   moments_video_card_open_mode_desc: Controls where video, collection, anime/PGC, and reposted video dynamic cards open independently. Choose "Follow dynamic cards" to use the setting above.
   moments_video_card_open_mode_opt:
     inherit: Follow dynamic cards
+  group_moments_pinned_groups: Pinned following groups
+  group_moments_pinned_groups_desc: Pin up to 2 following groups next to "All posts" on the left of the moments bar. Saved locally only.
+  moments_pinned_groups: Pinned following groups
   group_moments_pinned_users: Pinned uploaders
   group_moments_pinned_users_desc: Manage uploaders pinned to the right side of the Moments bar by UID or name. The list is stored only on this device.
   moments_pinned_users: Pinned uploaders
@@ -1034,6 +1037,16 @@ settings:
     remove_blocked: Unblock {name}
     remove_blocked_title: Unblock
     blocked_empty: No uploaders blocked. You can also quickly block an uploader from the card menu.
+  group_picker:
+    selected_count: 'Pinned {count} / {max} groups'
+    member_count: '{count} uploaders'
+    pinned_added: Pinned group "{name}" to the moments bar
+    pinned_removed: Unpinned group "{name}"
+    pinned_limit: You can pin up to {count} groups
+    empty: No following groups available
+    group_unavailable: This group is no longer available
+    remove_pinned: Unpin group {name}
+    remove_pinned_title: Unpin
   authorization_success: Authorization successful
   filter_by_title: Filter by title
   filter_by_title_desc: >-
@@ -2083,6 +2096,10 @@ moments:
   live_now: Live
   group_label: Post groups
   all_posts: All posts
+  group_empty_members: No visible uploaders in this group
+  group_empty_paused: No recent posts found for this group
+  group_empty_paused_scanned: Scanned the latest {count} posts and found none from this group
+  group_continue_loading: Load earlier posts
   scroll_left: Scroll frequently visited list left
   scroll_right: Scroll frequently visited list right
   frequent_uploaders: Frequently visited uploaders

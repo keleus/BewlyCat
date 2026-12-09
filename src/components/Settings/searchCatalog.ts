@@ -450,6 +450,8 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
       'settings.moments_video_card_open_mode',
       ...sharedMomentFilterTitleKeys,
       'settings.moments_show_filter_entry',
+      'settings.group_moments_pinned_groups',
+      'settings.moments_pinned_groups',
       'settings.group_moments_pinned_users',
       'settings.moments_pinned_users',
     ],

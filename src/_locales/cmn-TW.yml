@@ -502,6 +502,9 @@ settings:
   moments_video_card_open_mode_desc: 單獨控制影片、合集、番劇及轉發影片動態卡片的開啟位置；選擇「跟隨動態卡片」時使用上方設定。
   moments_video_card_open_mode_opt:
     inherit: 跟隨動態卡片
+  group_moments_pinned_groups: 固定追蹤分組
+  group_moments_pinned_groups_desc: 選擇要固定在動態欄左側「全部動態」旁的追蹤分組，最多可固定 2 個，設定僅儲存在本機。
+  moments_pinned_groups: 固定的追蹤分組
   group_moments_pinned_users: 固定 UP 主
   group_moments_pinned_users_desc: 管理固定在動態欄右側的 UP 主；支援輸入 UID 或暱稱，名單僅儲存在本機。
   moments_pinned_users: 固定的 UP 主
@@ -961,6 +964,16 @@ settings:
     remove_blocked: 取消屏蔽 {name}
     remove_blocked_title: 取消屏蔽
     blocked_empty: 尚未加入屏蔽 UP 主。也可以在動態卡片右上角選單中快速屏蔽。
+  group_picker:
+    selected_count: 已固定 {count} / {max} 個分組
+    member_count: '{count} 位 UP 主'
+    pinned_added: 已將分組「{name}」固定到動態欄
+    pinned_removed: 已取消固定分組「{name}」
+    pinned_limit: 最多只能固定 {count} 個分組
+    empty: 暫無可用的追蹤分組
+    group_unavailable: 該分組已不存在或無法讀取
+    remove_pinned: 取消固定分組 {name}
+    remove_pinned_title: 取消固定
   authorization_success: 授權成功
   filter_by_title: 依標題篩選
   filter_by_title_desc: >
@@ -2020,6 +2033,10 @@ moments:
   live_now: 直播中
   group_label: 動態分組
   all_posts: 全部動態
+  group_empty_members: 目前分組暫無可顯示的追蹤 UP 主
+  group_empty_paused: 暫未找到該分組的近期動態
+  group_empty_paused_scanned: 已載入最近 {count} 則動態，暫未發現該分組的動態
+  group_continue_loading: 繼續載入更早動態
   scroll_left: 向左捲動經常造訪列表
   scroll_right: 向右捲動經常造訪列表
   frequent_uploaders: 經常造訪的 UP 主

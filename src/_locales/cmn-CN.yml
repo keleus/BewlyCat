@@ -503,6 +503,9 @@ settings:
   moments_video_card_open_mode_desc: 单独控制视频、合集、番剧及转发视频动态卡片的打开位置；选择“跟随动态卡片”时使用上方设置。
   moments_video_card_open_mode_opt:
     inherit: 跟随动态卡片
+  group_moments_pinned_groups: 固定关注分组
+  group_moments_pinned_groups_desc: 选择要固定在动态栏左侧“全部动态”旁的关注分组，最多可固定 2 个，配置仅保存在本地。
+  moments_pinned_groups: 固定的关注分组
   group_moments_pinned_users: 固定 UP 主
   group_moments_pinned_users_desc: 管理固定在动态栏右侧的 UP 主；支持输入 UID 或昵称，名单仅保存在本地。
   moments_pinned_users: 固定的 UP 主
@@ -1151,6 +1154,16 @@ settings:
     remove_blocked: 取消屏蔽 {name}
     remove_blocked_title: 取消屏蔽
     blocked_empty: 尚未添加屏蔽 UP 主。也可以在动态卡片右上角菜单中快速屏蔽。
+  group_picker:
+    selected_count: 已固定 {count} / {max} 个分组
+    member_count: '{count} 位 UP 主'
+    pinned_added: 已将分组「{name}」固定到动态栏
+    pinned_removed: 已取消固定分组「{name}」
+    pinned_limit: 最多只能固定 {count} 个分组
+    empty: 暂无可用的关注分组
+    group_unavailable: 该分组已不存在或无法读取
+    remove_pinned: 取消固定分组 {name}
+    remove_pinned_title: 取消固定
   authorization_success: 授权成功
   filter_by_title: 按标题筛选
   filter_by_title_desc: >
@@ -2005,6 +2018,10 @@ moments:
   live_now: 直播中
   group_label: 动态分组
   all_posts: 全部动态
+  group_empty_members: 当前分组暂无可展示的关注 UP 主
+  group_empty_paused: 暂未找到该分组的近期动态
+  group_empty_paused_scanned: 已加载最近 {count} 条动态，暂未发现该分组的动态
+  group_continue_loading: 继续加载更早动态
   scroll_left: 向左滚动经常访问列表
   scroll_right: 向右滚动经常访问列表
   frequent_uploaders: 经常访问的 UP 主

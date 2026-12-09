@@ -12,6 +12,7 @@ import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
 import SettingsSearchContainer from '../../components/SettingsSearchContainer.vue'
 import SettingsToggleTag from '../../components/SettingsToggleTag.vue'
 import MomentFilterSettings from './MomentFilterSettings.vue'
+import PinnedGroupsManager from './PinnedGroupsManager.vue'
 import PinnedUsersManager from './PinnedUsersManager.vue'
 
 const { t } = useI18n()
@@ -240,6 +241,18 @@ const momentsTabsPositionOptions = computed<{ label: string; value: TabsPosition
         <Radio v-model="settings.momentsShowFilterEntry" />
       </SettingsItem>
     </MomentFilterSettings>
+
+    <SettingsItemGroup
+      :title="$t('settings.group_moments_pinned_groups')"
+      :desc="$t('settings.group_moments_pinned_groups_desc')"
+      icon="i-tabler-folders"
+    >
+      <SettingsItem :title="$t('settings.moments_pinned_groups')">
+        <template #bottom>
+          <PinnedGroupsManager />
+        </template>
+      </SettingsItem>
+    </SettingsItemGroup>
 
     <SettingsItemGroup
       :title="$t('settings.group_moments_pinned_users')"

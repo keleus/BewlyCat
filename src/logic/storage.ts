@@ -69,6 +69,22 @@ export const momentsPinnedUsers = useStorageLocal<MomentsPinnedUser[]>('momentsP
   writeDefaults: false,
 })
 
+export interface MomentsPinnedGroup {
+  tagid: number
+  name: string
+}
+
+export const MAX_MOMENTS_PINNED_GROUPS = 2
+
+/** Bewly 动态页横向栏左侧“全部动态”旁的固定关注分组（最多 2 个）；仅保存在本地。 */
+export const momentsPinnedGroups = useStorageLocal<MomentsPinnedGroup[]>(
+  'momentsPinnedGroups',
+  [],
+  {
+    writeDefaults: false,
+  },
+)
+
 /** 动态卡片评论区上次选择的排序（0 最新，1 最热）；默认对齐 B 站原生按热度排序，新展开的评论区沿用该排序。 */
 export const momentCommentSort = useStorageLocal<0 | 1>('momentCommentSort', 1, {
   writeDefaults: false,
