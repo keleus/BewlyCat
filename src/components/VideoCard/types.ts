@@ -11,15 +11,12 @@ export function createVideoCardState(): VideoCardState {
 }
 
 /**
- * 由页面持有的移除遮罩：confirming 时显示「确定/取消」等待确认，
- * 确认移除后卡片保留在原位，显示「还原」用于重新加回。
+ * 由页面持有的移除遮罩：移除后卡片保留在原位，显示「还原」用于重新加回，
+ * 并可选提供右上角「收起」以移出本地占位卡片。
  */
 export interface VideoCardRemovedState {
   message: string
-  confirming?: boolean
   pending?: boolean
-  onConfirm?: () => void
-  onCancel?: () => void
   onUndo?: () => void
   /** 收起已移除的占位卡片（条目已从服务器删除，纯本地操作） */
   onDismiss?: () => void

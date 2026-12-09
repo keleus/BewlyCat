@@ -42,7 +42,7 @@ interface Props {
   coverTopLeftAlwaysVisible?: boolean
   coverTopRightAlwaysVisible?: boolean
   persistentState?: VideoCardState
-  /** 页面持有的移除状态（取消稍后再看/取消收藏的确认与还原），与卡片自身的不感兴趣移除共用遮罩 */
+  /** 页面持有的移除状态（取消稍后再看/取消收藏的遮罩与还原），与卡片自身的不感兴趣移除共用遮罩 */
   removedState?: VideoCardRemovedState
 }
 
@@ -414,7 +414,6 @@ provide('getVideoType', () => props.type!)
             :removed="isRemoved"
             :removed-message="props.removedState?.message"
             :removed-pending="props.removedState?.pending"
-            :removed-confirming="props.removedState?.confirming"
             :removed-dismissable="Boolean(props.removedState?.onDismiss)"
             :is-hover="logic.isHover.value"
             :should-hide-overlay-elements="Boolean(logic.shouldHideOverlayElements.value)"
@@ -432,8 +431,6 @@ provide('getVideoType', () => props.type!)
               !hideWatchedBadge && settings.showVideoWatchedBadge && !props.video?.roomid
             "
             @undo="handleUndo"
-            @confirm-removed="props.removedState?.onConfirm?.()"
-            @cancel-removed="props.removedState?.onCancel?.()"
             @dismiss-removed="props.removedState?.onDismiss?.()"
             @preview-fullscreen-change="logic.handlePreviewFullscreenChange"
           >

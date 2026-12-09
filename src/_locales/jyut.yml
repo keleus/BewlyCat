@@ -1799,7 +1799,6 @@ favorites:
   article_load_failed: 圖文收藏載入失敗，請遲啲再試
   unfavorite: 唔愛喇
   unfavorited: 唔愛咗喇
-  unfavorite_item_confirm: 真係唔愛喇？
   batch_manage: 批量管理
   batch_select_all: 揀晒本頁
   batch_unselect_all: 取消全選

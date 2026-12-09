@@ -1858,7 +1858,6 @@ favorites:
   article_load_failed: Failed to load favorite articles. Please try again later.
   unfavorite: Unfavorite
   unfavorited: Unfavorited
-  unfavorite_item_confirm: Unfavorite this video?
   batch_manage: Batch manage
   batch_select_all: Select page
   batch_unselect_all: Unselect all

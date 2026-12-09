@@ -27,8 +27,6 @@ interface Props {
   removedMessage?: string
   /** 移除/还原请求进行中 */
   removedPending?: boolean
-  /** 等待确认移除：显示「确定/取消」而非「还原」 */
-  removedConfirming?: boolean
   /** 移除遮罩右上角显示「收起」按钮 */
   removedDismissable?: boolean
   isHover: boolean
@@ -61,8 +59,6 @@ interface Props {
 const props = defineProps<Props>()
 const emit = defineEmits<{
   undo: []
-  confirmRemoved: []
-  cancelRemoved: []
   dismissRemoved: []
   imageLoaded: []
   previewFullscreenChange: [isFullscreen: boolean]
@@ -522,34 +518,7 @@ watch(previewIdentity, () => {
         <p mb-2 color-white text-lg>
           {{ removedMessage || $t('video_card.video_removed') }}
         </p>
-        <div v-if="removedConfirming" flex="~ gap-2 items-center">
-          <Button
-            color="rgba(255,255,255,.35)"
-            text-color="white"
-            size="small"
-            :disabled="removedPending"
-            @click.prevent.stop="emit('confirmRemoved')"
-          >
-            <template #left>
-              <div i-mingcute-check-line text-lg />
-            </template>
-            {{ $t('common.operation.confirm') }}
-          </Button>
-          <Button
-            color="rgba(255,255,255,.35)"
-            text-color="white"
-            size="small"
-            :disabled="removedPending"
-            @click.prevent.stop="emit('cancelRemoved')"
-          >
-            <template #left>
-              <div i-mingcute-close-line text-lg />
-            </template>
-            {{ $t('common.operation.cancel') }}
-          </Button>
-        </div>
         <Button
-          v-else
           color="rgba(255,255,255,.35)"
           text-color="white"
           size="small"

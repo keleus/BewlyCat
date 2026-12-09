@@ -1784,7 +1784,6 @@ favorites:
   article_load_failed: 图文收藏加载失败，请稍后重试
   unfavorite: 取消收藏
   unfavorited: 已取消收藏
-  unfavorite_item_confirm: 确定取消收藏？
   batch_manage: 批量管理
   batch_select_all: 全选本页
   batch_unselect_all: 取消全选
