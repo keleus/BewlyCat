@@ -90,6 +90,8 @@ const SWITCH_HINT_ID = 'bewly-widescreen-switch-hint'
 export const BEWLY_WIDESCREEN_USER_EXIT = 'bewly-widescreen-user-exit'
 // 宽屏布局完成搬运后派发，供需要等待最终布局的模块（如首页沉浸式模式）使用
 export const BEWLY_WIDESCREEN_APPLIED = 'bewly-widescreen-applied'
+// 评论根节点首次搬入或切集后接管新评论根节点时派发，便于同步校验当前视频评论 oid
+export const BEWLY_WIDESCREEN_COMMENT_MOUNTED = 'bewly-widescreen-comment-mounted'
 const BODY_CLASS = 'bewly-widescreen-active'
 // 宽屏等待与激活期间隐藏底层原生播放页主体容器，避免其被全屏层遮挡时仍被浏览器计入 CLS，
 // 同时不影响挂在 body / #app 顶层的原站弹窗、用户卡片与 #bewly Shadow DOM。
@@ -626,11 +628,36 @@ function isCommentRootUsable(root: HTMLElement) {
   return hasCommentShadowTree(root)
 }
 
+function getCommentRootAid(root: ParentNode): number | null {
+  const comments =
+    root instanceof HTMLElement && root.matches('bili-comments')
+      ? root
+      : root.querySelector<HTMLElement>('bili-comments')
+  const params = comments?.getAttribute('data-params')
+  const aidText = params?.split(',')[1]?.trim()
+  if (!aidText || !/^\d+$/.test(aidText)) return null
+
+  const aid = Number(aidText)
+  return Number.isSafeInteger(aid) && aid > 0 ? aid : null
+}
+
 function moveCommentRoot(target: HTMLElement, movedNodes: MovedNode[]) {
   // Once mounted, keep the same root. Replacing it in response to a body
   // mutation can race Bilibili's renderer and create another comment editor.
   const existing = findCommentRoot(target)
-  if (existing) return { found: true, changed: false }
+  if (existing) {
+    // 切集期间原站可能清空已搬运的旧评论壳并在底层页面新建评论根节点；
+    // 仅当旧壳已不可用且外部已有可用根节点时接管，避免空白或滞留旧壳。
+    if (!isCommentRootUsable(existing)) {
+      const replacement = findCommentRoot(document, true)
+      if (replacement && isCommentRootUsable(replacement)) {
+        removeMovedNode(existing, movedNodes)
+        const moved = moveNode(replacement, target, movedNodes)
+        return { found: moved, changed: moved }
+      }
+    }
+    return { found: true, changed: false }
+  }
 
   const next = findCommentRoot(document, true)
   if (!next || !isCommentRootUsable(next)) return { found: false, changed: false }
@@ -4952,6 +4979,7 @@ function fillSidebar(currentState: BewlyWidescreenState, deferLayout = false) {
   } else {
     clearEmptyPanel(currentState.panels.comment)
     shortenCommentTimes(currentState.panels.comment)
+    if (commentResult.changed) window.dispatchEvent(new Event(BEWLY_WIDESCREEN_COMMENT_MOUNTED))
   }
 
   const danmakuResult = moveOrReplaceNode(
@@ -5430,4 +5458,31 @@ export function exitBewlyWidescreen(options: { userInitiated?: boolean } = {}) {
 
 export function isBewlyWidescreenActive() {
   return !!state
+}
+
+export function getBewlyWidescreenCommentPanel(): HTMLElement | null {
+  return state?.panels.comment ?? null
+}
+
+/**
+ * 切集时若 B 站在底层原页面新建了对应目标 aid 的评论根节点，直接将其接管到
+ * 宽屏侧栏并丢弃已滞留的旧评论根节点，避免页面保留两套评论组件或继续展示旧评论。
+ */
+export function adoptBewlyWidescreenCommentRootForAid(aid: number): boolean {
+  if (!state) return false
+
+  const replacement = findCommentRoot(document, true)
+  if (!replacement || !isCommentRootUsable(replacement) || getCommentRootAid(replacement) !== aid)
+    return false
+
+  const existing = findCommentRoot(state.panels.comment)
+  if (existing && getCommentRootAid(existing) === aid) return false
+
+  if (existing) removeMovedNode(existing, state.movedNodes)
+  const moved = moveNode(replacement, state.panels.comment, state.movedNodes)
+  if (!moved) return false
+
+  clearEmptyPanel(state.panels.comment)
+  shortenCommentTimes(state.panels.comment)
+  return true
 }

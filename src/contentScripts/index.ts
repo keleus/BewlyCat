@@ -30,9 +30,13 @@ import { useTopBarStore } from '~/stores/topBarStore'
 import api from '~/utils/api'
 import { setupApiFailureDiagnostics } from '~/utils/apiDiagnostics'
 import {
+  adoptBewlyWidescreenCommentRootForAid,
   applyBewlyWidescreen,
+  BEWLY_WIDESCREEN_APPLIED,
+  BEWLY_WIDESCREEN_COMMENT_MOUNTED,
   BEWLY_WIDESCREEN_USER_EXIT,
   exitBewlyWidescreen,
+  getBewlyWidescreenCommentPanel,
   isBewlyWidescreenActive,
   isBewlyWidescreenEngaged,
   isBewlyWidescreenLoading,
@@ -51,6 +55,7 @@ import {
   resetBilibiliTopBarInlineStyles,
   shouldShowOriginalBilibiliTopBar,
 } from '~/utils/bilibiliTopBar'
+import { bv2av } from '~/utils/bvid'
 import { findLeafActiveElement } from '~/utils/element'
 import { initFavoriteDialogEnhancement } from '~/utils/favoriteDialog'
 import {
@@ -1221,7 +1226,7 @@ if (isElectronEnv) {
       const urlObj = new URL(url)
       if (!isPlayerModePage(urlObj.href)) return ''
 
-      const semanticParams = ['avid', 'bvid', 'cid', 'ep_id', 'p', 'page', 'season_id']
+      const semanticParams = ['avid', 'bvid', 'cid', 'ep_id', 'oid', 'p', 'page', 'season_id']
       const params = new URLSearchParams()
 
       for (const param of semanticParams) {
@@ -1229,8 +1234,9 @@ if (isElectronEnv) {
         if (value !== null) params.set(param, value)
       }
 
+      const normalizedPathname = urlObj.pathname.replace(/\/+$/, '') || '/'
       const query = params.toString()
-      return `${urlObj.origin}${urlObj.pathname}${query ? `?${query}` : ''}`
+      return `${urlObj.origin}${normalizedPathname}${query ? `?${query}` : ''}`
     } catch {
       return url.split('?')[0].split('#')[0]
     }
@@ -1261,7 +1267,24 @@ if (isElectronEnv) {
     '#commentapp, #comment-module, #comment-body, .commentapp, .comment-container, .bili-comment-container, .bb-comment'
   const widescreenCommentReloadRetryInterval = 250
   const widescreenCommentReloadRetryTimeout = 10_000
+  const widescreenCommentPostSyncVerifyDelay = 1200
   let widescreenCommentReloadRequestId = 0
+  let activeWidescreenCommentReloadKey: string | undefined
+  let widescreenCommentReloadTimer: ReturnType<typeof setTimeout> | undefined
+  let widescreenCommentVerifyTimer: ReturnType<typeof setTimeout> | undefined
+  let lastSyncedCommentsElement: HTMLElement | null = null
+  let lastSyncedCommentsAid: number | undefined
+
+  function clearWidescreenCommentReloadTimers() {
+    if (widescreenCommentReloadTimer) {
+      clearTimeout(widescreenCommentReloadTimer)
+      widescreenCommentReloadTimer = undefined
+    }
+    if (widescreenCommentVerifyTimer) {
+      clearTimeout(widescreenCommentVerifyTimer)
+      widescreenCommentVerifyTimer = undefined
+    }
+  }
 
   type VideoCommentIdentifier =
     | { bvid: string }
@@ -1280,6 +1303,14 @@ if (isElectronEnv) {
       if (queryAid && /^\d+$/.test(queryAid)) {
         const aid = Number(queryAid)
         if (Number.isSafeInteger(aid) && aid > 0) return { aid: String(aid) }
+      }
+
+      if (urlObj.pathname.startsWith('/list/') || urlObj.pathname.startsWith('/medialist/play')) {
+        const queryOid = urlObj.searchParams.get('oid')
+        if (queryOid && /^\d+$/.test(queryOid)) {
+          const aid = Number(queryOid)
+          if (Number.isSafeInteger(aid) && aid > 0) return { aid: String(aid) }
+        }
       }
 
       // 番剧 SPA 切集复用同一个 bili-comments，不会更新 oid；按 ep 解析出稿件 aid 后
@@ -1315,6 +1346,15 @@ if (isElectronEnv) {
     }
   }
 
+  function getCommentElementAid(element: Element): number | null {
+    const currentParams = element.getAttribute('data-params')
+    const aidText = currentParams?.split(',')[1]?.trim()
+    if (!aidText || !/^\d+$/.test(aidText)) return null
+
+    const aid = Number(aidText)
+    return Number.isSafeInteger(aid) && aid > 0 ? aid : null
+  }
+
   function getCommentParamsWithAid(element: Element, aid: number): string | null {
     const currentParams = element.getAttribute('data-params')
     if (!currentParams) return null
@@ -1326,11 +1366,11 @@ if (isElectronEnv) {
     return params.join(',')
   }
 
-  function findVideoCommentsElement(): HTMLElement | null {
-    const directComments = document.querySelector<HTMLElement>('bili-comments')
+  function findVideoCommentsInScope(scope: ParentNode): HTMLElement | null {
+    const directComments = scope.querySelector<HTMLElement>('bili-comments')
     if (directComments) return directComments
 
-    const roots = document.querySelectorAll<HTMLElement>(commentRootSelector)
+    const roots = scope.querySelectorAll<HTMLElement>(commentRootSelector)
     for (const root of Array.from(roots)) {
       const comments =
         root.querySelector<HTMLElement>(':scope > bili-comments') ??
@@ -1341,33 +1381,106 @@ if (isElectronEnv) {
     return null
   }
 
-  function replaceVideoCommentsElement(element: HTMLElement, dataParams: string) {
+  function findVideoCommentsElement(): HTMLElement | null {
+    // 宽屏根容器挂在 body 末尾，位于原生 #app 之后；宽屏激活时必须只检查侧栏内的
+    // 可见评论组件，避免被底层隐藏 #app 中新建的 bili-comments 提前命中导致漏刷。
+    const widescreenCommentPanel = getBewlyWidescreenCommentPanel()
+    if (widescreenCommentPanel) return findVideoCommentsInScope(widescreenCommentPanel)
+
+    return findVideoCommentsInScope(document)
+  }
+
+  function rememberCurrentWidescreenComments() {
+    const comments = findVideoCommentsElement()
+    if (!comments) return
+
+    const aid = getCommentElementAid(comments)
+    if (aid === null) return
+
+    lastSyncedCommentsElement = comments
+    lastSyncedCommentsAid = aid
+  }
+
+  function replaceVideoCommentsElement(element: HTMLElement, dataParams: string): HTMLElement {
     const replacement = document.createElement(element.tagName.toLowerCase())
     for (const attribute of Array.from(element.attributes))
       replacement.setAttribute(attribute.name, attribute.value)
     replacement.setAttribute('data-params', dataParams)
     element.replaceWith(replacement)
+    return replacement
+  }
+
+  function resolveCommentAidSync(identifier: VideoCommentIdentifier): number | undefined {
+    if ('cheeseEpid' in identifier) return Number(identifier.cheeseEpid)
+    if ('aid' in identifier) return Number(identifier.aid)
+    if ('bvid' in identifier) return bv2av(identifier.bvid)
+    return undefined
   }
 
   async function resolveCommentAid(
     identifier: VideoCommentIdentifier,
   ): Promise<number | undefined> {
     if ('cheeseEpid' in identifier) return Number(identifier.cheeseEpid)
+    if ('aid' in identifier) return Number(identifier.aid)
     if ('epid' in identifier) return (await resolvePgcEpisodeVideoIds(Number(identifier.epid)))?.aid
+
+    const decodedAid = bv2av(identifier.bvid)
+    if (decodedAid) return decodedAid
 
     const response = await api.video.getVideoInfo(identifier)
     return response?.code === 0 ? Number(response.data?.aid) : undefined
+  }
+
+  function trySyncWidescreenCommentsToAid(
+    aid: number,
+    staleElement: HTMLElement | null,
+    staleAid: number | undefined,
+  ): 'pending' | 'synced' | 'replaced' {
+    if (adoptBewlyWidescreenCommentRootForAid(aid)) {
+      lastSyncedCommentsElement = findVideoCommentsElement()
+      lastSyncedCommentsAid = aid
+      return 'synced'
+    }
+
+    const comments = findVideoCommentsElement()
+    if (!comments) return 'pending'
+
+    const nextParams = getCommentParamsWithAid(comments, aid)
+    if (!nextParams) return 'pending'
+
+    const currentAid = getCommentElementAid(comments)
+    // 原站在 SPA 切集时若直接在旧 bili-comments 上改写 data-params 而未重建组件，
+    // 内部 Shadow DOM 仍可能停留在上一条视频的评论；同节点跨 aid 切换时强制重建一次。
+    const isStaleSameElement =
+      comments === staleElement && staleAid !== undefined && staleAid !== aid
+    if (currentAid === aid && !isStaleSameElement) {
+      lastSyncedCommentsElement = comments
+      lastSyncedCommentsAid = aid
+      return 'synced'
+    }
+
+    const replacement = replaceVideoCommentsElement(comments, nextParams)
+    lastSyncedCommentsElement = replacement
+    lastSyncedCommentsAid = aid
+    return 'replaced'
   }
 
   async function reloadCommentsForWidescreenNavigation(
     targetNavigationKey: string,
     requestId: number,
     identifier: VideoCommentIdentifier,
+    staleElement: HTMLElement | null = lastSyncedCommentsElement,
+    staleAid: number | undefined = lastSyncedCommentsAid,
   ) {
+    clearWidescreenCommentReloadTimers()
+    activeWidescreenCommentReloadKey = targetNavigationKey
+
     let aid: number | undefined
     try {
       aid = await resolveCommentAid(identifier)
     } catch {
+      if (requestId === widescreenCommentReloadRequestId)
+        activeWidescreenCommentReloadKey = undefined
       return
     }
 
@@ -1378,10 +1491,29 @@ if (isElectronEnv) {
       return
     }
 
-    if (!aid || !Number.isSafeInteger(aid) || aid <= 0) return
+    if (!aid || !Number.isSafeInteger(aid) || aid <= 0) {
+      activeWidescreenCommentReloadKey = undefined
+      return
+    }
 
     const deadline = Date.now() + widescreenCommentReloadRetryTimeout
+    const schedulePostSyncVerification = () => {
+      if (widescreenCommentVerifyTimer) clearTimeout(widescreenCommentVerifyTimer)
+      widescreenCommentVerifyTimer = setTimeout(() => {
+        widescreenCommentVerifyTimer = undefined
+        if (
+          requestId !== widescreenCommentReloadRequestId ||
+          getVideoNavigationKey(location.href) !== targetNavigationKey
+        ) {
+          return
+        }
+        trySyncWidescreenCommentsToAid(aid, staleElement, staleAid)
+        activeWidescreenCommentReloadKey = undefined
+      }, widescreenCommentPostSyncVerifyDelay)
+    }
+
     const retryUntilCommentReady = () => {
+      widescreenCommentReloadTimer = undefined
       if (
         requestId !== widescreenCommentReloadRequestId ||
         getVideoNavigationKey(location.href) !== targetNavigationKey
@@ -1389,24 +1521,58 @@ if (isElectronEnv) {
         return
       }
 
-      const comments = findVideoCommentsElement()
-      if (comments) {
-        const nextParams = getCommentParamsWithAid(comments, aid)
-        if (nextParams) {
-          const currentParams = comments.getAttribute('data-params')
-          const currentAid = Number(currentParams?.split(',')[1]?.trim())
-          if (Number.isSafeInteger(currentAid) && currentAid === aid) return
-
-          replaceVideoCommentsElement(comments, nextParams)
-          return
-        }
+      const syncResult = trySyncWidescreenCommentsToAid(aid, staleElement, staleAid)
+      if (syncResult !== 'pending') {
+        schedulePostSyncVerification()
+        return
       }
 
-      if (Date.now() < deadline)
-        window.setTimeout(retryUntilCommentReady, widescreenCommentReloadRetryInterval)
+      if (Date.now() < deadline) {
+        widescreenCommentReloadTimer = setTimeout(
+          retryUntilCommentReady,
+          widescreenCommentReloadRetryInterval,
+        )
+      } else {
+        activeWidescreenCommentReloadKey = undefined
+      }
     }
 
     retryUntilCommentReady()
+  }
+
+  function ensureWidescreenCommentsSynced() {
+    if (!isBewlyWidescreenActive() || !isPlayerModePage()) return
+
+    const currentNavigationKey = getVideoNavigationKey(location.href)
+    if (!currentNavigationKey || activeWidescreenCommentReloadKey === currentNavigationKey) return
+
+    const identifier = getVideoCommentIdentifier()
+    if (!identifier) return
+
+    const syncAid = resolveCommentAidSync(identifier)
+    if (syncAid && Number.isSafeInteger(syncAid) && syncAid > 0) {
+      const comments = findVideoCommentsElement()
+      const currentAid = comments ? getCommentElementAid(comments) : null
+      const isStaleSameElement =
+        !!comments &&
+        comments === lastSyncedCommentsElement &&
+        lastSyncedCommentsAid !== undefined &&
+        lastSyncedCommentsAid !== syncAid
+      if (comments && currentAid === syncAid && !isStaleSameElement) {
+        lastSyncedCommentsElement = comments
+        lastSyncedCommentsAid = syncAid
+        return
+      }
+    }
+
+    const requestId = ++widescreenCommentReloadRequestId
+    void reloadCommentsForWidescreenNavigation(
+      currentNavigationKey,
+      requestId,
+      identifier,
+      lastSyncedCommentsElement,
+      lastSyncedCommentsAid,
+    )
   }
 
   function prepareVideoNavigationBeforeRouteChange(event: Event) {
@@ -1420,6 +1586,7 @@ if (isElectronEnv) {
     const nextNavigationKey = getVideoNavigationKey(targetUrl)
     if (!nextNavigationKey || nextNavigationKey === currentNavigationKey) return
 
+    rememberCurrentWidescreenComments()
     clearPendingWidescreenReloadNavigation()
     pendingWidescreenReloadNavigationKey = nextNavigationKey
     const video = getVideoElement()
@@ -1444,7 +1611,6 @@ if (isElectronEnv) {
   function checkForUrlChanges() {
     urlChangeCheckQueued = false
     if (location.href !== lastUrl) {
-      const navigationRequestId = ++widescreenCommentReloadRequestId
       const currentVideoNavigationKey = getVideoNavigationKey(location.href)
       const isMeaningfulVideoNavigation = currentVideoNavigationKey !== lastVideoNavigationKey
 
@@ -1459,6 +1625,11 @@ if (isElectronEnv) {
         applyBewlyDesignClasses()
 
       if (!isPlayerModePage()) {
+        ++widescreenCommentReloadRequestId
+        activeWidescreenCommentReloadKey = undefined
+        clearWidescreenCommentReloadTimers()
+        lastSyncedCommentsElement = null
+        lastSyncedCommentsAid = undefined
         resetPlayerModeReadinessForNavigation()
         clearPendingWidescreenReloadNavigation()
         exitBewlyWidescreen()
@@ -1466,68 +1637,83 @@ if (isElectronEnv) {
         resetNativeFavoriteButtonSync()
         autoContinuationNavigationKey = undefined
         lastAppliedPlayerModeNavigationKey = undefined
+        return
       }
 
-      if (isPlayerModePage()) {
-        if (!isMeaningfulVideoNavigation) {
-          clearPendingWidescreenReloadNavigation()
-          autoContinuationNavigationKey = undefined
-          return
-        }
-
-        if (!autoContinuationNavigationKey && Date.now() - lastVideoEndedAt <= 5000)
-          autoContinuationNavigationKey = currentVideoNavigationKey
-        if (autoContinuationNavigationKey !== currentVideoNavigationKey)
-          autoContinuationNavigationKey = undefined
-
-        // 抽屉父文档只同步视频 URL，实际宽屏和评论更新由 iframe 负责。
-        const willApplyBewlyWidescreen =
-          settings.value.enablePlayerEnhancements &&
-          !document.documentElement.classList.contains(BEWLY_IFRAME_DRAWER_HOST_CLASS) &&
-          resolveNavigationPlayerMode() === 'bewlyWidescreen' &&
-          !isFestivalPage()
-        const shouldReloadWidescreenNavigation =
-          pendingWidescreenReloadNavigationKey === currentVideoNavigationKey ||
-          isBewlyWidescreenActive() ||
-          willApplyBewlyWidescreen
-        const videoCommentIdentifier = shouldReloadWidescreenNavigation
-          ? getVideoCommentIdentifier()
-          : null
+      if (!isMeaningfulVideoNavigation) {
+        // 清理追踪参数、更新 vd_source / hash 等非切集 URL 变更不应递增评论重载
+        // 请求号，否则会打断正在等待接口或 DOM 就绪的切集评论重载。
         clearPendingWidescreenReloadNavigation()
+        autoContinuationNavigationKey = undefined
+        return
+      }
 
-        if (shouldReloadWidescreenNavigation && !videoCommentIdentifier) {
-          exitBewlyWidescreen()
-          // 评论区无法可靠映射到视频 ID 时保留完整刷新兜底，避免宽屏 SPA
-          // 切换后继续复用旧评论组件（例如番剧 ss 地址或异常 URL）。
-          window.location.reload()
-          return
-        }
+      const navigationRequestId = ++widescreenCommentReloadRequestId
 
-        // 已在宽屏中时保留布局原地刷新；随后的 applyDefaultPlayerMode 会把宽屏
-        // 视为当前导航已完成的播放器模式，只重新应用伴随设置。
-        if (!videoCommentIdentifier || !refreshBewlyWidescreenForNavigation()) exitBewlyWidescreen()
-        resetVerticalVideoZoom()
-        resetNativeFavoriteButtonSync()
-        resetPlayerModeReadinessForNavigation()
-        document.querySelector('.bewly-watch-later-btn')?.remove()
-        watchLaterButtonAdded = false // URL变化时重置稍后再看按钮标志
-        // 手动修改只覆盖当前视频；切集后重新应用扩展配置，避免播放器重建时开关复位。
-        resetAutoPlayUserChangeFlag()
+      if (!autoContinuationNavigationKey && Date.now() - lastVideoEndedAt <= 5000)
+        autoContinuationNavigationKey = currentVideoNavigationKey
+      if (autoContinuationNavigationKey !== currentVideoNavigationKey)
+        autoContinuationNavigationKey = undefined
 
-        // 重置随机播放初始化状态，避免重复加载
-        resetRandomPlayInitialization()
+      // 抽屉父文档只同步视频 URL，实际宽屏和评论更新由 iframe 负责。
+      const willApplyBewlyWidescreen =
+        settings.value.enablePlayerEnhancements &&
+        !document.documentElement.classList.contains(BEWLY_IFRAME_DRAWER_HOST_CLASS) &&
+        resolveNavigationPlayerMode() === 'bewlyWidescreen' &&
+        !isFestivalPage()
+      const shouldReloadWidescreenNavigation =
+        pendingWidescreenReloadNavigationKey === currentVideoNavigationKey ||
+        isBewlyWidescreenActive() ||
+        willApplyBewlyWidescreen
+      const videoCommentIdentifier = shouldReloadWidescreenNavigation
+        ? getVideoCommentIdentifier()
+        : null
+      clearPendingWidescreenReloadNavigation()
 
-        applyDefaultPlayerMode()
-        if (videoCommentIdentifier)
-          void reloadCommentsForWidescreenNavigation(
-            currentVideoNavigationKey,
-            navigationRequestId,
-            videoCommentIdentifier,
-          )
-        // 如果是视频页面内部跳转，延迟执行滚动
-        if (isPlayerModePage() && settings.value.enablePlayerEnhancements) {
-          handleVideoPageNavigation()
-        }
+      if (shouldReloadWidescreenNavigation && !videoCommentIdentifier) {
+        exitBewlyWidescreen()
+        // 评论区无法可靠映射到视频 ID 时保留完整刷新兜底，避免宽屏 SPA
+        // 切换后继续复用旧评论组件（例如番剧 ss 地址或异常 URL）。
+        window.location.reload()
+        return
+      }
+
+      const commentsBeforeNavigation = findVideoCommentsElement()
+      const currentDomAid = commentsBeforeNavigation
+        ? (getCommentElementAid(commentsBeforeNavigation) ?? undefined)
+        : undefined
+      const staleCommentsElement = commentsBeforeNavigation ?? lastSyncedCommentsElement
+      const staleCommentsAid =
+        commentsBeforeNavigation && commentsBeforeNavigation === lastSyncedCommentsElement
+          ? (lastSyncedCommentsAid ?? currentDomAid)
+          : (currentDomAid ?? lastSyncedCommentsAid)
+
+      // 已在宽屏中时保留布局原地刷新；随后的 applyDefaultPlayerMode 会把宽屏
+      // 视为当前导航已完成的播放器模式，只重新应用伴随设置。
+      if (!videoCommentIdentifier || !refreshBewlyWidescreenForNavigation()) exitBewlyWidescreen()
+      resetVerticalVideoZoom()
+      resetNativeFavoriteButtonSync()
+      resetPlayerModeReadinessForNavigation()
+      document.querySelector('.bewly-watch-later-btn')?.remove()
+      watchLaterButtonAdded = false // URL变化时重置稍后再看按钮标志
+      // 手动修改只覆盖当前视频；切集后重新应用扩展配置，避免播放器重建时开关复位。
+      resetAutoPlayUserChangeFlag()
+
+      // 重置随机播放初始化状态，避免重复加载
+      resetRandomPlayInitialization()
+
+      applyDefaultPlayerMode()
+      if (videoCommentIdentifier)
+        void reloadCommentsForWidescreenNavigation(
+          currentVideoNavigationKey,
+          navigationRequestId,
+          videoCommentIdentifier,
+          staleCommentsElement,
+          staleCommentsAid,
+        )
+      // 如果是视频页面内部跳转，延迟执行滚动
+      if (isPlayerModePage() && settings.value.enablePlayerEnhancements) {
+        handleVideoPageNavigation()
       }
     }
   }
@@ -1541,18 +1727,24 @@ if (isElectronEnv) {
     queueMicrotask(checkForUrlChanges)
   }
 
-  function handlePushState(event: Event) {
+  function handleHistoryNavigation(event: Event) {
     prepareVideoNavigationBeforeRouteChange(event)
     scheduleUrlChangeCheck()
   }
 
-  // inject/index.ts 在调用 history.pushState 前派发此事件，按目标决定是否先退出
-  // 宽屏；URL 真正变化后由事件队列复用 SPA 路由并按需重载评论区。
-  window.addEventListener('pushstate', handlePushState, true)
-  window.addEventListener('replacestate', scheduleUrlChangeCheck, true)
+  // inject/index.ts 在调用 history.pushState / replaceState 前派发此事件，按目标
+  // 决定是否先退出宽屏；URL 真正变化后由事件队列复用 SPA 路由并按需重载评论区。
+  window.addEventListener('pushstate', handleHistoryNavigation, true)
+  window.addEventListener('replacestate', handleHistoryNavigation, true)
   window.addEventListener('popstate', scheduleUrlChangeCheck, true)
   window.addEventListener('hashchange', scheduleUrlChangeCheck, true)
   window.addEventListener('pageshow', scheduleUrlChangeCheck, true)
+  window.addEventListener(BEWLY_WIDESCREEN_APPLIED, () => {
+    rememberCurrentWidescreenComments()
+  })
+  window.addEventListener(BEWLY_WIDESCREEN_COMMENT_MOUNTED, () => {
+    ensureWidescreenCommentsSynced()
+  })
   document.addEventListener(
     'ended',
     (event) => {
@@ -1570,15 +1762,15 @@ if (isElectronEnv) {
     document.addEventListener(
       eventName,
       (event) => {
-        if (
-          event.target === getVideoElement() &&
-          isPlayerModePage() &&
-          lastAppliedPlayerModeNavigationKey !== getVideoNavigationKey(location.href)
-        ) {
+        if (event.target !== getVideoElement() || !isPlayerModePage()) return
+
+        if (location.href !== lastUrl) checkForUrlChanges()
+        if (lastAppliedPlayerModeNavigationKey !== getVideoNavigationKey(location.href)) {
           // 已超过轮询预算的页面仍能由真正的媒体就绪事件恢复。
           clearPlayerModeRetry()
           applyDefaultPlayerMode()
         }
+        if (eventName === 'loadedmetadata') ensureWidescreenCommentsSynced()
       },
       true,
     )
@@ -1808,6 +2000,7 @@ if (isElectronEnv) {
     if (document.visibilityState === 'visible') {
       flushNativeVideoHeaderTasks()
       restoreDefaultPlayerModeAfterPageResume()
+      ensureWidescreenCommentsSynced()
     } else {
       pausePlayerInitialization()
     }
