@@ -54,7 +54,7 @@ const CODE_KEY_MAP: Record<string, string> = {
   NumpadEnter: 'Enter',
 }
 
-// Shift 产生的符号还原为基础键，兼容旧配置（如 Shift+_、Shift+)）；'+' 单独处理，见 joinShortcutKey。
+// Shift 产生的符号还原为基础键，兼容旧配置（如 Shift+_、Shift+)、Shift++）。
 const SHIFTED_SYMBOL_BASE: Record<string, string> = {
   '!': '1',
   '@': '2',
@@ -67,6 +67,7 @@ const SHIFTED_SYMBOL_BASE: Record<string, string> = {
   '(': '9',
   ')': '0',
   _: '-',
+  '+': '=',
   '{': '[',
   '}': ']',
   '|': '\\',
@@ -102,12 +103,7 @@ function normalizeMainKey(mainKey: string, hasShift: boolean): string {
 
 function joinShortcutKey(modifiers: Iterable<ShortcutModifier>, mainKey: string): string {
   const modifierSet = new Set(modifiers)
-  let normalizedMainKey = normalizeMainKey(mainKey, modifierSet.has('Shift'))
-  // 主键盘上 '+' 就是 Shift+=，统一记作 '+'；Shift++ 只能靠小键盘按出，86 配列等键盘无法触发。
-  if (normalizedMainKey === '+' || (normalizedMainKey === '=' && modifierSet.has('Shift'))) {
-    normalizedMainKey = '+'
-    modifierSet.delete('Shift')
-  }
+  const normalizedMainKey = normalizeMainKey(mainKey, modifierSet.has('Shift'))
   return [
     ...MODIFIER_ORDER.filter((modifier) => modifierSet.has(modifier)),
     normalizedMainKey,
@@ -177,14 +173,25 @@ export function getShortcutKeyFromEvent(event: KeyboardEvent): string | null {
 }
 
 /**
- * 键盘事件可匹配的快捷键，按优先级排列：先精确匹配，再把未按 Shift 的 '=' 键视作 '+'。
+ * 键盘事件可匹配的快捷键，按优先级排列：先精确匹配（如 '=' 或 'Shift+='），
+ * 未绑定时再将 '=' 及 'Shift+=' / 'Shift++' 回退到对应的 '+' 组合（兼容无小键盘键盘）。
  */
 export function getShortcutKeyCandidates(event: KeyboardEvent): string[] {
-  const primary = getShortcutKeyFromEvent(event)
-  if (!primary) return []
+  const mainKey = getEventMainKey(event)
+  if (!mainKey) return []
 
+  const modifiers = getEventModifiers(event)
+  const primary = joinShortcutKey(modifiers, mainKey)
   const candidates = [primary]
-  if (primary === '=' || primary.endsWith('+=')) candidates.push(`${primary.slice(0, -1)}+`)
+
+  if (mainKey === '=' || (mainKey === '+' && modifiers.includes('Shift'))) {
+    const fallback = joinShortcutKey(
+      modifiers.filter((modifier) => modifier !== 'Shift'),
+      '+',
+    )
+    if (fallback !== primary) candidates.push(fallback)
+  }
+
   return candidates
 }
 
@@ -214,19 +221,22 @@ const isMacPlatform =
   )
 
 /**
- * 展示用的快捷键文本：macOS 上用 Cmd、Option 代替 Meta、Alt。
+ * 展示用的快捷键文本：用空格分隔连接符以避免 Ctrl + +、Shift + = 等符号键混淆，
+ * macOS 上用 Cmd、Option 代替 Meta、Alt。
  */
 export function formatShortcutKey(value: string): string {
   const normalized = normalizeShortcutKey(value)
-  if (!isMacPlatform || !normalized) return normalized
+  if (!normalized) return ''
 
   const { modifiers, mainKey } = splitShortcutKey(normalized)
-  return [
-    ...modifiers.map((modifier) =>
-      modifier === 'Meta' ? 'Cmd' : modifier === 'Alt' ? 'Option' : modifier,
-    ),
-    mainKey,
-  ].join('+')
+  if (modifiers.length === 0) return mainKey
+
+  const displayModifiers = isMacPlatform
+    ? modifiers.map((modifier) =>
+        modifier === 'Meta' ? 'Cmd' : modifier === 'Alt' ? 'Option' : modifier,
+      )
+    : modifiers
+  return [...displayModifiers, mainKey].join(' + ')
 }
 
 export interface ShortcutBindingLike {
@@ -234,7 +244,7 @@ export interface ShortcutBindingLike {
   enabled: boolean
 }
 
-// 放大视频旧默认为 Shift++ 并启用，现已默认未绑定。按新格式 Shift++ 等同 +，会在关闭倍速快捷键后抢占 + 键。
+// 放大视频旧默认为 Shift++ 并启用，现已默认未绑定。按新格式 Shift++ 等同 Shift+=，会在全屏时抢占 Shift+=（影响无小键盘用户加速）。
 // 新录制不会产生 Shift++，仍是该值即为未改动的旧默认，运行时按未绑定处理，不改写用户设置。
 const LEGACY_DEFAULT_SHORTCUT_KEYS: Record<string, string> = {
   increaseVideoSize: 'Shift++',
