@@ -440,19 +440,30 @@ export function setupNecessarySettingsWatchers() {
     { immediate: true },
   )
 
-  function hasBiliIframePage(): boolean {
-    const iframes = getShadowIframes()
-    if (iframes) {
-      for (let i = 0; i < iframes.length; i++) {
-        if ((iframes[i].getAttribute('src') ?? '').includes('bilibili.com')) return true
-      }
+  function isBilibiliIframeSrc(rawSrc: string | null): boolean {
+    const trimmedSrc = rawSrc?.trim()
+    if (!trimmedSrc) return false
+
+    try {
+      const parsed = new URL(trimmedSrc, location.href)
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
+      const hostname = parsed.hostname.toLowerCase()
+      return hostname === 'bilibili.com' || hostname.endsWith('.bilibili.com')
+    } catch {
       return false
     }
-    const bewlyHost = document.getElementById('bewly')
-    const shadow = bewlyHost?.shadowRoot
-    if (!shadow) return false
-    // Only consider iframes that look like a Bilibili page.
-    return Boolean(shadow.querySelector('iframe[src*="bilibili.com"]'))
+  }
+
+  function hasBiliIframePage(): boolean {
+    // Only consider iframes that point to a Bilibili page.
+    const iframes =
+      getShadowIframes() ??
+      document.getElementById('bewly')?.shadowRoot?.querySelectorAll<HTMLIFrameElement>('iframe')
+    if (!iframes) return false
+    for (let i = 0; i < iframes.length; i++) {
+      if (isBilibiliIframeSrc(iframes[i].getAttribute('src'))) return true
+    }
+    return false
   }
 
   onScopeDispose(() => detachOriginalBilibiliTopBar(document))
