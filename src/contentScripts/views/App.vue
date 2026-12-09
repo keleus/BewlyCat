@@ -26,6 +26,7 @@ import { useConfirmDialogHost } from '~/composables/useConfirmDialog'
 import { useDark } from '~/composables/useDark'
 import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
 import {
+  BEWLY_IFRAME_DRAWER_HOST_CLASS,
   BEWLY_MOUNTED,
   DRAWER_VIDEO_ENTER_PAGE_FULL,
   DRAWER_VIDEO_EXIT_PAGE_FULL,
@@ -110,6 +111,7 @@ watch(
 // Conditionally use dark mode. `useDark()` handles the video-page-only route gate;
 // lazily initialize in a persistent scope so toggling settings or SPA navigation takes effect immediately.
 const currentPageUrl = ref(window.location.href)
+const isCurrentHomePage = computed(() => isHomePage(currentPageUrl.value))
 const isWidescreenActive = ref(isBewlyWidescreenActive())
 function readBrowserFullscreen() {
   return Boolean(
@@ -241,11 +243,7 @@ function getDefaultAppPage(): AppPage {
 const activatedPage = ref<AppPage>(getPageParam() || getDefaultAppPage())
 const pageViewOverride = ref<PageViewOverride>(getPageViewOverrideParam())
 const isCurrentPageUsingOriginalBiliPage = computed((): boolean => {
-  if (
-    !isHomePage(currentPageUrl.value) ||
-    isInIframe() ||
-    settings.value.useOriginalBilibiliHomepage
-  )
+  if (!isCurrentHomePage.value || isInIframe() || settings.value.useOriginalBilibiliHomepage)
     return false
 
   if (activatedPage.value === AppPage.SearchResults) return false
@@ -354,8 +352,10 @@ const isHomeTabSwitching = ref<boolean>(false)
 function syncNavigationFromUrl() {
   // 注入层的 pushstate 事件在原生方法执行前派发，延后读取最终地址。
   queueMicrotask(() => {
+    // 抽屉打开期间会临时改写地址栏，宿主文档本身并未跳转，避免将首页误判为视频页。
+    if (document.documentElement.classList.contains(BEWLY_IFRAME_DRAWER_HOST_CLASS)) return
     currentPageUrl.value = window.location.href
-    if (!isHomePage()) return
+    if (!isCurrentHomePage.value) return
     const page = getPageParam()
     if (page) activatedPage.value = page
     pageViewOverride.value = getPageViewOverrideParam()
@@ -1308,7 +1308,7 @@ const showBewlyPage = computed((): boolean => {
 
   // SearchResults 页面是虚拟页面，不在 dockItems 中，但应该显示
   if (activatedPage.value === AppPage.SearchResults) {
-    return isHomePage() && !settings.value.useOriginalBilibiliHomepage
+    return isCurrentHomePage.value && !settings.value.useOriginalBilibiliHomepage
   }
 
   const dockItem = mainStore.getDockItemByPage(activatedPage.value)
@@ -1316,7 +1316,7 @@ const showBewlyPage = computed((): boolean => {
 
   if (iframePageURL.value) return false
 
-  return isHomePage() && !settings.value.useOriginalBilibiliHomepage
+  return isCurrentHomePage.value && !settings.value.useOriginalBilibiliHomepage
 })
 
 watch(
@@ -1480,7 +1480,7 @@ watch(
 )
 
 const shouldLockDocumentScroll = computed(() => {
-  if (!isHomePage() || settings.value.useOriginalBilibiliHomepage) return false
+  if (!isCurrentHomePage.value || settings.value.useOriginalBilibiliHomepage) return false
   // 视频弹窗、抽屉或全屏 iframe 页打开时锁定底层文档滚动，防止滚轮链穿与双滚动条（#1495）
   return Boolean(
     videoDialog.value || showIframeDrawer.value || (!showBewlyPage.value && iframePageURL.value),
@@ -2102,7 +2102,8 @@ if (settings.value.cleanUrlArgument) {
     class="bewly-wrapper"
     :class="{
       dark: isDark,
-      'bewly-wrapper--viewport': isHomePage() && !settings.useOriginalBilibiliHomepage,
+      'bewly-wrapper--viewport':
+        !isInIframe() && isCurrentHomePage && !settings.useOriginalBilibiliHomepage,
       [SELECTION_FALLBACK_CLASS]: !supportsHighlightInheritance(),
     }"
     :style="{
