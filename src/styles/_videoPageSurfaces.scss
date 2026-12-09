@@ -249,6 +249,8 @@
   --bew-video-item-active-bg: var(--bew-theme-color-10);
   --bew-video-divider-color: var(--bew-border-color);
 
+  --bew-video-popover-bg: var(--bew-elevated);
+  --bew-video-popover-border: var(--bew-popover-border-color);
   --bew-video-popover-filter: var(--bew-filter-glass-1);
 
   // 分组卡片（card）：弹幕列表、选集/合集面板与次级操作按钮统一使用同套毛玻璃底衬与 12px 圆角。
@@ -323,7 +325,19 @@
   }
 
   &.disable-frosted-glass {
+    --bew-video-popover-border: var(--bew-border-color);
     --bew-video-popover-filter: none;
+  }
+
+  // 未开启「适应其他页面样式」但 B 站原生深色生效（bili_dark）时，
+  // 避免 L3 浮层/弹窗沿用浅色 --bew-elevated 在深色页浮出白底。
+  &.bili_dark:not(.dark) {
+    --bew-video-popover-bg: color-mix(in oklab, var(--bg1_float, #232527) 82%, transparent);
+    --bew-video-popover-border: var(--line_regular, rgb(255 255 255 / 14%));
+
+    &.disable-frosted-glass {
+      --bew-video-popover-bg: var(--bg1_float, #232527);
+    }
   }
 
   // 环境光启用实时文字自适应时，透明控件与分割线随区域自适应字色同步调整对比度；
@@ -475,14 +489,46 @@
     background-color: var(--bew-video-divider-color) !important;
   }
 
-  // Bilibili 的合集模块展开菜单是 L3 浮动 Pop，始终复用 Bewly 的 Pop surface tokens
-  .video-pod .pod-slide-more-panel {
-    background-color: var(--bew-elevated) !important;
-    border: 1px solid var(--bew-popover-border-color) !important;
+  // Bilibili 的合集模块展开菜单与视频页收藏弹窗是 L3 浮层，始终复用 Bewly 的 Pop surface tokens
+  .video-pod .pod-slide-more-panel,
+  .collection-m-exp {
+    background-color: var(--bew-video-popover-bg) !important;
+    border: 1px solid var(--bew-video-popover-border) !important;
     border-radius: var(--bew-popover-surface-radius) !important;
     box-shadow: var(--bew-shadow-2) !important;
     -webkit-backdrop-filter: var(--bew-video-popover-filter);
     backdrop-filter: var(--bew-video-popover-filter);
+  }
+
+  .collection-m-exp {
+    .title,
+    .content,
+    .bottom {
+      background-color: transparent !important;
+    }
+
+    .title,
+    .bottom {
+      border-color: var(--bew-video-divider-color) !important;
+    }
+
+    .content .group-list {
+      .collection-mask {
+        display: none !important;
+      }
+
+      li label:hover:not(.bewly-full-disabled) {
+        background-color: var(--bew-video-item-hover-bg) !important;
+      }
+
+      .add-group .input-group {
+        background-color: var(--bew-video-chip-bg) !important;
+
+        input {
+          background-color: transparent !important;
+        }
+      }
+    }
   }
 }
 
