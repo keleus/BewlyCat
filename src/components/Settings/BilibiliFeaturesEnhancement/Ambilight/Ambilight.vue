@@ -172,7 +172,7 @@ function resetAmbilightSettings() {
       </SettingsItem>
 
       <SettingsItem
-        v-if="settings.ambilightScope !== 'letterbox' || settings.videoPageGlassStyle"
+        v-if="settings.ambilightScope !== 'letterbox'"
         :title="t('settings.video_page_surface_style')"
         :desc="t('settings.video_page_surface_style_desc')"
         right-width="auto"

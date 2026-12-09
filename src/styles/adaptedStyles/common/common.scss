@@ -1,4 +1,4 @@
-.bewly-design:not(.forceDark) {
+.bewly-design:where(:not(.forceDark)) {
   body {
     background-color: var(--bew-bg);
   }
@@ -29,7 +29,7 @@
   // #endregion
 
   // #region dark mode adaption part
-  &.dark:not(.forceDark) {
+  &.dark:where(:not(.forceDark)) {
     .card-loaded,
     .van-popover {
       background-color: var(--bew-elevated-solid);

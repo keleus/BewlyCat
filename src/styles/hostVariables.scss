@@ -38,8 +38,8 @@
   --Lb10: color-mix(in oklab, var(--bew-theme-color), black 75%);
 }
 
-:root.dark.bewly-design:not(.forceDark),
-:root.dark.bewly-design:not(.forceDark) * {
+:root.dark.bewly-design:where(:not(.forceDark)),
+:root.dark.bewly-design:where(:not(.forceDark)) * {
   --stress_red: var(--Re5);
   --stress_red_thin: var(--Re1);
   --success_green: var(--Gr5);
@@ -385,7 +385,7 @@
 }
 
 // https://s1.hdslb.com/bfs/static/jinkela/long/laputa-css/dark.css
-:root.dark.bewly-design:not(.forceDark) {
+:root.dark.bewly-design:where(:not(.forceDark)) {
   --Ga0: #101011;
   --Ga0_s: #1e2022;
   --Ga0_t: #1e2022;

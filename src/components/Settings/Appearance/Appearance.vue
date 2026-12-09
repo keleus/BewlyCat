@@ -149,11 +149,20 @@ const themeOptions = computed<Array<{ value: string; label: string }>>(() => {
   ]
 })
 
+// 开启视频环境光时直接屏蔽视频页玻璃风格（环境光优先级更高），保留用户原开关状态以便关闭环境光后恢复。
+const videoPageGlassStyleEnabled = computed({
+  get: () => !settings.value.ambilightEnabled && settings.value.videoPageGlassStyle,
+  set: (enabled: boolean) => {
+    if (settings.value.ambilightEnabled && enabled) return
+    settings.value.videoPageGlassStyle = enabled
+  },
+})
+
 // 插件页面和视频页玻璃风格共用同一套壁纸与渐变设置，两者任一生效都要保留入口。
 const showGlobalBackgroundSettings = computed(() => {
   return (
     (!settings.value.useOriginalBilibiliHomepage && settings.value.enableBackground) ||
-    settings.value.videoPageGlassStyle
+    videoPageGlassStyleEnabled.value
   )
 })
 
@@ -482,13 +491,18 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
         right-width="auto"
       >
         <template #desc>
-          <span>{{ $t('settings.video_page_glass_style_desc') }}</span>
-          <span block class="bew-warning-text">{{ $t('common.performance_impact_warn') }}</span>
+          <span v-if="settings.ambilightEnabled">
+            {{ $t('settings.video_page_glass_style_disabled_desc') }}
+          </span>
+          <template v-else>
+            <span>{{ $t('settings.video_page_glass_style_desc') }}</span>
+            <span block class="bew-warning-text">{{ $t('common.performance_impact_warn') }}</span>
+          </template>
         </template>
-        <Radio v-model="settings.videoPageGlassStyle" />
+        <Radio v-model="videoPageGlassStyleEnabled" :disabled="settings.ambilightEnabled" />
       </SettingsItem>
       <SettingsItem
-        v-if="settings.videoPageGlassStyle"
+        v-if="videoPageGlassStyleEnabled"
         :title="$t('settings.video_page_glass_style_overlay')"
         :desc="$t('settings.video_page_glass_style_overlay_desc')"
         right-width="auto"
@@ -497,7 +511,7 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
       </SettingsItem>
       <SettingsItem
         v-if="
-          settings.videoPageGlassStyle ||
+          videoPageGlassStyleEnabled ||
           (settings.ambilightEnabled && settings.ambilightScope !== 'letterbox')
         "
         :title="$t('settings.video_page_surface_style')"
