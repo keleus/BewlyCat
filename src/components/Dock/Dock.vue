@@ -51,8 +51,14 @@ const emit = defineEmits<{
 const mainStore = useMainStore()
 const { t } = useI18n()
 const { isDark, toggleDark } = useDark()
-const { reachTop, homeActivatedPage, undoForwardState, canRefreshHomeSubPage, openSettings } =
-  useBewlyApp()
+const {
+  reachTop,
+  homeActivatedPage,
+  undoForwardState,
+  canRefreshHomeSubPage,
+  openSettings,
+  isCurrentPageUsingOriginalBiliPage,
+} = useBewlyApp()
 const { isLayoutEditing, toggleLayoutEditMode } = useLayoutEditMode()
 
 // 计算属性：是否显示撤销按钮
@@ -323,10 +329,7 @@ const showBackToTopOrRefreshButton = computed((): boolean => {
   // 这些操作只作用于插件页面，原站页面由浏览器自身处理。
   if (settings.value.useOriginalBilibiliHomepage) return false
 
-  const dockItemConfig = settings.value.dockItemsConfig.find((e) => e.page === props.activatedPage)
-  if (dockItemConfig && dockItemConfig.useOriginalBiliPage) {
-    return false
-  }
+  if (isCurrentPageUsingOriginalBiliPage.value) return false
 
   // 在首页显示返回顶部/刷新按钮（包括搜索页）
   return isHomePage()

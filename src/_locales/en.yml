@@ -524,7 +524,7 @@ settings:
   show_home_button_in_touch_mode: Show Home button
   show_home_button_in_touch_mode_desc: Show a Home button next to the top bar Logo to navigate directly to the homepage.
   open_top_bar_items_in_bewly: Open Bewly pages from top bar icons
-  open_top_bar_items_in_bewly_desc: When touch screen optimization is off, the Logo, Moments, Favorites, History, and Watch Later icons open the corresponding Dock page using the top bar link opening behavior.
+  open_top_bar_items_in_bewly_desc: When touch screen optimization is off, clicking the Moments, Favorites, History, or Watch Later icons (and "View ALL" in their popups) opens the corresponding Bewly page using the top bar link opening behavior, independent of Dock's "Use the original Bilibili web page" setting. When off, the original Bilibili page is opened instead.
   show_bewly_or_bili_page_switcher_desc: Show a switcher next to the homepage Logo to move between the BewlyCat and original Bilibili pages.
   show_bewly_or_bili_page_switcher_on_more_pages_desc: Show the switcher on original Bilibili pages such as Moments, Search, Anime, Favorites, History, and Watch Later. Switching to BewlyCat opens the corresponding plugin page.
   show_lv6_last_login_location_in_top_bar_user_pop: Show LV6 last login info

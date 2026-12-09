@@ -61,6 +61,7 @@ const PLUGIN_SEARCH_RESET_PARAMS = [
   'search_type',
   'live_room_order',
   'live_user_order',
+  'view',
 ] as const
 
 /**

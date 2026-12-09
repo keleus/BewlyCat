@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
+import { getTopBarItemHref } from '~/components/TopBar/composables/useTopBarInteraction'
 import { settings } from '~/logic'
 import { getUserID } from '~/utils/main'
 
@@ -62,7 +63,7 @@ const list = computed((): { name: string; url: string; icon: string; bewlyKey?: 
     <ALink
       v-for="item in list"
       :key="item.name"
-      :href="item.url"
+      :href="item.bewlyKey ? getTopBarItemHref(item.bewlyKey, item.url) : item.url"
       type="topBar"
       :custom-click-event="
         !!item.bewlyKey &&

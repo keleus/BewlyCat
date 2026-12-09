@@ -16,7 +16,11 @@ import Icon from '~/components/Icon.vue'
 import TopBarModeSwitcher from '~/components/TopBar/components/TopBarModeSwitcher.vue'
 import { useAccountSync } from '~/composables/useAccountSync'
 import { useActiveApiErrorSource } from '~/composables/useApiErrorDetails'
-import type { BewlyAppProvider, SettingsNavigationTarget } from '~/composables/useAppProvider'
+import type {
+  BewlyAppProvider,
+  PageViewOverride,
+  SettingsNavigationTarget,
+} from '~/composables/useAppProvider'
 import { DrawerType, UndoForwardState } from '~/composables/useAppProvider'
 import { useConfirmDialogHost } from '~/composables/useConfirmDialog'
 import { useDark } from '~/composables/useDark'
@@ -226,11 +230,38 @@ function getPageParam(): AppPage | null {
   return null
 }
 
+function getPageViewOverrideParam(url = new URL(window.location.href)): PageViewOverride {
+  return url.searchParams.get('view') === 'bewly' ? 'bewly' : null
+}
+
 function getDefaultAppPage(): AppPage {
   return settings.value.dockItemsConfig.find((e) => e.visible === true)?.page || AppPage.Home
 }
 
 const activatedPage = ref<AppPage>(getPageParam() || getDefaultAppPage())
+const pageViewOverride = ref<PageViewOverride>(getPageViewOverrideParam())
+const isCurrentPageUsingOriginalBiliPage = computed((): boolean => {
+  if (
+    !isHomePage(currentPageUrl.value) ||
+    isInIframe() ||
+    settings.value.useOriginalBilibiliHomepage
+  )
+    return false
+
+  if (activatedPage.value === AppPage.SearchResults) return false
+
+  const currentDockItemConfig = settings.value.dockItemsConfig.find(
+    (e) => e.page === activatedPage.value,
+  )
+  if (!currentDockItemConfig) return false
+
+  if (!mainStore.getDockItemByPage(activatedPage.value)?.hasBewlyPage) return true
+
+  // 顶栏强制以 Bewly 视图打开当前页时，忽略对应 Dock 项的原版页面配置。
+  if (pageViewOverride.value === 'bewly') return false
+
+  return currentDockItemConfig.useOriginalBiliPage
+})
 const pageControlWallpaperMask = computed(() => {
   if (!pageWallpaperReady.value) return '0%'
   const separateSearchWallpaper =
@@ -324,8 +355,10 @@ function syncNavigationFromUrl() {
   // 注入层的 pushstate 事件在原生方法执行前派发，延后读取最终地址。
   queueMicrotask(() => {
     currentPageUrl.value = window.location.href
+    if (!isHomePage()) return
     const page = getPageParam()
     if (page) activatedPage.value = page
+    pageViewOverride.value = getPageViewOverrideParam()
     if (page === AppPage.Home) {
       const tab = getHomeTabParam()
       homeActivatedPage.value =
@@ -694,10 +727,6 @@ const layoutEditDockPage = computed(() => {
   return mainStore.getDockItemByPage(activatedPage.value)
 })
 
-const layoutEditDockPageConfig = computed(() => {
-  return settings.value.dockItemsConfig.find((item) => item.page === layoutEditDockPage.value?.page)
-})
-
 const showLayoutEditPageModeAction = computed(() => {
   return Boolean(
     isLayoutEditing.value &&
@@ -715,7 +744,7 @@ const layoutEditGridActionKind = computed<'video-card' | 'moments' | undefined>(
 
   if (activatedPage.value === AppPage.SearchResults) return 'video-card'
 
-  const showingPluginDockPage = !layoutEditDockPageConfig.value?.useOriginalBiliPage
+  const showingPluginDockPage = !isCurrentPageUsingOriginalBiliPage.value
   if (showingPluginDockPage && activatedPage.value === AppPage.Home) return 'video-card'
   if (showingPluginDockPage && activatedPage.value === AppPage.Moments) return 'moments'
 
@@ -835,10 +864,7 @@ const layoutEditContextActions = computed<LayoutEditQuickSettingsAction[]>(() =>
     return actions
   }
 
-  if (
-    activatedPage.value === AppPage.Moments &&
-    !layoutEditDockPageConfig.value?.useOriginalBiliPage
-  ) {
+  if (activatedPage.value === AppPage.Moments && !isCurrentPageUsingOriginalBiliPage.value) {
     return [
       {
         key: 'moments-content-filters',
@@ -901,8 +927,7 @@ const layoutEditContextActions = computed<LayoutEditQuickSettingsAction[]>(() =>
     ]
   }
 
-  if (activatedPage.value !== AppPage.Home || layoutEditDockPageConfig.value?.useOriginalBiliPage)
-    return []
+  if (activatedPage.value !== AppPage.Home || isCurrentPageUsingOriginalBiliPage.value) return []
 
   if (homeActivatedPage.value === HomeSubPage.ForYou) {
     return [
@@ -1246,12 +1271,14 @@ useEventListener(window, 'message', ({ data, source }) => {
   switch (data) {
     case IFRAME_PAGE_SWITCH_BEWLY:
       {
+        clearPageViewOverride()
         const currentDockItemConfig = settingsStore.getDockItemConfigByPage(activatedPage.value)
         if (currentDockItemConfig) currentDockItemConfig.useOriginalBiliPage = false
       }
       break
     case IFRAME_PAGE_SWITCH_BILI:
       {
+        clearPageViewOverride()
         const currentDockItemConfig = settingsStore.getDockItemConfigByPage(activatedPage.value)
         if (currentDockItemConfig) currentDockItemConfig.useOriginalBiliPage = true
       }
@@ -1272,23 +1299,9 @@ useEventListener(window, 'message', ({ data, source }) => {
 })
 
 const iframePageURL = computed((): string => {
-  // If the iframe is not the BiliBili homepage or in iframe, then don't show the iframe page
-  if (
-    !isHomePage(window.self.location.href) ||
-    isInIframe() ||
-    settings.value.useOriginalBilibiliHomepage
-  )
-    return ''
-  const currentDockItemConfig = settings.value.dockItemsConfig.find(
-    (e) => e.page === activatedPage.value,
-  )
-  if (currentDockItemConfig) {
-    return currentDockItemConfig.useOriginalBiliPage ||
-      !mainStore.getDockItemByPage(activatedPage.value)?.hasBewlyPage
-      ? mainStore.getBiliWebPageURLByPage(activatedPage.value)
-      : ''
-  }
-  return ''
+  return isCurrentPageUsingOriginalBiliPage.value
+    ? mainStore.getBiliWebPageURLByPage(activatedPage.value)
+    : ''
 })
 const showBewlyPage = computed((): boolean => {
   if (isInIframe()) return false
@@ -1435,9 +1448,9 @@ const showTopBar = computed((): boolean => {
   return (
     settings.value.useOriginalBilibiliHomepage ||
     // when on home page and not using original bilibili page, show top bar
-    (isHomePage() && !settingsStore.getDockItemIsUseOriginalBiliPage(activatedPage.value)) ||
+    (isHomePage() && !isCurrentPageUsingOriginalBiliPage.value) ||
     // when using original bilibili page on home page, show top bar in outer layer
-    (isHomePage() && settingsStore.getDockItemIsUseOriginalBiliPage(activatedPage.value)) ||
+    (isHomePage() && isCurrentPageUsingOriginalBiliPage.value) ||
     // when not on home page, show top bar
     !isHomePage()
   )
@@ -1513,21 +1526,56 @@ function focusScrollViewport(options: { force?: boolean } = {}) {
 
 const isFirstTimeActivatedPageChange = ref<boolean>(true)
 function syncNavigationUrl() {
-  if (settings.value.useOriginalBilibiliHomepage) return
+  if (!isHomePage() || settings.value.useOriginalBilibiliHomepage) return
 
   const url = new URL(window.location.href)
-  // 停留在默认首页及默认标签时不写入参数，切换后再记录 page/tab。
+  // 停留在默认首页及默认标签时不写入参数，切换后再记录 page/tab；顶栏强制 Bewly 视图时一并保留 view 参数。
+  const keepViewOverride =
+    pageViewOverride.value === 'bewly' && activatedPage.value !== AppPage.SearchResults
   const keepTab =
     activatedPage.value === AppPage.Home &&
     homeActivatedPage.value !== getDefaultHomeSubPage(settings.value.homePageTabVisibilityList)
   const keepPage =
-    keepTab || activatedPage.value !== AppPage.Home || getDefaultAppPage() !== AppPage.Home
+    keepTab ||
+    keepViewOverride ||
+    activatedPage.value !== AppPage.Home ||
+    getDefaultAppPage() !== AppPage.Home
   if (keepPage) url.searchParams.set('page', activatedPage.value)
   else url.searchParams.delete('page')
   if (keepTab) url.searchParams.set('tab', homeActivatedPage.value)
   else url.searchParams.delete('tab')
+  if (keepViewOverride) url.searchParams.set('view', 'bewly')
+  else url.searchParams.delete('view')
   if (url.href !== window.location.href)
     window.history.replaceState(window.history.state, '', url.href)
+}
+
+function clearPageViewOverride() {
+  if (pageViewOverride.value === null) return
+  pageViewOverride.value = null
+  syncNavigationUrl()
+}
+
+function openBewlyPage(page: AppPage) {
+  const wasUsingOriginalBiliPage = isCurrentPageUsingOriginalBiliPage.value
+  pageViewOverride.value = 'bewly'
+
+  if (activatedPage.value === page) {
+    syncNavigationUrl()
+    if (wasUsingOriginalBiliPage) {
+      const viewport = scrollViewportRef.value
+      if (viewport) jumpScrollTo(viewport, 0)
+      focusScrollViewport()
+    }
+  } else {
+    activatedPage.value = page
+    syncNavigationUrl()
+  }
+
+  if (isHomePage() && !isSearchResultsPage() && page !== AppPage.SearchResults) {
+    topBarStore.searchKeyword = ''
+    clearSearchParamsFromUrl()
+  }
 }
 
 watch(
@@ -1564,7 +1612,7 @@ watch(
 watch(
   [
     () => showTopBar.value,
-    () => activatedPage.value,
+    () => isCurrentPageUsingOriginalBiliPage.value,
     () => settings.value.useOriginalBilibiliHomepage,
   ],
   () => {
@@ -1572,7 +1620,7 @@ watch(
     const biliHeader = document.querySelector('.bili-header') as HTMLElement | null
     if (biliHeader && isHomePage()) {
       if (
-        settingsStore.getDockItemIsUseOriginalBiliPage(activatedPage.value) &&
+        isCurrentPageUsingOriginalBiliPage.value &&
         !isInIframe() &&
         !settings.value.useOriginalBilibiliHomepage
       ) {
@@ -1648,22 +1696,28 @@ function handleDockItemClick(dockItem: DockItem) {
   if (dockItem.openInNewTab) {
     openLinkToNewTab(`https://www.bilibili.com/?page=${dockItem.page}`)
   } else {
+    const hadPageViewOverride = pageViewOverride.value !== null
+    pageViewOverride.value = null
+
     if (dockItem.useOriginalBiliPage) {
       // It seem like the `activatedPage` watcher above will handle this, so no need to set iframePageURL.value here
       // iframePageURL.value = dockItem.url
       if (!isHomePage()) {
         location.href = `https://www.bilibili.com/?page=${dockItem.page}`
+        return
       }
     } else {
       if (isHomePage()) {
         changeActivatePage(dockItem.page)
       } else {
         location.href = `https://www.bilibili.com/?page=${dockItem.page}`
+        return
       }
     }
 
     // When not opened in a new tab, change the `activatedPage`
     activatedPage.value = dockItem.page
+    if (hadPageViewOverride) syncNavigationUrl()
 
     // Clear search keyword and URL params when switching to/from search pages (only on homepage)
     if (isHomePage() && !isSearchResultsPage()) {
@@ -1862,6 +1916,9 @@ watchEffect(async (onCleanUp) => {
 
 provide<BewlyAppProvider>('BEWLY_APP', {
   activatedPage,
+  isCurrentPageUsingOriginalBiliPage,
+  openBewlyPage,
+  clearPageViewOverride,
   homeActivatedPage,
   homeActivatedPageTouched,
   isHomeTabSwitching,
@@ -2172,7 +2229,7 @@ if (settings.value.cleanUrlArgument) {
           <Icon icon="mingcute:transfer-3-line" aria-hidden="true" />
           <span>{{
             $t(
-              layoutEditDockPageConfig?.useOriginalBiliPage
+              isCurrentPageUsingOriginalBiliPage
                 ? 'layout_editor.switch_to_plugin_page'
                 : 'layout_editor.switch_to_bilibili_page',
             )

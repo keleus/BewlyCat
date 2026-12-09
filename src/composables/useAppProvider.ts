@@ -1,4 +1,4 @@
-import type { Ref } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
 import { inject } from 'vue'
 
 import type { HomeSubPage } from '~/contentScripts/views/Home/types'
@@ -34,8 +34,16 @@ export interface SettingsNavigationTarget {
   targetTitleKey?: string
 }
 
+export type PageViewOverride = 'bewly' | null
+
 export interface BewlyAppProvider {
   activatedPage: Ref<AppPage>
+  /** 当前页面是否以原版 Bilibili iframe 呈现（已计入顶栏临时 Bewly 视图覆盖） */
+  isCurrentPageUsingOriginalBiliPage: ComputedRef<boolean>
+  /** 在当前首页以 Bewly 视图打开指定页面，独立于对应 Dock 项的原版页面设置 */
+  openBewlyPage: (page: AppPage) => void
+  /** 清除顶栏触发的临时页面视图覆盖，恢复遵循 Dock 项设置 */
+  clearPageViewOverride: () => void
   // 添加Home页面的子页面状态
   homeActivatedPage: Ref<HomeSubPage>
   homeActivatedPageTouched: Ref<boolean>

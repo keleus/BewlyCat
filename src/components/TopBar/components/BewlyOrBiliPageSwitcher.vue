@@ -10,7 +10,6 @@ import {
 import { AppPage } from '~/enums/appEnums'
 import { settings } from '~/logic'
 import { useMainStore } from '~/stores/mainStore'
-import { useSettingsStore } from '~/stores/settingsStore'
 import { getNativeBiliAppPage } from '~/utils/bilibiliNativePages'
 import { isHomePage, isInIframe } from '~/utils/main'
 import { buildNativeSearchUrl } from '~/utils/searchNavigation'
@@ -21,10 +20,9 @@ const props = defineProps<{
   forceWhiteIcon: boolean
 }>()
 
-const { activatedPage } = useBewlyApp()
+const { activatedPage, isCurrentPageUsingOriginalBiliPage, clearPageViewOverride } = useBewlyApp()
 const { isLayoutEditing } = useLayoutEditMode()
 const { getDockItemByPage } = useMainStore()
-const { getDockItemConfigByPage } = useSettingsStore()
 
 const originalBiliAppPage = getNativeBiliAppPage(window.location.href)
 
@@ -72,7 +70,7 @@ const showSwitcherInLayoutEditor = computed(() => showBewlyOrBiliPageSwitcher.va
 
 const isOriginalBiliPageActive = computed(() => {
   if (originalBiliAppPage !== undefined && !isHomePage()) return true
-  return getDockItemConfigByPage(activatedPage.value)?.useOriginalBiliPage ?? false
+  return isCurrentPageUsingOriginalBiliPage.value
 })
 
 const liquidIndicatorRef = ref<InstanceType<typeof LiquidSegmentIndicator> | null>(null)
@@ -104,6 +102,7 @@ function switchPage(nextUseOriginalBiliPage: boolean) {
   if (dockItem) {
     dockItem.useOriginalBiliPage = nextUseOriginalBiliPage
   }
+  clearPageViewOverride()
 
   // SearchResults is a virtual BewlyCat page and has no iframe-backed dock
   // item. Navigate directly to the native search page while forwarding only

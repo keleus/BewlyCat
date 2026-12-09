@@ -547,7 +547,7 @@ settings:
   show_home_button_in_touch_mode: 顯示 Home 掣
   show_home_button_in_touch_mode_desc: 喺頂欄 Logo 隔籬顯示直接跳去首頁嘅掣。
   open_top_bar_items_in_bewly: 撳頂欄圖示打開 Bewly 頁面
-  open_top_bar_items_in_bewly_desc: 未開啟觸控螢幕優化嗰陣，撳 Logo、動態、收藏、歷史或者稍後再睇圖示，會跟「頂欄連結開啟行為」打開 Dock 入面對應嘅頁面。
+  open_top_bar_items_in_bewly_desc: 未開啟觸控螢幕優化嗰陣，撳動態、收藏、歷史或者稍後再睇圖示，同埋彈窗入面嘅「睇晒佢哋」，會跟「頂欄連結開啟行為」直接打開對應嘅 Bewly 頁面，唔受 Dock 欄「用返原本嘅 Bilibili 網頁」設定影響；閂咗就會打開原版頁面。
   show_bewly_or_bili_page_switcher_desc: 喺首頁 Logo 隔籬顯示切換掣，用嚟喺 BewlyCat 頁面同 Bilibili 原版頁面之間切換。
   show_bewly_or_bili_page_switcher_on_more_pages_desc: 喺動態、搜尋、番劇、收藏、歷史同稍後再睇等 Bilibili 原版頁面顯示切換掣；切換到 BewlyCat 時會開啟對應嘅插件頁面。
   show_lv6_last_login_location_in_top_bar_user_pop: 顯示 LV6 等級最後登入資訊

@@ -39,8 +39,20 @@ function isTopBarPopupKey(
   return key in popupVisible
 }
 
-function getConfiguredPageUrl(page: AppPage): string {
-  return `https://www.bilibili.com/?page=${page}`
+function getBewlyPageUrl(page: AppPage): string {
+  return `https://www.bilibili.com/?page=${page}&view=bewly`
+}
+
+export function getTopBarItemHref(key: string, originalHref: string): string {
+  if (
+    settings.value.touchScreenOptimization ||
+    !settings.value.openTopBarItemsInBewly ||
+    settings.value.useOriginalBilibiliHomepage
+  )
+    return originalHref
+
+  const page = bewlyPageByTopBarItem[key]
+  return page ? getBewlyPageUrl(page) : originalHref
 }
 
 export function getTopBarPopViewAllHref(key: string, originalHref: string): string {
@@ -48,7 +60,7 @@ export function getTopBarPopViewAllHref(key: string, originalHref: string): stri
     return originalHref
 
   const page = bewlyPageByTopBarItem[key]
-  return page ? getConfiguredPageUrl(page) : originalHref
+  return page ? getBewlyPageUrl(page) : originalHref
 }
 
 export function useTopBarInteraction() {
@@ -64,7 +76,7 @@ export function useTopBarInteraction() {
   const handledClickEvents = new WeakSet<MouseEvent>()
 
   // 获取 App Provider
-  const { activatedPage, reachTop } = useBewlyApp()
+  const { activatedPage, reachTop, openBewlyPage } = useBewlyApp()
   const { isDark } = useDark()
 
   // 监听 URL 变化，使其响应式
@@ -242,8 +254,8 @@ export function useTopBarInteraction() {
   }
 
   // 处理顶栏项点击
-  function openConfiguredPageFromTopBar(page: AppPage) {
-    const pageUrl = getConfiguredPageUrl(page)
+  function openBewlyPageFromTopBar(page: AppPage) {
+    const pageUrl = getBewlyPageUrl(page)
     const openMode = settings.value.topBarLinkOpenMode
 
     if (openMode === 'background') {
@@ -261,24 +273,12 @@ export function useTopBarInteraction() {
     }
 
     if (isHomePage()) {
-      // activatedPage 会读取同一项 Dock 配置，决定显示 Bewly 页面还是原版 Bilibili 页面。
-      activatedPage.value = page
+      // 顶栏强制以 Bewly 视图打开目标页，独立于对应 Dock 项的原版页面配置。
+      openBewlyPage(page)
       return
     }
 
     location.href = pageUrl
-  }
-
-  function getTopBarItemHref(key: string, originalHref: string): string {
-    if (
-      settings.value.touchScreenOptimization ||
-      !settings.value.openTopBarItemsInBewly ||
-      settings.value.useOriginalBilibiliHomepage
-    )
-      return originalHref
-
-    const page = bewlyPageByTopBarItem[key]
-    return page ? getConfiguredPageUrl(page) : originalHref
   }
 
   function handleClickTopBarItem(event: MouseEvent, key: string) {
@@ -316,7 +316,7 @@ export function useTopBarInteraction() {
     // 已打开弹窗），避免新标签聚焦、原标签失焦后定时器在后台触发把弹窗重新打开。
     topBarItemElements[key]?.reset?.()
     closeAllPopups()
-    openConfiguredPageFromTopBar(page)
+    openBewlyPageFromTopBar(page)
   }
 
   function handleClickTopBarPopViewAll(event: MouseEvent, key: string) {
@@ -341,7 +341,7 @@ export function useTopBarInteraction() {
     event.stopPropagation()
     if (isTopBarPopupKey(key, topBarStore.popupVisible)) topBarItemElements[key]?.reset?.()
     closeAllPopups()
-    openConfiguredPageFromTopBar(page)
+    openBewlyPageFromTopBar(page)
   }
 
   function handleClickTopBarLogo(event: MouseEvent) {
