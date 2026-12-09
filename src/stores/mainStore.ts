@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 
 import { HomeSubPage } from '~/contentScripts/views/Home/types'
 import { AppPage } from '~/enums/appEnums'
+import { buildNativeFavlistUrl } from '~/utils/favoriteFolderUrl'
 import { getUserID } from '~/utils/main'
 
 export interface DockItem {
@@ -60,7 +61,7 @@ export const useMainStore = defineStore('main', () => {
         page: AppPage.Favorites,
         openInNewTab: false,
         useOriginalBiliPage: false,
-        url: `https://space.bilibili.com/${getUserID()}/favlist`,
+        url: buildNativeFavlistUrl(getUserID()),
         hasBewlyPage: true,
       },
       {

@@ -8,6 +8,7 @@ import type {
 import type { VideoInfo } from '~/models/video/videoInfo'
 import api from '~/utils/api'
 import { getBilibiliOriginalTitle } from '~/utils/bilibiliLocale'
+import { rememberDefaultFavoriteFolderId } from '~/utils/favoriteFolderUrl'
 import { getCSRF, getUserID } from '~/utils/main'
 
 export interface FavoriteOrganizerVideo {
@@ -263,7 +264,9 @@ export async function loadOwnFavoriteFolders(
     ...(rid ? { type: VIDEO_RESOURCE_TYPE, rid } : {}),
   })
   assertSuccess(result)
-  return result.data?.list ?? []
+  const list = result.data?.list ?? []
+  rememberDefaultFavoriteFolderId(accountId, list)
+  return list
 }
 
 /**

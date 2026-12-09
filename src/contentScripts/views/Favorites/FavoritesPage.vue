@@ -25,6 +25,7 @@ import { useTopBarStore } from '~/stores/topBarStore'
 import api from '~/utils/api'
 import { localizeBilibiliUrl } from '~/utils/bilibiliLocale'
 import { isValidUnixTimestamp } from '~/utils/dataFormatter'
+import { rememberDefaultFavoriteFolderId } from '~/utils/favoriteFolderUrl'
 import {
   FAVORITE_SEASON_PAGE_SIZE,
   fetchFavoriteSeasonPage,
@@ -261,10 +262,14 @@ function initPageAction() {
 }
 
 async function getFavoriteCategories() {
+  const uid = getUserID()
   const res: FavoritesCategoryResult = await api.favorite.getFavoriteCategories({
-    up_mid: getUserID(),
+    up_mid: uid,
   })
-  if (res.code === 0) favoriteCategories.push(...res.data.list)
+  if (res.code === 0) {
+    favoriteCategories.push(...res.data.list)
+    rememberDefaultFavoriteFolderId(uid, res.data.list)
+  }
 }
 
 async function getCollectedFavoriteSeasons() {

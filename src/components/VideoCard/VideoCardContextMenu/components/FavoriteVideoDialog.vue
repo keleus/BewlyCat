@@ -11,6 +11,7 @@ import type {
 } from '~/models/video/favoriteCategory'
 import { useTopBarStore } from '~/stores/topBarStore'
 import api from '~/utils/api'
+import { rememberDefaultFavoriteFolderId } from '~/utils/favoriteFolderUrl'
 import { getCSRF, getUserID } from '~/utils/main'
 
 const props = defineProps<{ video: Video }>()
@@ -70,6 +71,7 @@ async function loadFolders() {
       throw new Error(result.message || t('common.load_failed'))
 
     folders.value = result.data.list ?? []
+    rememberDefaultFavoriteFolderId(accountId, folders.value)
     selectedIds.value = folders.value
       .filter((folder) => folder.fav_state === 1)
       .map((folder) => folder.id)

@@ -17,6 +17,7 @@ import {
   formatUnixDateTime,
   isValidUnixTimestamp,
 } from '~/utils/dataFormatter'
+import { rememberDefaultFavoriteFolderId } from '~/utils/favoriteFolderUrl'
 import { getUserID, removeHttpFromUrl, scrollToTop } from '~/utils/main'
 
 import type { FavoriteCategory, FavoriteResource } from '../../types'
@@ -182,9 +183,10 @@ async function refreshFavoriteData() {
 }
 
 async function getFavoriteCategories(requestVersion?: number) {
+  const uid = getUserID()
   await api.favorite
     .getFavoriteCategories({
-      up_mid: getUserID(),
+      up_mid: uid,
     })
     .then((res) => {
       if (requestVersion !== undefined && requestVersion !== favoriteDataRequestVersion) return
@@ -192,6 +194,7 @@ async function getFavoriteCategories(requestVersion?: number) {
       if (res.code === 0) {
         favoriteCategories.length = 0
         favoriteCategories.push(...res.data.list)
+        rememberDefaultFavoriteFolderId(uid, res.data.list)
       }
     })
 }
