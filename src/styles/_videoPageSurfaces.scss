@@ -446,6 +446,15 @@
     backdrop-filter: var(--bew-video-panel-filter);
   }
 
+  // 播放器下方弹幕发送栏：一体沉浸模式下保持透明穿透，分组卡片模式下与右侧面板共用毛玻璃底衬；
+  // Bewly 宽屏下发送栏已并入侧栏底部的 danmaku-dock，避免叠加第二层毛玻璃。
+  :is(.bpx-player-sending-bar, .bilibili-player-video-sendbar):not(#bewly-widescreen-root *) {
+    background: var(--bew-video-panel-bg) !important;
+    box-shadow: var(--bew-video-panel-shadow) !important;
+    -webkit-backdrop-filter: var(--bew-video-panel-filter);
+    backdrop-filter: var(--bew-video-panel-filter);
+  }
+
   // 选集与播放列表条目覆盖原站/第三方适配的实色 hover 底色，改为半透明反馈。
   // 多 P 条目的 .multip-list-item-inner 会把整组分 P（.multip-list）包在内部，只给单个分 P 加底色，
   // 避免悬停分 P 时整组容器与分 P 叠加两层半透明底色。
@@ -574,6 +583,13 @@
   :is(.main-container, #bewly-widescreen-root) .ep-list-wrapper {
     background: var(--bew-video-panel-bg) !important;
     border-radius: var(--bew-video-panel-radius) !important;
+    box-shadow: var(--bew-video-panel-shadow) !important;
+    -webkit-backdrop-filter: var(--bew-video-panel-filter);
+    backdrop-filter: var(--bew-video-panel-filter);
+  }
+
+  [class*='NanoPlayer_nonoPlayerSendingBar']:not(#bewly-widescreen-root *) {
+    background: var(--bew-video-panel-bg) !important;
     box-shadow: var(--bew-video-panel-shadow) !important;
     -webkit-backdrop-filter: var(--bew-video-panel-filter);
     backdrop-filter: var(--bew-video-panel-filter);

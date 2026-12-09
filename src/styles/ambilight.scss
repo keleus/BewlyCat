@@ -185,9 +185,12 @@ html[data-bewly-ambilight] {
       }
     }
 
-    // 分组卡片模式下，弹幕列表、选集/播放列表与次级操作按钮自带随页面明暗的毛玻璃底衬，还原页面主题极性字色
+    // 分组卡片模式下，弹幕发送栏、弹幕列表、选集/播放列表与次级操作按钮自带随页面明暗的毛玻璃底衬，还原页面主题极性字色
     &[data-bewly-video-surface='card']
       :is(
+        :is(.bpx-player-sending-area, .bpx-player-sending-bar, .bilibili-player-video-sendbar):not(
+          #bewly-widescreen-root *
+        ),
         #danmukuBox,
         .danmaku-box:not(#danmukuBox *),
         .video-pod,
@@ -318,6 +321,7 @@ html[data-bewly-ambilight] {
 
       &[data-bewly-video-surface='card']
         :is(
+          [class*='NanoPlayer_nonoPlayerSendingBar']:not(#bewly-widescreen-root *),
           [class*='DanmukuBox_wrap'],
           [class*='eplist_ep_list_wrapper'],
           [class*='PaginatedEpList_root'],

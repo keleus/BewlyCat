@@ -100,8 +100,10 @@ html.rounded-video-player {
     }
   }
 
-  // 整页毛玻璃或环境光下发送栏透明穿透，视频画面本身改为完整四角圆角
-  &:is(.bewly-video-glass, [data-bewly-ambilight]) body:not(.bewly-widescreen-active) {
+  // 整页毛玻璃或环境光下的一体沉浸模式发送栏透明穿透，视频画面本身改为完整四角圆角；
+  // 分组卡片模式下发送栏带毛玻璃底衬，保持画面上圆角 + 发送栏下圆角无缝衔接。
+  &:is(.bewly-video-glass, [data-bewly-ambilight]):not([data-bewly-video-surface='card'])
+    body:not(.bewly-widescreen-active) {
     #{$normal-screen-player} .bpx-player-video-area {
       border-radius: var(--bew-media-radius);
 
