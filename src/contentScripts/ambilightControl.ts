@@ -560,10 +560,11 @@ function isSupportedPage(): boolean {
 }
 
 // iframe 抽屉会把宿主页地址栏临时替换为视频 URL，宿主页本身不是播放页，
-// 也不能让宿主页的明暗经抽屉的主题同步传入 iframe
+// 也不能让宿主页的明暗经抽屉的主题同步传入 iframe；光晕强度为 0% 时不产生环境光，视为未激活
 function isFeatureActive(): boolean {
   return (
     settings.value.ambilightEnabled &&
+    settings.value.ambilightStrength > 0 &&
     isSupportedPage() &&
     !document.documentElement.classList.contains(BEWLY_IFRAME_DRAWER_HOST_CLASS)
   )
@@ -1036,9 +1037,9 @@ export function initAmbilightControl() {
 
   void settingsReady.then(() => {
     watch(
-      () => settings.value.ambilightEnabled,
-      (enabled) => {
-        if (enabled) {
+      () => settings.value.ambilightEnabled && settings.value.ambilightStrength > 0,
+      (active) => {
+        if (active) {
           if (isFeatureActive()) syncHostFeatureStyle('ambilight', true)
           attachDiscoveryListeners()
         } else {
@@ -1067,7 +1068,7 @@ export function initAmbilightControl() {
         settings.value.ambilightDiffusionFeather,
       ],
       () => {
-        if (settings.value.ambilightEnabled) sync()
+        if (settings.value.ambilightEnabled && settings.value.ambilightStrength > 0) sync()
       },
       { immediate: true },
     )

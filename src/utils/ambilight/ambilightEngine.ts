@@ -147,12 +147,16 @@ export class AmbilightEngine {
     return Boolean(this.video?.isConnected && this.video.closest(MINI_PLAYER_SELECTOR))
   }
 
+  private isEffectivelyEnabled(): boolean {
+    return this.options.enabled && this.options.strength > 0
+  }
+
   private isAllowed(): boolean {
     return (
       !this.isHidden &&
       !this.isSleeping &&
       this.mode !== 'mini' &&
-      this.options.enabled &&
+      this.isEffectivelyEnabled() &&
       Boolean(this.video?.isConnected) &&
       Boolean(this.hostElem)
     )
@@ -164,6 +168,13 @@ export class AmbilightEngine {
       this.layoutRafId = null
     }
     this.layoutDirty = false
+  }
+
+  private sleepForInactiveState() {
+    this.diffusionNeedsReset = true
+    if (this.stageElem || this.observedStageElem) this.unmountHostFromStage(true, true)
+    this.cancelLayoutRefresh()
+    this.setSleeping(true, true, true)
   }
 
   private sleepForMiniPlayer() {
@@ -204,6 +215,10 @@ export class AmbilightEngine {
   }
 
   public invalidate(force = false) {
+    if (!this.isEffectivelyEnabled()) {
+      this.sleepForInactiveState()
+      return
+    }
     this.layoutDirty = true
     if (force) this.needsForceDraw = true
 
@@ -224,7 +239,14 @@ export class AmbilightEngine {
 
   // 滚动由浏览器原生完成；这里只做视口可见性、sticky/fixed 兜底和文字采样。
   public handleScroll() {
-    if (!this.video || !this.canvas || !this.hostElem || this.isHidden) return
+    if (
+      !this.video ||
+      !this.canvas ||
+      !this.hostElem ||
+      this.isHidden ||
+      !this.isEffectivelyEnabled()
+    )
+      return
     if (this.isMiniPlayer()) {
       this.sleepForMiniPlayer()
       return
@@ -234,7 +256,14 @@ export class AmbilightEngine {
 
     this.scrollRafId = requestAnimationFrame(() => {
       this.scrollRafId = null
-      if (!this.video || !this.canvas || !this.hostElem || this.isHidden) return
+      if (
+        !this.video ||
+        !this.canvas ||
+        !this.hostElem ||
+        this.isHidden ||
+        !this.isEffectivelyEnabled()
+      )
+        return
 
       if (this.isMiniPlayer()) {
         this.sleepForMiniPlayer()
@@ -321,6 +350,7 @@ export class AmbilightEngine {
   }
 
   public setSleeping(sleeping: boolean, clearBackdrop = false, immediate = false) {
+    if (!sleeping && !this.isEffectivelyEnabled()) return
     if (sleeping && clearBackdrop && this.mode !== 'fullscreen') {
       this.cancelBackdropSample()
       this.lastBackdropSampleTime = 0
@@ -362,6 +392,10 @@ export class AmbilightEngine {
       this.applyCanvasStyles(
         this.usesDiffusion() ? 0 : this.layout?.visualBlur || this.options.blur,
       )
+    }
+    if (!this.isEffectivelyEnabled()) {
+      this.sleepForInactiveState()
+      return
     }
     this.invalidate(true)
   }
@@ -466,7 +500,9 @@ export class AmbilightEngine {
 
     const host = document.createElement('div')
     // 不透明画布在首帧绘制前是黑色，首帧画好后再淡入，避免页面加载时闪出黑块
-    host.className = 'bewly-ambilight-host is-pending'
+    host.className = this.isSleeping
+      ? 'bewly-ambilight-host is-pending is-sleeping'
+      : 'bewly-ambilight-host is-pending'
     host.setAttribute('aria-hidden', 'true')
     // 文档层：尺寸覆盖整篇文档并裁剪，画布用文档坐标绝对定位；浏览器滚动时原生移动。
     host.style.cssText =
@@ -538,7 +574,14 @@ export class AmbilightEngine {
   }
 
   private handleAnchorChange = () => {
-    if (!this.video || !this.canvas || !this.hostElem || this.isHidden) return
+    if (
+      !this.video ||
+      !this.canvas ||
+      !this.hostElem ||
+      this.isHidden ||
+      !this.isEffectivelyEnabled()
+    )
+      return
     if (this.mode === 'fullscreen') return
     if (this.isMiniPlayer()) {
       this.sleepForMiniPlayer()
@@ -600,7 +643,14 @@ export class AmbilightEngine {
       this.videoIntersectionObserver = new IntersectionObserver(
         (entries) => {
           const entry = entries[entries.length - 1]
-          if (!entry || !this.video || !this.hostElem || this.isHidden) return
+          if (
+            !entry ||
+            !this.video ||
+            !this.hostElem ||
+            this.isHidden ||
+            !this.isEffectivelyEnabled()
+          )
+            return
           if (this.isMiniPlayer()) {
             this.sleepForMiniPlayer()
             return
@@ -1045,6 +1095,11 @@ export class AmbilightEngine {
     this.layoutDirty = false
 
     if (!this.video || !this.canvas || !this.hostElem || this.isHidden) return
+
+    if (!this.isEffectivelyEnabled()) {
+      this.sleepForInactiveState()
+      return
+    }
 
     if (this.isMiniPlayer()) {
       this.sleepForMiniPlayer()
@@ -2042,7 +2097,7 @@ export class AmbilightEngine {
   }
 
   public startLoop() {
-    if (this.rafId !== null) return
+    if (this.rafId !== null || !this.isAllowed()) return
 
     const tick = (now: number) => {
       this.rafId = null

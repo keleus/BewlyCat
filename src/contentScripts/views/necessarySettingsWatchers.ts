@@ -342,6 +342,7 @@ export function setupNecessarySettingsWatchers() {
       () => settings.value.videoPageSurfaceStyle,
       () => settings.value.ambilightEnabled,
       () => settings.value.ambilightScope,
+      () => settings.value.ambilightStrength > 0,
       () => settings.value.roundedVideoPlayer,
     ],
     () => {

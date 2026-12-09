@@ -37,6 +37,7 @@ export function isVideoPageImmersiveSurfaceSupported(url: string = location.href
     isVideoPageGlassStyleEnabled(url) ||
     (settings.value.ambilightEnabled &&
       settings.value.ambilightScope !== 'letterbox' &&
+      settings.value.ambilightStrength > 0 &&
       isVideoOrBangumiPage(url))
   )
 }
