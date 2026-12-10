@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watchEffect } from 'vue'
+import { computed, nextTick, ref, watch, watchEffect } from 'vue'
 
 import { useBewlyApp } from '~/composables/useAppProvider'
+import type { DropdownPosition } from '~/utils/floatingMenu'
+import { computeDropdownPosition } from '~/utils/floatingMenu'
 
 interface Episode {
   id: string
@@ -18,9 +20,20 @@ const props = defineProps<{
 
 const { mainAppRef } = useBewlyApp()
 
+const DROPDOWN_MARGIN = 8
+const DROPDOWN_MAX_HEIGHT = 400
+
 const isOpen = ref(false)
-const dropdownPosition = ref({ top: 0, left: 0, width: 0 })
+const dropdownPosition = ref<DropdownPosition>({
+  top: 0,
+  left: 0,
+  width: 0,
+  openUp: false,
+  maxHeight: DROPDOWN_MAX_HEIGHT,
+})
 const containerRef = ref<HTMLElement | null>(null)
+const buttonRef = ref<HTMLButtonElement | null>(null)
+const dropdownRef = ref<HTMLElement | null>(null)
 
 const normalizedEpisodes = computed(() => {
   return Array.isArray(props.episodes) ? props.episodes : []
@@ -35,34 +48,65 @@ const defaultLabel = computed(() => {
   return '选集'
 })
 
-/** 计算下拉菜单绝对位置 */
-function calculatePosition() {
+/** 计算下拉菜单绝对位置，下方空间不足时自动向上翻转并限制最大高度 */
+function calculatePosition(desiredHeight = DROPDOWN_MAX_HEIGHT) {
   if (!containerRef.value) return
 
-  const rect = containerRef.value.getBoundingClientRect()
-  dropdownPosition.value = {
-    top: rect.bottom,
-    left: rect.left,
-    width: rect.width,
-  }
+  dropdownPosition.value = computeDropdownPosition(containerRef.value.getBoundingClientRect(), {
+    desiredHeight,
+    maxHeight: DROPDOWN_MAX_HEIGHT,
+    margin: DROPDOWN_MARGIN,
+  })
+}
+
+function handleWindowResize() {
+  if (!isOpen.value) return
+  calculatePosition(dropdownRef.value?.scrollHeight ?? DROPDOWN_MAX_HEIGHT)
+}
+
+function handleWindowKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape') return
+  event.preventDefault()
+  event.stopPropagation()
+  closeDropdown()
+  buttonRef.value?.focus()
 }
 
 function toggleDropdown() {
-  isOpen.value = !isOpen.value
+  if (isOpen.value) {
+    closeDropdown()
+    return
+  }
+
+  // 先写好坐标再挂载，避免 enter 动画从 (0, 0) 飞入
+  calculatePosition(DROPDOWN_MAX_HEIGHT)
+  isOpen.value = true
 }
 
 function closeDropdown() {
   isOpen.value = false
 }
 
+watch(
+  isOpen,
+  async (visible) => {
+    if (!visible) return
+
+    await nextTick()
+    if (dropdownRef.value) calculatePosition(dropdownRef.value.scrollHeight)
+  },
+  { flush: 'post' },
+)
+
 watchEffect((onCleanup) => {
   if (!isOpen.value) return
-  calculatePosition()
-  window.addEventListener('resize', calculatePosition)
+  window.addEventListener('resize', handleWindowResize)
   window.addEventListener('click', closeDropdown)
+  window.addEventListener('keydown', handleWindowKeydown, { capture: true })
   onCleanup(() => {
-    window.removeEventListener('resize', calculatePosition)
+    window.removeEventListener('resize', handleWindowResize)
     window.removeEventListener('click', closeDropdown)
+    window.removeEventListener('keydown', handleWindowKeydown, { capture: true })
   })
 })
 </script>
@@ -70,6 +114,7 @@ watchEffect((onCleanup) => {
 <template>
   <div v-if="hasEpisodes" ref="containerRef" class="media-episode-select" pos="relative">
     <button
+      ref="buttonRef"
       type="button"
       :aria-expanded="isOpen"
       class="select-button"
@@ -101,22 +146,26 @@ watchEffect((onCleanup) => {
     </button>
 
     <Teleport :to="mainAppRef">
-      <Transition name="dropdown">
+      <Transition :name="dropdownPosition.openUp ? 'dropdown-up' : 'dropdown'">
         <div
           v-if="isOpen"
-          class="bew-popover-surface"
+          ref="dropdownRef"
+          class="bew-popover-surface episode-dropdown"
           :style="{
             top: `${dropdownPosition.top}px`,
             left: `${dropdownPosition.left}px`,
             width: `${dropdownPosition.width}px`,
+            maxHeight: `${dropdownPosition.maxHeight}px`,
+            transform: dropdownPosition.openUp
+              ? `translateY(calc(-100% - ${DROPDOWN_MARGIN}px))`
+              : undefined,
+            marginTop: dropdownPosition.openUp ? undefined : `${DROPDOWN_MARGIN}px`,
           }"
           pos="fixed"
           p="2"
-          m="t-2"
           z="10004"
           flex="~ col gap-1"
           w="full"
-          max-h-400px
           overflow-y-overlay
           will-change-transform
           @click.stop
@@ -143,7 +192,15 @@ watchEffect((onCleanup) => {
         </div>
       </Transition>
 
-      <div v-if="isOpen" pos="fixed top-0 left-0" w-full h-full z="10003" @wheel="closeDropdown" />
+      <div
+        v-if="isOpen"
+        pos="fixed top-0 left-0"
+        w-full
+        h-full
+        z="10003"
+        @click="closeDropdown"
+        @wheel="closeDropdown"
+      />
     </Teleport>
   </div>
 </template>
@@ -165,6 +222,10 @@ watchEffect((onCleanup) => {
   &:hover {
     background: var(--bew-fill-2);
   }
+}
+
+.episode-dropdown {
+  overscroll-behavior: contain;
 }
 
 .dropdown-item {
@@ -193,5 +254,20 @@ watchEffect((onCleanup) => {
     font-size: var(--bew-font-size-control);
     line-height: var(--bew-line-height-control);
   }
+}
+
+.dropdown-up-enter-active,
+.dropdown-up-leave-active {
+  transition:
+    opacity 300ms ease,
+    translate 300ms ease,
+    filter 300ms ease;
+}
+
+.dropdown-up-enter-from,
+.dropdown-up-leave-to {
+  opacity: 0;
+  translate: 0 12px;
+  filter: blur(4px);
 }
 </style>
