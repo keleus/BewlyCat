@@ -181,11 +181,11 @@ onUnmounted(() => {
               role="menuitem"
               tabindex="-1"
               class="context-menu-item"
-              :class="item.color"
+              :class="item.color || 'text-inherit'"
               @focus="setActiveMenuItem"
               @click="item.select()"
             >
-              <i class="item-icon" :class="[item.icon, item.color]" />
+              <i class="item-icon" :class="[item.icon, item.color || 'text-$bew-text-2']" />
               {{ item.name }}
             </button>
           </li>
@@ -230,7 +230,6 @@ onUnmounted(() => {
   min-height: 32px;
   padding: var(--bew-space-2) var(--bew-space-3) var(--bew-space-2) var(--bew-space-2);
   border: 0;
-  color: inherit;
   background: transparent;
   text-align: left;
   font-size: var(--bew-font-size-control);
@@ -239,8 +238,7 @@ onUnmounted(() => {
 }
 
 .item-icon {
-  --uno: 'inline-block color-$bew-text-color-2';
-
+  display: inline-block;
   margin-right: var(--bew-space-3);
 }
 
@@ -303,7 +301,7 @@ onUnmounted(() => {
   height: var(--bew-space-4);
   padding: 0;
   border: none;
-  color: var(--bew-text-color-2);
+  color: var(--bew-text-2);
   background: transparent;
   transform: translateX(-50%);
   cursor: pointer;
@@ -314,7 +312,7 @@ onUnmounted(() => {
   }
 
   &:hover {
-    color: var(--bew-text-color-1);
+    color: var(--bew-text-1);
   }
 
   &:focus-visible {

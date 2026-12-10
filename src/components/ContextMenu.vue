@@ -295,7 +295,8 @@ onBeforeUnmount(() => {
 }
 
 .item-icon {
-  --uno: 'inline-block color-$bew-text-color-2';
+  display: inline-block;
+  color: var(--bew-text-2);
 
   width: var(--bew-control-icon-size);
   height: var(--bew-control-icon-size);

@@ -129,6 +129,7 @@ function goToNextPage() {
 <style scoped lang="scss">
 .pagination {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
@@ -145,7 +146,7 @@ function goToNextPage() {
   justify-content: center;
   border: 1px solid var(--bew-border-color);
   border-radius: var(--bew-interactive-radius);
-  background-color: var(--bew-elevated-1);
+  background-color: var(--bew-elevated);
   color: var(--bew-text-1);
   font-size: var(--bew-font-size-body);
   font-weight: var(--bew-font-weight-medium);
@@ -159,7 +160,7 @@ function goToNextPage() {
     transform 0.3s ease;
 
   &:hover:not(:disabled):not(.active) {
-    background-color: var(--bew-elevated-2);
+    background-color: var(--bew-elevated-hover);
     border-color: var(--bew-theme-color);
   }
 
