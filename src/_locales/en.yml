@@ -1137,8 +1137,6 @@ settings:
   rounded_video_player_desc: Add rounded corners to the video player on video and anime pages, while keeping fullscreen, web fullscreen and mini player corners square.
   prevent_mobile_redirect: Prevent mobile redirect
   prevent_mobile_redirect_desc: When enabled, prevents www.bilibili.com from redirecting to the mobile site.
-  enable_firefox_scrollbar_repaint: Repaint Firefox scrollbar
-  enable_firefox_scrollbar_repaint_desc: Firefox only allows changing the native scrollbar's width and color. When enabled, plugin pages use a repainted scrollbar that matches the Chromium version.
   follow_bilibili_evolved_color: Follow the Bilibili Evolved theme color
   follow_bilibili_evolved_color_desc: >-
     After changing the theme color in Bilibili Evolved, you will need to

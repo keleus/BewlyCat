@@ -1231,8 +1231,6 @@ settings:
   rounded_video_player_desc: 为视频与番剧页播放器添加圆角，全屏、网页全屏与小窗下保持直角。
   prevent_mobile_redirect: 防止跳转移动端
   prevent_mobile_redirect_desc: 开启后，避免访问 www.bilibili.com 时被跳转到移动版页面。
-  enable_firefox_scrollbar_repaint: Firefox 滚动条重绘
-  enable_firefox_scrollbar_repaint_desc: Firefox 原生滚动条只能调整粗细和颜色。开启后，插件页面改用与 Chromium 版一致的重绘滚动条。
   follow_bilibili_evolved_color: 使用 Bilibili Evolved 主题色
   follow_bilibili_evolved_color_desc: 每次选完 Bilibili Evolved 主题色时，记得重新选中这一选项以更新配置。
   links: 链接

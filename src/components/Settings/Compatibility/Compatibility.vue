@@ -1,7 +1,6 @@
 <script lang="ts" setup>
 import Radio from '~/components/Radio.vue'
 import { settings } from '~/logic'
-import { isFirefoxBuild } from '~/utils/buildTarget'
 
 import SettingsItem from '../components/SettingsItem.vue'
 import SettingsItemGroup from '../components/SettingsItemGroup.vue'
@@ -29,14 +28,6 @@ import SettingsItemGroup from '../components/SettingsItemGroup.vue'
           <span>{{ $t('settings.depersonalize_search_results_desc') }}</span>
         </template>
         <Radio v-model="settings.depersonalizeSearchResults" />
-      </SettingsItem>
-      <SettingsItem
-        v-if="isFirefoxBuild"
-        :title="$t('settings.enable_firefox_scrollbar_repaint')"
-        :desc="$t('settings.enable_firefox_scrollbar_repaint_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.enableFirefoxScrollbarRepaint" />
       </SettingsItem>
     </SettingsItemGroup>
 

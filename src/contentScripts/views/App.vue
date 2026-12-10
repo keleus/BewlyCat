@@ -11,7 +11,6 @@ import { effectScope, onScopeDispose, provide, ref, shallowRef, watch } from 'vu
 import { useI18n } from 'vue-i18n'
 
 import ConfirmDialogOverlay from '~/components/ConfirmDialogOverlay.vue'
-import FirefoxScrollbar from '~/components/FirefoxScrollbar.vue'
 import Icon from '~/components/Icon.vue'
 import TopBarModeSwitcher from '~/components/TopBar/components/TopBarModeSwitcher.vue'
 import { useAccountSync } from '~/composables/useAccountSync'
@@ -56,7 +55,6 @@ import {
   setOriginalBilibiliTopBarScrolled,
   shouldShowOriginalBilibiliTopBar,
 } from '~/utils/bilibiliTopBar'
-import { isFirefoxBuild } from '~/utils/buildTarget'
 import { subscribeDocumentScroll } from '~/utils/documentScroll'
 import { findLeafActiveElement } from '~/utils/element'
 import {
@@ -1163,10 +1161,6 @@ function getDocumentScrollElement(): HTMLElement | null {
   return (document.scrollingElement || document.documentElement) as HTMLElement | null
 }
 const scrollViewportRef = shallowRef<HTMLElement | null>(null)
-// Firefox 原生滚动条无法自定义外观，仅 Firefox 包提供可选的重绘滚动条
-const useFirefoxScrollbar = computed(
-  () => isFirefoxBuild && settings.value.enableFirefoxScrollbarRepaint,
-)
 // 仅在 iframe 原版页面时由内部页面报告滚动条占位；原生文档滚动下 fixed 元素天然止于滚动条左侧。
 const iframeScrollbarGutter = ref<number | null>(null)
 
@@ -1568,14 +1562,6 @@ watch(
   { immediate: true },
 )
 
-watch(
-  () => Boolean(useFirefoxScrollbar.value && showBewlyPage.value),
-  (repainted) => {
-    document.documentElement.classList.toggle('bewly-repainted-scrollbar', repainted)
-  },
-  { immediate: true },
-)
-
 function focusScrollViewport(options: { force?: boolean } = {}) {
   nextTick(() => {
     const viewport = scrollViewportRef.value
@@ -1887,7 +1873,7 @@ onUnmounted(() => {
   stopLoadMoreIntersectionObserver = null
   stopDocumentScrollSubscription?.()
   stopDocumentScrollSubscription = null
-  document.documentElement.classList.remove('bewly-scroll-locked', 'bewly-repainted-scrollbar')
+  document.documentElement.classList.remove('bewly-scroll-locked')
 
   if (scrollStateTimer) {
     clearTimeout(scrollStateTimer)
@@ -2447,7 +2433,6 @@ if (settings.value.cleanUrlArgument) {
           </div>
         </template>
       </Transition>
-      <FirefoxScrollbar v-if="useFirefoxScrollbar && showBewlyPage" :target="scrollViewportRef" />
 
       <Transition v-if="!showBewlyPage && iframePageURL && !isInIframe()" name="fade">
         <div class="bewly-iframe-page-host">

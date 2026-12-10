@@ -1,5 +1,3 @@
-import { isFirefoxBuild } from '~/utils/buildTarget'
-
 import { MenuType } from './types'
 
 export interface SettingsSearchStorageValue {
@@ -1051,7 +1049,6 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     'settings.enable_native_home_feed_history',
     'settings.prevent_mobile_redirect',
     'settings.depersonalize_search_results',
-    ...(isFirefoxBuild ? ['settings.enable_firefox_scrollbar_repaint'] : []),
     'settings.group_ad_blocking',
     'settings.block_ads',
     'settings.block_top_search_page_ads',

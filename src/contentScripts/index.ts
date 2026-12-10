@@ -2051,10 +2051,6 @@ if (isElectronEnv) {
       html.bewly-custom-homepage.bewly-scroll-locked {
         overflow-y: hidden !important;
       }
-      html.bewly-custom-homepage.bewly-repainted-scrollbar {
-        scrollbar-width: none !important;
-        scrollbar-gutter: auto !important;
-      }
       html.bewly-custom-homepage > body {
         width: 100% !important;
         min-width: 0 !important;
