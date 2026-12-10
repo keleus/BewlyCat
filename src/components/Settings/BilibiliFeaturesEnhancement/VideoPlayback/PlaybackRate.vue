@@ -137,5 +137,12 @@ async function applyRate() {
         @enter="saveStep"
       />
     </SettingsItem>
+    <SettingsItem
+      :title="t('settings.enable_stepless_playback_rate')"
+      :desc="t('settings.enable_stepless_playback_rate_desc')"
+      right-width="auto"
+    >
+      <Radio v-model="settings.enableSteplessPlaybackRate" />
+    </SettingsItem>
   </SettingsItemGroup>
 </template>

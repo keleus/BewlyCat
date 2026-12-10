@@ -711,6 +711,8 @@ settings:
   custom_playback_rate_no_video: 没有找到可控制的视频，请先在其他标签页打开视频。
   playback_rate_step: 倍速快捷键调节幅度
   playback_rate_step_desc: 每次增减 0.01–1 倍；默认 0.25。快捷键可在「快捷键」设置中修改。
+  enable_stepless_playback_rate: 播放器倍速菜单无级变速
+  enable_stepless_playback_rate_desc: 在播放器原生倍速菜单底部嵌入 0.25–5x 滑动条与微调按钮，方便直接拖动调整倍速。
   fullscreen_wheel_volume: 滚轮音量调节
   fullscreen_wheel_volume_desc: 在全屏、网页全屏及 Bewly 宽屏（鼠标位于视频区域内，不含首页沉浸模式）下用插件接管滚轮调音，每滚一格按固定幅度调节，替代 B 站原生不规律的调节幅度。
   fullscreen_wheel_volume_step: 滚轮音量调节幅度

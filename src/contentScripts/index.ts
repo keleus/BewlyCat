@@ -162,6 +162,7 @@ import { initImmersiveFeedFrame } from './immersiveFeedFrame'
 import { initKeyboardVolumeStep } from './keyboardVolumeStep'
 import { initLocalLoudnessControl } from './localLoudnessControl'
 import type { PageLoadingGuard } from './pageLoading'
+import { initSteplessPlaybackRateControl } from './steplessPlaybackRateControl'
 import { initTouchPlayerGestures } from './touchPlayerGestures'
 import { initVideoAspectRatioMemory } from './videoAspectRatioMemory'
 import { initVideoPipButtonControl } from './videoPipButtonControl'
@@ -2137,6 +2138,7 @@ if (isElectronEnv) {
       initVideoScreenshotControl()
       initVideoPipButtonControl()
       initFullscreenOnlineCountControl()
+      initSteplessPlaybackRateControl()
       initLocalLoudnessControl()
       let ambilightControlLoaded = false
       const maybeLoadAmbilightControl = () => {

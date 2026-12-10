@@ -1207,6 +1207,8 @@ settings:
   custom_playback_rate_no_video: No controllable video found. Open a video in another tab first.
   playback_rate_step: Playback rate shortcut step
   playback_rate_step_desc: Change the rate by 0.01–1 per key press; the default is 0.25. Configure the keys in Shortcuts.
+  enable_stepless_playback_rate: Stepless speed slider in player menu
+  enable_stepless_playback_rate_desc: Embed a 0.25–5x speed slider and fine-tune controls at the bottom of the native player speed menu.
   fullscreen_wheel_volume: Mouse wheel volume
   fullscreen_wheel_volume_desc: In fullscreen, web fullscreen, and Bewly widescreen (when hovering over the video area; excluding homepage immersive feed), BewlyCat handles the mouse wheel and changes the volume by a fixed step per notch, replacing bilibili's inconsistent native step.
   fullscreen_wheel_volume_step: Wheel volume step

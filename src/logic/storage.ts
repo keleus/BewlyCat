@@ -822,6 +822,7 @@ export interface Settings {
   enableDefaultPlaybackRate: boolean // 启用进入视频时的默认倍速，默认关闭
   defaultPlaybackRate: number // 默认倍速值 (0.25-5)
   playbackRateStep: number // 倍速快捷键每次调节的幅度 (0.01-1)
+  enableSteplessPlaybackRate: boolean // 播放器倍速菜单内嵌无级变速滑块
   customFullscreenWheelVolume: boolean // 全屏时接管滚轮音量调节
   fullscreenWheelVolumeStep: number // 全屏滚轮每格调节的音量 (1-50)
   customKeyboardVolume: boolean // 接管播放器上下方向键的音量调节
@@ -1262,6 +1263,7 @@ export const originalSettings: Settings = {
   enableDefaultPlaybackRate: false, // 启用默认倍速，默认关闭
   defaultPlaybackRate: 1, // 默认倍速值 (0.25-5)
   playbackRateStep: 0.25,
+  enableSteplessPlaybackRate: false,
   customFullscreenWheelVolume: false,
   fullscreenWheelVolumeStep: 5,
   customKeyboardVolume: false,

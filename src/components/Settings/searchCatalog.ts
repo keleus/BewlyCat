@@ -743,6 +743,7 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     'settings.default_playback_rate',
     'settings.custom_playback_rate',
     'settings.playback_rate_step',
+    'settings.enable_stepless_playback_rate',
     'settings.group_volume_control',
     'settings.fullscreen_wheel_volume',
     'settings.fullscreen_wheel_volume_step',
