@@ -3,7 +3,7 @@ import 'uno.css'
 import { createApp } from 'vue'
 
 import components from '~/components'
-import { startIframeThemeListener, useDark } from '~/composables/useDark'
+import { startIframeThemeListener, syncDarkHostAppearance, useDark } from '~/composables/useDark'
 import {
   CONTENT_SCRIPT_COMMIT,
   CONTENT_SCRIPT_PING,
@@ -2214,10 +2214,11 @@ if (isElectronEnv) {
     container.setAttribute('data-version', version)
     if (CONTENT_SCRIPT_COMMIT) container.dataset.commit = CONTENT_SCRIPT_COMMIT
 
-    // 立即设置Shadow DOM容器的基准颜色，确保Vue组件能够访问到正确的CSS变量
+    // 立即设置Shadow DOM容器的基准颜色与深色类，确保先于宿主初始化的 useDark() 单例状态同步到 #bewly
     if (settings.value.darkModeBaseColor) {
       container.style.setProperty('--bew-dark-base-color', settings.value.darkModeBaseColor)
     }
+    syncDarkHostAppearance(container)
 
     const root = document.createElement('div')
     const useViewportLayout =

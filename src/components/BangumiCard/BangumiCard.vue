@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import type { ComponentPublicInstance } from 'vue'
-
 import { useDark } from '~/composables/useDark'
 import { numFormatter } from '~/utils/dataFormatter'
 import { removeHttpFromUrl } from '~/utils/main'
@@ -12,33 +10,6 @@ defineProps<{
   bangumi: Bangumi
   horizontal?: boolean
 }>()
-const cardRootRef = ref<HTMLElement | ComponentPublicInstance | null>(null)
-let cardResizeObserver: ResizeObserver | null = null
-
-onMounted(() => {
-  const el = resolveCardElement()
-  if (!el || typeof ResizeObserver === 'undefined') return
-  cardResizeObserver = new ResizeObserver((entries) => {
-    for (const entry of entries) {
-      const width = entry.contentRect.width
-      el.style.setProperty('--bew-card-width', `${Math.round(width)}px`)
-    }
-  })
-  cardResizeObserver.observe(el)
-})
-
-onBeforeUnmount(() => {
-  cardResizeObserver?.disconnect()
-  cardResizeObserver = null
-})
-
-function resolveCardElement(): HTMLElement | null {
-  const el = cardRootRef.value
-  if (!el) return null
-  if (el instanceof HTMLElement) return el
-  const exposed = (el as ComponentPublicInstance).$el
-  return exposed instanceof HTMLElement ? exposed : null
-}
 
 interface Bangumi {
   url: string
@@ -66,7 +37,6 @@ const { isDark } = useDark()
   <div mb-6>
     <ALink
       v-if="!skeleton && bangumi"
-      ref="cardRootRef"
       class="group"
       :style="{
         display: horizontal ? 'flex' : 'block',

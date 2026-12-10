@@ -1,4 +1,6 @@
 import { usePreferredDark } from '@vueuse/core'
+import type { ComputedRef } from 'vue'
+import { effectScope } from 'vue'
 
 import { DARK_MODE_BASE_COLOR_CHANGE, IFRAME_DARK_MODE_CHANGE } from '~/constants/globalEvents'
 import { settings } from '~/logic'
@@ -175,7 +177,15 @@ function syncBilibiliTheme(isDark: boolean, syncStylesheet: boolean) {
   )
 }
 
-export function useDark() {
+interface DarkState {
+  isDark: ComputedRef<boolean>
+  toggleDark: (e: MouseEvent) => void
+  syncHost: (host?: HTMLElement | null) => void
+}
+
+let darkSingleton: DarkState | undefined
+
+function createDarkState(): DarkState {
   startIframeThemeListener()
   startRouteWatcher()
   startScheduleClock()
@@ -385,8 +395,37 @@ export function useDark() {
     }
   }
 
+  function syncHost(host?: HTMLElement | null) {
+    const bewlyHost = host ?? document.getElementById('bewly')
+    if (!bewlyHost) return
+    bewlyHost.classList.toggle('dark', isDark.value)
+    if (darkModeBaseColor.value)
+      bewlyHost.style.setProperty('--bew-dark-base-color', darkModeBaseColor.value)
+  }
+
   return {
     isDark,
     toggleDark,
+    syncHost,
   }
+}
+
+/**
+ * 若主题单例在 `#bewly` 创建前就已初始化（如 `index.ts` 开启适配其他页样式），
+ * 在挂载宿主时补同步一次当前 `.dark` 与深色基准色，不重复注册监听或写 cookie。
+ */
+export function syncDarkHostAppearance(host?: HTMLElement | null) {
+  darkSingleton?.syncHost(host)
+}
+
+/**
+ * 共享单例深色状态：避免列表卡片等大量组件调用 useDark() 时重复注册页面级主题监听与 cookie 同步。
+ * 在首次调用时惰性创建于独立 detached effectScope 中，不随首个调用组件卸载而销毁。
+ */
+export function useDark(): Pick<DarkState, 'isDark' | 'toggleDark'> {
+  if (!darkSingleton) {
+    const scope = effectScope(true)
+    darkSingleton = scope.run(createDarkState)!
+  }
+  return darkSingleton
 }
