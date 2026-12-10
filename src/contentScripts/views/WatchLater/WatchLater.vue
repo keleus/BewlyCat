@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useDateFormat } from '@vueuse/core'
 import type { CSSProperties } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toastification'
@@ -24,7 +23,7 @@ import type { List as VideoItem, WatchLaterResult } from '~/models/video/watchLa
 import { useTopBarStore } from '~/stores/topBarStore'
 import api from '~/utils/api'
 import { localizeBilibiliUrl } from '~/utils/bilibiliLocale'
-import { calcCurrentTime } from '~/utils/dataFormatter'
+import { calcCurrentTime, formatUnixDateTime } from '~/utils/dataFormatter'
 import { computeFloatingMenuPosition } from '~/utils/floatingMenu'
 import { getCSRF, getUserID, openLinkToNewTab, removeHttpFromUrl } from '~/utils/main'
 import { openLinkInBackground } from '~/utils/tabs'
@@ -632,7 +631,7 @@ function getItemKey(item: VideoItem) {
                         {{ getWatchLaterAuthor(item).name }}
                       </a>
                       <p display="block xl:none" text="$bew-text-3 sm" mt-auto mb-2>
-                        {{ useDateFormat(item.pubdate * 1000, 'YYYY-MM-DD HH:mm:ss').value }}
+                        {{ formatUnixDateTime(item.pubdate) }}
                       </p>
                     </div>
 

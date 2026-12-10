@@ -731,10 +731,16 @@ export function useCardWindow(options: {
     columns: number,
     lastRow: number,
   ) {
-    const before = mountedRows(previous, columns, lastRow)
-    const after = mountedRows(next, columns, lastRow)
-    for (let row = 0; row <= lastRow; row++) {
-      if (before.has(row) !== after.has(row) && estimatedRows.has(row)) return true
+    if (estimatedRows.size) {
+      const before = mountedRows(previous, columns, lastRow)
+      const after = mountedRows(next, columns, lastRow)
+      // Rows outside both mounted windows stay spacers, regardless of scroll depth.
+      for (const row of before) {
+        if (!after.has(row) && estimatedRows.has(row)) return true
+      }
+      for (const row of after) {
+        if (!before.has(row) && estimatedRows.has(row)) return true
+      }
     }
     const previousSpacers = new Map(
       previous

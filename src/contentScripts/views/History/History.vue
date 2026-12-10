@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatDate, useDateFormat } from '@vueuse/core'
+import { formatDate } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 
 import Icon from '~/components/Icon.vue'
@@ -13,7 +13,7 @@ import type { HistoryResult, List as HistoryItem } from '~/models/history/histor
 import { Business } from '~/models/history/history'
 import type { HistorySearchResult } from '~/models/video/historySearch'
 import api from '~/utils/api'
-import { calcCurrentTime } from '~/utils/dataFormatter'
+import { calcCurrentTime, formatUnixDate, formatUnixDateTime } from '~/utils/dataFormatter'
 import { getHistoryUrl } from '~/utils/history'
 import { getCSRF, removeHttpFromUrl } from '~/utils/main'
 
@@ -95,7 +95,7 @@ const historyGroups = computed(() => {
 
   const groups = new Map<string, HistoryItem[]>()
   for (const item of historyList.value) {
-    const date = formatDate(new Date(item.view_at * 1000), 'YYYY-MM-DD')
+    const date = formatUnixDate(item.view_at)
     const items = groups.get(date)
     if (items) items.push(item)
     else groups.set(date, [item])
@@ -393,7 +393,7 @@ function jumpToLoginPage() {
                   rounded="$bew-radius-half"
                   duration-300
                 >
-                  {{ useDateFormat(historyItem.view_at * 1000, 'YYYY-MM-DD HH:mm:ss').value }}
+                  {{ formatUnixDateTime(historyItem.view_at) }}
                 </div>
               </div>
 
@@ -552,7 +552,7 @@ function jumpToLoginPage() {
                         <i v-if="historyItem.history.dt === 33" i-mingcute:tv-2-line />
                       </span>
                       <span>
-                        {{ useDateFormat(historyItem.view_at * 1000, 'YYYY-MM-DD HH:mm:ss').value }}
+                        {{ formatUnixDateTime(historyItem.view_at) }}
                       </span>
                     </div>
                   </div>

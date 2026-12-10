@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useDateFormat } from '@vueuse/core'
 import type { Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -12,7 +11,7 @@ import { settings } from '~/logic'
 import type { HistoryResult, List as HistoryItem } from '~/models/history/history'
 import { Business } from '~/models/history/history'
 import api from '~/utils/api'
-import { calcCurrentTime } from '~/utils/dataFormatter'
+import { calcCurrentTime, formatUnixDateTime } from '~/utils/dataFormatter'
 import { getHistoryUrl } from '~/utils/history'
 import { getCSRF, removeHttpFromUrl, scrollToTop } from '~/utils/main'
 
@@ -406,7 +405,7 @@ defineExpose({
             <!-- View time -->
             <template #meta>
               <p class="bew-top-bar-media-meta" text="$bew-text-2">
-                {{ useDateFormat(historyItem.view_at * 1000, 'YYYY-MM-DD HH:mm:ss').value }}
+                {{ formatUnixDateTime(historyItem.view_at) }}
               </p>
             </template>
           </PopMediaCard>
