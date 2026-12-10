@@ -245,6 +245,41 @@ function schedulePlayerModeEffect(effect: () => void, delay: number, signal?: Ab
   signal?.addEventListener('abort', cancel, { once: true })
 }
 
+function isEditableFocusElement(element: Element | null): boolean {
+  if (!(element instanceof HTMLElement)) return false
+  return (
+    element instanceof HTMLInputElement ||
+    element instanceof HTMLTextAreaElement ||
+    element instanceof HTMLSelectElement ||
+    element.isContentEditable
+  )
+}
+
+// 自动触发网页全屏后清理按钮残留焦点，并在安全时将焦点归位到播放器容器，
+// 避免程序化 click 后未发生鼠标点击时空格/方向键长按进入异常快捷键状态。
+function settleWebFullscreenFocus(signal?: AbortSignal) {
+  if (signal?.aborted) return
+  requestAnimationFrame(() => {
+    if (signal?.aborted) return
+    const active = document.activeElement
+    if (isEditableFocusElement(active)) return
+
+    if (active instanceof HTMLElement && active.matches(_videoClassTag.pagefullscreen)) {
+      active.blur()
+    }
+
+    const focusCandidates = [
+      document.querySelector<HTMLElement>('.bpx-player-video-area'),
+      document.querySelector<HTMLElement>('.bpx-player-container'),
+      document.querySelector<HTMLElement>('.bilibili-player-video-wrap'),
+    ]
+    const focusTarget = focusCandidates.find((candidate) => candidate && candidate.tabIndex >= 0)
+    if (focusTarget && document.activeElement !== focusTarget) {
+      focusTarget.focus({ preventScroll: true })
+    }
+  })
+}
+
 export function webFullscreen(application?: PlayerModeApplication) {
   new RetryTask(
     20,
@@ -263,6 +298,7 @@ export function webFullscreen(application?: PlayerModeApplication) {
       const result = webFullscreenClick()
       if (result) {
         application?.onApplied()
+        settleWebFullscreenFocus(application?.signal)
         // 在成功进入网页全屏后应用倍速记忆
         schedulePlayerModeEffect(applyPlayerEnhancements, 1000, application?.signal)
       }
@@ -1657,6 +1693,10 @@ export function toggleVideoTime() {
   }
 
   if (timeElement.style.display === 'none') {
+    if (timeInterval) {
+      clearTimeout(timeInterval)
+      timeInterval = null
+    }
     showVideoTime(true)
   } else {
     timeElement.style.display = 'none'

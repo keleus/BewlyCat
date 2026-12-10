@@ -119,15 +119,87 @@ function readBrowserFullscreen() {
     (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement,
   )
 }
+const WEB_FULLSCREEN_STATE_SELECTOR = [
+  '[data-screen="web"]',
+  '.bpx-player-ctrl-web.bpx-state-entered',
+  '.bilibili-player-video-web-fullscreen.bpx-state-entered',
+  '.squirtle-video-pagefullscreen.bpx-state-entered',
+  '#player_module.player-fullscreen-fix',
+].join(', ')
+const WEB_FULLSCREEN_TARGET_SELECTOR = [
+  '.bpx-player-container',
+  '.bpx-player-ctrl-web',
+  '.bilibili-player-video-web-fullscreen',
+  '.squirtle-video-pagefullscreen',
+  '#player_module',
+].join(', ')
+function readWebFullscreen() {
+  return Boolean(
+    document.documentElement.classList.contains('fullscreen-fix') ||
+    document.querySelector(WEB_FULLSCREEN_STATE_SELECTOR),
+  )
+}
 const isBrowserFullscreen = ref(readBrowserFullscreen())
+const isWebFullscreen = ref(readWebFullscreen())
 function syncBrowserFullscreen() {
   isBrowserFullscreen.value = readBrowserFullscreen()
+}
+function syncWebFullscreen() {
+  isWebFullscreen.value = readWebFullscreen()
 }
 useEventListener(document, 'fullscreenchange', syncBrowserFullscreen)
 useEventListener(document, 'webkitfullscreenchange', syncBrowserFullscreen)
 let widescreenStateObserver: MutationObserver | undefined
+let webFullscreenStateObserver: MutationObserver | undefined
+let webFullscreenDiscoveryTimer: ReturnType<typeof setTimeout> | undefined
+function stopWebFullscreenObserver() {
+  webFullscreenStateObserver?.disconnect()
+  webFullscreenStateObserver = undefined
+  if (webFullscreenDiscoveryTimer !== undefined) {
+    clearTimeout(webFullscreenDiscoveryTimer)
+    webFullscreenDiscoveryTimer = undefined
+  }
+}
+function observeWebFullscreenState(attempt = 0) {
+  stopWebFullscreenObserver()
+  syncWebFullscreen()
+  if (!isVideoPageGlassStyleEnabled(currentPageUrl.value)) {
+    isWebFullscreen.value = false
+    return
+  }
+
+  const observer = new MutationObserver(syncWebFullscreen)
+  webFullscreenStateObserver = observer
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['class'],
+  })
+
+  const targets = document.querySelectorAll(WEB_FULLSCREEN_TARGET_SELECTOR)
+  targets.forEach((target) => {
+    observer.observe(target, {
+      attributes: true,
+      attributeFilter: ['class', 'data-screen'],
+    })
+  })
+
+  if (targets.length === 0 && attempt < 10) {
+    webFullscreenDiscoveryTimer = setTimeout(() => {
+      webFullscreenDiscoveryTimer = undefined
+      observeWebFullscreenState(attempt + 1)
+    }, 500)
+  }
+}
+watch(
+  () => [isVideoPageGlassStyleEnabled(currentPageUrl.value), currentPageUrl.value] as const,
+  () => {
+    observeWebFullscreenState()
+  },
+  { immediate: true },
+)
 onMounted(() => {
   isWidescreenActive.value = isBewlyWidescreenActive()
+  observeWebFullscreenState()
   if (!document.body) return
   widescreenStateObserver = new MutationObserver(() => {
     isWidescreenActive.value = isBewlyWidescreenActive()
@@ -140,6 +212,7 @@ onMounted(() => {
 onUnmounted(() => {
   widescreenStateObserver?.disconnect()
   widescreenStateObserver = undefined
+  stopWebFullscreenObserver()
 })
 const shouldUseDark = computed(
   () =>
@@ -2127,7 +2200,7 @@ if (settings.value.cleanUrlArgument) {
     </div>
     <div
       v-else-if="isVideoPageGlassStyleEnabled(currentPageUrl)"
-      v-show="!isBrowserFullscreen"
+      v-show="!isBrowserFullscreen && !isWebFullscreen"
       class="bewly-video-page-background"
       :class="{
         'bewly-video-page-background--widescreen': isWidescreenActive,
