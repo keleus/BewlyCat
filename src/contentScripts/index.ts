@@ -2051,6 +2051,10 @@ if (isElectronEnv) {
       html.bewly-custom-homepage.bewly-scroll-locked {
         overflow-y: hidden !important;
       }
+      /* 全屏内嵌原版 iframe 页自带文档滚动条，外层取消 stable 槽位避免右缘并排出现双滚动条宽度（#1564）。 */
+      html.bewly-custom-homepage.bewly-iframe-page-active {
+        scrollbar-gutter: auto !important;
+      }
       html.bewly-custom-homepage > body {
         width: 100% !important;
         min-width: 0 !important;

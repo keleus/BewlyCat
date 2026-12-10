@@ -1546,18 +1546,33 @@ watch(
   { immediate: true, flush: 'sync' },
 )
 
+const isFullPageIframeActive = computed(() =>
+  Boolean(
+    isCurrentHomePage.value &&
+    !settings.value.useOriginalBilibiliHomepage &&
+    !showBewlyPage.value &&
+    iframePageURL.value,
+  ),
+)
+
 const shouldLockDocumentScroll = computed(() => {
   if (!isCurrentHomePage.value || settings.value.useOriginalBilibiliHomepage) return false
   // 视频弹窗、抽屉或全屏 iframe 页打开时锁定底层文档滚动，防止滚轮链穿与双滚动条（#1495）
-  return Boolean(
-    videoDialog.value || showIframeDrawer.value || (!showBewlyPage.value && iframePageURL.value),
-  )
+  return Boolean(videoDialog.value || showIframeDrawer.value || isFullPageIframeActive.value)
 })
 
 watch(
   shouldLockDocumentScroll,
   (locked) => {
     document.documentElement.classList.toggle('bewly-scroll-locked', locked)
+  },
+  { immediate: true },
+)
+
+watch(
+  isFullPageIframeActive,
+  (active) => {
+    document.documentElement.classList.toggle('bewly-iframe-page-active', active)
   },
   { immediate: true },
 )
@@ -1873,7 +1888,7 @@ onUnmounted(() => {
   stopLoadMoreIntersectionObserver = null
   stopDocumentScrollSubscription?.()
   stopDocumentScrollSubscription = null
-  document.documentElement.classList.remove('bewly-scroll-locked')
+  document.documentElement.classList.remove('bewly-scroll-locked', 'bewly-iframe-page-active')
 
   if (scrollStateTimer) {
     clearTimeout(scrollStateTimer)
