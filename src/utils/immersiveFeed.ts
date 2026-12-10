@@ -37,7 +37,8 @@ export interface ImmersiveFeedFrameItem {
 }
 
 export interface ImmersiveFeedFrameState {
-  items: ImmersiveFeedFrameItem[]
+  /** 仅首次同步或推荐条目变化时携带；仅切换当前视频或加载态时省略 */
+  items?: ImmersiveFeedFrameItem[]
   currentKey?: string
   loading: boolean
   noMoreContent: boolean

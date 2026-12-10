@@ -8,7 +8,7 @@ import { BEWLY_DRAWER_CLOSE_REQUEST } from '~/constants/globalEvents'
 import { settings } from '~/logic'
 import { localizeBilibiliUrl } from '~/utils/bilibiliLocale'
 import { numFormatter } from '~/utils/dataFormatter'
-import type { ImmersiveFeedFrameState } from '~/utils/immersiveFeed'
+import type { ImmersiveFeedFrameItem, ImmersiveFeedFrameState } from '~/utils/immersiveFeed'
 import {
   createImmersiveFeedMessage,
   IMMERSIVE_FEED_FRAME_NAME,
@@ -47,6 +47,9 @@ const { mainAppRef } = useBewlyApp()
 
 const rootRef = ref<HTMLElement | null>(null)
 const frameElements = new Map<string, HTMLIFrameElement>()
+const frameSyncedItemsVersion = new Map<string, number>()
+let itemsVersion = 0
+let lastSerializedItems: ImmersiveFeedFrameItem[] | undefined
 const currentKey = ref<string | undefined>(props.initialKey)
 // 已到列表末尾且仍在加载时，新数据到达后自动切到下一条
 const pendingAdvance = ref(false)
@@ -88,9 +91,9 @@ function getFrameUrl(item: ImmersiveFeedItem) {
   return localizeBilibiliUrl(`${location.origin}/video/${item.video.bvid}/`)
 }
 
-// 只传可结构化克隆的普通对象，推荐流数据本身是响应式代理
-const feedState = computed<Omit<ImmersiveFeedFrameState, 'active'>>(() => ({
-  items: props.items.map(({ key, video }) => ({
+// 仅在 props.items 变化时重新映射可结构化克隆的条目数组，切换当前视频或加载态时不重复遍历整表
+const serializedItems = computed<ImmersiveFeedFrameItem[]>(() =>
+  props.items.map(({ key, video }) => ({
     key,
     bvid: video.bvid,
     title: video.title,
@@ -99,6 +102,9 @@ const feedState = computed<Omit<ImmersiveFeedFrameState, 'active'>>(() => ({
     durationStr: video.durationStr,
     viewStr: video.viewStr || (video.view !== undefined ? numFormatter(video.view) : undefined),
   })),
+)
+
+const feedMeta = computed<Omit<ImmersiveFeedFrameState, 'items' | 'active'>>(() => ({
   currentKey: currentKey.value,
   loading: props.loading,
   noMoreContent: props.noMoreContent,
@@ -153,10 +159,11 @@ watch(
     }
 
     emit('play', key)
-    void nextTick(() => {
-      postFeedState()
-      if (promoted) frameElements.get(key)?.focus()
-    })
+    if (promoted) {
+      void nextTick(() => {
+        frameElements.get(key)?.focus()
+      })
+    }
   },
   { immediate: true },
 )
@@ -201,21 +208,50 @@ watch(
   },
 )
 
-watch(feedState, () => postFeedState())
+watch(
+  [serializedItems, feedMeta],
+  ([items]) => {
+    if (items !== lastSerializedItems) {
+      lastSerializedItems = items
+      itemsVersion++
+    }
+    postFeedState()
+  },
+  { flush: 'post' },
+)
 
 function setFrameElement(key: string, element: unknown) {
-  if (element instanceof HTMLIFrameElement) frameElements.set(key, element)
-  else frameElements.delete(key)
+  if (element instanceof HTMLIFrameElement) {
+    if (frameElements.get(key) !== element) {
+      frameElements.set(key, element)
+      frameSyncedItemsVersion.delete(key)
+    }
+  } else {
+    frameElements.delete(key)
+    frameSyncedItemsVersion.delete(key)
+  }
 }
 
-function postFeedState(targetKey?: string) {
+function postFeedState(targetKey?: string, forceItems = false) {
+  const items = serializedItems.value
+  if (items !== lastSerializedItems) {
+    lastSerializedItems = items
+    itemsVersion++
+  }
+
   for (const [key, frame] of frameElements) {
     if (targetKey && key !== targetKey) continue
-    const state: ImmersiveFeedFrameState = { ...feedState.value, active: key === currentKey.value }
+    const shouldIncludeItems = forceItems || frameSyncedItemsVersion.get(key) !== itemsVersion
+    const state: ImmersiveFeedFrameState = {
+      ...feedMeta.value,
+      ...(shouldIncludeItems ? { items } : {}),
+      active: key === currentKey.value,
+    }
     frame.contentWindow?.postMessage(
       createImmersiveFeedMessage(ImmersiveFeedMessageType.State, { state }),
       location.origin,
     )
+    if (shouldIncludeItems) frameSyncedItemsVersion.set(key, itemsVersion)
   }
 }
 
@@ -268,7 +304,7 @@ useEventListener(window, 'message', (event: MessageEvent) => {
 
   switch (event.data.type) {
     case ImmersiveFeedMessageType.Ready:
-      postFeedState(frameKey)
+      postFeedState(frameKey, true)
       return
     case ImmersiveFeedMessageType.Prepared:
       if (frameKey === preloadKey.value) preparedKey.value = frameKey

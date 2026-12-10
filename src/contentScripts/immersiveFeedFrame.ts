@@ -7,7 +7,7 @@ import {
 } from '~/utils/bewlyWidescreen'
 import { localizeBilibiliUrl } from '~/utils/bilibiliLocale'
 import { i18n } from '~/utils/i18n'
-import type { ImmersiveFeedFrameState } from '~/utils/immersiveFeed'
+import type { ImmersiveFeedFrameItem, ImmersiveFeedFrameState } from '~/utils/immersiveFeed'
 import {
   createImmersiveFeedMessage,
   IMMERSIVE_FEED_PRELOAD_FRAME_NAME,
@@ -45,7 +45,12 @@ const PLAYER_PROFILE_STORAGE_KEY = 'bpx_player_profile'
 const previousIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" width="28" height="28"><path d="M8 7.5a1 1 0 0 1 1 1v11a1 1 0 1 1-2 0v-11a1 1 0 0 1 1-1Zm12.4.7a1 1 0 0 1 .6.92v9.76a1 1 0 0 1-1.58.81l-7.1-4.88a1 1 0 0 1 0-1.65l7.1-4.88a1 1 0 0 1 .98-.08Z" fill="#fff"/></svg>`
 const nextIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" width="28" height="28"><path d="M20 7.5a1 1 0 0 1 1 1v11a1 1 0 1 1-2 0v-11a1 1 0 0 1 1-1ZM7.6 8.2a1 1 0 0 1 .98.08l7.1 4.88a1 1 0 0 1 0 1.65l-7.1 4.88A1 1 0 0 1 7 18.88V9.12a1 1 0 0 1 .6-.92Z" fill="#fff"/></svg>`
 
-let state: ImmersiveFeedFrameState = {
+interface CardEntry {
+  card: HTMLElement
+  badge: HTMLElement
+}
+
+let state: Omit<ImmersiveFeedFrameState, 'items'> & { items: ImmersiveFeedFrameItem[] } = {
   items: [],
   loading: true,
   noMoreContent: false,
@@ -58,8 +63,10 @@ let active = window.name !== IMMERSIVE_FEED_PRELOAD_FRAME_NAME
 let panel: HTMLElement | null = null
 let list: HTMLElement | null = null
 let footer: HTMLElement | null = null
+let cardEntries = new Map<string, CardEntry>()
 let renderedKeys = ''
 let renderedCurrentKey: string | undefined
+let renderedFooterText = ''
 let controlSyncQueued = false
 let wheelDelta = 0
 let wheelLockedUntil = 0
@@ -106,7 +113,7 @@ function createFeedPanel() {
   return panel
 }
 
-function createCard(item: ImmersiveFeedFrameState['items'][number]) {
+function createCard(item: ImmersiveFeedFrameItem): CardEntry {
   const card = document.createElement('a')
   card.className = `${PANEL_CLASS}__card`
   card.href = localizeBilibiliUrl(`/video/${item.bvid}/`)
@@ -154,47 +161,66 @@ function createCard(item: ImmersiveFeedFrameState['items'][number]) {
     event.preventDefault()
     postToHost(ImmersiveFeedMessageType.Select, item.key)
   })
-  return card
+  return { card, badge }
 }
 
-function syncCurrentCard() {
+function setCardCurrentState(entry: CardEntry | undefined, current: boolean) {
+  if (!entry) return
+  entry.card.classList.toggle(`${PANEL_CLASS}__card--current`, current)
+  if (current) entry.card.setAttribute('aria-current', 'true')
+  else entry.card.removeAttribute('aria-current')
+  entry.badge.textContent = current
+    ? t('home.immersive_now_playing')
+    : (entry.badge.dataset.duration ?? '')
+}
+
+function syncCurrentCard(force = false) {
   if (!list) return
-  for (const card of Array.from(list.children) as HTMLElement[]) {
-    const current = card.dataset.key === state.currentKey
-    card.classList.toggle(`${PANEL_CLASS}__card--current`, current)
-    if (current) card.setAttribute('aria-current', 'true')
-    else card.removeAttribute('aria-current')
-    const badge = card.querySelector<HTMLElement>(`.${PANEL_CLASS}__badge`)
-    if (badge)
-      badge.textContent = current ? t('home.immersive_now_playing') : (badge.dataset.duration ?? '')
+  const keyChanged = renderedCurrentKey !== state.currentKey
+  if (!force && !keyChanged) return
+
+  if (keyChanged && renderedCurrentKey) {
+    setCardCurrentState(cardEntries.get(renderedCurrentKey), false)
   }
 
-  if (renderedCurrentKey === state.currentKey) return
+  const currentEntry = state.currentKey ? cardEntries.get(state.currentKey) : undefined
+  setCardCurrentState(currentEntry, true)
   renderedCurrentKey = state.currentKey
-  const currentCard = list.querySelector<HTMLElement>(`.${PANEL_CLASS}__card--current`)
-  currentCard?.scrollIntoView({ block: 'nearest' })
+
+  if (keyChanged) currentEntry?.card.scrollIntoView({ block: 'nearest' })
 }
 
-function renderPanel() {
+function renderPanel(hasItemsUpdate: boolean) {
   if (!list || !footer) return
 
-  const keys = state.items.map((item) => item.key).join('\n')
-  if (keys !== renderedKeys) {
-    const existing = new Map(
-      (Array.from(list.children) as HTMLElement[]).map((card) => [card.dataset.key, card]),
-    )
-    const fragment = document.createDocumentFragment()
-    for (const item of state.items) fragment.appendChild(existing.get(item.key) ?? createCard(item))
-    list.replaceChildren(fragment)
-    renderedKeys = keys
+  let listRebuilt = false
+  if (hasItemsUpdate) {
+    const keys = state.items.map((item) => item.key).join('\n')
+    if (keys !== renderedKeys) {
+      const nextEntries = new Map<string, CardEntry>()
+      const fragment = document.createDocumentFragment()
+      for (const item of state.items) {
+        const entry = cardEntries.get(item.key) ?? createCard(item)
+        nextEntries.set(item.key, entry)
+        fragment.appendChild(entry.card)
+      }
+      list.replaceChildren(fragment)
+      cardEntries = nextEntries
+      renderedKeys = keys
+      listRebuilt = true
+    }
   }
-  syncCurrentCard()
+  syncCurrentCard(listRebuilt)
 
-  footer.textContent = state.loading
+  const nextFooterText = state.loading
     ? t('home.immersive_loading')
     : state.noMoreContent
       ? t('home.immersive_no_more')
       : ''
+  if (nextFooterText !== renderedFooterText) {
+    footer.textContent = nextFooterText
+    renderedFooterText = nextFooterText
+  }
 }
 
 function createControlButton(type: 'previous' | 'next') {
@@ -416,8 +442,13 @@ function handleHostMessage(event: MessageEvent) {
     return
   if (event.data.type !== ImmersiveFeedMessageType.State || !event.data.state) return
 
-  state = event.data.state
-  renderPanel()
+  const incoming = event.data.state
+  const hasItemsUpdate = Array.isArray(incoming.items)
+  state = {
+    ...incoming,
+    items: hasItemsUpdate ? incoming.items! : state.items,
+  }
+  renderPanel(hasItemsUpdate)
   syncControlButtonState()
   if (state.active && !active) activate()
   else active = state.active
