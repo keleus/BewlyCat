@@ -1542,6 +1542,8 @@ settings:
   show_video_pip_button_desc: Show the picture-in-picture button in the player controls. The shortcut still works when the button is hidden.
   show_video_loudness_button: Show player volume balance button
   show_video_loudness_button_desc: Show the volume balance section in the player adjustment panel. Local volume balance keeps running when turned off; if Rotate & mirror picture and Audio sync are also off, the player control icon is hidden.
+  show_fullscreen_online_count: Show live viewer count in fullscreen
+  show_fullscreen_online_count_desc: Display the current viewer count next to the player title in fullscreen and web fullscreen (auto-hides with the player controls).
   group_fonts: Font
   group_visual_effects: Visual Effects
   visibility: show

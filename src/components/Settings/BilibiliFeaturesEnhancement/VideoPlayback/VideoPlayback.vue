@@ -906,6 +906,14 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
       >
         <Radio v-model="settings.showLocalLoudnessControl" />
       </SettingsItem>
+
+      <SettingsItem
+        :title="t('settings.show_fullscreen_online_count')"
+        :desc="t('settings.show_fullscreen_online_count_desc')"
+        right-width="auto"
+      >
+        <Radio v-model="settings.showFullscreenOnlineCount" />
+      </SettingsItem>
     </SettingsItemGroup>
   </div>
 </template>

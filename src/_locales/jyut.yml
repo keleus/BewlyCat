@@ -1483,6 +1483,8 @@ settings:
   show_video_pip_button_desc: 喺播放器控制欄顯示子母畫面按鈕。閂咗之後仍然可以用快捷鍵切換。
   show_video_loudness_button: 顯示播放器音量均衡按鈕
   show_video_loudness_button_desc: 喺播放器控制欄嘅調整面板入面顯示音量均衡項。閂咗唔會影響局部音量均衡生效；同時閂埋「畫面旋轉同鏡像」同「音畫同步」就會隱藏呢個控制欄圖示。
+  show_fullscreen_online_count: 全熒幕顯示正在觀看人數
+  show_fullscreen_online_count_desc: 全熒幕或者網頁全熒幕播放嗰陣，喺播放器頂部標題隔離顯示而家睇緊嘅人數（跟控制欄自動顯示同隱藏）。
   group_fonts: 字體
   group_visual_effects: 視覺效果
   group_search_results: 搜尋結果

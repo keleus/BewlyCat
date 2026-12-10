@@ -759,6 +759,7 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     'settings.show_video_screenshot_button',
     'settings.show_video_pip_button',
     'settings.show_video_loudness_button',
+    'settings.show_fullscreen_online_count',
   ]),
   ...createEntries(
     playerRoute,

@@ -164,6 +164,46 @@
   }
 }
 
+// #1560 全屏/网页全屏时在播放器顶部标题下方展示原生正在观看人数
+.bewly-fullscreen-online-count {
+  display: none !important;
+  align-items: center;
+  gap: var(--bew-space-1, 4px);
+  flex-shrink: 0;
+  margin-top: var(--bew-space-1, 4px);
+  padding: 2px var(--bew-space-2, 8px);
+  border-radius: var(--bew-radius-full, 9999px);
+  background: rgb(255 255 255 / 14%);
+  color: rgb(255 255 255 / 90%);
+  font-size: var(--bew-font-size-caption, 12px);
+  font-weight: var(--bew-font-weight-medium, 500);
+  line-height: var(--bew-line-height-caption, 16px);
+  white-space: nowrap;
+  pointer-events: none;
+
+  &.is-empty {
+    display: none !important;
+  }
+
+  &__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--bew-theme-color, #00aeec);
+    flex-shrink: 0;
+  }
+}
+
+:fullscreen .bewly-fullscreen-online-count:not(.is-empty),
+:-webkit-full-screen .bewly-fullscreen-online-count:not(.is-empty),
+.bpx-player-container:is([data-screen='full'], [data-screen='web'])
+  .bewly-fullscreen-online-count:not(.is-empty),
+.bilibili-player:is(.mode-fullscreen, .mode-webfullscreen)
+  .bewly-fullscreen-online-count:not(.is-empty),
+#player_module.player-fullscreen-fix .bewly-fullscreen-online-count:not(.is-empty) {
+  display: inline-flex !important;
+}
+
 .bewly-design {
   .bpx-player-toast-row .bpx-player-toast-item {
     --bpx-toast-fn-color: var(--bew-theme-color);

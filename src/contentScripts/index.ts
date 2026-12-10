@@ -156,6 +156,7 @@ import { verifyPageScriptVersion } from './features/pageScriptVersionCheck'
 import { setupSettingsPageBridge } from './features/settingsPageBridge'
 import { setupVideoWatchProgress } from './features/videoWatchProgress'
 import { setupWatchLaterAutoRemove } from './features/watchLaterAutoRemove'
+import { initFullscreenOnlineCountControl } from './fullscreenOnlineCountControl'
 import { initFullscreenWheelVolume } from './fullscreenWheelVolume'
 import { initImmersiveFeedFrame } from './immersiveFeedFrame'
 import { initKeyboardVolumeStep } from './keyboardVolumeStep'
@@ -2135,6 +2136,7 @@ if (isElectronEnv) {
       initVideoQualityMemory()
       initVideoScreenshotControl()
       initVideoPipButtonControl()
+      initFullscreenOnlineCountControl()
       initLocalLoudnessControl()
       let ambilightControlLoaded = false
       const maybeLoadAmbilightControl = () => {

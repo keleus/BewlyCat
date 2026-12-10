@@ -798,6 +798,7 @@ export interface Settings {
   videoScreenshotSubfolder: string // 截图保存子目录（相对于浏览器默认下载目录）
   videoScreenshotSaveAs: boolean // 截图下载时每次询问保存位置
   showVideoPipButton: boolean // 显示播放器画中画按钮
+  showFullscreenOnlineCount: boolean // 全屏/网页全屏时在顶部栏显示正在观看人数
 
   // 自动连播总开关
   useBilibiliDefaultAutoPlay: boolean // 使用B站默认自动播放行为（总开关）
@@ -1208,6 +1209,7 @@ export const originalSettings: Settings = {
   videoScreenshotSubfolder: '', // 默认保存在浏览器下载根目录
   videoScreenshotSaveAs: false, // 默认直接下载，不弹出保存对话框
   showVideoPipButton: true, // 默认显示播放器画中画按钮
+  showFullscreenOnlineCount: false, // 默认关闭全屏在线人数显示
 
   // 自动连播总开关
   useBilibiliDefaultAutoPlay: true, // 使用B站默认自动播放行为（总开关），默认开启

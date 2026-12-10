@@ -1433,6 +1433,8 @@ settings:
   show_video_pip_button_desc: 在播放器控制列顯示子母畫面按鈕。關閉後仍可使用快捷鍵切換。
   show_video_loudness_button: 顯示播放器音量均衡按鈕
   show_video_loudness_button_desc: 在播放器控制列的調整面板中顯示音量均衡項。關閉後不影響局部音量均衡生效；同時關閉「畫面旋轉與鏡像」和「音畫同步」時將隱藏該控制列圖示。
+  show_fullscreen_online_count: 全螢幕時顯示正在觀看人數
+  show_fullscreen_online_count_desc: 全螢幕或網頁全螢幕播放時，在播放器頂部標題旁顯示目前正在觀看人數（隨控制列自動顯示或隱藏）。
   group_fonts: 字體
   group_visual_effects: 視覺效果
   badge_type: 角標類型
