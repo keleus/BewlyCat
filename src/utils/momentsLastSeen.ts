@@ -1,3 +1,5 @@
+import browser from 'webextension-polyfill'
+
 import api from '~/utils/api'
 
 /**
@@ -7,14 +9,32 @@ import api from '~/utils/api'
  * 列表最后一项之后即上次看到的位置。`feed/nav`、`feed/all` 的 offset 可传任意动态 ID，返回比它更旧的一页，
  * 且带 offset 的请求不会重置已读位置；不带 offset 的首页请求会把已读位置推进到最新。
  * 因此定位时必须全程使用 offset，直到用户主动回到顶部才请求首页。
+ *
+ * 当用户处于带 offset 的局部阅读阶段时，在本地按账号记录已浏览到的最新动态 ID（high-water mark），
+ * 结合 `dyn_basic_infos` 计算剩余未读条数并推进下次打开时的定位起点；一旦触发无 offset 首页请求
+ * 或服务端已清零未读，即清除本地游标回归服务端基准。
  */
 
-interface DynamicEntranceResult {
+export interface DynamicEntranceResult {
   code: number
   data?: {
+    update_info?: {
+      item?: {
+        count?: number
+      }
+    }
     dyn_basic_infos?: Array<{ dyn_id?: string | number }>
   }
 }
+
+interface LocalSeenProgressEntry {
+  seenDynId: string
+  updatedAt: number
+}
+
+const LOCAL_SEEN_PROGRESS_STORAGE_KEY = 'bewlycat:momentsLastSeenProgress:v1'
+const MAX_STORED_ACCOUNTS = 8
+const memorySeenProgress = new Map<string, string>()
 
 interface MomentFeedPage<T> {
   items: T[]
@@ -49,14 +69,143 @@ export function isNotOlderDynamicId(a: unknown, b: unknown): boolean {
   return left !== null && right !== null && left >= right
 }
 
+/** 从 dynamic/entrance 响应中提取有效未读视频动态 ID（新到旧）。 */
+export function extractUnreadMomentIds(res?: DynamicEntranceResult | null): string[] {
+  return (res?.data?.dyn_basic_infos || [])
+    .map((info) => String(info.dyn_id ?? ''))
+    .filter((id) => parseDynamicId(id) !== null)
+}
+
+/** 过滤出严格比本地已看游标更新的未读 ID（保持新到旧顺序）。 */
+export function filterUnreadIdsAfterSeen(unreadIds: string[], seenDynId?: string | null): string[] {
+  if (!seenDynId || parseDynamicId(seenDynId) === null) return unreadIds
+  return unreadIds.filter((id) => isNewerDynamicId(id, seenDynId))
+}
+
+/**
+ * 结合服务端未读总数、未读动态 ID 列表与本地已看游标，计算实际应展示的未读动态条数。
+ * 仅当本地游标已进入或越过当前未读窗口（>= 最旧一条未读）时才按剩余未读 ID 扣减。
+ */
+export function resolveEffectiveUnreadMomentsCount(
+  serverCount: number,
+  unreadIds: string[],
+  seenDynId?: string | null,
+): number {
+  if (serverCount <= 0) return 0
+  if (!seenDynId || parseDynamicId(seenDynId) === null || unreadIds.length === 0) return serverCount
+
+  const oldestUnreadId = unreadIds[unreadIds.length - 1]
+  // 本地记录落后于服务端当前最旧未读，说明该记录已过期，不能错误扣减
+  if (isNewerDynamicId(oldestUnreadId, seenDynId)) return serverCount
+
+  const remainingCount = filterUnreadIdsAfterSeen(unreadIds, seenDynId).length
+  return Math.min(serverCount, remainingCount)
+}
+
+function normalizeAccountKey(accountId?: number | string | null): string | null {
+  if (accountId === undefined || accountId === null) return null
+  const key = String(accountId).trim()
+  return /^\d+$/.test(key) && key !== '0' ? key : null
+}
+
+function isLocalSeenProgressMap(value: unknown): value is Record<string, LocalSeenProgressEntry> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+async function readLocalSeenProgressMap(): Promise<Record<string, LocalSeenProgressEntry>> {
+  try {
+    const result = await browser.storage?.local?.get(LOCAL_SEEN_PROGRESS_STORAGE_KEY)
+    const raw = result?.[LOCAL_SEEN_PROGRESS_STORAGE_KEY]
+    if (!isLocalSeenProgressMap(raw)) return {}
+    const sanitized: Record<string, LocalSeenProgressEntry> = {}
+    for (const [key, entry] of Object.entries(raw)) {
+      if (
+        entry &&
+        typeof entry === 'object' &&
+        typeof entry.seenDynId === 'string' &&
+        parseDynamicId(entry.seenDynId) !== null &&
+        typeof entry.updatedAt === 'number' &&
+        Number.isFinite(entry.updatedAt)
+      ) {
+        sanitized[key] = { seenDynId: entry.seenDynId, updatedAt: entry.updatedAt }
+      }
+    }
+    return sanitized
+  } catch {
+    return {}
+  }
+}
+
+async function writeLocalSeenProgressMap(
+  map: Record<string, LocalSeenProgressEntry>,
+): Promise<void> {
+  const entries = Object.entries(map)
+    .sort((a, b) => b[1].updatedAt - a[1].updatedAt)
+    .slice(0, MAX_STORED_ACCOUNTS)
+  const trimmed = Object.fromEntries(entries)
+  try {
+    await browser.storage?.local?.set({ [LOCAL_SEEN_PROGRESS_STORAGE_KEY]: trimmed })
+  } catch {
+    // 非扩展上下文或存储不可用时退回内存态
+  }
+}
+
+export async function getLocalSeenMomentId(
+  accountId?: number | string | null,
+): Promise<string | null> {
+  const key = normalizeAccountKey(accountId)
+  if (!key) return null
+
+  const map = await readLocalSeenProgressMap()
+  const storedId = map[key]?.seenDynId ?? null
+  const memId = memorySeenProgress.get(key) ?? null
+  if (storedId && memId) return isNewerDynamicId(memId, storedId) ? memId : storedId
+  const resolved = storedId ?? memId
+  if (resolved) memorySeenProgress.set(key, resolved)
+  return resolved
+}
+
+/** 仅向更新的动态 ID 单调推进本地已看游标，返回推进后的最新 ID。 */
+export async function advanceLocalSeenMomentId(
+  accountId: number | string | null | undefined,
+  dynId: string,
+): Promise<string | null> {
+  const key = normalizeAccountKey(accountId)
+  if (!key || parseDynamicId(dynId) === null) return null
+
+  const currentMem = memorySeenProgress.get(key)
+  if (!currentMem || isNewerDynamicId(dynId, currentMem)) {
+    memorySeenProgress.set(key, dynId)
+  }
+
+  const map = await readLocalSeenProgressMap()
+  const storedId = map[key]?.seenDynId
+  const nextId = storedId && !isNewerDynamicId(dynId, storedId) ? storedId : dynId
+  memorySeenProgress.set(key, nextId)
+  if (storedId === nextId) return nextId
+
+  map[key] = { seenDynId: nextId, updatedAt: Date.now() }
+  await writeLocalSeenProgressMap(map)
+  return nextId
+}
+
+export async function clearLocalSeenMomentId(accountId?: number | string | null): Promise<void> {
+  const key = normalizeAccountKey(accountId)
+  if (!key) return
+
+  memorySeenProgress.delete(key)
+  const map = await readLocalSeenProgressMap()
+  if (!(key in map)) return
+  delete map[key]
+  await writeLocalSeenProgressMap(map)
+}
+
 /** 当前账号全部未读视频动态 ID（新到旧）；请求失败返回 null，由调用方退回顶部加载。 */
 export async function fetchUnreadMomentIds(): Promise<string[] | null> {
   try {
     const res = (await api.moment.getTopBarNewMomentsCount({})) as DynamicEntranceResult
     if (res.code !== 0) return null
-    return (res.data?.dyn_basic_infos || [])
-      .map((info) => String(info.dyn_id ?? ''))
-      .filter((id) => parseDynamicId(id) !== null)
+    return extractUnreadMomentIds(res)
   } catch (error) {
     console.error('获取未读动态失败:', error)
     return null

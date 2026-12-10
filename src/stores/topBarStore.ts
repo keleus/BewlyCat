@@ -44,12 +44,19 @@ import { shouldShowBewlyTopBar } from '~/utils/bilibiliTopBar'
 import { i18n } from '~/utils/i18n'
 import { getCSRF, isHomePage } from '~/utils/main'
 import { isBackgroundUnavailableError, onMessage, sendMessage } from '~/utils/messaging'
+import type { DynamicEntranceResult } from '~/utils/momentsLastSeen'
 import {
+  advanceLocalSeenMomentId,
+  clearLocalSeenMomentId,
+  extractUnreadMomentIds,
   fetchNewerMoments,
   fetchUnreadMomentIds,
+  filterUnreadIdsAfterSeen,
   getLastSeenStartOffset,
+  getLocalSeenMomentId,
   isNewerDynamicId,
   isNotOlderDynamicId,
+  resolveEffectiveUnreadMomentsCount,
 } from '~/utils/momentsLastSeen'
 import { getNotificationBadgeCounts } from '~/utils/notificationBadge'
 import type { AddOpenTabsResult } from '~/utils/openTabsWatchLater'
@@ -125,6 +132,8 @@ export const useTopBarStore = defineStore('topBar', () => {
   // 添加 Moments 相关状态
   const moments = reactive<any[]>([])
   const isLoadingMoments = ref<boolean>(false)
+  // 未读角标查询与下拉列表加载分离，避免关闭弹窗同步角标时被尚未结束的列表请求跳过（#1561）
+  const isLoadingNewMomentsCount = ref<boolean>(false)
   const noMoreMomentsContent = ref<boolean>(false)
   const livePage = ref<number>(1)
   const momentUpdateBaseline = ref<string>('')
@@ -136,6 +145,8 @@ export const useTopBarStore = defineStore('topBar', () => {
   const momentUnreadIdsLoaded = ref<boolean>(false)
   // 已加载原始条目中最新的动态 ID，用作向上加载的衔接点
   const momentNewestLoadedId = ref<string>('')
+  // 本地已浏览到的最新动态 ID（仅在未触发无 offset 首页请求时用于扣减未读数与推进下次起点）
+  const localSeenMomentId = ref<string>('')
   const hasNewerMoments = ref<boolean>(false)
   const isLoadingNewerMoments = ref<boolean>(false)
   // 打开下拉/切换 Tab 时递增，丢弃上一轮初始化的在途响应
@@ -266,6 +277,8 @@ export const useTopBarStore = defineStore('topBar', () => {
     momentOffset.value = ''
     noMoreMomentsContent.value = false
     isLoadingMoments.value = false
+    isLoadingNewMomentsCount.value = false
+    localSeenMomentId.value = ''
     isLoadingWatchLater.value = false
     collaborativeVideoMap.clear()
     resetMomentsLastSeenState()
@@ -627,21 +640,55 @@ export const useTopBarStore = defineStore('topBar', () => {
   // Moments Methods
   async function getTopBarNewMomentsCount() {
     const accountId = userInfo.mid
-    if (!isCurrentAccount(accountId) || isLoadingMoments.value) return
+    if (!isCurrentAccount(accountId) || isLoadingNewMomentsCount.value) return
 
     try {
-      isLoadingMoments.value = true
+      isLoadingNewMomentsCount.value = true
 
       // 与 B 站顶栏一致取 entrance 的计数：feed/all/update 的 update_num 最多返回 99，徽标无法显示 99+
-      const res = await api.moment.getTopBarNewMomentsCount({})
+      const res = (await api.moment.getTopBarNewMomentsCount({})) as DynamicEntranceResult
       const count = res.data?.update_info?.item?.count
       if (res.code === 0 && typeof count === 'number' && isCurrentAccount(accountId)) {
-        newMomentsCount.value = count
+        if (count <= 0) {
+          localSeenMomentId.value = ''
+          void clearLocalSeenMomentId(accountId)
+          newMomentsCount.value = 0
+          return
+        }
+
+        const unreadIds = extractUnreadMomentIds(res)
+        const storedSeenId = await getLocalSeenMomentId(accountId)
+        if (!isCurrentAccount(accountId)) return
+
+        const effectiveSeenId =
+          localSeenMomentId.value &&
+          (!storedSeenId || isNewerDynamicId(localSeenMomentId.value, storedSeenId))
+            ? localSeenMomentId.value
+            : (storedSeenId ?? '')
+
+        const oldestUnreadId = unreadIds.at(-1)
+        if (
+          effectiveSeenId &&
+          oldestUnreadId &&
+          isNewerDynamicId(oldestUnreadId, effectiveSeenId)
+        ) {
+          // 服务端最旧未读已越过本地游标，清理过期进度
+          localSeenMomentId.value = ''
+          void clearLocalSeenMomentId(accountId)
+          newMomentsCount.value = count
+        } else {
+          if (effectiveSeenId) localSeenMomentId.value = effectiveSeenId
+          newMomentsCount.value = resolveEffectiveUnreadMomentsCount(
+            count,
+            unreadIds,
+            effectiveSeenId,
+          )
+        }
       }
     } catch (error) {
       console.error(error)
     } finally {
-      if (isCurrentAccount(accountId)) isLoadingMoments.value = false
+      if (isCurrentAccount(accountId)) isLoadingNewMomentsCount.value = false
     }
   }
 
@@ -964,7 +1011,11 @@ export const useTopBarStore = defineStore('topBar', () => {
 
   // options.lastSeenIds：跳到上次看到的位置时复用已取到的未读 ID。首页请求后服务端已读位置已推进，
   // 重新请求 entrance 只会得到空列表。
-  async function initMomentsData(selectedType: string, options: { lastSeenIds?: string[] } = {}) {
+  // options.skipLastSeen：用户主动点击「回到最新」时，强制从顶部无 offset 加载以推进服务端已读位置。
+  async function initMomentsData(
+    selectedType: string,
+    options: { lastSeenIds?: string[]; skipLastSeen?: boolean; preserveUnreadIds?: string[] } = {},
+  ) {
     const initSequence = ++momentsInitSequence
     // 重置所有相关状态
     moments.splice(0) // 使用 splice 正确清空响应式数组
@@ -1009,11 +1060,47 @@ export const useTopBarStore = defineStore('topBar', () => {
 
     // 先取未读 ID 再请求列表：首页请求会推进服务端已读位置，之后就拿不到分界点了
     const generation = momentsGeneration
-    let unreadIds: string[] | null = options.lastSeenIds ?? null
-    if (!options.lastSeenIds) {
+    let unreadIds: string[] | null = options.lastSeenIds ?? options.preserveUnreadIds ?? null
+    if (!unreadIds) {
       isLoadingMoments.value = true
       try {
-        unreadIds = await fetchUnreadMomentIds()
+        const [fetchedUnreadIds, storedSeenId] = await Promise.all([
+          fetchUnreadMomentIds(),
+          getLocalSeenMomentId(accountId),
+        ])
+        if (
+          generation !== momentsGeneration ||
+          !isCurrentAccount(accountId) ||
+          !popupVisible.moments
+        )
+          return
+
+        if (fetchedUnreadIds) {
+          if (fetchedUnreadIds.length === 0) {
+            localSeenMomentId.value = ''
+            void clearLocalSeenMomentId(accountId)
+            unreadIds = []
+          } else {
+            const effectiveSeenId =
+              localSeenMomentId.value &&
+              (!storedSeenId || isNewerDynamicId(localSeenMomentId.value, storedSeenId))
+                ? localSeenMomentId.value
+                : (storedSeenId ?? '')
+            const oldestUnreadId = fetchedUnreadIds.at(-1)
+            if (
+              effectiveSeenId &&
+              oldestUnreadId &&
+              isNewerDynamicId(oldestUnreadId, effectiveSeenId)
+            ) {
+              localSeenMomentId.value = ''
+              void clearLocalSeenMomentId(accountId)
+              unreadIds = fetchedUnreadIds
+            } else {
+              if (effectiveSeenId) localSeenMomentId.value = effectiveSeenId
+              unreadIds = filterUnreadIdsAfterSeen(fetchedUnreadIds, effectiveSeenId)
+            }
+          }
+        }
       } finally {
         if (generation === momentsGeneration) isLoadingMoments.value = false
       }
@@ -1024,14 +1111,28 @@ export const useTopBarStore = defineStore('topBar', () => {
     momentUnreadIds.value = unreadIds || []
     momentUnreadIdsLoaded.value = unreadIds !== null
     const startFromLastSeen =
-      Boolean(options.lastSeenIds) || settings.value.momentsStartFromLastSeen
+      Boolean(options.lastSeenIds) ||
+      (settings.value.momentsStartFromLastSeen && !options.skipLastSeen)
     // 未读较少时分界线就在首页，按原流程从顶部加载
     if (startFromLastSeen && momentUnreadIds.value.length > TOP_BAR_LAST_SEEN_MIN_UNREAD) {
       momentOffset.value = getLastSeenStartOffset(momentUnreadIds.value, TOP_BAR_LAST_SEEN_CONTEXT)
       hasNewerMoments.value = Boolean(momentOffset.value)
     }
 
+    const willRequestHeadPage = !momentOffset.value
     await getTopBarMoments(selectedType)
+
+    // 成功请求无 offset 的首页后，B 站服务端已把已读位置推进到最新，同步清零本地进度与角标
+    if (
+      willRequestHeadPage &&
+      generation === momentsGeneration &&
+      isCurrentAccount(accountId) &&
+      moments.length > 0
+    ) {
+      localSeenMomentId.value = ''
+      void clearLocalSeenMomentId(accountId)
+      newMomentsCount.value = 0
+    }
   }
 
   function getMomentsData(selectedType: string) {
@@ -1208,7 +1309,12 @@ export const useTopBarStore = defineStore('topBar', () => {
         moments.unshift(...entries.map((entry) => entry.moment))
         linkCollaborativeMoments(entries, selectedType)
       }
-      if (result.reachedTop) hasNewerMoments.value = false
+      if (result.reachedTop) {
+        hasNewerMoments.value = false
+        localSeenMomentId.value = ''
+        void clearLocalSeenMomentId(accountId)
+        newMomentsCount.value = 0
+      }
     } catch (error) {
       console.error(error)
     } finally {
@@ -1363,8 +1469,49 @@ export const useTopBarStore = defineStore('topBar', () => {
     )
   })
 
+  /** 推进当前账号的本地已看动态游标，并实时扣减顶栏未读角标（#1561）。 */
+  function advanceMomentsSeenProgress(dynId?: string | null) {
+    const accountId = userInfo.mid
+    if (!isCurrentAccount(accountId) || !dynId) return
+
+    if (localSeenMomentId.value && !isNewerDynamicId(dynId, localSeenMomentId.value)) return
+
+    localSeenMomentId.value = dynId
+    void advanceLocalSeenMomentId(accountId, dynId)
+
+    if (momentUnreadIdsLoaded.value && momentUnreadIds.value.length > 0) {
+      const remaining = filterUnreadIdsAfterSeen(momentUnreadIds.value, dynId).length
+      if (remaining < newMomentsCount.value) newMomentsCount.value = remaining
+    }
+  }
+
+  /** 处于「从上次看到的位置加载」模式时，上方尚未看到的更新动态条数。 */
+  const remainingNewerMomentsCount = computed(() => {
+    if (!hasNewerMoments.value || momentUnreadIds.value.length === 0) return 0
+    const anchorId = localSeenMomentId.value || momentNewestLoadedId.value
+    if (!anchorId) return momentUnreadIds.value.length
+    return filterUnreadIdsAfterSeen(momentUnreadIds.value, anchorId).length
+  })
+
   function jumpToLastSeenMoment(selectedType: string) {
     return initMomentsData(selectedType, { lastSeenIds: [...momentUnreadIds.value] })
+  }
+
+  /** 跳过剩余历史未读直接加载最新动态，同时推进服务端已读并同步清零全站角标（#1561）。 */
+  async function jumpToLatestMoments(selectedType: string) {
+    const accountId = userInfo.mid
+    const previousUnreadIds = [...momentUnreadIds.value]
+    localSeenMomentId.value = ''
+    if (isCurrentAccount(accountId)) void clearLocalSeenMomentId(accountId)
+    await initMomentsData(selectedType, {
+      skipLastSeen: true,
+      preserveUnreadIds: previousUnreadIds,
+    })
+    if (isCurrentAccount(accountId) && newMomentsCount.value === 0) {
+      void syncMomentsState().catch((error) => {
+        console.error('同步顶栏动态未读状态失败:', error)
+      })
+    }
   }
 
   /** 该条目是上次看到的位置：前一条为未读、自身已读 */
@@ -1765,6 +1912,7 @@ export const useTopBarStore = defineStore('topBar', () => {
     hasNewerMoments,
     isLoadingNewerMoments,
     canJumpToLastSeenMoment,
+    remainingNewerMomentsCount,
 
     getTopBarMoments,
     initMomentsData,
@@ -1772,7 +1920,9 @@ export const useTopBarStore = defineStore('topBar', () => {
     isNewMoment,
     isLastSeenMoment,
     getNewerTopBarMoments,
+    advanceMomentsSeenProgress,
     jumpToLastSeenMoment,
+    jumpToLatestMoments,
 
     getWatchLaterCount,
     getAllWatchLaterList,

@@ -51,6 +51,7 @@ import emitter from '~/utils/mitt'
 import { resolveMomentAuthor } from '~/utils/momentAuthor'
 import { normalizeMomentsBlockedUsers } from '~/utils/momentsBlockedUsers'
 import {
+  clearLocalSeenMomentId,
   fetchNewerMoments,
   fetchUnreadMomentIds,
   getLastSeenStartOffset,
@@ -2313,7 +2314,10 @@ async function loadNewerMoments() {
       if (!result || !isCurrent()) return
 
       if (result.items[0]?.id_str) newestLoadedMomentId = result.items[0].id_str
-      if (result.reachedTop) hasNewerMoments.value = false
+      if (result.reachedTop) {
+        hasNewerMoments.value = false
+        void clearLocalSeenMomentId(sidebarLiveAccount.value)
+      }
 
       const normalizedItems = result.items.map(mapMoment)
       void recordUploaderLatestVideoTimes(
@@ -4004,10 +4008,15 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     }
   }
 
-  // 定位到上次看到的位置后先向上预取一批：页面停在顶部时无法再触发向上滚动
-  if (pageApplied && reset && hasNewerMoments.value && isCurrent()) {
-    await nextTick()
-    void loadNewerMoments()
+  // 定位到上次看到的位置后先向上预取一批：页面停在顶部时无法再触发向上滚动；
+  // 若本次直接请求了无 offset 首页，服务端已推到最新，同步清除本地已看游标。
+  if (pageApplied && reset && isCurrent()) {
+    if (hasNewerMoments.value) {
+      await nextTick()
+      void loadNewerMoments()
+    } else if (canLocateLastSeen(requestType, requestHostMid, requestGroupId)) {
+      void clearLocalSeenMomentId(sidebarLiveAccount.value)
+    }
   }
 
   // 仅首屏在内容未填满视口时再补 1 页；滚动加载不再连环请求

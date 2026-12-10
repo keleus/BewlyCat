@@ -244,6 +244,7 @@ watch(
     // 弹窗关闭时更新
     if (isLogin.value) {
       if (!newVal) {
+        momentsPopRef.value?.syncVisibleProgress?.()
         await syncMomentsState()
       } else {
         nextTick(() => {

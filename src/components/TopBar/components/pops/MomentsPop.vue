@@ -43,6 +43,53 @@ const momentTabs = computed((): MomentTab[] => {
 const selectedMomentTab = ref<MomentTab>(momentTabs.value[0])
 
 const momentsWrap = ref<HTMLElement>()
+let visibleProgressTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearVisibleProgressTimer() {
+  if (visibleProgressTimer) {
+    clearTimeout(visibleProgressTimer)
+    visibleProgressTimer = null
+  }
+}
+
+/** 根据当前视口最上方可见卡片推进本地已看进度，实时扣减未读角标（#1561）。 */
+function syncVisibleProgress() {
+  const wrap = momentsWrap.value
+  if (!wrap || selectedMomentTab.value.type !== 'video' || !topBarStore.hasNewerMoments) return
+
+  const wrapRect = wrap.getBoundingClientRect()
+  if (wrapRect.height <= 0) return
+
+  const cards = wrap.querySelectorAll<HTMLElement>('[data-dyn-id]')
+  for (let i = 0; i < cards.length; i++) {
+    const card = cards[i]
+    const dynId = card.dataset.dynId
+    if (!dynId) continue
+    const cardRect = card.getBoundingClientRect()
+    if (cardRect.bottom > wrapRect.top + 8) {
+      topBarStore.advanceMomentsSeenProgress(dynId)
+      return
+    }
+  }
+}
+
+function scheduleVisibleProgressSync() {
+  if (
+    visibleProgressTimer ||
+    selectedMomentTab.value.type !== 'video' ||
+    !topBarStore.hasNewerMoments
+  )
+    return
+
+  visibleProgressTimer = setTimeout(() => {
+    visibleProgressTimer = null
+    syncVisibleProgress()
+  }, 150)
+}
+
+onUnmounted(() => {
+  clearVisibleProgressTimer()
+})
 
 watch(
   () => selectedMomentTab.value.type,
@@ -92,12 +139,24 @@ async function jumpToLastSeen() {
   await loadFromStart((type) => topBarStore.jumpToLastSeenMoment(type))
 }
 
+async function jumpToLatest() {
+  if (topBarStore.isLoadingMoments) return
+  clearVisibleProgressTimer()
+  if (momentsWrap.value) momentsWrap.value.scrollTop = 0
+  await topBarStore.jumpToLatestMoments(selectedMomentTab.value.type)
+}
+
 async function loadFromStart(load: (type: MomentType) => Promise<void>) {
+  clearVisibleProgressTimer()
   if (momentsWrap.value) momentsWrap.value.scrollTop = 0
   const type = selectedMomentTab.value.type
   await load(type)
   // 从上次看到的位置开始时先向上预取一批：列表在顶部时无法再触发向上滚动
   if (type === selectedMomentTab.value.type && topBarStore.hasNewerMoments) await getNewerData()
+  if (type === selectedMomentTab.value.type) {
+    await nextTick()
+    syncVisibleProgress()
+  }
 }
 
 function getData() {
@@ -126,6 +185,7 @@ function isVideoMoment(moment: { itemType?: number }) {
 
 defineExpose({
   initData,
+  syncVisibleProgress,
 })
 </script>
 
@@ -195,12 +255,17 @@ defineExpose({
     <main
       ref="momentsWrap"
       class="moments-pop__list"
+      :class="{
+        'moments-pop__list--has-floating-action':
+          selectedMomentTab.type === 'video' && topBarStore.hasNewerMoments,
+      }"
       overflow-x-hidden
       overflow-y-auto
       p="x-3"
       flex="~ col gap-2"
       flex-1
       min-h-0
+      @scroll.passive="scheduleVisibleProgressSync"
     >
       <!-- loading -->
       <Loading
@@ -232,6 +297,7 @@ defineExpose({
           </div>
           <ALink
             :href="moment.link"
+            :data-dyn-id="selectedMomentTab.type === 'video' ? moment.dynId : undefined"
             type="topBar"
             block
             class="group bew-content-card bew-cover-action-focus-host"
@@ -338,6 +404,40 @@ defineExpose({
         <Loading v-if="topBarStore.isLoadingMoments && topBarStore.moments.length !== 0" m="b-4" />
       </Transition>
     </main>
+
+    <!-- 处于「上次看到的位置」模式时，在底部提供一键直达最新动态的悬浮入口（#1561） -->
+    <Transition name="fade">
+      <div
+        v-if="selectedMomentTab.type === 'video' && topBarStore.hasNewerMoments"
+        class="moments-pop__jump-latest-bar"
+      >
+        <button
+          type="button"
+          class="moments-pop__jump-latest-btn"
+          :disabled="topBarStore.isLoadingMoments"
+          @click="jumpToLatest"
+        >
+          <span
+            class="moments-pop__jump-latest-icon"
+            :class="
+              topBarStore.isLoadingNewerMoments ? 'i-svg-spinners:ring-resize' : 'i-tabler-arrow-up'
+            "
+            aria-hidden="true"
+          />
+          <span>{{ $t('moments.jump_to_latest') }}</span>
+          <span
+            v-if="topBarStore.remainingNewerMomentsCount > 0"
+            class="moments-pop__jump-latest-badge"
+          >
+            {{
+              topBarStore.remainingNewerMomentsCount > 99
+                ? '99+'
+                : topBarStore.remainingNewerMomentsCount
+            }}
+          </span>
+        </button>
+      </div>
+    </Transition>
   </div>
 </template>
 
@@ -382,6 +482,87 @@ defineExpose({
 // 向上插入更新的动态时由 getNewerData 手动补偿滚动位置，关闭浏览器滚动锚定避免重复补偿导致下跳
 .moments-pop__list {
   overflow-anchor: none;
+  overscroll-behavior: contain;
+
+  &--has-floating-action {
+    padding-bottom: var(--bew-space-12);
+  }
+}
+
+.moments-pop__jump-latest-bar {
+  position: absolute;
+  right: 0;
+  bottom: var(--bew-space-3);
+  left: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.moments-pop__jump-latest-btn {
+  display: inline-flex;
+  min-height: 30px;
+  align-items: center;
+  gap: var(--bew-space-1);
+  padding: var(--bew-space-1) var(--bew-space-3);
+  color: var(--bew-text-1);
+  background: var(--bew-elevated-solid);
+  border: 1px solid var(--bew-border-color);
+  border-radius: var(--bew-badge-radius);
+  box-shadow: var(--bew-shadow-2), var(--bew-shadow-edge-glow-1);
+  font-size: var(--bew-font-size-caption);
+  font-weight: var(--bew-font-weight-semibold);
+  line-height: var(--bew-line-height-caption);
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    color var(--bew-duration-fast, 150ms) var(--bew-ease-standard, ease),
+    border-color var(--bew-duration-fast, 150ms) var(--bew-ease-standard, ease),
+    background-color var(--bew-duration-fast, 150ms) var(--bew-ease-standard, ease),
+    transform var(--bew-duration-fast, 150ms) var(--bew-ease-emphasized, ease);
+
+  &:hover:not(:disabled) {
+    color: var(--bew-theme-color);
+    border-color: var(--bew-theme-color-60);
+    background: color-mix(in oklab, var(--bew-elevated-solid) 90%, var(--bew-theme-color) 10%);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--bew-theme-color);
+    outline-offset: var(--bew-space-0-5);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+.moments-pop__jump-latest-icon {
+  width: var(--bew-icon-size-sm);
+  height: var(--bew-icon-size-sm);
+  color: var(--bew-theme-color);
+  flex: none;
+}
+
+.moments-pop__jump-latest-badge {
+  display: inline-flex;
+  min-width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--bew-space-1);
+  color: #fff;
+  background: var(--bew-theme-color);
+  border-radius: var(--bew-badge-radius);
+  font-size: var(--bew-font-size-caption);
+  font-weight: var(--bew-font-weight-semibold);
+  line-height: 1;
 }
 
 // 卡片的 duration-300 使 transition-property 为 all，TransitionGroup 会据此给已有卡片做 move 过渡：
