@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, ref, watchEffect } from 'vue'
+import { computed, ref, useTemplateRef, watchEffect } from 'vue'
 
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { useUserRelationScope } from '~/composables/useUserRelationScope'
@@ -335,6 +335,7 @@ const coverImageUrl = computed(() =>
     : '',
 )
 
+const coverRef = useTemplateRef('coverRef')
 const infoComponentRef = ref()
 
 // Cover 骨架屏状态：只依赖数据骨架屏，让图片能立即开始加载
@@ -398,6 +399,7 @@ provide('getVideoType', () => props.type!)
               }
         "
         v-on="coverSkeleton ? {} : linkEvents"
+        @focus="coverRef?.activateCoverOverlay()"
       >
         <!-- Cover -->
         <div
@@ -406,6 +408,7 @@ provide('getVideoType', () => props.type!)
           v-on="coverSkeleton ? {} : coverEvents"
         >
           <VideoCardCover
+            ref="coverRef"
             v-model:preview-time="logic.videoCurrentTime.value"
             :skeleton="coverSkeleton"
             :video="props.video"

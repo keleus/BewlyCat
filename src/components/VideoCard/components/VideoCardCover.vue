@@ -426,9 +426,11 @@ function handleCoverMouseEnter() {
   hasActivatedCoverOverlay.value = true
 }
 
-function handleCoverFocusIn() {
+function activateCoverOverlay() {
   hasActivatedCoverOverlay.value = true
 }
+
+defineExpose({ activateCoverOverlay })
 
 function handleCoverImageLoaded() {
   isCoverImageLoaded.value = true
@@ -464,7 +466,7 @@ watch(previewIdentity, () => {
 
 <template>
   <div
-    class="group/cover bew-cover-action-host"
+    class="bew-cover-action-host"
     :data-layout-edit-target="skeleton ? undefined : 'video-card-cover'"
     :data-layout-settings-menu="skeleton ? undefined : 'BewlyComponents'"
     :data-layout-settings-page="skeleton ? undefined : 'video-card'"
@@ -479,7 +481,7 @@ watch(previewIdentity, () => {
     style="aspect-ratio: 16 / 9; contain: layout style; will-change: auto"
     @mouseenter="handleCoverMouseEnter"
     @mouseleave="isCoverHovered = false"
-    @focusin="handleCoverFocusIn"
+    @focusin="activateCoverOverlay"
   >
     <!-- Skeleton mode（外层容器已提供单层 $bew-skeleton 背景，避免半透明背景双层叠加产生明暗跳变） -->
     <div v-if="skeleton" w-full h-full rounded="$bew-media-radius" style="aspect-ratio: 16 / 9" />
@@ -657,13 +659,8 @@ watch(previewIdentity, () => {
 
         <div
           v-if="$slots.coverTopLeft"
-          class="video-card-overlay-transform-transition"
-          :class="
-            coverTopLeftAlwaysVisible ? 'opacity-100' : 'opacity-0 group-hover/cover:opacity-100'
-          "
-          :transform="
-            coverTopLeftAlwaysVisible ? 'scale-100' : 'scale-70 group-hover/cover:scale-100'
-          "
+          class="video-card-cover-action"
+          :class="{ 'is-persistent': coverTopLeftAlwaysVisible }"
           pos="absolute top-0 left-0"
           z-2
           @click.stop=""
@@ -673,13 +670,8 @@ watch(previewIdentity, () => {
 
         <div
           v-if="$slots.coverTopRight"
-          class="video-card-overlay-transform-transition"
-          :class="
-            coverTopRightAlwaysVisible ? 'opacity-100' : 'opacity-0 group-hover/cover:opacity-100'
-          "
-          :transform="
-            coverTopRightAlwaysVisible ? 'scale-100' : 'scale-70 group-hover/cover:scale-100'
-          "
+          class="video-card-cover-action"
+          :class="{ 'is-persistent': coverTopRightAlwaysVisible }"
           pos="absolute top-0 right-0"
           z-2
           @click.stop=""
@@ -813,10 +805,18 @@ watch(previewIdentity, () => {
   transition: opacity var(--bew-duration-moderate, 300ms) var(--bew-ease-standard, ease);
 }
 
-.video-card-overlay-transform-transition {
+.video-card-cover-action {
+  opacity: 0;
+  transform: scale(0.7);
   transition:
     opacity var(--bew-duration-moderate, 300ms) var(--bew-ease-standard, ease),
     transform var(--bew-duration-moderate, 300ms) var(--bew-ease-standard, ease);
+
+  &.is-persistent,
+  .bew-cover-action-host:is(:hover, :focus-within) & {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 .video-card-playback-progress {
