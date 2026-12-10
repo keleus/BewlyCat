@@ -381,6 +381,7 @@ provide('getVideoType', () => props.type!)
     <div class="video-card group" w="full" rounded="$bew-card-radius">
       <component
         :is="coverSkeleton ? 'div' : 'ALink'"
+        :class="{ 'bew-cover-action-focus-host': !coverSkeleton }"
         :style="{ display: horizontal ? 'flex' : 'block', gap: horizontal ? '1.5rem' : '0' }"
         v-bind="
           coverSkeleton

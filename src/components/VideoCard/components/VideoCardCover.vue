@@ -985,3 +985,11 @@ watch(previewIdentity, () => {
   }
 }
 </style>
+
+<!-- 主链接作为封面祖先，首次 Tab 聚焦主链接时由非 scoped 规则显露封面操作槽位 -->
+<style lang="scss">
+.bew-cover-action-focus-host:focus-visible .bew-cover-action-host .video-card-cover-action {
+  opacity: 1;
+  transform: scale(1);
+}
+</style>

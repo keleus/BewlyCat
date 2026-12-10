@@ -424,7 +424,7 @@ defineExpose({
             hover:bg="$bew-fill-2"
             m="last:b-4"
             p="2"
-            class="group bew-content-card"
+            class="group bew-content-card bew-cover-action-focus-host"
             transition="colors"
             duration-200
           >

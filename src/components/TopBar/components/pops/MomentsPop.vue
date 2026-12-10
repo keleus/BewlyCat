@@ -234,7 +234,7 @@ defineExpose({
             :href="moment.link"
             type="topBar"
             block
-            class="group bew-content-card"
+            class="group bew-content-card bew-cover-action-focus-host"
             m="last:b-4"
             p="2"
             hover:bg="$bew-fill-2"

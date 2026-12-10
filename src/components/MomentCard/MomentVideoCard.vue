@@ -56,7 +56,7 @@ function handlePreviewRef(element: Element | ComponentPublicInstance | null) {
 <template>
   <a
     draggable="false"
-    class="moment-card__video-card"
+    class="moment-card__video-card bew-cover-action-focus-host"
     :class="`moment-card__video-card--${variant}`"
   >
     <span
