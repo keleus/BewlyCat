@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
+import { computed, ref, watchEffect } from 'vue'
 
 import { useBewlyApp } from '~/composables/useAppProvider'
 
@@ -35,14 +35,6 @@ const defaultLabel = computed(() => {
   return '选集'
 })
 
-onMounted(() => {
-  window.addEventListener('resize', calculatePosition)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('resize', calculatePosition)
-})
-
 /** 计算下拉菜单绝对位置 */
 function calculatePosition() {
   if (!containerRef.value) return
@@ -63,43 +55,23 @@ function closeDropdown() {
   isOpen.value = false
 }
 
-function handleEpisodeClick(url?: string) {
-  if (url) {
-    window.open(url, '_blank', 'noopener')
-  }
-  closeDropdown()
-}
-
-/** when you click on it outside, the selection option will be turned off  */
-function onMouseLeave() {
+watchEffect((onCleanup) => {
+  if (!isOpen.value) return
+  calculatePosition()
+  window.addEventListener('resize', calculatePosition)
   window.addEventListener('click', closeDropdown)
-}
-
-function onMouseEnter() {
-  window.removeEventListener('click', closeDropdown)
-}
-
-// 显示选项时计算位置
-watchEffect(
-  () => {
-    if (isOpen.value) {
-      calculatePosition()
-    }
-  },
-  { flush: 'pre' },
-)
+  onCleanup(() => {
+    window.removeEventListener('resize', calculatePosition)
+    window.removeEventListener('click', closeDropdown)
+  })
+})
 </script>
 
 <template>
-  <div
-    v-if="hasEpisodes"
-    ref="containerRef"
-    class="media-episode-select"
-    pos="relative"
-    @mouseleave="onMouseLeave"
-    @mouseenter="onMouseEnter"
-  >
+  <div v-if="hasEpisodes" ref="containerRef" class="media-episode-select" pos="relative">
     <button
+      type="button"
+      :aria-expanded="isOpen"
       class="select-button"
       p="x-4 y-2"
       bg="$bew-fill-1"
@@ -163,7 +135,7 @@ watchEffect(
             transition="background-color duration-200, color duration-200, box-shadow duration-200"
             cursor="pointer"
             :title="episode.longTitle || episode.title"
-            @click.stop="handleEpisodeClick(episode.url || fallbackUrl)"
+            @click.stop="closeDropdown"
           >
             <span class="episode-title">{{ episode.title }}</span>
             <span v-if="episode.badge" class="episode-badge">{{ episode.badge }}</span>
@@ -171,7 +143,6 @@ watchEffect(
         </div>
       </Transition>
 
-      <!-- 遮罩 外部滚动时关闭下拉菜单 -->
       <div v-if="isOpen" pos="fixed top-0 left-0" w-full h-full z="10003" @wheel="closeDropdown" />
     </Teleport>
   </div>
