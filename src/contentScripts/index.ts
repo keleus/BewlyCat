@@ -592,9 +592,10 @@ if (isElectronEnv) {
     const styleOnlyIframe = isStyleOnlyIframePage()
     if (!isSupportedPages() && !isSupportedIframePages() && !styleOnlyIframe) return
 
-    // 玻璃风格和视频页独立主题仅在视频播放页触发，避免把主题同步扩散到未适配的其他页面。
+    // 自定义首页、开启其他页样式适配、视频页独立主题或玻璃风格需在挂载宿主前尽早初始化主题，避免首屏闪烁。
     if (
       settings.value.adaptToOtherPageStyles ||
+      (!isInIframe() && !settings.value.useOriginalBilibiliHomepage && isHomePage()) ||
       hasVideoPageThemeOverride() ||
       isVideoPageGlassStyleEnabled()
     )
@@ -2455,8 +2456,10 @@ if (isElectronEnv) {
         // 视频播放页开启独立主题时，优先遵循视频页自身设置，不被父窗口覆盖。
         if (hasVideoPageThemeOverride()) return
 
-        // Check if we should apply selective dark mode (plugin UI only) on festival pages
-        const isSelectiveDark = isFestivalPage()
+        // 活动页或未启用「适应其他页面样式」的普通原版 iframe 页仅同步插件自身容器，不修改原站文档。
+        const isSelectiveDark =
+          isFestivalPage() ||
+          (!settings.value.adaptToOtherPageStyles && !isVideoPageGlassStyleEnabled())
 
         if (isDark) {
           // Always apply to plugin container if it exists

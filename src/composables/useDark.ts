@@ -19,6 +19,7 @@ let isRouteWatcherStarted = false
 let isScheduleClockStarted = false
 let lastThemeChangeState: boolean | undefined
 let lastDarkModeBaseColor: string | undefined
+let hasAppliedHostDark = false
 let isBiliDarkSuppressed = false
 let biliDarkObserver: MutationObserver | undefined
 function removeSuppressedBiliDark() {
@@ -210,6 +211,9 @@ function createDarkState(): DarkState {
   const isPluginHomepage = computed(
     () => !settings.value.useOriginalBilibiliHomepage && isHomePage(currentUrl.value),
   )
+  // 是否由插件接管原站页面主题（html/body .dark、theme_style cookie 与 bili_dark 剥离）。
+  // 关闭「适应其他页面样式」后，普通非首页（含开启「视频页跟随浅/深色主题」且无玻璃风格的视频页）
+  // 不再侵入原站页面样式，但插件自身 UI（Dock、顶栏、页内设置弹窗等）仍保持独立的亮/暗色切换能力（#1563）。
   const isThemeManagedPage = computed(
     () =>
       !isBilibiliWebUrl(currentUrl.value) ||
@@ -221,7 +225,6 @@ function createDarkState(): DarkState {
   const isDark = computed(() => {
     if (videoPageThemeOverride.value) return videoPageThemeOverride.value === 'dark'
     if (iframeTheme.value) return iframeTheme.value.isDark
-    if (!isThemeManagedPage.value) return false
     return currentAppColorScheme.value === 'dark'
   })
   const darkModeBaseColor = computed(
@@ -262,18 +265,24 @@ function createDarkState(): DarkState {
    * to prevent some Unocss dark-specific styles from failing to take effect
    */
   function setAppAppearance() {
-    // Check if we should apply selective dark mode (plugin UI only) on festival pages
+    // 活动页或未接管原站样式的页面仅对插件自身容器应用深色，不修改原站 html/body 与 bili_dark。
     const isSelectiveDark =
-      isFestivalPageUrl(currentUrl.value) && settings.value.adaptToOtherPageStyles
+      !isThemeManagedPage.value ||
+      (isFestivalPageUrl(currentUrl.value) && settings.value.adaptToOtherPageStyles)
 
     if (isDark.value) {
       // Always apply dark mode to plugin container
       document.querySelector('#bewly')?.classList.add('dark')
 
-      // Only apply global dark mode if not on festival pages
       if (!isSelectiveDark) {
         document.documentElement.classList.add('dark')
         document.body?.classList.add('dark')
+        hasAppliedHostDark = true
+      } else if (hasAppliedHostDark) {
+        // 运行时从接管模式切回不适配原站时，清理之前由插件挂到宿主文档的 .dark 类。
+        document.documentElement.classList.remove('dark')
+        document.body?.classList.remove('dark')
+        hasAppliedHostDark = false
       }
 
       // 确保深色模式基准颜色被正确应用
@@ -281,11 +290,15 @@ function createDarkState(): DarkState {
     } else {
       document.querySelector('#bewly')?.classList?.remove('dark')
 
-      // Only remove global classes if we're not in selective mode or if we applied them
       if (!isSelectiveDark) {
         document.documentElement.classList.remove('dark')
         document.body?.classList.remove('dark')
         document.documentElement.classList.remove('bili_dark')
+        hasAppliedHostDark = false
+      } else if (hasAppliedHostDark) {
+        document.documentElement.classList.remove('dark')
+        document.body?.classList.remove('dark')
+        hasAppliedHostDark = false
       }
     }
 
@@ -359,7 +372,7 @@ function createDarkState(): DarkState {
       })
 
       transition.ready.then(() => {
-        const isDarkNow = document.documentElement.classList.contains('dark')
+        const isDarkNow = isDark.value
 
         const zIndexStyle = document.createElement('style')
         zIndexStyle.textContent = `

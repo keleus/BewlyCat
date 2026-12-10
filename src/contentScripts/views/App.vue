@@ -7,7 +7,7 @@ import {
   useThrottleFn,
 } from '@vueuse/core'
 import type { Ref } from 'vue'
-import { effectScope, onScopeDispose, provide, ref, shallowRef, watch } from 'vue'
+import { provide, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ConfirmDialogOverlay from '~/components/ConfirmDialogOverlay.vue'
@@ -83,7 +83,7 @@ import {
 } from '~/utils/settingsMigration'
 import { isComponentVisible } from '~/utils/topBarBadge'
 import { canOpenInVideoDialog } from '~/utils/videoDialog'
-import { hasVideoPageThemeOverride, isVideoPageGlassStyleEnabled } from '~/utils/videoPageDesign'
+import { isVideoPageGlassStyleEnabled } from '~/utils/videoPageDesign'
 
 import { setupNecessarySettingsWatchers } from './necessarySettingsWatchers'
 
@@ -106,8 +106,7 @@ watch(
   { immediate: true },
 )
 
-// Conditionally use dark mode. `useDark()` handles the video-page-only route gate;
-// lazily initialize in a persistent scope so toggling settings or SPA navigation takes effect immediately.
+// `useDark()` 负责区分「插件 UI 暗色」与「原站宿主文档暗色」；App 始终读取插件自身 UI 的有效明暗状态。
 const currentPageUrl = ref(window.location.href)
 const isCurrentHomePage = computed(() => isHomePage(currentPageUrl.value))
 const isWidescreenActive = ref(isBewlyWidescreenActive())
@@ -212,23 +211,7 @@ onUnmounted(() => {
   widescreenStateObserver = undefined
   stopWebFullscreenObserver()
 })
-const shouldUseDark = computed(
-  () =>
-    settings.value.adaptToOtherPageStyles ||
-    hasVideoPageThemeOverride(currentPageUrl.value) ||
-    isVideoPageGlassStyleEnabled(currentPageUrl.value),
-)
-const darkIsDark = shallowRef<Ref<boolean>>()
-const darkScope = effectScope()
-onScopeDispose(() => darkScope.stop())
-watch(
-  shouldUseDark,
-  (enabled) => {
-    if (enabled && !darkIsDark.value) darkIsDark.value = darkScope.run(() => useDark().isDark)
-  },
-  { immediate: true },
-)
-const isDark = computed(() => (shouldUseDark.value ? (darkIsDark.value?.value ?? false) : false))
+const { isDark } = useDark()
 const searchFocusOverlayActive = ref(false)
 const pageWallpaperReady = ref(false)
 const useBlendedPageControls = computed(
