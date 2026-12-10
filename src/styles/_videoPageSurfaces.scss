@@ -87,14 +87,12 @@
     ),
   .bpx-player-dm-management,
   .bpx-player-dm-function,
-  .bpx-player-dm-load-status,
-  .bpx-player-dm-wrap-child {
+  .bpx-player-dm-load-status {
     background: transparent !important;
     box-shadow: none !important;
   }
 
-  // 弹幕列表底部与历史记录按钮
-  .bpx-player-dm-btn-footer,
+  // 弹幕列表底部栏按钮本身去阴影与边框；外层 .bpx-player-dm-btn-footer 在下方保留防叠字遮罩。
   .bpx-player-dm-btn-history {
     background: transparent !important;
     box-shadow: none !important;
@@ -252,6 +250,8 @@
   --bew-video-popover-bg: var(--bew-elevated);
   --bew-video-popover-border: var(--bew-popover-border-color);
   --bew-video-popover-filter: var(--bew-filter-glass-1);
+  // 弹幕列表底部吸底操作栏需要保留独立防叠字底衬，避免滚动经过的弹幕文字穿透重叠。
+  --bew-video-sticky-footer-bg: color-mix(in oklab, var(--bew-content-solid) 78%, transparent);
 
   // 分组卡片（card）：弹幕列表、选集/合集面板与次级操作按钮统一使用同套毛玻璃底衬与 12px 圆角。
   // 底衬基色与不透明度拆成独立 token，按明暗、画布来源与毛玻璃开关分别调整，避免多处重复拼 color-mix。
@@ -320,6 +320,10 @@
     }
   }
 
+  &.dark {
+    --bew-video-sticky-footer-bg: color-mix(in oklab, var(--bew-content-solid) 76%, transparent);
+  }
+
   &.bewly-video-glass-overlay {
     --bew-video-popover-filter: var(--bew-filter-glass-blur-1);
   }
@@ -327,6 +331,7 @@
   &.disable-frosted-glass {
     --bew-video-popover-border: var(--bew-border-color);
     --bew-video-popover-filter: none;
+    --bew-video-sticky-footer-bg: var(--bew-content-solid);
   }
 
   // 未开启「适应其他页面样式」但 B 站原生深色生效（bili_dark）时，
@@ -334,9 +339,11 @@
   &.bili_dark:not(.dark) {
     --bew-video-popover-bg: color-mix(in oklab, var(--bg1_float, #232527) 82%, transparent);
     --bew-video-popover-border: var(--line_regular, rgb(255 255 255 / 14%));
+    --bew-video-sticky-footer-bg: color-mix(in oklab, var(--bg1_float, #232527) 80%, transparent);
 
     &.disable-frosted-glass {
       --bew-video-popover-bg: var(--bg1_float, #232527);
+      --bew-video-sticky-footer-bg: var(--bg1_float, #232527);
     }
   }
 
@@ -496,6 +503,35 @@
   .video-sections-v1 .split-line,
   .action-list-body > .split-line {
     background-color: var(--bew-video-divider-color) !important;
+  }
+
+  // 查看同一发送者的所有弹幕（.bpx-player-dm-wrap-child.bpx-player-show）盖在主弹幕列表上方：
+  // 隐藏被覆盖的主表头、主列表与吸底栏（用 visibility 保留布局尺寸与滚动位置），
+  // 彻底消除透明/半透明玻璃表面下的底层文字重叠与鬼影，同时让子视图自然融入所属面板材质。
+  .bpx-player-dm-wrap-child {
+    background: transparent !important;
+    border-radius: var(--bew-video-panel-radius);
+    overflow: hidden;
+  }
+
+  .bpx-player-dm:has(.bpx-player-dm-wrap-child.bpx-player-show) {
+    > .bpx-player-dm-function,
+    > .bpx-player-dm-wrap,
+    > .bpx-player-dm-btn-footer {
+      visibility: hidden !important;
+    }
+  }
+
+  .bpx-player-dm-btn-footer {
+    background: var(--bew-video-sticky-footer-bg) !important;
+    border-top: 1px solid var(--bew-video-divider-color) !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: var(--bew-video-popover-filter);
+    backdrop-filter: var(--bew-video-popover-filter);
+
+    .bpx-player-dm-btn-history:hover {
+      background: var(--bew-video-item-hover-bg) !important;
+    }
   }
 
   // Bilibili 的合集模块展开菜单与视频页收藏弹窗是 L3 浮层，始终复用 Bewly 的 Pop surface tokens
