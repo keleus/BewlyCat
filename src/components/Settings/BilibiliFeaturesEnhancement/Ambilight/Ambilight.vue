@@ -7,7 +7,7 @@ import Radio from '~/components/Radio.vue'
 import Select from '~/components/Select.vue'
 import Slider from '~/components/Slider.vue'
 import { originalSettings, settings } from '~/logic'
-import type { AmbilightPreset, VideoPageSurfaceStyle } from '~/logic/storage'
+import type { AmbilightPreset } from '~/logic/storage'
 import type {
   AmbilightDiffusionMode,
   AmbilightDiffusionQuality,
@@ -24,11 +24,6 @@ const scopeOptions = computed<{ label: string; value: AmbilightScope }[]>(() => 
   { label: t('settings.ambilight.scope_page'), value: 'page' },
   { label: t('settings.ambilight.scope_all'), value: 'all' },
   { label: t('settings.ambilight.scope_letterbox'), value: 'letterbox' },
-])
-
-const surfaceStyleOptions = computed<{ label: string; value: VideoPageSurfaceStyle }[]>(() => [
-  { label: t('settings.video_page_surface_style_opt.seamless'), value: 'seamless' },
-  { label: t('settings.video_page_surface_style_opt.card'), value: 'card' },
 ])
 
 const presetOptions = computed(() => [
@@ -169,33 +164,6 @@ function resetAmbilightSettings() {
           :options="scopeOptions"
           w="180px"
         />
-      </SettingsItem>
-
-      <SettingsItem
-        v-if="settings.ambilightScope !== 'letterbox'"
-        :title="t('settings.video_page_surface_style')"
-        :desc="t('settings.video_page_surface_style_desc')"
-        right-width="auto"
-      >
-        <div
-          class="bew-segment-control bew-segment-control--surface bew-segment-control--static"
-          role="radiogroup"
-          :aria-label="t('settings.video_page_surface_style')"
-        >
-          <button
-            v-for="option in surfaceStyleOptions"
-            :key="option.value"
-            type="button"
-            class="bew-segment-control__item"
-            data-segment-item
-            :data-active="settings.videoPageSurfaceStyle === option.value"
-            role="radio"
-            :aria-checked="settings.videoPageSurfaceStyle === option.value"
-            @click="settings.videoPageSurfaceStyle = option.value"
-          >
-            <span>{{ option.label }}</span>
-          </button>
-        </div>
       </SettingsItem>
 
       <SettingsItem :title="t('settings.ambilight.preset')" right-width="auto">

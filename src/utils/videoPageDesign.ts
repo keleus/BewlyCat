@@ -28,13 +28,8 @@ export function hasVideoPageThemeOverride(url: string = location.href): boolean 
   return resolveVideoPageThemeOverride(url) !== null
 }
 
-/** 开启视频环境光时直接屏蔽视频页玻璃风格（环境光优先级更高）。 */
 export function isVideoPageGlassStyleEnabled(url: string = location.href): boolean {
-  return (
-    settings.value.videoPageGlassStyle &&
-    !settings.value.ambilightEnabled &&
-    isGlassSupportedPlaybackPage(url)
-  )
+  return settings.value.videoPageGlassStyle && isGlassSupportedPlaybackPage(url)
 }
 
 export function isVideoPageImmersiveSurfaceSupported(url: string = location.href): boolean {

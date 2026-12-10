@@ -275,8 +275,9 @@ html[data-bewly-ambilight] {
     isolation: isolate;
   }
 
-  // 暗色底衬沿用主题背景，跟随用户设置的深色基准色
-  &.dark body {
+  // 暗色底衬沿用主题背景，跟随用户设置的深色基准色；
+  // 同时开启视频页玻璃风格时保持 body 透明，让底层壁纸（z-index: -2）透出并由环境光（z-index: -1）叠在其上。
+  &:not(.bewly-video-glass).dark body {
     background-color: var(--bew-bg) !important;
   }
 

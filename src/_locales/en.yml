@@ -1125,7 +1125,6 @@ settings:
   enable_background_desc: Show the plugin page's solid, gradient and wallpaper backgrounds (including the search page wallpaper). Turn off to show the original Bilibili page background.
   video_page_glass_style: Video page glass style
   video_page_glass_style_desc: Show the background on video and anime playback pages (including Bewly widescreen), letting content blend directly into it. Wallpaper, mask, gradient and blur follow the appearance settings. Course pages are excluded.
-  video_page_glass_style_disabled_desc: Automatically disabled while "Video Ambient Light" is turned on (ambient light takes priority). Disable "Video Ambient Light" first to use this style.
   video_page_glass_style_overlay: Optimize video page glass text readability
   video_page_glass_style_overlay_desc: Add an extra translucent frosted glass layer above the background to improve text readability on playback pages. Turn off to match the appearance wallpaper mask and blur settings exactly.
   video_page_surface_style: Video page panel style

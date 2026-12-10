@@ -98,7 +98,6 @@ export function useSettingsSearch(options: UseSettingsSearchOptions) {
     if (!menu) return false
     const usedByVideoPageGlassStyle =
       settings.value.videoPageGlassStyle &&
-      !settings.value.ambilightEnabled &&
       entry.menu === MenuType.Appearance &&
       entry.titleKey !== undefined &&
       videoPageBackgroundTitleKeys.has(entry.titleKey)

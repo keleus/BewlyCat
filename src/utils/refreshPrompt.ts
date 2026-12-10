@@ -67,7 +67,6 @@ export interface RefreshPromptAppearance {
   videoPageFollowGlobalTheme?: boolean
   videoPageTheme?: 'light' | 'dark'
   videoPageGlassStyle?: boolean
-  ambilightEnabled?: boolean
   themeColor?: string
   darkModeBaseColor?: string
   enableFrostedGlass?: boolean
@@ -495,7 +494,6 @@ function getStoredAppearance(
     videoPageFollowGlobalTheme,
     videoPageTheme,
     videoPageGlassStyle,
-    ambilightEnabled,
     themeColor,
     darkModeBaseColor,
     enableFrostedGlass,
@@ -517,7 +515,6 @@ function getStoredAppearance(
   if (videoPageTheme === 'light' || videoPageTheme === 'dark')
     appearance.videoPageTheme = videoPageTheme
   if (typeof videoPageGlassStyle === 'boolean') appearance.videoPageGlassStyle = videoPageGlassStyle
-  if (typeof ambilightEnabled === 'boolean') appearance.ambilightEnabled = ambilightEnabled
   if (typeof themeColor === 'string' && themeColor.trim()) appearance.themeColor = themeColor.trim()
   if (typeof darkModeBaseColor === 'string' && darkModeBaseColor.trim())
     appearance.darkModeBaseColor = darkModeBaseColor.trim()
@@ -778,10 +775,7 @@ export function showRefreshPrompt(...args: unknown[]): void {
       isBilibiliWww &&
       (strippedPathname === '/' || strippedPathname === '/index.html') &&
       appearance.useOriginalBilibiliHomepage !== true
-    const isVideoGlassPage =
-      isVideoPlayback &&
-      appearance.videoPageGlassStyle === true &&
-      appearance.ambilightEnabled !== true
+    const isVideoGlassPage = isVideoPlayback && appearance.videoPageGlassStyle === true
     const isThemeManagedPage =
       appearance.adaptToOtherPageStyles !== false || isPluginHomepage || isVideoGlassPage
     if (!isThemeManagedPage) return 'light'
