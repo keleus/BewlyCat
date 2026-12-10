@@ -124,21 +124,22 @@ const BASE_GLOBAL_STYLE_ORDER = new Map<string, number>([
 
 // 宿主基础样式的固定级联顺序：codeSplitting 会把 vue-toastification 等双入口共享模块拆入
 // vendor 分块，若按 chunk 顺序拼接宿主样式，库默认样式会落到项目覆盖样式之后（同特异性
-// 规则后者胜出，曾导致 toast 表面被库默认彩色底整块覆盖）。已知样式按源码导入顺序排序，
-// 未收录模块（adaptedStyles、组件样式等）保持 chunk 顺序并排在已知样式之后。
+// 规则后者胜出，曾导致 toast 表面被库默认彩色底整块覆盖）。
+// 优先级分段对齐 src/styles/index.ts 与 src/options/main.ts：
+// - 0：第三方宿主基础库样式（vue-toastification）
+// - 1..6：前置基础 token / 主样式 / toast / 字体
+// - 100：未收录模块（adaptedStyles、options.scss、宿主 Vue 组件样式等，保持 chunk 顺序）
+// - 200+：后置覆盖规则（blockAds、removeTopBar）
+const HOST_STYLE_DEFAULT_PRIORITY = 100
 const HOST_GLOBAL_STYLE_ORDER = new Map<string, number>([
-  ['vue-toastification/dist/index.css', 0],
   ['styles/variables.scss', 1],
   ['styles/hostVariables.scss', 2],
   ['styles/main.scss', 3],
   ['styles/toast.scss', 4],
   ['styles/hostIcons.scss', 5],
-  ['styles/transitionAndTransitionGroup.scss', 6],
-  ['styles/segmentLiquidIndicator.scss', 7],
-  ['styles/segmentControl.scss', 8],
-  ['styles/blockAds.scss', 9],
-  ['styles/removeTopBar.scss', 10],
-  ['styles/fonts.scss', 11],
+  ['styles/fonts.scss', 6],
+  ['styles/blockAds.scss', 200],
+  ['styles/removeTopBar.scss', 201],
 ])
 
 const ICON_RULE_RE = /--un-icon\s*:\s*url\(/
@@ -262,10 +263,8 @@ function collectOrderedCss(
 function getHostStylePriority(moduleId: string): number {
   const filePath = normalizePath(moduleId).split('?')[0]
   if (filePath.endsWith('/vue-toastification/dist/index.css')) return 0
-  if (!filePath.startsWith(SRC_ROOT)) return HOST_GLOBAL_STYLE_ORDER.size
-  return (
-    HOST_GLOBAL_STYLE_ORDER.get(filePath.slice(SRC_ROOT.length)) ?? HOST_GLOBAL_STYLE_ORDER.size
-  )
+  if (!filePath.startsWith(SRC_ROOT)) return HOST_STYLE_DEFAULT_PRIORITY
+  return HOST_GLOBAL_STYLE_ORDER.get(filePath.slice(SRC_ROOT.length)) ?? HOST_STYLE_DEFAULT_PRIORITY
 }
 
 function prioritizeHostBaseCss(parts: OrderedCssPart[]): OrderedCssPart[] {
