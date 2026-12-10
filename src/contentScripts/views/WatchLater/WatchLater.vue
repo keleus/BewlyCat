@@ -21,6 +21,7 @@ import {
 } from '~/logic/watchLaterState'
 import type { List as VideoItem, WatchLaterResult } from '~/models/video/watchLater'
 import { useTopBarStore } from '~/stores/topBarStore'
+import { animateListRemoval } from '~/utils/animateListRemoval'
 import api from '~/utils/api'
 import { localizeBilibiliUrl } from '~/utils/bilibiliLocale'
 import { calcCurrentTime, formatUnixDateTime } from '~/utils/dataFormatter'
@@ -68,6 +69,7 @@ function openMoreMenu(item: VideoItem, event: MouseEvent) {
 const isLoading = ref<boolean>()
 const noMoreContent = ref<boolean>()
 const currentWatchLaterList = shallowRef<VideoItem[]>([])
+const watchLaterListRef = ref<HTMLElement | null>(null)
 const watchLaterCount = ref<number>(0)
 const { handlePageRefresh, handleReachBottom, haveScrollbar } = useBewlyApp()
 const pageSize = ref<number>(20)
@@ -226,10 +228,17 @@ async function deleteWatchLaterItem(aid: number, keepCard = false): Promise<bool
         if (keepCard) {
           removeStatuses.set(aid, 'removed')
         } else {
-          currentWatchLaterList.value = currentWatchLaterList.value.filter(
-            (video) => video.aid !== aid,
-          )
-          hasFilledViewport = false
+          const commitRemoval = () => {
+            currentWatchLaterList.value = currentWatchLaterList.value.filter(
+              (video) => video.aid !== aid,
+            )
+            hasFilledViewport = false
+          }
+          if (watchLaterLayout.value !== 'grid') {
+            animateListRemoval(watchLaterListRef.value, String(aid), commitRemoval)
+          } else {
+            commitRemoval()
+          }
         }
         watchLaterCount.value = Math.max(0, watchLaterCount.value - 1)
         consumedCount = Math.max(0, consumedCount - 1)
@@ -282,17 +291,24 @@ async function restoreWatchLater(item: VideoItem) {
   }
 }
 
-// 收起已移除的占位卡片：条目已从服务器删除，这里移出列表并清除状态，触发 removable-list 离场动画
+// 收起已移除的占位卡片：条目已从服务器删除，这里移出列表并清除状态，触发局部离场与补位动画
 // 仅在删除已完成（removed）时可收起：请求进行中收起会让计数与游标漏更新，或在还原后丢失同步
 function dismissRemovedItem(item: VideoItem) {
   if (removeStatuses.get(item.aid) !== 'removed') return
 
   const next = currentWatchLaterList.value.filter((video) => video.aid !== item.aid)
-  if (next.length !== currentWatchLaterList.value.length) {
-    currentWatchLaterList.value = next
-    hasFilledViewport = false
+  const commitRemoval = () => {
+    if (next.length !== currentWatchLaterList.value.length) {
+      currentWatchLaterList.value = next
+      hasFilledViewport = false
+    }
+    removeStatuses.delete(item.aid)
   }
-  removeStatuses.delete(item.aid)
+  if (watchLaterLayout.value !== 'grid' && next.length !== currentWatchLaterList.value.length) {
+    animateListRemoval(watchLaterListRef.value, String(item.aid), commitRemoval)
+  } else {
+    commitRemoval()
+  }
 }
 
 function getWatchLaterRemovedState(item: VideoItem): VideoCardRemovedState | undefined {
@@ -508,15 +524,11 @@ function getItemKey(item: VideoItem) {
         <!-- list layout -->
         <template v-else>
           <!-- watcher later list -->
-          <TransitionGroup
-            name="removable-list"
-            tag="div"
-            class="removable-list-group"
-            flex="~ col"
-          >
+          <div ref="watchLaterListRef" class="removable-list-group" flex="~ col">
             <div
               v-for="item in currentWatchLaterList"
               :key="item.aid"
+              :data-list-key="String(item.aid)"
               relative
               rounded="$bew-radius"
               m-1
@@ -721,7 +733,7 @@ function getItemKey(item: VideoItem) {
                 @dismiss="dismissRemovedItem(item)"
               />
             </div>
-          </TransitionGroup>
+          </div>
           <!-- loading -->
           <Transition name="fade">
             <loading

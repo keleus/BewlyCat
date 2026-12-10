@@ -1259,6 +1259,9 @@ const cardWindow = useCardWindow({
   restoreScroll: tabState?.restoreScroll,
   afterAnchorRestore: tabState?.keepContentInView,
 })
+defineExpose({
+  refreshGeometry: cardWindow.refreshGeometry,
+})
 detachGridSnapshot = tabState?.capture(gridStateKey, (): GridSnapshot => ({
   window: cardWindow.captureSnapshot(),
   cardStates: [...cardStates],
