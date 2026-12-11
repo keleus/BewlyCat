@@ -4,7 +4,7 @@ import { effectScope } from 'vue'
 
 import { DARK_MODE_BASE_COLOR_CHANGE, IFRAME_DARK_MODE_CHANGE } from '~/constants/globalEvents'
 import { settings } from '~/logic'
-import { isHomePage, setCookie } from '~/utils/main'
+import { isHomePage, isInIframe, setCookie } from '~/utils/main'
 import {
   isFestivalPageUrl,
   isVideoPageGlassStyleEnabled,
@@ -209,7 +209,8 @@ function createDarkState(): DarkState {
   })
   const videoPageThemeOverride = computed(() => resolveVideoPageThemeOverride(currentUrl.value))
   const isPluginHomepage = computed(
-    () => !settings.value.useOriginalBilibiliHomepage && isHomePage(currentUrl.value),
+    () =>
+      !isInIframe() && !settings.value.useOriginalBilibiliHomepage && isHomePage(currentUrl.value),
   )
   // 是否由插件接管原站页面主题（html/body .dark、theme_style cookie 与 bili_dark 剥离）。
   // 关闭「适应其他页面样式」后，普通非首页（含开启「视频页跟随浅/深色主题」且无玻璃风格的视频页）
