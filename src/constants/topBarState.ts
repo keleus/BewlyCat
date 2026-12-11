@@ -21,14 +21,15 @@ export interface TopBarStateClaim {
 
 export interface TopBarRefreshClaim {
   shouldRefresh: boolean
-  snapshot?: TopBarSharedState
+  snapshot?: Partial<TopBarSharedState>
   refreshId?: number
 }
 
 export interface TopBarStatePublish {
   accountId: number
-  snapshot: TopBarSharedState
-  refreshId: number
+  snapshot: Partial<TopBarSharedState>
+  /** Confirmed moments reads can update their fields while a full refresh is in flight. */
+  refreshId?: number
 }
 
 export interface TopBarStateRelease {
@@ -61,6 +62,8 @@ export interface MomentsSeenClearRequest {
 
 export interface MomentsSeenResponse {
   seenDynId: string | null
+  /** Normal cookie-store key assigned by the background for this sender. */
+  storageKey?: string
 }
 
 export const TOP_BAR_STATE_MESSAGE = {

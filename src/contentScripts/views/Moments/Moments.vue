@@ -57,6 +57,7 @@ import {
   isNewerDynamicId,
   resolveUnreadMomentIdsForAccount,
 } from '~/utils/momentsLastSeen'
+import { createMomentsScrollIntent } from '~/utils/momentsScroll'
 import { resolveVideoDialogPlayerModeOverride } from '~/utils/player'
 import type { PreviewDurlEntry } from '~/utils/previewVideoSource'
 import { collectPreviewDurlUrls, loadVideoWithFallback } from '~/utils/previewVideoSource'
@@ -457,6 +458,7 @@ function isDocumentScrollViewport(viewport: HTMLElement | null | undefined): boo
 }
 
 function resetMomentsScroll() {
+  scrollIntent.reset()
   if (scrollViewportRef.value) scrollViewportRef.value.scrollTop = 0
 }
 
@@ -488,9 +490,7 @@ let visibilityObserver: IntersectionObserver | undefined
 let lastScrollAt = 0
 /** 重置后尚未滚动时不自动连刷，避免首屏连打多页才出内容 */
 let hasFeedScrollSinceReset = false
-// 仅在用户主动滚动后才允许近顶自动触发无 offset 首页加载，防止自动预取补偿或布局重算误标已读（#1561）
-let hasUserScrollForNewer = false
-let suppressNewerScrollUntil = 0
+const scrollIntent = createMomentsScrollIntent(readViewportScrollTop, maybeLoadNewerNearTop)
 
 function getCurrentMomentsAccountId(): number | undefined {
   const cookieMid = parseDedeUserID(document.cookie)
@@ -498,26 +498,25 @@ function getCurrentMomentsAccountId(): number | undefined {
   return topBarStore.isLogin ? topBarStore.userInfo.mid : undefined
 }
 
-function markUserScrollForNewer() {
-  hasUserScrollForNewer = true
-  suppressNewerScrollUntil = 0
+function handleViewportPointerDown(event: PointerEvent) {
+  scrollIntent.pointerdown(event, scrollViewportRef.value)
 }
 
 function handleUserScrollKeydown(event: KeyboardEvent) {
+  if (selectedMoment.value) return
+  const target = event.composedPath()[0]
   if (
-    event.key === 'ArrowUp' ||
-    event.key === 'ArrowDown' ||
-    event.key === 'PageUp' ||
-    event.key === 'PageDown' ||
-    event.key === 'Home' ||
-    event.key === ' '
-  ) {
-    markUserScrollForNewer()
-  }
+    target === document.body ||
+    target === document.documentElement ||
+    target === scrollViewportRef.value ||
+    (target instanceof Node && pageRef.value?.contains(target))
+  )
+    scrollIntent.keydown(event)
 }
 let virtualRaf = 0
 let isMomentsDisposed = false
 let feedRequestToken = 0
+let feedAccountId: number | undefined
 let portalRequestToken = 0
 let suppressBottomRebalanceUntil = 0
 const detailImageViewerDragging = ref(false)
@@ -2103,7 +2102,6 @@ function prependMoments(items: DisplayMoment[]) {
     ...column,
   ])
   rebuildColumnMetrics()
-  suppressNewerScrollUntil = Date.now() + 300
   adjustViewportScrollTop((Math.max(...shifts) + Math.min(...shifts)) / 2)
   updateVirtualColumns()
   scheduleHeadTrim()
@@ -2221,6 +2219,7 @@ function adjustViewportScrollTop(delta: number) {
   const viewport = scrollViewportRef.value
   if (!viewport || !Number.isFinite(delta) || delta === 0) return
   const previous = viewport.scrollTop
+  scrollIntent.reset()
   viewport.scrollTop = Math.max(0, previous + delta)
   const actualDelta = viewport.scrollTop - previous
   if (actualDelta !== 0) emitter.emit(OVERLAY_SCROLL_BAR_REBASE, actualDelta)
@@ -2295,8 +2294,6 @@ function maybeLoadNewerNearTop(knownScrollTop?: number) {
   if (
     !viewport ||
     !hasNewerMoments.value ||
-    !hasUserScrollForNewer ||
-    Date.now() < suppressNewerScrollUntil ||
     isLoadingNewerMoments.value ||
     isInitialLoading.value ||
     !moments.value.length
@@ -2307,15 +2304,18 @@ function maybeLoadNewerNearTop(knownScrollTop?: number) {
   const scrollTop = knownScrollTop ?? readViewportScrollTop(viewport)
   const viewportHeight = cachedViewportHeight || viewport.clientHeight || window.innerHeight
   const distanceFromGridTop = scrollTop - getGridOffsetTop(true)
-  if (distanceFromGridTop <= Math.max(LOAD_MORE_AHEAD_PX, viewportHeight * 0.6))
-    void loadNewerMoments()
+  if (distanceFromGridTop <= Math.max(LOAD_MORE_AHEAD_PX, viewportHeight * 0.6)) {
+    const options = scrollIntent.nearTop(scrollTop)
+    if (options) void loadNewerMoments(options)
+  }
 }
 
 async function loadNewerMoments(options: { allowReachTop?: boolean } = {}) {
   if (!hasNewerMoments.value || isLoadingNewerMoments.value || !newestLoadedMomentId) return
 
   const requestToken = feedRequestToken
-  const requestAccountId = getCurrentMomentsAccountId()
+  const requestAccountId = feedAccountId
+  if (requestAccountId !== getCurrentMomentsAccountId()) return
   const requestType = activeMomentFilter.value
   const requestHostMid = selectedHostMid.value
   const requestGroupId = selectedGroupId.value
@@ -2376,7 +2376,7 @@ async function loadNewerMoments(options: { allowReachTop?: boolean } = {}) {
   } catch (error) {
     console.error('加载更新的动态失败:', error)
   } finally {
-    if (isCurrent()) isLoadingNewerMoments.value = false
+    if (requestToken === feedRequestToken) isLoadingNewerMoments.value = false
   }
 }
 
@@ -3696,6 +3696,15 @@ async function syncPinnedGroupNames() {
 }
 
 async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = false) {
+  const requestAccountId = getCurrentMomentsAccountId()
+  if (feedAccountId !== requestAccountId) {
+    reset = true
+    feedAccountId = requestAccountId
+    pendingLastSeenIds = null
+    skipLastSeenOnce = false
+    selectedHostMid.value = ''
+    selectedGroupId.value = null
+  }
   // 低保留率类型过滤或分组空扫保护触发时，只允许按钮触发后续批次，避免滚动自动连刷。
   if (!reset && requiresManualMomentPaging() && !manualPaging) return
   if ((!reset && isLoading.value) || (!reset && noMoreContent.value)) return
@@ -3720,8 +3729,7 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     clearMomentPreview()
     isInitialLoading.value = true
     hasFeedScrollSinceReset = false
-    hasUserScrollForNewer = false
-    suppressNewerScrollUntil = 0
+    scrollIntent.reset()
     filterScanRawCount.value = 0
     filterScanKeptCount.value = 0
     groupLoadMorePaused.value = false
@@ -3731,7 +3739,6 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     groupAggregateState = createMomentsGroupAggregateState()
   }
   const requestToken = feedRequestToken
-  const requestAccountId = getCurrentMomentsAccountId()
   const requestType = activeMomentFilter.value
   const requestHostMid = selectedHostMid.value
   const requestGroupId = selectedGroupId.value
@@ -3865,7 +3872,8 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
         skipLastSeenOnce = false
         pendingLastSeenIds = null
         const unreadIds =
-          reusedIds ?? (await resolveUnreadMomentIdsForAccount(requestAccountId)).unreadIds
+          reusedIds ??
+          (await resolveUnreadMomentIdsForAccount(requestAccountId, isCurrent)).unreadIds
         if (!isCurrent()) return
         unreadMomentIds.value = unreadIds || []
         if (useLastSeen && unreadMomentIds.value.length > MOMENTS_LAST_SEEN_MIN_UNREAD) {
@@ -4024,13 +4032,14 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
         )
       }
 
+      if (!isCurrent()) return
       offset.value = nextOffset
       updateBaseline.value = nextUpdateBaseline
       noMoreContent.value = !hasMore
       pageApplied = true
     }
   } finally {
-    if (isCurrent()) {
+    if (requestToken === feedRequestToken) {
       isLoading.value = false
       isInitialLoading.value = false
     }
@@ -4046,7 +4055,10 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
         requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
       )
       const viewport = scrollViewportRef.value
-      if (viewport) viewport.scrollTop = preservedPaginationScrollTop
+      if (viewport && isCurrent() && viewport.scrollTop !== preservedPaginationScrollTop) {
+        scrollIntent.reset()
+        viewport.scrollTop = preservedPaginationScrollTop
+      }
     } finally {
       pendingPaginationScrollRestores -= 1
     }
@@ -4057,7 +4069,7 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
   if (pageApplied && reset && isCurrent()) {
     if (hasNewerMoments.value) {
       await nextTick()
-      void loadNewerMoments({ allowReachTop: false })
+      if (isCurrent()) void loadNewerMoments({ allowReachTop: false })
     } else if (
       canLocateLastSeen(requestType, requestHostMid, requestGroupId) &&
       requestAccountId &&
@@ -4323,9 +4335,7 @@ onMounted(() => {
   window.addEventListener('resize', syncDetailFrameViewport)
   window.addEventListener('resize', updateSidebarBounds, { passive: true })
   window.addEventListener('keydown', handleUpNavKeydown)
-  window.addEventListener('wheel', markUserScrollForNewer, { passive: true })
-  window.addEventListener('touchmove', markUserScrollForNewer, { passive: true })
-  window.addEventListener('pointerdown', markUserScrollForNewer, { passive: true })
+  window.addEventListener('pointerdown', handleViewportPointerDown, { passive: true })
   window.addEventListener('keydown', handleUserScrollKeydown)
   document.addEventListener('visibilitychange', handleDocumentVisibilityChange)
   refresh()
@@ -4373,9 +4383,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', syncDetailFrameViewport)
   window.removeEventListener('resize', updateSidebarBounds)
   window.removeEventListener('keydown', handleUpNavKeydown)
-  window.removeEventListener('wheel', markUserScrollForNewer)
-  window.removeEventListener('touchmove', markUserScrollForNewer)
-  window.removeEventListener('pointerdown', markUserScrollForNewer)
+  window.removeEventListener('pointerdown', handleViewportPointerDown)
   window.removeEventListener('keydown', handleUserScrollKeydown)
   document.removeEventListener('visibilitychange', handleDocumentVisibilityChange)
   handlePageRefresh.value = undefined
@@ -4430,8 +4438,15 @@ watch(
 watch(sidebarLiveAccount, (account, prevAccount) => {
   if (account === prevAccount) return
   groupMemberMidsCache.clear()
-  portalLiveUsers.value = []
-  portalLiveCount.value = undefined
+  portalRequestToken++
+  pinnedGroupsSyncToken++
+  isPortalLoading.value = false
+  clearMomentsPortalState()
+  if (feedAccountId !== getCurrentMomentsAccountId()) {
+    closeMomentDetail()
+    resetMomentsScroll()
+    void loadMoments(true)
+  }
   if (account !== undefined) {
     void loadMomentsPortal()
     void syncPinnedGroupNames()
@@ -5038,7 +5053,12 @@ watch(
             </button>
           </div>
         </section>
-        <div class="moments-feed">
+        <div
+          class="moments-feed"
+          @wheel.passive="scrollIntent.wheel"
+          @touchstart.passive="scrollIntent.touchstart"
+          @touchmove.passive="scrollIntent.touchmove"
+        >
           <!-- 零高度容器内的悬浮按钮，不参与布局，避免影响向上插入时的滚动补偿 -->
           <div
             v-if="

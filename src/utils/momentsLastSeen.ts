@@ -1,12 +1,9 @@
 import browser from 'webextension-polyfill'
 
-import type {
-  MomentsSeenAdvanceRequest,
-  MomentsSeenClearRequest,
-  MomentsSeenGetRequest,
-  MomentsSeenResponse,
-} from '~/constants/topBarState'
+import type { MomentsSeenResponse } from '~/constants/topBarState'
 import { TOP_BAR_STATE_MESSAGE } from '~/constants/topBarState'
+import type { SeenChange, SeenRecords } from '~/logic/momentsSeenStorage'
+import { applySeenChange, createMomentsSeenStorage, isSeenId } from '~/logic/momentsSeenStorage'
 import api from '~/utils/api'
 import { sendMessage } from '~/utils/messaging'
 
@@ -33,58 +30,6 @@ export interface DynamicEntranceResult {
       }
     }
     dyn_basic_infos?: Array<{ dyn_id?: string | number }>
-  }
-}
-
-interface LocalSeenProgressEntry {
-  seenDynId: string
-  updatedAt: number
-}
-
-const LOCAL_SEEN_PROGRESS_STORAGE_KEY = 'bewlycat:momentsLastSeenProgress:v1'
-const MAX_STORED_ACCOUNTS = 8
-const FALLBACK_LOCK_NAME = 'bewlycat:momentsLastSeenProgress:v1'
-const FALLBACK_QUEUE_SYMBOL = Symbol.for('bewlycat:momentsLastSeenFallbackQueue')
-// 仅用于后台消息不可用（如单测或无痕降级）时的本地兜底存储。
-const fallbackMemorySeenProgress = new Map<string, string>()
-
-type GlobalWithFallbackQueue = typeof globalThis & {
-  [FALLBACK_QUEUE_SYMBOL]?: Promise<void>
-}
-
-function runFallbackExclusive<T>(operation: () => T | Promise<T>): Promise<T> {
-  const execute = async (): Promise<T> => {
-    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
-    if (locks && typeof locks.request === 'function') {
-      return await locks.request(FALLBACK_LOCK_NAME, async () => await operation())
-    }
-    return await operation()
-  }
-
-  // 在同一运行时的多个模块实例间共享串行队列，避免降级路径并发读-改-写回退（#1561）。
-  const sharedGlobal = globalThis as GlobalWithFallbackQueue
-  const previous = sharedGlobal[FALLBACK_QUEUE_SYMBOL] ?? Promise.resolve()
-  const result = previous.then(execute, execute)
-  sharedGlobal[FALLBACK_QUEUE_SYMBOL] = result.then(
-    () => undefined,
-    () => undefined,
-  )
-  return result
-}
-
-function isIncognitoContext(): boolean {
-  try {
-    return Boolean(browser.extension?.inIncognitoContext)
-  } catch {
-    return false
-  }
-}
-
-function canUseBackgroundBroker(): boolean {
-  try {
-    return typeof browser.runtime?.sendMessage === 'function'
-  } catch {
-    return false
   }
 }
 
@@ -162,156 +107,97 @@ function normalizeAccountId(accountId?: number | string | null): number | null {
   return Number.isSafeInteger(num) && num > 0 ? num : null
 }
 
-function isLocalSeenProgressMap(value: unknown): value is Record<string, LocalSeenProgressEntry> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+// A disconnected tab appends changes under its own keys. The background alone compacts the account map.
+let fallbackStorage: ReturnType<typeof createMomentsSeenStorage> | undefined
+let storagePrefix: string | undefined
+let seenQueue: Promise<unknown> = Promise.resolve()
+const memory: SeenRecords = {}
+const pending: Array<{ accountId: number; change: SeenChange }> = []
+
+async function sendSeenRequest(accountId: number, change?: SeenChange) {
+  if (!change)
+    return sendMessage<{ accountId: number }, MomentsSeenResponse>(
+      TOP_BAR_STATE_MESSAGE.GET_MOMENTS_SEEN,
+      { accountId },
+    )
+  if (change.dynId !== null)
+    return sendMessage<{ accountId: number; dynId: string }, MomentsSeenResponse>(
+      TOP_BAR_STATE_MESSAGE.ADVANCE_MOMENTS_SEEN,
+      { accountId, dynId: change.dynId },
+    )
+  return sendMessage<{ accountId: number; ifNotNewerThan?: string }, MomentsSeenResponse>(
+    TOP_BAR_STATE_MESSAGE.CLEAR_MOMENTS_SEEN,
+    { accountId, ifNotNewerThan: change.ifNotNewerThan },
+  )
 }
 
-async function readFallbackStorageMap(): Promise<Record<string, LocalSeenProgressEntry>> {
+async function accessSeen(accountId: number, change?: SeenChange): Promise<string | null> {
   try {
-    const result = await browser.storage?.local?.get(LOCAL_SEEN_PROGRESS_STORAGE_KEY)
-    const raw = result?.[LOCAL_SEEN_PROGRESS_STORAGE_KEY]
-    if (!isLocalSeenProgressMap(raw)) return {}
-    const sanitized: Record<string, LocalSeenProgressEntry> = {}
-    for (const [key, entry] of Object.entries(raw)) {
-      if (
-        entry &&
-        typeof entry === 'object' &&
-        typeof entry.seenDynId === 'string' &&
-        parseDynamicId(entry.seenDynId) !== null &&
-        typeof entry.updatedAt === 'number' &&
-        Number.isFinite(entry.updatedAt)
-      ) {
-        sanitized[key] = { seenDynId: entry.seenDynId, updatedAt: entry.updatedAt }
+    if (!fallbackStorage || (await fallbackStorage.flushPending())) {
+      while (pending.length) {
+        await sendSeenRequest(pending[0].accountId, pending[0].change)
+        pending.shift()
+      }
+      const result = await sendSeenRequest(accountId, change)
+      if (result && 'seenDynId' in result) {
+        if (result.storageKey) storagePrefix = result.storageKey.slice(0, -String(accountId).length)
+        if (result.seenDynId)
+          memory[accountId] = { seenDynId: result.seenDynId, updatedAt: Date.now() }
+        else delete memory[accountId]
+        return result.seenDynId
       }
     }
-    return sanitized
   } catch {
-    return {}
+    // The extension may be restarting or the page's messaging context may have expired.
   }
-}
 
-async function writeFallbackStorageMap(map: Record<string, LocalSeenProgressEntry>): Promise<void> {
-  const entries = Object.entries(map)
-    .sort((a, b) => b[1].updatedAt - a[1].updatedAt)
-    .slice(0, MAX_STORED_ACCOUNTS)
-  const trimmed = Object.fromEntries(entries)
   try {
-    await browser.storage?.local?.set({ [LOCAL_SEEN_PROGRESS_STORAGE_KEY]: trimmed })
+    const regular = browser.extension?.inIncognitoContext === false
+    // Firefox containers get their storage namespace from the sender's tab in the background.
+    const scopeKnown =
+      storagePrefix !== undefined || !browser.runtime?.getURL?.('').startsWith('moz-extension:')
+    if (regular && scopeKnown && browser.storage?.local) {
+      fallbackStorage ??= createMomentsSeenStorage(browser.storage.local, false)
+      return await fallbackStorage.access((storagePrefix ?? '') + accountId, change)
+    }
   } catch {
-    // 非扩展上下文或存储不可用时退回内存态
+    // Without a known privacy context keep this page's progress in memory.
   }
+  if (change) {
+    applySeenChange(memory, String(accountId), change, Date.now())
+    pending.push({ accountId, change })
+  }
+  return memory[accountId]?.seenDynId ?? null
 }
 
-export async function getLocalSeenMomentId(
+function queueSeen(
   accountId?: number | string | null,
+  change?: SeenChange,
 ): Promise<string | null> {
-  const normalizedMid = normalizeAccountId(accountId)
-  if (!normalizedMid) return null
-  const key = String(normalizedMid)
-
-  if (canUseBackgroundBroker()) {
-    try {
-      const response = await sendMessage<MomentsSeenGetRequest, MomentsSeenResponse>(
-        TOP_BAR_STATE_MESSAGE.GET_MOMENTS_SEEN,
-        { accountId: normalizedMid },
-      )
-      if (response && typeof response === 'object' && 'seenDynId' in response) {
-        return response.seenDynId ?? null
-      }
-    } catch {
-      // 后台暂不可用时降级到本地串行路径
-    }
-  }
-
-  return runFallbackExclusive(async () => {
-    if (isIncognitoContext()) return fallbackMemorySeenProgress.get(key) ?? null
-    const map = await readFallbackStorageMap()
-    return map[key]?.seenDynId ?? fallbackMemorySeenProgress.get(key) ?? null
-  })
+  const mid = normalizeAccountId(accountId)
+  if (!mid) return Promise.resolve(null)
+  const result = seenQueue.then(() => accessSeen(mid, change))
+  seenQueue = result.catch(() => {})
+  return result
 }
 
-/** 仅向更新的动态 ID 单调推进本地已看游标，返回推进后的最新 ID。 */
-export async function advanceLocalSeenMomentId(
+export function getLocalSeenMomentId(accountId?: number | string | null): Promise<string | null> {
+  return queueSeen(accountId)
+}
+
+/** 仅向更新的动态 ID 单调推进本地已看游标。 */
+export function advanceLocalSeenMomentId(
   accountId: number | string | null | undefined,
   dynId: string,
 ): Promise<string | null> {
-  const normalizedMid = normalizeAccountId(accountId)
-  if (!normalizedMid || parseDynamicId(dynId) === null) return null
-  const key = String(normalizedMid)
-
-  if (canUseBackgroundBroker()) {
-    try {
-      const response = await sendMessage<MomentsSeenAdvanceRequest, MomentsSeenResponse>(
-        TOP_BAR_STATE_MESSAGE.ADVANCE_MOMENTS_SEEN,
-        { accountId: normalizedMid, dynId },
-      )
-      if (response && typeof response === 'object' && 'seenDynId' in response) {
-        return response.seenDynId ?? null
-      }
-    } catch {
-      // 后台暂不可用时降级到本地串行路径
-    }
-  }
-
-  return runFallbackExclusive(async () => {
-    if (isIncognitoContext()) {
-      const existing = fallbackMemorySeenProgress.get(key)
-      const nextId = existing && !isNewerDynamicId(dynId, existing) ? existing : dynId
-      fallbackMemorySeenProgress.set(key, nextId)
-      return nextId
-    }
-
-    const map = await readFallbackStorageMap()
-    const storedId = map[key]?.seenDynId ?? fallbackMemorySeenProgress.get(key)
-    const nextId = storedId && !isNewerDynamicId(dynId, storedId) ? storedId : dynId
-    fallbackMemorySeenProgress.set(key, nextId)
-    if (map[key]?.seenDynId === nextId) return nextId
-
-    map[key] = { seenDynId: nextId, updatedAt: Date.now() }
-    await writeFallbackStorageMap(map)
-    return nextId
-  })
+  return isSeenId(dynId) ? queueSeen(accountId, { dynId }) : Promise.resolve(null)
 }
 
 export async function clearLocalSeenMomentId(
   accountId?: number | string | null,
   options: { ifNotNewerThan?: string } = {},
 ): Promise<void> {
-  const normalizedMid = normalizeAccountId(accountId)
-  if (!normalizedMid) return
-  const key = String(normalizedMid)
-  const guardId =
-    options.ifNotNewerThan && parseDynamicId(options.ifNotNewerThan) !== null
-      ? options.ifNotNewerThan
-      : undefined
-
-  if (canUseBackgroundBroker()) {
-    try {
-      await sendMessage<MomentsSeenClearRequest>(TOP_BAR_STATE_MESSAGE.CLEAR_MOMENTS_SEEN, {
-        accountId: normalizedMid,
-        ...(guardId ? { ifNotNewerThan: guardId } : {}),
-      })
-      return
-    } catch {
-      // 后台暂不可用时降级到本地串行路径
-    }
-  }
-
-  await runFallbackExclusive(async () => {
-    const existingMem = fallbackMemorySeenProgress.get(key)
-    if (!guardId || !existingMem || !isNewerDynamicId(existingMem, guardId)) {
-      fallbackMemorySeenProgress.delete(key)
-    }
-    if (isIncognitoContext()) return
-
-    const map = await readFallbackStorageMap()
-    const storedId = map[key]?.seenDynId
-    if (!storedId) return
-    if (guardId && isNewerDynamicId(storedId, guardId)) return
-
-    delete map[key]
-    await writeFallbackStorageMap(map)
-  })
+  await queueSeen(accountId, { dynId: null, ...options })
 }
 
 /**
@@ -320,22 +206,26 @@ export async function clearLocalSeenMomentId(
  */
 export async function resolveUnreadMomentIdsForAccount(
   accountId: number | string | null | undefined,
+  isCurrent = () => true,
 ): Promise<{ unreadIds: string[] | null; seenDynId: string }> {
+  const seenBeforeRequest = await getLocalSeenMomentId(accountId)
+  if (!isCurrent()) return { unreadIds: null, seenDynId: '' }
   const fetchedUnreadIds = await fetchUnreadMomentIds()
-  if (!fetchedUnreadIds) return { unreadIds: null, seenDynId: '' }
+  if (!fetchedUnreadIds || !isCurrent()) return { unreadIds: null, seenDynId: '' }
 
-  // 在服务端列表返回后再读取本地游标，尽可能拿到网络请求期间其他标签页写入的最新进度。
-  const storedSeenId = await getLocalSeenMomentId(accountId)
   if (fetchedUnreadIds.length === 0) {
-    if (storedSeenId) void clearLocalSeenMomentId(accountId, { ifNotNewerThan: storedSeenId })
+    if (seenBeforeRequest)
+      await clearLocalSeenMomentId(accountId, { ifNotNewerThan: seenBeforeRequest })
     return { unreadIds: [], seenDynId: '' }
   }
 
-  const effectiveSeenId = storedSeenId ?? ''
+  const effectiveSeenId = (await getLocalSeenMomentId(accountId)) ?? ''
+  if (!isCurrent()) return { unreadIds: null, seenDynId: '' }
   const oldestUnreadId = fetchedUnreadIds[fetchedUnreadIds.length - 1]
   if (effectiveSeenId && oldestUnreadId && isNewerDynamicId(oldestUnreadId, effectiveSeenId)) {
     // 带 CAS 守卫清除过期游标，避免另一标签页在此期间推进的新进度被误删（#1561）。
-    void clearLocalSeenMomentId(accountId, { ifNotNewerThan: effectiveSeenId })
+    if (seenBeforeRequest)
+      await clearLocalSeenMomentId(accountId, { ifNotNewerThan: seenBeforeRequest })
     return { unreadIds: fetchedUnreadIds, seenDynId: '' }
   }
 
@@ -384,7 +274,7 @@ export async function fetchNewerMoments<T extends { id_str?: string }>(
   maxPages = 5,
   options: FetchNewerMomentsOptions = {},
 ): Promise<NewerMomentsResult<T> | null> {
-  const allowReachTop = options.allowReachTop ?? true
+  const allowReachTop = options.allowReachTop ?? false
   const newerCount = unreadIds.findIndex((id) => !isNewerDynamicId(id, topId))
   const unreadAbove = newerCount === -1 ? unreadIds.length : newerCount
   let startIndex = Math.max(0, unreadAbove - step)
