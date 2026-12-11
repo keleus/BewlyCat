@@ -28,6 +28,7 @@ interface TopBarStateEntry {
   refreshStartedAt: number
   refreshId: number
   unreadInvalidated?: boolean
+  messagesUpdatedAt?: number
 }
 
 export interface TopBarStateBrokerBrowser {
@@ -323,14 +324,19 @@ export function createTopBarStateBroker(
   }
 
   return {
-    claimRefresh({ accountId, maxAge, force = false }, sender) {
+    claimRefresh({ accountId, maxAge, force = false, scope }, sender) {
       return runExclusive(async () => {
         await ensureStateLoaded()
 
         const entry = getEntry(accountId, sender)
         const now = Date.now()
+        const updatedAt =
+          scope === 'messages' ? (entry.messagesUpdatedAt ?? entry.updatedAt) : entry.updatedAt
         const snapshotFresh =
-          entry.updatedAt > 0 && entry.snapshot !== undefined && now - entry.updatedAt < maxAge
+          entry.messagesUpdatedAt !== 0 &&
+          updatedAt > 0 &&
+          entry.snapshot !== undefined &&
+          now - updatedAt < maxAge
         const refreshInProgress =
           entry.refreshStartedAt > 0 && now - entry.refreshStartedAt < REFRESH_LEASE_TIMEOUT
         // 定时同步必须共享 refresh lease，避免多个标签页重复请求；force
@@ -344,9 +350,14 @@ export function createTopBarStateBroker(
           await persistState()
         }
 
+        const snapshot = entry.snapshot && { ...entry.snapshot }
+        if (snapshot && (entry.messagesUpdatedAt === 0 || entry.unreadInvalidated)) {
+          delete snapshot.unReadDm
+          delete snapshot.unReadMessage
+        }
         return {
           shouldRefresh,
-          snapshot: entry.snapshot,
+          snapshot,
           ...(shouldRefresh ? { refreshId: entry.refreshId } : {}),
         }
       })
@@ -369,23 +380,28 @@ export function createTopBarStateBroker(
           delete patch.newMomentsCount
           delete patch.momentsCountUpdatedAt
         }
-        entry.snapshot = { ...entry.snapshot, ...patch }
         if (refreshId !== undefined) {
           entry.refreshStartedAt = 0
-          // A partial refresh does not make the rest of the cache fresh.
-          if (!entry.unreadInvalidated && snapshot.hasBCoinToReceive !== undefined)
-            entry.updatedAt = Date.now()
+          if (entry.unreadInvalidated) {
+            entry.messagesUpdatedAt = 0
+            delete patch.unReadMessage
+            delete patch.unReadDm
+          } else if (patch.unReadMessage && patch.unReadDm) {
+            entry.messagesUpdatedAt = Date.now()
+          }
+          if (snapshot.hasBCoinToReceive !== undefined) entry.updatedAt = Date.now()
         }
+        entry.snapshot = { ...entry.snapshot, ...patch }
         await persistState()
-        return { invalidated: refreshId !== undefined && entry.unreadInvalidated, patch }
+        return { invalidated: refreshId !== undefined && entry.messagesUpdatedAt === 0, patch }
       })
 
       // 已读操作发生在请求途中时，旧结果不能让缓存重新变为有效。
       // 等当前请求结束后再广播一次，多个页面仍共享同一把刷新锁。
-      if (published?.invalidated) await broadcastInvalidation({ accountId }, sender)
-      else if (published && Object.keys(published.patch).length) {
+      if (published && Object.keys(published.patch).length) {
         await broadcastSnapshot({ ...data, snapshot: published.patch }, sender)
       }
+      if (published?.invalidated) await broadcastInvalidation({ accountId }, sender)
     },
 
     releaseRefresh({ accountId, refreshId }, sender) {
@@ -403,7 +419,7 @@ export function createTopBarStateBroker(
       await runExclusive(async () => {
         await ensureStateLoaded()
         const entry = getEntry(data.accountId, sender)
-        entry.updatedAt = 0
+        entry.messagesUpdatedAt = 0
         entry.unreadInvalidated = true
         // 保留在途请求的 lease；失效广播不能让每个标签页各发一轮请求。
         await persistState()

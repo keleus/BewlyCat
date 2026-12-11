@@ -81,7 +81,7 @@ export function applySeenChange(
   } else {
     if (
       !existing ||
-      (change.ifNotNewerThan &&
+      (change.ifNotNewerThan !== undefined &&
         (!isSeenId(change.ifNotNewerThan) || BigInt(existing) > BigInt(change.ifNotNewerThan)))
     )
       return false

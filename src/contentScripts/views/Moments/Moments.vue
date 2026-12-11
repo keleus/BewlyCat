@@ -492,6 +492,40 @@ let lastScrollAt = 0
 let hasFeedScrollSinceReset = false
 const scrollIntent = createMomentsScrollIntent(readViewportScrollTop, maybeLoadNewerNearTop)
 
+function isNestedScrollable(target: EventTarget | null, boundary: HTMLElement | null): boolean {
+  let el = target instanceof Element ? target : null
+  while (el && el !== boundary) {
+    if (el instanceof HTMLElement) {
+      if (
+        el.classList.contains('moments-up-list__scroller') ||
+        el.classList.contains('moments-up-list__pinned')
+      ) {
+        if (el.scrollWidth > el.clientWidth) return true
+      } else if (el.scrollHeight > el.clientHeight) {
+        const overflowY = getComputedStyle(el).overflowY
+        if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') return true
+      }
+    }
+    el = el.parentElement
+  }
+  return false
+}
+
+function handlePageScrollInput(event: WheelEvent | TouchEvent) {
+  if (!hasNewerMoments.value) return
+  if (
+    selectedMoment.value ||
+    event.defaultPrevented ||
+    isNestedScrollable(event.target, pageRef.value)
+  )
+    return scrollIntent.reset()
+  if ('deltaY' in event) {
+    if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return scrollIntent.reset()
+    scrollIntent.wheel(event)
+  } else if (event.type === 'touchstart') scrollIntent.touchstart(event)
+  else scrollIntent.touchmove(event)
+}
+
 function getCurrentMomentsAccountId(): number | undefined {
   const cookieMid = parseDedeUserID(document.cookie)
   if (cookieMid !== undefined) return cookieMid
@@ -2293,6 +2327,7 @@ function maybeLoadNewerNearTop(knownScrollTop?: number) {
   const viewport = scrollViewportRef.value
   if (
     !viewport ||
+    selectedMoment.value ||
     !hasNewerMoments.value ||
     isLoadingNewerMoments.value ||
     isInitialLoading.value ||
@@ -4599,7 +4634,13 @@ watch(
 </script>
 
 <template>
-  <section ref="pageRef" class="moments-page">
+  <section
+    ref="pageRef"
+    class="moments-page"
+    @wheel.passive="handlePageScrollInput"
+    @touchstart.passive="handlePageScrollInput"
+    @touchmove.passive="handlePageScrollInput"
+  >
     <div
       ref="layoutRef"
       class="moments-layout"
@@ -5053,12 +5094,7 @@ watch(
             </button>
           </div>
         </section>
-        <div
-          class="moments-feed"
-          @wheel.passive="scrollIntent.wheel"
-          @touchstart.passive="scrollIntent.touchstart"
-          @touchmove.passive="scrollIntent.touchmove"
-        >
+        <div class="moments-feed">
           <!-- 零高度容器内的悬浮按钮，不参与布局，避免影响向上插入时的滚动补偿 -->
           <div
             v-if="

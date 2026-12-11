@@ -38,9 +38,12 @@ export function createMomentsScrollIntent(readTop: () => number, checkTop: () =>
   }
 
   function touchmove(event: TouchEvent) {
+    if (event.touches.length !== 1) return reset()
     const previousY = touchY
-    touchstart(event)
-    if (previousY !== undefined && touchY !== undefined && touchY > previousY) upwardInput()
+    touchY = event.touches[0].clientY
+    if (previousY === undefined) return
+    if (touchY > previousY) upwardInput()
+    else if (touchY < previousY) upwardFrom = undefined
   }
 
   function pointerdown(event: PointerEvent, viewport?: HTMLElement | null) {

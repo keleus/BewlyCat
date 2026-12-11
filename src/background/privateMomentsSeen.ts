@@ -12,9 +12,11 @@ export function createPrivateMomentsSeen(
   let windowIds: Set<number> | undefined
   let records: SeenRecords = {}
   let dirty = false
+  let restored = false
+  const pending: Array<{ account: string; change: SeenChange; at: number }> = []
 
   async function persist() {
-    if (!dirty || !storage || !windowIds) return
+    if (!dirty || !restored || !storage || !windowIds) return
     try {
       await storage.set({ [STORAGE_KEY]: { windowIds: [...windowIds], records } })
       dirty = false
@@ -23,20 +25,31 @@ export function createPrivateMomentsSeen(
     }
   }
 
+  async function livePrivateWindows() {
+    const live = await windows?.getAll({})
+    return new Set(live?.flatMap((win) => (win.incognito && win.id !== undefined ? [win.id] : [])))
+  }
+
   async function initialize(senderWindow?: number) {
-    if (windowIds) return
-    let liveIds: number[]
-    try {
-      const live = await windows?.getAll({})
-      liveIds =
-        live?.flatMap((win) => (win.incognito && win.id !== undefined ? [win.id] : [])) ?? []
-    } catch {
-      if (senderWindow === undefined) return
-      liveIds = [senderWindow]
+    if (!windowIds) {
+      try {
+        windowIds = windows
+          ? await livePrivateWindows()
+          : new Set(senderWindow === undefined ? [] : [senderWindow])
+      } catch {
+        if (senderWindow === undefined) return
+        windowIds = new Set([senderWindow])
+      }
     }
-    if (!windows && senderWindow !== undefined) liveIds = [senderWindow]
-    const live = new Set(liveIds)
-    const saved = storage ? (await storage.get(STORAGE_KEY))[STORAGE_KEY] : undefined
+    if (restored) return
+    let saved: unknown
+    try {
+      saved = storage ? (await storage.get(STORAGE_KEY))[STORAGE_KEY] : undefined
+    } catch {
+      return
+    }
+    restored = true
+    const live = windowIds
     // Legacy records have no window identity. Only restore when an old private window is still alive.
     const previous =
       saved && typeof saved === 'object' && 'windowIds' in saved && Array.isArray(saved.windowIds)
@@ -49,8 +62,13 @@ export function createPrivateMomentsSeen(
       'records' in saved
     )
       records = readSeenRecords(saved.records)
-    windowIds = live
-    dirty =
+    for (const op of pending) applySeenChange(records, op.account, op.change, op.at)
+    if (pending.length) {
+      records = trimSeenRecords(records)
+      dirty = true
+    }
+    pending.length = 0
+    dirty ||=
       Boolean(saved) &&
       (!previous || previous.length !== live.size || previous.some((id) => !live.has(id)))
   }
@@ -58,8 +76,21 @@ export function createPrivateMomentsSeen(
   async function access(account: string, windowId: number | undefined, change?: SeenChange) {
     if (windowId === undefined || windowId < 0) return null
     await initialize(windowId)
-    if (!windowIds?.has(windowId)) return null
-    if (change && applySeenChange(records, account, change, Date.now())) {
+    if (!windowIds) return null
+    if (!windowIds.has(windowId)) {
+      // Window creation and content-script messages can arrive in either order.
+      const live = windows ? await livePrivateWindows().catch(() => undefined) : undefined
+      if (!live?.has(windowId)) return null
+      if (![...windowIds].some((id) => live.has(id))) {
+        records = {}
+        pending.length = 0
+      }
+      windowIds = live
+      dirty = true
+    }
+    const at = Date.now()
+    if (change && !restored) pending.push({ account, change, at })
+    if (change && applySeenChange(records, account, change, at)) {
       records = trimSeenRecords(records)
       dirty = true
     }
@@ -79,7 +110,10 @@ export function createPrivateMomentsSeen(
   async function closed(id: number) {
     await initialize()
     if (windowIds?.delete(id)) {
-      if (!windowIds.size) records = {}
+      if (!windowIds.size) {
+        records = {}
+        pending.length = 0
+      }
       dirty = true
     }
     await persist()

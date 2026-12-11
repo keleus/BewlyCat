@@ -656,7 +656,7 @@ export const useTopBarStore = defineStore('topBar', () => {
   }
 
   // Moments Methods
-  async function getTopBarNewMomentsCount(force = false) {
+  async function getTopBarNewMomentsCount(force = false, observedStamp = 0) {
     const accountId = userInfo.mid
     if (!isCurrentAccount(accountId) || (!force && isLoadingNewMomentsCount.value)) return
 
@@ -664,11 +664,11 @@ export const useTopBarStore = defineStore('topBar', () => {
     const countRevision = momentsCountRevision
     // 以请求发起时间作为该次查询的因果时间点：若在途期间本页或他页已完成首页已读清零，
     // 响应返回或跨标签页广播时都会因因果时间落后而被丢弃（#1561）。
-    const requestStartedAt = Date.now()
+    const requestStartedAt = Math.max(Date.now(), momentsCountUpdatedAt + 1, observedStamp + 1)
     const isLatestResponse = () =>
       requestId === momentsCountRequestId &&
       countRevision === momentsCountRevision &&
-      requestStartedAt >= momentsCountUpdatedAt &&
+      requestStartedAt > momentsCountUpdatedAt &&
       isCurrentAccount(accountId)
 
     try {
@@ -1553,7 +1553,7 @@ export const useTopBarStore = defineStore('topBar', () => {
     stopUpdateTimer()
   }
 
-  type RefreshScope = 'messages' | 'moments' | 'watchLater'
+  type RefreshScope = TopBarStateClaim['scope']
 
   function createSharedStateSnapshot(scope?: RefreshScope): Partial<TopBarSharedState> {
     const messages = { unReadMessage: { ...unReadMessage }, unReadDm: { ...unReadDm } }
@@ -1582,7 +1582,10 @@ export const useTopBarStore = defineStore('topBar', () => {
     const canApplyMomentsCount =
       momentsCountUpdatedAt === 0 || incomingMomentsUpdatedAt > momentsCountUpdatedAt
     if (snapshot.newMomentsCount !== undefined && canApplyMomentsCount) {
-      if (newMomentsCount.value !== snapshot.newMomentsCount) {
+      if (
+        newMomentsCount.value !== snapshot.newMomentsCount ||
+        incomingMomentsUpdatedAt > momentsCountUpdatedAt
+      ) {
         momentsCountRevision++
         newMomentsCount.value = snapshot.newMomentsCount
       }
@@ -1630,10 +1633,14 @@ export const useTopBarStore = defineStore('topBar', () => {
   // 他处登录/登出/会话过期导致会话 Cookie 变化时，后台广播此消息（见 issue #921）
   onMessage(TOP_BAR_STATE_MESSAGE.LOGIN_STATE_CHANGED, reconcileLocalLoginState)
 
-  async function refreshSharedData(force = false) {
+  async function refreshSharedData(force = false, observedStamp?: number) {
     await Promise.all([
       ...(needsSharedCounts.value
-        ? [getUnreadMessageCount(), getTopBarNewMomentsCount(), getWatchLaterCount({ force })]
+        ? [
+            getUnreadMessageCount(),
+            getTopBarNewMomentsCount(false, observedStamp),
+            getWatchLaterCount({ force }),
+          ]
         : []),
       refreshVipRewardStatus(),
     ])
@@ -1642,7 +1649,7 @@ export const useTopBarStore = defineStore('topBar', () => {
   interface SyncSharedDataOptions {
     force?: boolean
     scope?: RefreshScope
-    refresh?: () => Promise<void>
+    refresh?: (observedMomentsStamp?: number) => Promise<void>
   }
 
   async function syncSharedDataFromBroker(options: SyncSharedDataOptions) {
@@ -1657,6 +1664,7 @@ export const useTopBarStore = defineStore('topBar', () => {
         accountId,
         maxAge: updateInterval,
         force: options.force,
+        scope: options.scope,
       },
     )
 
@@ -1680,7 +1688,8 @@ export const useTopBarStore = defineStore('topBar', () => {
         return
       }
 
-      await (options.refresh?.() ?? refreshSharedData(options.force))
+      const observedStamp = claim.snapshot?.momentsCountUpdatedAt
+      await (options.refresh?.(observedStamp) ?? refreshSharedData(options.force, observedStamp))
       if (!isCurrentAccount(accountId)) {
         await sendMessage<TopBarStateRelease>(TOP_BAR_STATE_MESSAGE.RELEASE_REFRESH, {
           accountId,
@@ -1725,7 +1734,7 @@ export const useTopBarStore = defineStore('topBar', () => {
     return syncSharedData({
       scope: 'moments',
       force: true,
-      refresh: () => getTopBarNewMomentsCount(true),
+      refresh: (stamp) => getTopBarNewMomentsCount(true, stamp),
     })
   }
 

@@ -17,6 +17,7 @@ export interface TopBarStateClaim {
   accountId: number
   maxAge: number
   force?: boolean
+  scope?: 'messages' | 'moments' | 'watchLater'
 }
 
 export interface TopBarRefreshClaim {
