@@ -3,6 +3,10 @@ import browser from 'webextension-polyfill'
 
 import { CONTENT_SCRIPT_MATCHES } from '~/constants/contentScript'
 import type {
+  MomentsSeenAdvanceRequest,
+  MomentsSeenClearRequest,
+  MomentsSeenGetRequest,
+  MomentsSeenResponse,
   TopBarFavoritesChanged,
   TopBarRefreshClaim,
   TopBarSharedState,
@@ -25,6 +29,7 @@ interface TopBarStateEntry {
 export interface TopBarStateBrokerBrowser {
   storage?: {
     session?: Pick<Browser.Storage.StorageAreaWithUsage, 'get' | 'set'>
+    local?: Pick<Browser.Storage.StorageAreaWithUsage, 'get' | 'set'>
   }
   tabs: Pick<Browser.Tabs.Static, 'query' | 'sendMessage'>
 }
@@ -44,11 +49,72 @@ export interface TopBarStateBroker {
     data: TopBarFavoritesChanged,
     sender?: Browser.Runtime.MessageSender,
   ) => Promise<void>
+  getMomentsSeen: (
+    data: MomentsSeenGetRequest,
+    sender?: Browser.Runtime.MessageSender,
+  ) => Promise<MomentsSeenResponse>
+  advanceMomentsSeen: (
+    data: MomentsSeenAdvanceRequest,
+    sender?: Browser.Runtime.MessageSender,
+  ) => Promise<MomentsSeenResponse>
+  clearMomentsSeen: (
+    data: MomentsSeenClearRequest,
+    sender?: Browser.Runtime.MessageSender,
+  ) => Promise<void>
+  clearIncognitoMomentsSeen: () => Promise<void>
 }
 
 const REFRESH_LEASE_TIMEOUT = 30_000
 const TOP_BAR_STATE_STORAGE_KEY = 'topBarStateBroker:v2'
 const TOP_BAR_STATE_STORAGE_VERSION = 2
+const MOMENTS_SEEN_STORAGE_KEY = 'bewlycat:momentsLastSeenProgress:v1'
+const INCOGNITO_MOMENTS_SEEN_STORAGE_KEY = 'bewlycat:incognitoMomentsSeen:v1'
+const MAX_STORED_MOMENTS_SEEN_ACCOUNTS = 8
+
+interface MomentsSeenEntry {
+  seenDynId: string
+  updatedAt: number
+}
+
+function parseMomentsDynId(value: unknown): bigint | null {
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) return null
+  return BigInt(value)
+}
+
+function isNewerMomentsDynId(a: string, b: string): boolean {
+  const left = parseMomentsDynId(a)
+  const right = parseMomentsDynId(b)
+  return left !== null && right !== null && left > right
+}
+
+function getMomentsSeenStorageKey(
+  tab: Browser.Tabs.Tab | undefined,
+  accountId: number,
+): { key: string; incognito: boolean } | null {
+  if (!Number.isSafeInteger(accountId) || accountId <= 0) return null
+  const incognito = Boolean(tab?.incognito)
+  const cookieStoreId = tab?.cookieStoreId || 'default'
+  if (incognito) return { key: `private:${cookieStoreId}:${accountId}`, incognito: true }
+  const key = cookieStoreId === 'default' ? String(accountId) : `${cookieStoreId}:${accountId}`
+  return { key, incognito: false }
+}
+
+function sanitizeMomentsSeenRecord(value: unknown): Record<string, MomentsSeenEntry> {
+  if (!isRecord(value)) return {}
+  const sanitized: Record<string, MomentsSeenEntry> = {}
+  for (const [key, entry] of Object.entries(value)) {
+    if (
+      isRecord(entry) &&
+      typeof entry.seenDynId === 'string' &&
+      parseMomentsDynId(entry.seenDynId) !== null &&
+      typeof entry.updatedAt === 'number' &&
+      Number.isFinite(entry.updatedAt)
+    ) {
+      sanitized[key] = { seenDynId: entry.seenDynId, updatedAt: entry.updatedAt }
+    }
+  }
+  return sanitized
+}
 
 interface PersistedTopBarState {
   version: typeof TOP_BAR_STATE_STORAGE_VERSION
@@ -71,6 +137,7 @@ function isTopBarSharedState(value: unknown): value is TopBarSharedState {
     isRecord(value.unReadMessage) &&
     isRecord(value.unReadDm) &&
     typeof value.newMomentsCount === 'number' &&
+    isOptionalTimestamp(value.momentsCountUpdatedAt) &&
     typeof value.watchLaterCount === 'number' &&
     typeof value.hasBCoinToReceive === 'boolean' &&
     typeof value.bCoinAlreadyReceived === 'boolean' &&
@@ -116,8 +183,112 @@ export function createTopBarStateBroker(
 ): TopBarStateBroker {
   const stateByCookieStore = new Map<string, TopBarStateEntry>()
   const sessionStorage = extensionApi.storage?.session
+  const localStorage = extensionApi.storage?.local
   let stateLoadPromise: Promise<void> | undefined
   let operationQueue: Promise<void> = Promise.resolve()
+
+  // 动态阅读进度：
+  // - 普通窗口串行落盘到 storage.local，且仅在成功读取既有存储后才写回，防止首次读取失败后覆盖其他账号进度；
+  // - 无痕窗口仅持久化到纯内存的 storage.session（绝不写入 storage.local），既在 MV3 后台重启后保留本次会话进度，
+  //   又在所有无痕窗口关闭后立即清空（#1561）。
+  const normalMomentsSeen = new Map<string, MomentsSeenEntry>()
+  const pendingNormalDeletes = new Set<string>()
+  const incognitoMomentsSeen = new Map<string, MomentsSeenEntry>()
+  const pendingIncognitoDeletes = new Set<string>()
+  let normalMomentsSeenLoaded = false
+  let incognitoMomentsSeenLoaded = false
+  let momentsSeenQueue: Promise<void> = Promise.resolve()
+
+  function runMomentsSeenExclusive<T>(operation: () => T | Promise<T>): Promise<T> {
+    const result = momentsSeenQueue.then(operation, operation)
+    momentsSeenQueue = result.then(
+      () => undefined,
+      () => undefined,
+    )
+    return result
+  }
+
+  function mergeStoredMomentsSeen(
+    target: Map<string, MomentsSeenEntry>,
+    pendingDeletes: Set<string>,
+    sanitized: Record<string, MomentsSeenEntry>,
+  ) {
+    for (const [key, entry] of Object.entries(sanitized)) {
+      if (pendingDeletes.has(key)) continue
+      const existing = target.get(key)
+      if (!existing || isNewerMomentsDynId(entry.seenDynId, existing.seenDynId)) {
+        target.set(key, entry)
+      }
+    }
+    pendingDeletes.clear()
+  }
+
+  async function ensureNormalMomentsSeenLoaded(): Promise<boolean> {
+    if (normalMomentsSeenLoaded) return true
+    if (!localStorage) return false
+
+    try {
+      const stored = await localStorage.get(MOMENTS_SEEN_STORAGE_KEY)
+      const sanitized = sanitizeMomentsSeenRecord(stored[MOMENTS_SEEN_STORAGE_KEY])
+      mergeStoredMomentsSeen(normalMomentsSeen, pendingNormalDeletes, sanitized)
+      normalMomentsSeenLoaded = true
+      return true
+    } catch {
+      // 读取失败保持未加载标记，避免后续整表写回覆盖其他账号的既有进度
+      return false
+    }
+  }
+
+  async function persistNormalMomentsSeen(): Promise<void> {
+    if (!localStorage || !normalMomentsSeenLoaded) return
+
+    const entries = [...normalMomentsSeen.entries()]
+      .sort((a, b) => b[1].updatedAt - a[1].updatedAt)
+      .slice(0, MAX_STORED_MOMENTS_SEEN_ACCOUNTS)
+    normalMomentsSeen.clear()
+    for (const [key, entry] of entries) normalMomentsSeen.set(key, entry)
+
+    try {
+      await localStorage.set({
+        [MOMENTS_SEEN_STORAGE_KEY]: Object.fromEntries(entries),
+      })
+    } catch {
+      // 写入失败不影响内存态
+    }
+  }
+
+  async function ensureIncognitoMomentsSeenLoaded(): Promise<boolean> {
+    if (incognitoMomentsSeenLoaded) return true
+    if (!sessionStorage) return false
+
+    try {
+      const stored = await sessionStorage.get(INCOGNITO_MOMENTS_SEEN_STORAGE_KEY)
+      const sanitized = sanitizeMomentsSeenRecord(stored[INCOGNITO_MOMENTS_SEEN_STORAGE_KEY])
+      mergeStoredMomentsSeen(incognitoMomentsSeen, pendingIncognitoDeletes, sanitized)
+      incognitoMomentsSeenLoaded = true
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  async function persistIncognitoMomentsSeen(): Promise<void> {
+    if (!sessionStorage || !incognitoMomentsSeenLoaded) return
+
+    const entries = [...incognitoMomentsSeen.entries()]
+      .sort((a, b) => b[1].updatedAt - a[1].updatedAt)
+      .slice(0, MAX_STORED_MOMENTS_SEEN_ACCOUNTS)
+    incognitoMomentsSeen.clear()
+    for (const [key, entry] of entries) incognitoMomentsSeen.set(key, entry)
+
+    try {
+      await sessionStorage.set({
+        [INCOGNITO_MOMENTS_SEEN_STORAGE_KEY]: Object.fromEntries(entries),
+      })
+    } catch {
+      // 写入失败不影响当前进程内存态
+    }
+  }
 
   function runExclusive<T>(operation: () => T | Promise<T>): Promise<T> {
     const result = operationQueue.then(operation, operation)
@@ -333,6 +504,101 @@ export function createTopBarStateBroker(
     notifyFavoritesChanged(data, sender) {
       return broadcastFavoritesChanged(data, sender)
     },
+
+    getMomentsSeen({ accountId }, sender) {
+      return runMomentsSeenExclusive(async () => {
+        const target = getMomentsSeenStorageKey(sender?.tab, accountId)
+        if (!target) return { seenDynId: null }
+
+        if (target.incognito) {
+          await ensureIncognitoMomentsSeenLoaded()
+          return { seenDynId: incognitoMomentsSeen.get(target.key)?.seenDynId ?? null }
+        }
+
+        await ensureNormalMomentsSeenLoaded()
+        return { seenDynId: normalMomentsSeen.get(target.key)?.seenDynId ?? null }
+      })
+    },
+
+    advanceMomentsSeen({ accountId, dynId }, sender) {
+      return runMomentsSeenExclusive(async () => {
+        const target = getMomentsSeenStorageKey(sender?.tab, accountId)
+        if (!target || parseMomentsDynId(dynId) === null) return { seenDynId: null }
+
+        if (target.incognito) {
+          const loaded = await ensureIncognitoMomentsSeenLoaded()
+          const existing = incognitoMomentsSeen.get(target.key)?.seenDynId
+          const nextId = existing && !isNewerMomentsDynId(dynId, existing) ? existing : dynId
+          if (existing !== nextId) {
+            pendingIncognitoDeletes.delete(target.key)
+            incognitoMomentsSeen.set(target.key, { seenDynId: nextId, updatedAt: Date.now() })
+            if (loaded) await persistIncognitoMomentsSeen()
+          }
+          return { seenDynId: nextId }
+        }
+
+        const loaded = await ensureNormalMomentsSeenLoaded()
+        const existing = normalMomentsSeen.get(target.key)?.seenDynId
+        const nextId = existing && !isNewerMomentsDynId(dynId, existing) ? existing : dynId
+        if (existing === nextId) return { seenDynId: nextId }
+
+        pendingNormalDeletes.delete(target.key)
+        normalMomentsSeen.set(target.key, { seenDynId: nextId, updatedAt: Date.now() })
+        if (loaded) await persistNormalMomentsSeen()
+        return { seenDynId: nextId }
+      })
+    },
+
+    clearMomentsSeen({ accountId, ifNotNewerThan }, sender) {
+      return runMomentsSeenExclusive(async () => {
+        const target = getMomentsSeenStorageKey(sender?.tab, accountId)
+        if (!target) return
+        const guardId =
+          typeof ifNotNewerThan === 'string' && parseMomentsDynId(ifNotNewerThan) !== null
+            ? ifNotNewerThan
+            : null
+
+        if (target.incognito) {
+          const loaded = await ensureIncognitoMomentsSeenLoaded()
+          const existing = incognitoMomentsSeen.get(target.key)?.seenDynId
+          if (guardId && existing && isNewerMomentsDynId(existing, guardId)) return
+
+          const deleted = incognitoMomentsSeen.delete(target.key)
+          if (!loaded) {
+            // 未成功加载 session 存储前若带条件清除，无法确认存储中是否已有更新游标，仅删内存不记录无条件删除
+            if (!guardId) pendingIncognitoDeletes.add(target.key)
+            return
+          }
+          if (deleted) await persistIncognitoMomentsSeen()
+          return
+        }
+
+        const loaded = await ensureNormalMomentsSeenLoaded()
+        const existing = normalMomentsSeen.get(target.key)?.seenDynId
+        if (guardId && existing && isNewerMomentsDynId(existing, guardId)) return
+
+        const deleted = normalMomentsSeen.delete(target.key)
+        if (!loaded) {
+          if (!guardId) pendingNormalDeletes.add(target.key)
+          return
+        }
+        if (deleted) await persistNormalMomentsSeen()
+      })
+    },
+
+    clearIncognitoMomentsSeen() {
+      return runMomentsSeenExclusive(async () => {
+        incognitoMomentsSeen.clear()
+        pendingIncognitoDeletes.clear()
+        incognitoMomentsSeenLoaded = true
+        if (!sessionStorage) return
+        try {
+          await sessionStorage.set({ [INCOGNITO_MOMENTS_SEEN_STORAGE_KEY]: {} })
+        } catch {
+          // 清理失败不影响内存已清空
+        }
+      })
+    },
   }
 }
 
@@ -358,4 +624,26 @@ export function setupTopBarStateBroker() {
   onMessage<TopBarFavoritesChanged>(TOP_BAR_STATE_MESSAGE.FAVORITES_CHANGED, (data, sender) =>
     broker.notifyFavoritesChanged(data, sender),
   )
+
+  onMessage<MomentsSeenGetRequest>(TOP_BAR_STATE_MESSAGE.GET_MOMENTS_SEEN, (data, sender) =>
+    broker.getMomentsSeen(data, sender),
+  )
+
+  onMessage<MomentsSeenAdvanceRequest>(TOP_BAR_STATE_MESSAGE.ADVANCE_MOMENTS_SEEN, (data, sender) =>
+    broker.advanceMomentsSeen(data, sender),
+  )
+
+  onMessage<MomentsSeenClearRequest>(TOP_BAR_STATE_MESSAGE.CLEAR_MOMENTS_SEEN, (data, sender) =>
+    broker.clearMomentsSeen(data, sender),
+  )
+
+  // 无痕窗口全部关闭后立即清除内存中的无痕阅读进度，不残留任何会话痕迹。
+  browser.windows?.onRemoved?.addListener(() => {
+    void browser.windows
+      .getAll({})
+      .then((windows) => {
+        if (!windows.some((win) => win.incognito)) void broker.clearIncognitoMomentsSeen()
+      })
+      .catch(() => {})
+  })
 }

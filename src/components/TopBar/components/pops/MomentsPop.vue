@@ -44,12 +44,59 @@ const selectedMomentTab = ref<MomentTab>(momentTabs.value[0])
 
 const momentsWrap = ref<HTMLElement>()
 let visibleProgressTimer: ReturnType<typeof setTimeout> | null = null
+// 仅在用户实际滚动/拖动/键盘浏览后才允许近顶自动触发无 offset 首页加载；
+// 首次定位后的自动预取与滚动高度补偿不会误触发到顶清零（#1561）。
+let hasUserScrolled = false
+let suppressProgrammaticReachTop = false
+let programmaticScrollTimer: ReturnType<typeof setTimeout> | null = null
 
 function clearVisibleProgressTimer() {
   if (visibleProgressTimer) {
     clearTimeout(visibleProgressTimer)
     visibleProgressTimer = null
   }
+}
+
+function clearProgrammaticScrollTimer() {
+  if (programmaticScrollTimer) {
+    clearTimeout(programmaticScrollTimer)
+    programmaticScrollTimer = null
+  }
+}
+
+function resetUserScrollTracking() {
+  hasUserScrolled = false
+  suppressProgrammaticReachTop = false
+  clearProgrammaticScrollTimer()
+}
+
+function markUserScrolled() {
+  hasUserScrolled = true
+  suppressProgrammaticReachTop = false
+  clearProgrammaticScrollTimer()
+}
+
+function handleListKeydown(event: KeyboardEvent) {
+  if (
+    event.key === 'ArrowUp' ||
+    event.key === 'ArrowDown' ||
+    event.key === 'PageUp' ||
+    event.key === 'PageDown' ||
+    event.key === 'Home' ||
+    event.key === ' '
+  ) {
+    markUserScrolled()
+  }
+}
+
+function suppressReachTopDuringCompensation() {
+  suppressProgrammaticReachTop = true
+  clearProgrammaticScrollTimer()
+  // useOptimizedScroll 在滚动停止 150ms 后会补跑一次检查，保持抑制覆盖该尾帧。
+  programmaticScrollTimer = setTimeout(() => {
+    programmaticScrollTimer = null
+    suppressProgrammaticReachTop = false
+  }, 260)
 }
 
 /** 根据当前视口最上方可见卡片推进本地已看进度，实时扣减未读角标（#1561）。 */
@@ -89,6 +136,7 @@ function scheduleVisibleProgressSync() {
 
 onUnmounted(() => {
   clearVisibleProgressTimer()
+  clearProgrammaticScrollTimer()
 })
 
 watch(
@@ -110,7 +158,13 @@ function handleReachBottom() {
 }
 
 function handleReachTop() {
-  if (topBarStore.isLoadingMoments || topBarStore.moments.length === 0) return
+  if (
+    !hasUserScrolled ||
+    suppressProgrammaticReachTop ||
+    topBarStore.isLoadingMoments ||
+    topBarStore.moments.length === 0
+  )
+    return
 
   void getNewerData()
 }
@@ -131,28 +185,35 @@ function onClickTab(tab: MomentTab) {
 
 async function initData() {
   void ensureWatchLaterState()
-  await loadFromStart((type) => topBarStore.initMomentsData(type))
+  await loadFromStart(async (type) => {
+    await topBarStore.initMomentsData(type)
+  })
 }
 
 async function jumpToLastSeen() {
   if (topBarStore.isLoadingMoments) return
-  await loadFromStart((type) => topBarStore.jumpToLastSeenMoment(type))
+  await loadFromStart(async (type) => {
+    await topBarStore.jumpToLastSeenMoment(type)
+  })
 }
 
 async function jumpToLatest() {
   if (topBarStore.isLoadingMoments) return
   clearVisibleProgressTimer()
+  resetUserScrollTracking()
   if (momentsWrap.value) momentsWrap.value.scrollTop = 0
   await topBarStore.jumpToLatestMoments(selectedMomentTab.value.type)
 }
 
 async function loadFromStart(load: (type: MomentType) => Promise<void>) {
   clearVisibleProgressTimer()
+  resetUserScrollTracking()
   if (momentsWrap.value) momentsWrap.value.scrollTop = 0
   const type = selectedMomentTab.value.type
   await load(type)
-  // 从上次看到的位置开始时先向上预取一批：列表在顶部时无法再触发向上滚动
-  if (type === selectedMomentTab.value.type && topBarStore.hasNewerMoments) await getNewerData()
+  // 从上次看到的位置开始时先向上预取一批（保留 offset，不提前请求首页推进服务端已读位）
+  if (type === selectedMomentTab.value.type && topBarStore.hasNewerMoments)
+    await getNewerData({ allowReachTop: false })
   if (type === selectedMomentTab.value.type) {
     await nextTick()
     syncVisibleProgress()
@@ -164,16 +225,20 @@ function getData() {
 }
 
 /** 向上插入更新的动态，并按新增高度下移滚动位置，保持当前阅读位置不动 */
-async function getNewerData() {
+async function getNewerData(options?: { allowReachTop?: boolean }) {
   const wrap = momentsWrap.value
   if (!wrap || !topBarStore.hasNewerMoments || topBarStore.isLoadingNewerMoments) return
 
   const type = selectedMomentTab.value.type
   const previousHeight = wrap.scrollHeight
-  await topBarStore.getNewerTopBarMoments(type)
+  await topBarStore.getNewerTopBarMoments(type, options)
   if (type !== selectedMomentTab.value.type) return
   await nextTick()
-  wrap.scrollTop += wrap.scrollHeight - previousHeight
+  const delta = wrap.scrollHeight - previousHeight
+  if (delta > 0) {
+    suppressReachTopDuringCompensation()
+    wrap.scrollTop += delta
+  }
 }
 
 // 顶栏动态 API：8 为视频，64 为专栏
@@ -266,6 +331,10 @@ defineExpose({
       flex-1
       min-h-0
       @scroll.passive="scheduleVisibleProgressSync"
+      @wheel.passive="markUserScrolled"
+      @touchmove.passive="markUserScrolled"
+      @pointerdown.passive="markUserScrolled"
+      @keydown="handleListKeydown"
     >
       <!-- loading -->
       <Loading

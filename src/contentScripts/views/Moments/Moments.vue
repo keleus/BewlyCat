@@ -53,9 +53,9 @@ import { normalizeMomentsBlockedUsers } from '~/utils/momentsBlockedUsers'
 import {
   clearLocalSeenMomentId,
   fetchNewerMoments,
-  fetchUnreadMomentIds,
   getLastSeenStartOffset,
   isNewerDynamicId,
+  resolveUnreadMomentIdsForAccount,
 } from '~/utils/momentsLastSeen'
 import { resolveVideoDialogPlayerModeOverride } from '~/utils/player'
 import type { PreviewDurlEntry } from '~/utils/previewVideoSource'
@@ -488,6 +488,33 @@ let visibilityObserver: IntersectionObserver | undefined
 let lastScrollAt = 0
 /** 重置后尚未滚动时不自动连刷，避免首屏连打多页才出内容 */
 let hasFeedScrollSinceReset = false
+// 仅在用户主动滚动后才允许近顶自动触发无 offset 首页加载，防止自动预取补偿或布局重算误标已读（#1561）
+let hasUserScrollForNewer = false
+let suppressNewerScrollUntil = 0
+
+function getCurrentMomentsAccountId(): number | undefined {
+  const cookieMid = parseDedeUserID(document.cookie)
+  if (cookieMid !== undefined) return cookieMid
+  return topBarStore.isLogin ? topBarStore.userInfo.mid : undefined
+}
+
+function markUserScrollForNewer() {
+  hasUserScrollForNewer = true
+  suppressNewerScrollUntil = 0
+}
+
+function handleUserScrollKeydown(event: KeyboardEvent) {
+  if (
+    event.key === 'ArrowUp' ||
+    event.key === 'ArrowDown' ||
+    event.key === 'PageUp' ||
+    event.key === 'PageDown' ||
+    event.key === 'Home' ||
+    event.key === ' '
+  ) {
+    markUserScrollForNewer()
+  }
+}
 let virtualRaf = 0
 let isMomentsDisposed = false
 let feedRequestToken = 0
@@ -2076,6 +2103,7 @@ function prependMoments(items: DisplayMoment[]) {
     ...column,
   ])
   rebuildColumnMetrics()
+  suppressNewerScrollUntil = Date.now() + 300
   adjustViewportScrollTop((Math.max(...shifts) + Math.min(...shifts)) / 2)
   updateVirtualColumns()
   scheduleHeadTrim()
@@ -2249,7 +2277,8 @@ function runVirtualScrollStep(fromScroll: boolean, knownScrollTop?: number) {
   if (fromScroll) syncSidebarTopFromScroll(scrollTop)
   updateVirtualColumns(fromScroll, scrollTop)
   maybeLoadMoreNearBottom(scrollTop)
-  maybeLoadNewerNearTop(scrollTop)
+  // 仅真实滚动事件触发近顶加载；ResizeObserver / 布局重算不应触发向上请求首页（#1561）
+  if (fromScroll) maybeLoadNewerNearTop(scrollTop)
 }
 
 function scheduleVirtualUpdate(fromScroll = false) {
@@ -2266,6 +2295,8 @@ function maybeLoadNewerNearTop(knownScrollTop?: number) {
   if (
     !viewport ||
     !hasNewerMoments.value ||
+    !hasUserScrollForNewer ||
+    Date.now() < suppressNewerScrollUntil ||
     isLoadingNewerMoments.value ||
     isInitialLoading.value ||
     !moments.value.length
@@ -2280,21 +2311,24 @@ function maybeLoadNewerNearTop(knownScrollTop?: number) {
     void loadNewerMoments()
 }
 
-async function loadNewerMoments() {
+async function loadNewerMoments(options: { allowReachTop?: boolean } = {}) {
   if (!hasNewerMoments.value || isLoadingNewerMoments.value || !newestLoadedMomentId) return
 
   const requestToken = feedRequestToken
+  const requestAccountId = getCurrentMomentsAccountId()
   const requestType = activeMomentFilter.value
   const requestHostMid = selectedHostMid.value
   const requestGroupId = selectedGroupId.value
   const isCurrent = () =>
-    isFeedRequestCurrent(requestToken, requestType, requestHostMid, requestGroupId)
+    isFeedRequestCurrent(requestToken, requestType, requestHostMid, requestGroupId) &&
+    requestAccountId === getCurrentMomentsAccountId()
   isLoadingNewerMoments.value = true
   try {
     // 本地过滤可能把一批全部滤掉；列表停在顶部时无法再触发滚动，因此继续向上直到有内容可插入
     for (let attempt = 0; attempt < 3 && hasNewerMoments.value; attempt++) {
       const result = await fetchNewerMoments<DataItem>(
         async (pageOffset) => {
+          if (!isCurrent()) return null
           const response = (await api.moment.getMoments({
             type: requestType,
             offset: pageOffset || undefined,
@@ -2310,14 +2344,19 @@ async function loadNewerMoments() {
         unreadMomentIds.value,
         newestLoadedMomentId,
         MOMENTS_LAST_SEEN_STEP,
+        5,
+        { allowReachTop: options.allowReachTop },
       )
       if (!result || !isCurrent()) return
 
       if (result.items[0]?.id_str) newestLoadedMomentId = result.items[0].id_str
       if (result.reachedTop) {
         hasNewerMoments.value = false
-        void clearLocalSeenMomentId(sidebarLiveAccount.value)
+        if (requestAccountId && requestAccountId === getCurrentMomentsAccountId()) {
+          void clearLocalSeenMomentId(requestAccountId)
+        }
       }
+      if (result.items.length === 0) break
 
       const normalizedItems = result.items.map(mapMoment)
       void recordUploaderLatestVideoTimes(
@@ -3681,6 +3720,8 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     clearMomentPreview()
     isInitialLoading.value = true
     hasFeedScrollSinceReset = false
+    hasUserScrollForNewer = false
+    suppressNewerScrollUntil = 0
     filterScanRawCount.value = 0
     filterScanKeptCount.value = 0
     groupLoadMorePaused.value = false
@@ -3690,11 +3731,13 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     groupAggregateState = createMomentsGroupAggregateState()
   }
   const requestToken = feedRequestToken
+  const requestAccountId = getCurrentMomentsAccountId()
   const requestType = activeMomentFilter.value
   const requestHostMid = selectedHostMid.value
   const requestGroupId = selectedGroupId.value
   const isCurrent = () =>
-    isFeedRequestCurrent(requestToken, requestType, requestHostMid, requestGroupId)
+    isFeedRequestCurrent(requestToken, requestType, requestHostMid, requestGroupId) &&
+    requestAccountId === getCurrentMomentsAccountId()
   let pageApplied = false
   let preservedPaginationScrollTop: number | null = null
   isLoading.value = true
@@ -3821,7 +3864,8 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
           Boolean(reusedIds) || (settings.value.momentsStartFromLastSeen && !skipLastSeenOnce)
         skipLastSeenOnce = false
         pendingLastSeenIds = null
-        const unreadIds = reusedIds ?? (await fetchUnreadMomentIds())
+        const unreadIds =
+          reusedIds ?? (await resolveUnreadMomentIdsForAccount(requestAccountId)).unreadIds
         if (!isCurrent()) return
         unreadMomentIds.value = unreadIds || []
         if (useLastSeen && unreadMomentIds.value.length > MOMENTS_LAST_SEEN_MIN_UNREAD) {
@@ -4008,14 +4052,18 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     }
   }
 
-  // 定位到上次看到的位置后先向上预取一批：页面停在顶部时无法再触发向上滚动；
-  // 若本次直接请求了无 offset 首页，服务端已推到最新，同步清除本地已看游标。
+  // 定位到上次看到的位置后先向上预取一批（保留 offset，不提前推进服务端已读位）；
+  // 若本次直接请求了无 offset 首页，服务端已推到最新，同步清除发起请求时对应账号的本地已看游标。
   if (pageApplied && reset && isCurrent()) {
     if (hasNewerMoments.value) {
       await nextTick()
-      void loadNewerMoments()
-    } else if (canLocateLastSeen(requestType, requestHostMid, requestGroupId)) {
-      void clearLocalSeenMomentId(sidebarLiveAccount.value)
+      void loadNewerMoments({ allowReachTop: false })
+    } else if (
+      canLocateLastSeen(requestType, requestHostMid, requestGroupId) &&
+      requestAccountId &&
+      requestAccountId === getCurrentMomentsAccountId()
+    ) {
+      void clearLocalSeenMomentId(requestAccountId)
     }
   }
 
@@ -4275,6 +4323,10 @@ onMounted(() => {
   window.addEventListener('resize', syncDetailFrameViewport)
   window.addEventListener('resize', updateSidebarBounds, { passive: true })
   window.addEventListener('keydown', handleUpNavKeydown)
+  window.addEventListener('wheel', markUserScrollForNewer, { passive: true })
+  window.addEventListener('touchmove', markUserScrollForNewer, { passive: true })
+  window.addEventListener('pointerdown', markUserScrollForNewer, { passive: true })
+  window.addEventListener('keydown', handleUserScrollKeydown)
   document.addEventListener('visibilitychange', handleDocumentVisibilityChange)
   refresh()
   handlePageRefresh.value = refresh
@@ -4321,6 +4373,10 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', syncDetailFrameViewport)
   window.removeEventListener('resize', updateSidebarBounds)
   window.removeEventListener('keydown', handleUpNavKeydown)
+  window.removeEventListener('wheel', markUserScrollForNewer)
+  window.removeEventListener('touchmove', markUserScrollForNewer)
+  window.removeEventListener('pointerdown', markUserScrollForNewer)
+  window.removeEventListener('keydown', handleUserScrollKeydown)
   document.removeEventListener('visibilitychange', handleDocumentVisibilityChange)
   handlePageRefresh.value = undefined
   handleReachBottom.value = undefined
