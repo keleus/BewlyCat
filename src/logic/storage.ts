@@ -413,6 +413,7 @@ export type AmbilightPreset = 'soft' | 'cinema' | 'vivid'
 
 export interface Settings {
   ambilightEnabled: boolean
+  ambilightDarkModeOnly: boolean
   ambilightScope: AmbilightScope
   ambilightPreset: AmbilightPreset
   ambilightDiffusion: AmbilightDiffusionMode
@@ -855,6 +856,7 @@ export const originalLocalSettings: LocalSettings = {
 
 export const originalSettings: Settings = {
   ambilightEnabled: false,
+  ambilightDarkModeOnly: false,
   ambilightScope: 'page',
   ambilightPreset: 'cinema',
   ambilightDiffusion: 'gaussian',
@@ -1640,6 +1642,8 @@ export const settings = useSettingsStorage(originalSettings, {
       record.momentsTabsPosition = originalSettings.momentsTabsPosition
 
     if (typeof record.ambilightEnabled !== 'boolean') record.ambilightEnabled = false
+    if (typeof record.ambilightDarkModeOnly !== 'boolean')
+      record.ambilightDarkModeOnly = originalSettings.ambilightDarkModeOnly
     const validAmbilightScopes: AmbilightScope[] = ['page', 'all', 'letterbox']
     if (typeof record.ambilightFullscreenLetterbox === 'boolean') {
       if (

@@ -111,6 +111,7 @@ const currentPreset = computed<AmbilightPreset | ''>({
 function resetAmbilightSettings() {
   settings.value = {
     ...settings.value,
+    ambilightDarkModeOnly: originalSettings.ambilightDarkModeOnly,
     ambilightScope: originalSettings.ambilightScope,
     ambilightPreset: originalSettings.ambilightPreset,
     ambilightDiffusion: originalSettings.ambilightDiffusion,
@@ -153,6 +154,14 @@ function resetAmbilightSettings() {
     </SettingsItem>
 
     <template v-if="settings.ambilightEnabled">
+      <SettingsItem
+        :title="t('settings.ambilight.dark_mode_only')"
+        :desc="t('settings.ambilight.dark_mode_only_desc')"
+        right-width="auto"
+      >
+        <Radio v-model="settings.ambilightDarkModeOnly" />
+      </SettingsItem>
+
       <SettingsItem
         :title="t('settings.ambilight.scope')"
         :desc="t('settings.ambilight.scope_desc')"

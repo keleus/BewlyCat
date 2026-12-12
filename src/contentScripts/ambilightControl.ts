@@ -24,6 +24,7 @@ import { BEWLY_WIDESCREEN_APPLIED, isBewlyWidescreenActive } from '~/utils/bewly
 import { syncHostFeatureStyle } from '~/utils/hostFeatureStyles'
 import { isVideoOrBangumiPage, isVideoPlaybackPage } from '~/utils/main'
 import { getVideoElement } from '~/utils/player'
+import { isDocumentDarkTheme, syncVideoPageSurface } from '~/utils/videoPageDesign'
 
 let initialized = false
 let engine: AmbilightEngine | null = null
@@ -272,10 +273,7 @@ let lastPageBaseReadTime = 0
 let lastSamples: AmbilightBackdropSample[] | null = null
 
 function getPageTone(): AmbilightTone {
-  return document.documentElement.classList.contains('dark') ||
-    document.documentElement.classList.contains('bili_dark')
-    ? 'dark'
-    : 'light'
+  return isDocumentDarkTheme() ? 'dark' : 'light'
 }
 
 // 改动 html 上的变量会让整页重算样式（实测 B 站播放页约 2600 个元素、40ms），
@@ -565,6 +563,7 @@ function isFeatureActive(): boolean {
   return (
     settings.value.ambilightEnabled &&
     settings.value.ambilightStrength > 0 &&
+    (!settings.value.ambilightDarkModeOnly || getPageTone() === 'dark') &&
     isSupportedPage() &&
     !document.documentElement.classList.contains(BEWLY_IFRAME_DRAWER_HOST_CLASS)
   )
@@ -793,6 +792,8 @@ function cancelPendingModeTransitions() {
 function handlePlayerModeChange(forceInvalidate = false) {
   if (!isFeatureActive()) {
     cancelPendingModeTransitions()
+    syncHostFeatureStyle('ambilight', false)
+    stopObservingPlayerContainer()
     if (engine) teardownEngine()
     return
   }
@@ -922,7 +923,17 @@ function attachDiscoveryListeners() {
   document.addEventListener('webkitfullscreenchange', handleStageModeTransition, { signal })
   window.addEventListener(BEWLY_WIDESCREEN_APPLIED, handleStageModeTransition, { signal })
   // 抽屉宿主标记在 html 上，Bewly 宽屏标记在 body 上；抽屉在内容脚本中改写地址栏，不会触发 pushstate 事件
+  let pageTone = getPageTone()
+  if (settings.value.ambilightDarkModeOnly) syncVideoPageSurface()
   pageStateObserver = new MutationObserver(() => {
+    const nextTone = getPageTone()
+    const toneChanged = pageTone !== nextTone
+    pageTone = nextTone
+    if (toneChanged && settings.value.ambilightDarkModeOnly) {
+      syncVideoPageSurface()
+      sync()
+      return
+    }
     handlePlayerModeChange(true)
     handlePageToneChange()
   })
@@ -1054,6 +1065,7 @@ export function initAmbilightControl() {
     watch(
       () => [
         settings.value.ambilightEnabled,
+        settings.value.ambilightDarkModeOnly,
         settings.value.ambilightScope,
         settings.value.ambilightStrength,
         settings.value.ambilightRange,

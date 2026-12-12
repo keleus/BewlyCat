@@ -708,6 +708,7 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
   ...createEntries(ambilightRoute, [
     'settings.ambilight.title',
     'settings.ambilight.enable',
+    'settings.ambilight.dark_mode_only',
     'settings.ambilight.scope',
     'settings.ambilight.preset',
     'settings.ambilight.strength',
@@ -1123,6 +1124,7 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
 const fallbackTargetKeysByTitleKey: Record<string, string> = {
   'settings.always_show_dock_actions_when_auto_hide': 'settings.auto_hide_dock',
   'settings.ambilight.blur': 'settings.ambilight.title',
+  'settings.ambilight.dark_mode_only': 'settings.ambilight.title',
   'settings.ambilight.diffusion': 'settings.ambilight.title',
   'settings.ambilight.diffusion_feather': 'settings.ambilight.title',
   'settings.ambilight.diffusion_iterations': 'settings.ambilight.title',

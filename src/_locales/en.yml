@@ -131,6 +131,8 @@ settings:
     title: Video Ambient Light
     enable: Enable ambient light
     enable_desc: Cast dynamic, soft ambient light around the video player or within video black bars to enhance immersion.
+    dark_mode_only: Dark theme only
+    dark_mode_only_desc: Only enable ambient light when the playback page is in dark theme; automatically turns off in light theme.
     scope: Display scope
     scope_desc: Choose where ambient light renders. "Video black bars only" applies across all player modes without altering page backgrounds or text contrast.
     scope_page: Page background only

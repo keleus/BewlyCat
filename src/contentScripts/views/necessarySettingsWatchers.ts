@@ -341,6 +341,7 @@ export function setupNecessarySettingsWatchers() {
       () => settings.value.videoPageGlassStyleOverlay,
       () => settings.value.videoPageSurfaceStyle,
       () => settings.value.ambilightEnabled,
+      () => settings.value.ambilightDarkModeOnly,
       () => settings.value.ambilightScope,
       () => settings.value.ambilightStrength > 0,
       () => settings.value.roundedVideoPlayer,
@@ -348,7 +349,7 @@ export function setupNecessarySettingsWatchers() {
     () => {
       applyBewlyDesignClasses()
     },
-    { immediate: true },
+    { immediate: true, flush: 'post' },
   )
 
   watch(
