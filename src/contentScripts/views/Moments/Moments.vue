@@ -45,6 +45,14 @@ import api from '~/utils/api'
 import { numFormatter } from '~/utils/dataFormatter'
 import { subscribeDocumentScroll } from '~/utils/documentScroll'
 import type { FollowingGroupsResult } from '~/utils/followingGroups'
+import {
+  buildImageViewerCssTransform,
+  createDefaultImageViewerTransform,
+  resetImageViewerOrientation,
+  rotateImageViewer,
+  toggleImageViewerFlipX,
+  toggleImageViewerFlipY,
+} from '~/utils/imageViewerTransform'
 import { getCSRF, getUserID, isProgrammaticScrollActive } from '~/utils/main'
 import { MasonryColumnMetrics } from '~/utils/masonryColumnMetrics'
 import emitter from '~/utils/mitt'
@@ -281,7 +289,7 @@ const detailImageViewerOpen = ref(false)
 const detailImageViewerUrls = ref<string[]>([])
 const detailImageViewerIndex = ref(0)
 const detailImageViewerScale = ref(1)
-const detailImageViewerRotation = ref(0)
+const detailImageViewerOrientation = reactive(createDefaultImageViewerTransform())
 const detailImageViewerPanX = ref(0)
 const detailImageViewerPanY = ref(0)
 const detailImageViewerSource = shallowRef<Window | null>(null)
@@ -1063,12 +1071,16 @@ const detailImageViewerUrl = computed(
   () => detailImageViewerUrls.value[detailImageViewerIndex.value] || '',
 )
 const detailImageViewerTransform = computed(() => {
-  return `translate3d(${detailImageViewerPanX.value}px, ${detailImageViewerPanY.value}px, 0) scale(${detailImageViewerScale.value}) rotate(${detailImageViewerRotation.value}deg)`
+  return buildImageViewerCssTransform(detailImageViewerOrientation, {
+    panX: detailImageViewerPanX.value,
+    panY: detailImageViewerPanY.value,
+    scale: detailImageViewerScale.value,
+  })
 })
 
 function resetDetailImageViewerTransform() {
   detailImageViewerScale.value = 1
-  detailImageViewerRotation.value = 0
+  resetImageViewerOrientation(detailImageViewerOrientation)
   detailImageViewerPanX.value = 0
   detailImageViewerPanY.value = 0
 }
@@ -5544,11 +5556,40 @@ watch(
           </button>
           <button
             type="button"
+            :aria-label="t('moments.rotate_counterclockwise')"
+            :title="t('moments.rotate_counterclockwise')"
+            @click="rotateImageViewer(detailImageViewerOrientation, -90)"
+          >
+            <span i-tabler:rotate-2 />
+          </button>
+          <button
+            type="button"
             :aria-label="t('moments.rotate_clockwise')"
             :title="t('moments.rotate_clockwise')"
-            @click="detailImageViewerRotation = (detailImageViewerRotation + 90) % 360"
+            @click="rotateImageViewer(detailImageViewerOrientation, 90)"
           >
-            ↻
+            <span i-tabler:rotate-clockwise-2 />
+          </button>
+          <!-- Tabler 的 flip-vertical / flip-horizontal 按对称轴方向命名：竖轴对应左右水平镜像，横轴对应上下垂直镜像。 -->
+          <button
+            type="button"
+            :class="{ 'is-active': detailImageViewerOrientation.flipX }"
+            :aria-pressed="detailImageViewerOrientation.flipX"
+            :aria-label="t('moments.flip_horizontal')"
+            :title="t('moments.flip_horizontal')"
+            @click="toggleImageViewerFlipX(detailImageViewerOrientation)"
+          >
+            <span i-tabler:flip-vertical />
+          </button>
+          <button
+            type="button"
+            :class="{ 'is-active': detailImageViewerOrientation.flipY }"
+            :aria-pressed="detailImageViewerOrientation.flipY"
+            :aria-label="t('moments.flip_vertical')"
+            :title="t('moments.flip_vertical')"
+            @click="toggleImageViewerFlipY(detailImageViewerOrientation)"
+          >
+            <span i-tabler:flip-horizontal />
           </button>
         </div>
       </div>
@@ -6699,6 +6740,10 @@ watch(
 }
 .moment-image-viewer__toolbar button:hover {
   background: rgb(0 0 0 / 72%);
+}
+.moment-image-viewer__toolbar button.is-active {
+  background: var(--bew-theme-color);
+  color: #fff;
 }
 // 关闭、切换按钮与计数器的位置和外观对齐 B 站原生查看器（bili-photoswipe）
 .moment-image-viewer__close,

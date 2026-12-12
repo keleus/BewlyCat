@@ -153,6 +153,7 @@ import { setupNotificationStateInvalidation } from './features/notificationState
 import { setupOriginalMomentsFilter } from './features/originalMomentsFilter'
 import { setupOriginalMomentsFoldComments } from './features/originalMomentsFoldComments'
 import { verifyPageScriptVersion } from './features/pageScriptVersionCheck'
+import { setupPhotoSwipeTransform } from './features/photoSwipeTransform'
 import { setupSettingsPageBridge } from './features/settingsPageBridge'
 import { setupVideoWatchProgress } from './features/videoWatchProgress'
 import { setupWatchLaterAutoRemove } from './features/watchLaterAutoRemove'
@@ -626,6 +627,8 @@ if (isElectronEnv) {
         })
       setupIframePhotoViewerDetector()
     }
+
+    if (!styleOnlyIframe) setupPhotoSwipeTransform()
 
     if (shouldApplyFullStyles) {
       // Remove the Bilibili Evolved's dark mode style
