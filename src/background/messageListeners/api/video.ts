@@ -126,6 +126,9 @@ const API_VIDEO = {
       qn: 32,
       fnver: 0,
       fnval: 1,
+      // 使用 html5 平台获取免 Referer 校验的 MP4 预览流，避免 Firefox 下 platform=pc 节点 403 报错（#1571）。
+      // 调用方传入 platform: '' 时会被请求参数序列化过滤，从而回退至默认 pc 节点。
+      platform: 'html5',
       bvid: '',
       cid: 0,
       web_location: '1550101',

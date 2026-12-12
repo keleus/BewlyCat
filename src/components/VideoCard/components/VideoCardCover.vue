@@ -62,6 +62,7 @@ const emit = defineEmits<{
   dismissRemoved: []
   imageLoaded: []
   previewFullscreenChange: [isFullscreen: boolean]
+  previewFailed: []
 }>()
 
 // 无任何视频标识的卡片识别不到目标，按钮自然不渲染。
@@ -91,6 +92,7 @@ const isCoverImageLoaded = ref(false)
 const hasActivatedCoverOverlay = ref(false)
 const isLoadingStream = ref<boolean>(false)
 const hasPreviewFrame = ref<boolean>(false)
+const hasPreviewFailed = ref<boolean>(false)
 const isPreviewFullscreen = ref<boolean>(false)
 const showVideoControls = ref<boolean>(false)
 const shouldEnableVideoControls = computed(
@@ -314,6 +316,7 @@ async function setupPreviewVideo(url: string, videoEl: HTMLVideoElement) {
     showControls()
     isLoadingStream.value = true
     hasPreviewFrame.value = false
+    hasPreviewFailed.value = false
     loadVideoWithFallback(videoEl, candidateUrls, {
       signal: previewEvents.signal,
       onBeforeCandidateLoad: () => {
@@ -335,6 +338,10 @@ async function setupPreviewVideo(url: string, videoEl: HTMLVideoElement) {
       onAllFailed: () => {
         isLoadingStream.value = false
         hasPreviewFrame.value = false
+        hasPreviewFailed.value = true
+        showVideoControls.value = false
+        resetVideoElement(videoEl)
+        emit('previewFailed')
       },
     })
   }
@@ -406,6 +413,7 @@ watch(
 
 function deactivatePreview() {
   isActive.value = false
+  hasPreviewFailed.value = false
   stopPreview()
   disposeSwipeSeek()
   if (isPreviewFullscreen.value) {
@@ -450,8 +458,16 @@ watch(
 )
 
 watch(
+  () => props.previewVideoUrl,
+  () => {
+    hasPreviewFailed.value = false
+  },
+)
+
+watch(
   () => props.isHover,
   (hovered) => {
+    if (!hovered && !isPreviewFullscreen.value) hasPreviewFailed.value = false
     if (hovered) hasActivatedCoverOverlay.value = true
   },
 )
@@ -540,7 +556,9 @@ watch(previewIdentity, () => {
         name="fade"
       >
         <div
-          v-if="isActive && previewVideoUrl && (isHover || isPreviewFullscreen)"
+          v-if="
+            isActive && previewVideoUrl && (isHover || isPreviewFullscreen) && !hasPreviewFailed
+          "
           class="video-card-preview"
           :class="[
             { 'video-card-preview--scrubbable': shouldEnableSwipeSeek },

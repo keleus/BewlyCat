@@ -1,4 +1,6 @@
 import { httpsUrl } from '~/components/MomentCard/utils'
+import type { VideoPreviewResult } from '~/models/video/videoPreview'
+import api from '~/utils/api'
 
 const DEFAULT_PREVIEW_STALL_TIMEOUT_MS = 6000
 
@@ -26,6 +28,25 @@ export function collectPreviewDurlUrls(durlEntry?: PreviewDurlEntry): string[] {
   return Array.from(new Set(candidates))
 }
 
+export async function fetchVideoPreviewUrls(
+  bvid: string | undefined,
+  cid: number | undefined,
+  platform: 'html5' | 'pc',
+  failedUrls: string[] = [],
+): Promise<string[]> {
+  try {
+    const res: VideoPreviewResult = await api.video.getVideoPreview({
+      bvid,
+      cid,
+      platform: platform === 'pc' ? '' : platform,
+    })
+    if (res.code !== 0) return []
+    return collectPreviewDurlUrls(res.data?.durl?.[0]).filter((url) => !failedUrls.includes(url))
+  } catch {
+    return []
+  }
+}
+
 /**
  * 依次尝试主/备用预览视频地址；当主节点在 Firefox 下加载报错或长时间无响应时自动回退至备用 CDN（#1496）。
  */
@@ -48,7 +69,7 @@ export function loadVideoWithFallback(
   }
 
   const advanceCandidate = () => {
-    if (signal.aborted) return
+    if (signal.aborted || candidateIndex >= candidateUrls.length) return
     clearFallbackTimer()
     candidateIndex += 1
     if (candidateIndex < candidateUrls.length) {

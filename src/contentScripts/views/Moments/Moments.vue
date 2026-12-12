@@ -59,8 +59,11 @@ import {
 } from '~/utils/momentsLastSeen'
 import { createMomentsScrollIntent } from '~/utils/momentsScroll'
 import { resolveVideoDialogPlayerModeOverride } from '~/utils/player'
-import type { PreviewDurlEntry } from '~/utils/previewVideoSource'
-import { collectPreviewDurlUrls, loadVideoWithFallback } from '~/utils/previewVideoSource'
+import {
+  collectPreviewDurlUrls,
+  fetchVideoPreviewUrls,
+  loadVideoWithFallback,
+} from '~/utils/previewVideoSource'
 import { loadFlvjs } from '~/utils/streamPlayers'
 import { openLinkInBackground } from '~/utils/tabs'
 import {
@@ -373,6 +376,7 @@ onBeforeUnmount(cancelPendingPreview)
 
 const previewUrl = ref('')
 const previewBackupUrls = ref<string[]>([])
+let loadPcPreview: (() => Promise<void>) | undefined
 const likingMomentIds = reactive(new Set<string>())
 const reservationLoadingMomentIds = reactive(new Set<string>())
 /** 当前展开了评论区或转发面板的卡片 id，防止瀑布流列尾重排搬动正在阅读的卡片。 */
@@ -2928,13 +2932,13 @@ function cleanupLivePreviewPlayer() {
   activePreviewVideo = null
 }
 
-function applyMomentPreviewDurl(durlEntry?: PreviewDurlEntry) {
-  const candidates = collectPreviewDurlUrls(durlEntry)
+function applyMomentPreviewUrls(candidates: string[]) {
   previewUrl.value = candidates[0] ?? ''
   previewBackupUrls.value = candidates.slice(1)
 }
 
 function clearMomentPreview() {
+  loadPcPreview = undefined
   hoveredMediaId.value = ''
   previewUrl.value = ''
   previewBackupUrls.value = []
@@ -2983,6 +2987,11 @@ async function setupStreamPreview(url: string, videoEl: HTMLVideoElement, moment
   previewPlaybackAbort = new AbortController()
   loadVideoWithFallback(videoEl, [url, ...previewBackupUrls.value], {
     signal: previewPlaybackAbort.signal,
+    onAllFailed: () => {
+      if (!isCurrentPreview()) return
+      if (loadPcPreview) void loadPcPreview()
+      else clearMomentPreview()
+    },
   })
 }
 
@@ -3065,7 +3074,8 @@ async function loadMomentPreview(moment: DisplayMoment, generation: number) {
         qn: 80,
       })
       if (!isCurrentRequest()) return
-      if (res.code === 0 && res.data?.durl?.[0]?.url) applyMomentPreviewDurl(res.data.durl[0])
+      if (res.code === 0 && res.data?.durl?.[0]?.url)
+        applyMomentPreviewUrls(collectPreviewDurlUrls(res.data.durl[0]))
       return
     }
 
@@ -3075,10 +3085,19 @@ async function loadMomentPreview(moment: DisplayMoment, generation: number) {
     const cid = await getVideoCid(video.bvid)
     if (!cid || !isCurrentRequest()) return
 
-    const preview = await api.video.getVideoPreview({ bvid: video.bvid, cid })
-    if (preview.code === 0 && preview.data?.durl?.[0]?.url && isCurrentRequest()) {
-      applyMomentPreviewDurl(preview.data.durl[0])
+    loadPcPreview = async () => {
+      loadPcPreview = undefined
+      const failedUrls = [previewUrl.value, ...previewBackupUrls.value]
+      const urls = await fetchVideoPreviewUrls(video.bvid, cid, 'pc', failedUrls)
+      if (!isCurrentRequest()) return
+      if (urls.length) applyMomentPreviewUrls(urls)
+      else clearMomentPreview()
     }
+
+    const urls = await fetchVideoPreviewUrls(video.bvid, cid, 'html5')
+    if (!isCurrentRequest()) return
+    if (urls.length) applyMomentPreviewUrls(urls)
+    else await loadPcPreview()
   } catch {
     // 预览加载失败时保留封面
   }

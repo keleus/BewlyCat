@@ -437,6 +437,7 @@ provide('getVideoType', () => props.type!)
             @undo="handleUndo"
             @dismiss-removed="props.removedState?.onDismiss?.()"
             @preview-fullscreen-change="logic.handlePreviewFullscreenChange"
+            @preview-failed="logic.handlePreviewLoadFailed"
           >
             <template v-if="$slots.coverTopLeft" #coverTopLeft>
               <slot name="coverTopLeft" />

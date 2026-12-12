@@ -4,7 +4,6 @@ import { useToast } from 'vue-toastification'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { appAuthTokens, settings } from '~/logic'
 import type { VideoInfo } from '~/models/video/videoInfo'
-import type { VideoPreviewResult } from '~/models/video/videoPreview'
 import { useTopBarStore } from '~/stores/topBarStore'
 import api from '~/utils/api'
 import { ensureFreshAppAccessToken, requestAppClient } from '~/utils/authProvider'
@@ -12,8 +11,7 @@ import { localizeBilibiliUrl } from '~/utils/bilibiliLocale'
 import { calcCurrentTime, numFormatter, parseStatNumber } from '~/utils/dataFormatter'
 import { computeFloatingMenuPosition } from '~/utils/floatingMenu'
 import { removeHttpFromUrl } from '~/utils/main'
-import type { PreviewDurlEntry } from '~/utils/previewVideoSource'
-import { collectPreviewDurlUrls } from '~/utils/previewVideoSource'
+import { collectPreviewDurlUrls, fetchVideoPreviewUrls } from '~/utils/previewVideoSource'
 import { openLinkInBackground } from '~/utils/tabs'
 
 import type { Video, VideoCardState } from '../types'
@@ -59,6 +57,8 @@ export function useVideoCardLogic(
   const mouseLeaveTimeOut = ref<number | null>(null)
   const previewVideoUrl = ref<string>('')
   const previewVideoBackupUrls = ref<string[]>([])
+  let previewVideoCid: number | undefined
+  let loadPcPreview: (() => Promise<void>) | undefined
   const cardRootRef = ref<HTMLElement | null>(null)
   const isDisposed = ref<boolean>(false) // 跟踪组件是否已卸载
   const isActive = ref(true)
@@ -67,12 +67,13 @@ export function useVideoCardLogic(
   function clearPreviewVideoUrl() {
     previewVideoUrl.value = ''
     previewVideoBackupUrls.value = []
+    previewVideoCid = undefined
+    loadPcPreview = undefined
   }
 
-  function applyPreviewDurl(durlEntry?: PreviewDurlEntry) {
-    const uniqueCandidates = collectPreviewDurlUrls(durlEntry)
-    previewVideoUrl.value = uniqueCandidates[0] ?? ''
-    previewVideoBackupUrls.value = uniqueCandidates.slice(1)
+  function applyPreviewUrls(urls: string[]) {
+    previewVideoUrl.value = urls[0] ?? ''
+    previewVideoBackupUrls.value = urls.slice(1)
   }
 
   function resetPreviewState() {
@@ -183,6 +184,7 @@ export function useVideoCardLogic(
       let cancelled = false
       onCleanup(() => {
         cancelled = true
+        loadPcPreview = undefined
       })
       const isStale = () => cancelled || isDisposed.value || !isActive.value || !isHover.value
 
@@ -209,12 +211,13 @@ export function useVideoCardLogic(
         if (!authorMids.includes(momentsSelectedUploader.value)) return
       }
 
-      if (props.value.showPreview && settings.value.enableVideoPreview && !previewVideoUrl.value) {
+      if (props.value.showPreview && settings.value.enableVideoPreview) {
         // 检查登录状态，未登录不允许视频预览
         if (!topBarStore.isLogin) return
 
         // Handle live stream preview
         if (props.value.video.roomid) {
+          if (previewVideoUrl.value) return
           try {
             const res = await api.live.getLivePlayUrl({
               cid: props.value.video.roomid,
@@ -224,7 +227,7 @@ export function useVideoCardLogic(
             // 再次检查是否已卸载
             if (isStale()) return
             if (res.code === 0 && res.data.durl && res.data.durl.length > 0) {
-              applyPreviewDurl(res.data.durl[0])
+              applyPreviewUrls(collectPreviewDurlUrls(res.data.durl[0]))
             }
           } catch {
             // Ignore error
@@ -232,7 +235,8 @@ export function useVideoCardLogic(
         }
         // Handle video preview
         else if (props.value.video.aid || props.value.video.bvid) {
-          let cid = props.value.video.cid
+          const bvid = props.value.video.bvid
+          let cid = previewVideoCid ?? props.value.video.cid
           if (!cid) {
             try {
               const res: VideoInfo = await api.video.getVideoInfo({
@@ -247,18 +251,20 @@ export function useVideoCardLogic(
           }
           // 如果组件已卸载，不发起请求
           if (isStale()) return
-          try {
-            const res: VideoPreviewResult = await api.video.getVideoPreview({
-              bvid: props.value.video.bvid,
-              cid,
-            })
-            // 检查是否已卸载，已卸载则不更新状态
-            if (isStale()) return
-            if (res.code === 0 && res.data.durl && res.data.durl.length > 0)
-              applyPreviewDurl(res.data.durl[0])
-          } catch {
-            // Preview requests can fail after leaving the card or closing the page.
+          previewVideoCid = cid
+          // 每次悬停都有一次 PC 回退机会，缓存的 HTML5 地址也可能在再次播放时失效。
+          loadPcPreview = async () => {
+            loadPcPreview = undefined
+            const failedUrls = [previewVideoUrl.value, ...previewVideoBackupUrls.value]
+            const urls = await fetchVideoPreviewUrls(bvid, cid, 'pc', failedUrls)
+            if (!isStale()) applyPreviewUrls(urls)
           }
+          if (previewVideoUrl.value) return
+
+          const urls = await fetchVideoPreviewUrls(bvid, cid, 'html5')
+          if (isStale()) return
+          if (urls.length) applyPreviewUrls(urls)
+          else await loadPcPreview()
         }
       }
     },
@@ -447,6 +453,7 @@ export function useVideoCardLogic(
     // Methods
     handleMouseEnter,
     handelMouseLeave,
+    handlePreviewLoadFailed: () => loadPcPreview?.(),
     handlePreviewFullscreenChange,
     handleClick,
     handleMoreBtnClick,
