@@ -66,6 +66,7 @@ import {
   isHomePage,
   isInIframe,
   isNotificationPage,
+  isProgrammaticScrollActive,
   isSearchResultsPage,
   isVideoOrBangumiPage,
   jumpScrollTo,
@@ -1190,46 +1191,97 @@ const canRefreshCurrentPage = computed((): boolean => {
   )
 })
 let refreshScrollTimer: ReturnType<typeof setTimeout> | undefined
+let pendingRefreshHandler: (() => void) | undefined
+// 高 DPI 缩放（如 125%/150%）或惯性回弹后 scrollTop 可能停留在 (0, 1] 的亚像素值，
+// 统一按 1px 容差判定“已在顶部”，避免 reachTop、回顶与刷新分流口径不一致。
+const SCROLL_TOP_EPSILON = 1
 
 function cancelPendingPageRefresh() {
   clearTimeout(refreshScrollTimer)
   refreshScrollTimer = undefined
+  pendingRefreshHandler = undefined
 }
 
 onBeforeUnmount(cancelPendingPageRefresh)
 
 const handleThrottledPageRefresh = useThrottleFn(() => {
-  cancelPendingPageRefresh()
-  if (!canRefreshCurrentPage.value) return
-
-  const viewport = scrollViewportRef.value
-  if (!viewport) {
-    handlePageRefresh.value?.()
+  if (!canRefreshCurrentPage.value) {
+    cancelPendingPageRefresh()
     return
   }
-  if (viewport.scrollTop === 0) {
-    handlePageRefresh.value?.()
-  } else {
-    handleBackToTop()
-    const refresh = handlePageRefresh.value
-    const deadline = performance.now() + 3000
-    const checkScrollComplete = () => {
-      refreshScrollTimer = undefined
-      if (
-        !viewport.isConnected ||
-        viewport !== scrollViewportRef.value ||
-        refresh !== handlePageRefresh.value
-      )
-        return
 
-      if (viewport.scrollTop <= 1) {
-        refresh?.()
-      } else if (performance.now() < deadline) {
-        refreshScrollTimer = setTimeout(checkScrollComplete, 50)
-      }
-    }
-    refreshScrollTimer = setTimeout(checkScrollComplete, 100)
+  const refresh = handlePageRefresh.value
+  const viewport = scrollViewportRef.value
+  if (!viewport) {
+    cancelPendingPageRefresh()
+    refresh?.()
+    return
   }
+
+  if (viewport.scrollTop <= SCROLL_TOP_EPSILON) {
+    cancelPendingPageRefresh()
+    if (viewport.scrollTop > 0) jumpScrollTo(viewport, 0)
+    syncReactiveScrollState(0)
+    refresh?.()
+    return
+  }
+
+  // 同一页签的回顶刷新仍在等待滚动结束时，不因连续点击而反复取消并拖延刷新。
+  if (refreshScrollTimer !== undefined && pendingRefreshHandler === refresh) {
+    if (!isProgrammaticScrollActive(viewport)) handleBackToTop()
+    return
+  }
+
+  cancelPendingPageRefresh()
+  pendingRefreshHandler = refresh
+  handleBackToTop()
+  const deadline = performance.now() + 3000
+  let lastObservedScrollTop = viewport.scrollTop
+
+  const completeRefreshAtTop = () => {
+    cancelPendingPageRefresh()
+    if (viewport.scrollTop > 0) jumpScrollTo(viewport, 0)
+    syncReactiveScrollState(0)
+    refresh?.()
+  }
+
+  const checkScrollComplete = () => {
+    refreshScrollTimer = undefined
+    if (
+      !viewport.isConnected ||
+      viewport !== scrollViewportRef.value ||
+      refresh !== handlePageRefresh.value
+    ) {
+      pendingRefreshHandler = undefined
+      return
+    }
+
+    const currentScrollTop = viewport.scrollTop
+    if (currentScrollTop <= SCROLL_TOP_EPSILON) {
+      completeRefreshAtTop()
+      return
+    }
+
+    const scrollingProgrammatically = isProgrammaticScrollActive(viewport)
+    if (!scrollingProgrammatically) {
+      // 用户主动向下滚离顶部时尊重手动打断；其余情况（如平滑滚动收尾误差或系统减少动态效果）补齐回顶并完成刷新。
+      if (currentScrollTop > lastObservedScrollTop + 20) {
+        pendingRefreshHandler = undefined
+        return
+      }
+      completeRefreshAtTop()
+      return
+    }
+
+    if (performance.now() >= deadline) {
+      completeRefreshAtTop()
+      return
+    }
+
+    lastObservedScrollTop = currentScrollTop
+    refreshScrollTimer = setTimeout(checkScrollComplete, 50)
+  }
+  refreshScrollTimer = setTimeout(checkScrollComplete, 100)
 }, 500)
 const handleThrottledReachBottom = useThrottleFn(() => handleReachBottom.value?.(), 200)
 const handleThrottledBackToTop = useThrottleFn(() => handleBackToTop(), 500)
@@ -1244,7 +1296,7 @@ const TOP_BAR_MASK_RAMP_SCROLL_PX = 120
 function syncReactiveScrollState(rawScrollTop: number) {
   const clampedScrollTop = Math.min(Math.max(0, rawScrollTop), TOP_BAR_MASK_RAMP_SCROLL_PX)
   if (scrollTop.value !== clampedScrollTop) scrollTop.value = clampedScrollTop
-  const nextReachTop = rawScrollTop <= 0
+  const nextReachTop = rawScrollTop <= SCROLL_TOP_EPSILON
   if (reachTop.value !== nextReachTop) reachTop.value = nextReachTop
 }
 
@@ -1659,6 +1711,7 @@ watch(
     const viewport = scrollViewportRef.value
     if (viewport) jumpScrollTo(viewport, 0)
     lastBewlyScrollTop = 0
+    syncReactiveScrollState(viewport?.scrollTop ?? window.scrollY ?? 0)
     focusScrollViewport()
     isFirstTimeActivatedPageChange.value = false
   },
@@ -1668,7 +1721,10 @@ watch(
 watch(
   () => showBewlyPage.value,
   (visible) => {
-    if (visible) focusScrollViewport()
+    if (visible) {
+      syncReactiveScrollState(scrollViewportRef.value?.scrollTop ?? window.scrollY ?? 0)
+      focusScrollViewport()
+    }
   },
   { immediate: true, flush: 'post' },
 )
@@ -1806,7 +1862,7 @@ function changeActivatePage(pageName: AppPage) {
 
   if (activatedPage.value === pageName) {
     if (activatedPage.value !== AppPage.Search && activatedPage.value !== AppPage.SearchResults) {
-      if (scrollTop === 0) handleThrottledPageRefresh()
+      if (scrollTop <= SCROLL_TOP_EPSILON) handleThrottledPageRefresh()
       else handleThrottledBackToTop()
     }
     return
@@ -1817,7 +1873,12 @@ function changeActivatePage(pageName: AppPage) {
 function handleBackToTop(targetScrollTop = 0 as number) {
   const viewport = scrollViewportRef.value
   if (viewport) {
-    scrollToTop(viewport, targetScrollTop)
+    if (targetScrollTop === 0 && viewport.scrollTop <= SCROLL_TOP_EPSILON) {
+      if (viewport.scrollTop > 0) jumpScrollTo(viewport, 0)
+      syncReactiveScrollState(0)
+    } else {
+      scrollToTop(viewport, targetScrollTop)
+    }
     topBarRef.value?.toggleTopBarVisible(true)
   }
 
