@@ -1,0 +1,57 @@
+// 只处理播放器下方的发送栏，保留全屏控制栏里的弹幕输入框。
+@mixin normal-player {
+  $overlay: '[data-screen="web"], [data-screen="full"], [data-screen="mini"], :fullscreen, .web-fullscreen, .bpx-state-mini, .mini-player, .mini-player-window';
+
+  :is(
+    #bilibili-player,
+    #bilibiliPlayer,
+    #edu-player,
+    #playerWrap,
+    #bilibili-player-wrap,
+    .bpx-player-container
+  ):not(
+    #{$overlay},
+    :is(#{$overlay}) *,
+    :has(
+      #{$overlay},
+      .bpx-player-ctrl-web.bpx-state-entered,
+      .bilibili-player-video-web-fullscreen.bpx-state-entered,
+      .squirtle-video-pagefullscreen.bpx-state-entered,
+      .squirtle-video-fullscreen.bpx-state-entered
+    )
+  ) {
+    @content;
+  }
+}
+
+html.bewly-hide-danmaku-bar body:not(.bewly-widescreen-active) {
+  @include normal-player {
+    :is(
+      .bpx-player-sending-area,
+      .bpx-player-sending-bar,
+      .bilibili-player-video-sendbar,
+      .bilibili-player-video-inputbar
+    ) {
+      display: none !important;
+    }
+
+    :is(.bpx-player-primary-area, .bpx-player-video-area, .bilibili-player-video-area) {
+      height: 100% !important;
+    }
+  }
+}
+
+// 番剧页单独匹配 NanoPlayer，避免在 :has() 内使用 class 子串选择器。
+html.bewly-hide-danmaku-bar.animePlaybackAndMoviePage body:not(.bewly-widescreen-active) {
+  $nano-overlay: '[class*="NanoPlayer_"][class*="mini" i], [class*="video_playerFullScreen"]';
+
+  @include normal-player {
+    [class*='NanoPlayer_nonoPlayerSendingBar']:not(#{$nano-overlay}, :is(#{$nano-overlay}) *) {
+      display: none !important;
+    }
+
+    [class*='NanoPlayer_nonoPlayerPrimaryArea']:not(#{$nano-overlay}, :is(#{$nano-overlay}) *) {
+      height: 100% !important;
+    }
+  }
+}

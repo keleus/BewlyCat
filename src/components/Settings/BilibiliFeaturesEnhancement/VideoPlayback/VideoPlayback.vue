@@ -372,7 +372,12 @@ const videoPlayerModeContextOptions = computed<
 
 const videoPlayerScrollModeOptions = computed<{ label: string; value: VideoPlayerScrollMode }[]>(
   () => [
-    { label: t('settings.video_player_scroll_mode.sending_bar'), value: 'sendingBar' },
+    {
+      label: settings.value.hideDanmakuBar
+        ? t('settings.video_player_scroll_mode.player_bottom')
+        : t('settings.video_player_scroll_mode.sending_bar'),
+      value: 'sendingBar',
+    },
     { label: t('settings.video_player_scroll_mode.player_center'), value: 'playerCenter' },
   ],
 )
@@ -673,6 +678,14 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
           :options="playerDefaultStateOptions"
           w="180px"
         />
+      </SettingsItem>
+
+      <SettingsItem
+        :title="t('settings.hide_danmaku_bar')"
+        :desc="t('settings.hide_danmaku_bar_desc')"
+        right-width="auto"
+      >
+        <Radio v-model="settings.hideDanmakuBar" />
       </SettingsItem>
 
       <SettingsItem

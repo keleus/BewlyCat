@@ -736,6 +736,7 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     'settings.video_player_mode.enable_bewly_widescreen_sidebar_resize',
     'settings.video_player_mode.bewly_widescreen_tab_priority',
     'settings.group_danmaku_and_captions',
+    'settings.hide_danmaku_bar',
     'settings.skip_concise_danmaku',
     'settings.group_playback_rate',
     'settings.enable_default_playback_rate',
@@ -789,6 +790,7 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
   ...createEntries(playerRoute, ['settings.video_player_scroll_mode.title'], {
     keywordKeys: [
       'settings.video_player_scroll_mode.sending_bar',
+      'settings.video_player_scroll_mode.player_bottom',
       'settings.video_player_scroll_mode.player_center',
     ],
   }),

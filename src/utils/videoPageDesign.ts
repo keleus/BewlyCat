@@ -2,6 +2,7 @@ import { settings } from '~/logic'
 import { stripBilibiliLocaleUrl } from '~/utils/bilibiliLocale'
 import { syncHostFeatureStyle } from '~/utils/hostFeatureStyles'
 import {
+  isCheesePlaybackPage,
   isGlassSupportedPlaybackPage,
   isVideoOrBangumiPage,
   isVideoPlaybackPage,
@@ -78,6 +79,10 @@ export function applyBewlyDesignClasses(
   const glassEnabled = isVideoPageGlassStyleEnabled(url)
   const glassOverlayEnabled = glassEnabled && settings.value.videoPageGlassStyleOverlay
   const roundedPlayerEnabled = settings.value.roundedVideoPlayer && !festivalPage
+  const hideDanmakuBar =
+    settings.value.enablePlayerEnhancements &&
+    settings.value.hideDanmakuBar &&
+    (isVideoOrBangumiPage(url) || isCheesePlaybackPage(url))
 
   const root = doc.documentElement
   root.classList.toggle('bewly-design', shouldApply)
@@ -86,10 +91,12 @@ export function applyBewlyDesignClasses(
   root.classList.toggle('bewly-video-glass-overlay', glassOverlayEnabled)
   syncVideoPageSurface(doc, url)
   root.classList.toggle('rounded-video-player', roundedPlayerEnabled)
+  root.classList.toggle('bewly-hide-danmaku-bar', hideDanmakuBar)
 
   // 仅在播放页且对应开关启用时按需注入重型视频页样式，避免首页等非播放页同步解析。
   syncHostFeatureStyle('videoPageGlass', glassEnabled, doc)
   syncHostFeatureStyle('roundedPlayer', roundedPlayerEnabled && canHostRoundedVideoPlayer(url), doc)
+  syncHostFeatureStyle('hideDanmakuBar', hideDanmakuBar, doc)
 
   return shouldApply
 }

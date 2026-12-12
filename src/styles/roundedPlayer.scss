@@ -27,7 +27,8 @@ html.rounded-video-player {
       }
 
       // 无发送栏时视频画面四角完整圆角
-      &:not(:has(.bpx-player-sending-bar)) .bpx-player-video-area {
+      &:not(:has(.bpx-player-sending-bar)) .bpx-player-video-area,
+      &:where(.bewly-hide-danmaku-bar *) .bpx-player-video-area {
         border-radius: var(--bew-media-radius);
 
         @supports (corner-shape: superellipse(1.5)) {

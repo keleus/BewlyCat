@@ -785,6 +785,7 @@ export interface Settings {
   bewlyWidescreenDisabledTabs: BewlyWidescreenTabPriorityItem[] // Bewly 宽屏侧栏禁用的标签类别
   defaultDanmakuState: PlayerDefaultState
   defaultCaptionState: PlayerDefaultState
+  hideDanmakuBar: boolean
   skipConciseDanmaku: boolean // 弹幕开关跳过 B 站灰度的“精简弹幕”档位
   lastDanmakuState: boolean
   lastCaptionState: boolean
@@ -1190,6 +1191,7 @@ export const originalSettings: Settings = {
   bewlyWidescreenDisabledTabs: [],
   defaultDanmakuState: 'system',
   defaultCaptionState: 'system',
+  hideDanmakuBar: false,
   skipConciseDanmaku: true,
   lastDanmakuState: true,
   lastCaptionState: false,
@@ -2044,6 +2046,9 @@ export const settings = useSettingsStorage(originalSettings, {
     if (record.rememberCaptionState === true) record.defaultCaptionState = 'remember'
     Reflect.deleteProperty(record, 'rememberDanmakuState')
     Reflect.deleteProperty(record, 'rememberCaptionState')
+
+    if (typeof record.hideDanmakuBar !== 'boolean')
+      record.hideDanmakuBar = originalSettings.hideDanmakuBar
 
     const validVideoPlayerScrollModes: VideoPlayerScrollMode[] = ['sendingBar', 'playerCenter']
     if (!validVideoPlayerScrollModes.includes(record.videoPlayerScrollMode))

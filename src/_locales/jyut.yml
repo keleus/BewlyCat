@@ -1278,6 +1278,8 @@ settings:
   video_default_player_mode: 預設影片顯示模式
   video_danmaku_default_state: 彈幕預設狀態
   video_danmaku_default_state_desc: 開片時自動幫你調整彈幕開關，亦可以保持唔變。
+  hide_danmaku_bar: 隱藏彈幕輸入欄
+  hide_danmaku_bar_desc: 隱藏播放器下面成條輸入欄，包括彈幕開關同設定。普通模式、闊螢幕同 Bewly 闊螢幕都生效。
   skip_concise_danmaku: 彈幕開關跳過精簡彈幕
   skip_concise_danmaku_desc: 撳彈幕開關或者按 D 嗰陣直接喺開同關之間切換，唔會經過 B 站新加嘅「精簡彈幕」。重新整理頁面之後生效。
   video_caption_default_state: 字幕預設狀態
@@ -1441,6 +1443,7 @@ settings:
   video_player_scroll_mode:
     title: 捲動位置
     sending_bar: 保持彈幕欄可見
+    player_bottom: 保持播放器底部可見
     player_center: 播放器置中
   enlarge_favorite_dialog: 放大收藏彈窗
   enlarge_favorite_dialog_desc: 用更大尺寸顯示影片頁收藏彈窗，方便睇同管理收藏夾。

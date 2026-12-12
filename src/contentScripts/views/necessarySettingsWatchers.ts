@@ -345,6 +345,7 @@ export function setupNecessarySettingsWatchers() {
       () => settings.value.ambilightScope,
       () => settings.value.ambilightStrength > 0,
       () => settings.value.roundedVideoPlayer,
+      () => settings.value.enablePlayerEnhancements && settings.value.hideDanmakuBar,
     ],
     () => {
       applyBewlyDesignClasses()

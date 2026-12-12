@@ -601,6 +601,8 @@ settings:
   video_default_player_mode: Default video display mode
   video_danmaku_default_state: Default danmaku state
   video_danmaku_default_state_desc: Automatically toggle danmaku when a video loads, or leave it unchanged.
+  hide_danmaku_bar: Hide danmaku input bar
+  hide_danmaku_bar_desc: Hide the entire bar below the player, including the danmaku toggle and settings, in normal, widescreen and Bewly Widescreen modes.
   skip_concise_danmaku: Skip concise danmaku when toggling
   skip_concise_danmaku_desc: Clicking the danmaku switch or pressing D toggles directly between on and off, skipping Bilibili's new "concise danmaku" state. Takes effect after reloading the page.
   video_caption_default_state: Default caption state
@@ -1500,6 +1502,7 @@ settings:
   video_player_scroll_mode:
     title: Scroll position
     sending_bar: Keep danmaku bar visible
+    player_bottom: Keep player bottom visible
     player_center: Center player
   enlarge_favorite_dialog: Enlarge favorite dialog
   enlarge_favorite_dialog_desc: Display the video page favorite dialog at a larger size for easier management.

@@ -1,7 +1,11 @@
 import { isInBilibiliLiveContext } from '~/utils/bilibiliLive'
 import { isElectron } from '~/utils/main'
 
-export type HostFeatureStyleKey = 'ambilight' | 'videoPageGlass' | 'roundedPlayer'
+export type HostFeatureStyleKey =
+  | 'ambilight'
+  | 'videoPageGlass'
+  | 'roundedPlayer'
+  | 'hideDanmakuBar'
 
 const FEATURE_STYLE_ATTR = 'data-bewly-feature-style'
 const HOST_STYLE_SELECTOR = ':scope > style[data-bewly-host-styles]'
@@ -12,12 +16,14 @@ const FEATURE_STYLE_ORDER: readonly HostFeatureStyleKey[] = [
   'ambilight',
   'videoPageGlass',
   'roundedPlayer',
+  'hideDanmakuBar',
 ]
 
 const FEATURE_STYLE_LOADERS: Record<HostFeatureStyleKey, () => Promise<{ default: string }>> = {
   ambilight: () => import('~/styles/ambilight.scss?inline'),
   videoPageGlass: () => import('~/styles/videoPageGlass.scss?inline'),
   roundedPlayer: () => import('~/styles/roundedPlayer.scss?inline'),
+  hideDanmakuBar: () => import('~/styles/hideDanmakuBar.scss?inline'),
 }
 
 const cssCache = new Map<HostFeatureStyleKey, string>()

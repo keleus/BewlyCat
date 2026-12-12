@@ -1654,6 +1654,7 @@ function injectLayoutStyle() {
       width: min(var(--bewly-widescreen-player-target-width), 100%) !important;
     }
 
+    html.bewly-hide-danmaku-bar #${ROOT_ID} .bewly-widescreen-danmaku-dock,
     #${ROOT_ID} .bewly-widescreen-danmaku-dock:empty {
       display: none;
     }
@@ -3869,7 +3870,11 @@ function clearLayoutReadyFallbackTimer(currentState: BewlyWidescreenState) {
 }
 
 function estimateInitialDanmakuDockHeight(currentState: BewlyWidescreenState): number {
-  if (currentState.danmakuDock.childElementCount === 0) return 0
+  if (
+    currentState.danmakuDock.childElementCount === 0 ||
+    document.documentElement.classList.contains('bewly-hide-danmaku-bar')
+  )
+    return 0
   const revision = currentState.root.dataset.playerRevision
   if ((revision === '1' || revision === '2') && window.matchMedia(DANMAKU_DOCK_WIDE_MEDIA).matches)
     return DANMAKU_DOCK_WIDE_HEIGHT
@@ -3899,7 +3904,8 @@ function schedulePlayerResizeSync(currentState: BewlyWidescreenState) {
     currentState.resizeSyncFrame = undefined
     if (state !== currentState || isPlayerShowingEndingRecommendation()) return
 
-    const { width, height } = currentState.playerSlot.getBoundingClientRect()
+    // 切换发送栏时整列高度不变，原站需要按扣除发送栏后的画面尺寸重新布局。
+    const { width, height } = currentState.playerFrame.getBoundingClientRect()
     if (width === currentState.lastPlayerWidth && height === currentState.lastPlayerHeight) return
 
     currentState.lastPlayerWidth = width
@@ -3950,10 +3956,11 @@ function syncWidescreenLayout(currentState: BewlyWidescreenState, syncDesc = fal
 
   // 批处理所有几何读取（含简介折叠探测），再集中写入 DOM、CSS 变量与 dataset，
   // 避免单帧内写后即读反复触发强制同步重排。
-  const { sidebarEl, sidebarTop, sidebarDetails, tablist, danmakuDock, playerFrame } = currentState
+  const { sidebarEl, sidebarTop, sidebarDetails, tablist, danmakuDock, playerSlot } = currentState
   const danmakuHeight =
     danmakuDock.childElementCount > 0 ? danmakuDock.getBoundingClientRect().height : 0
-  const playerFrameHeight = playerFrame.getBoundingClientRect().height
+  // 发送栏显隐时，画面高度仍使用上一帧的 CSS 变量，直接从整列高度扣除当前栏高。
+  const playerSlotHeight = playerSlot.getBoundingClientRect().height || window.innerHeight
   const headerHeight = sidebarTop.getBoundingClientRect().height
   const detailsHeight = sidebarDetails.getBoundingClientRect().height
   const tabsHeight = tablist.hidden ? 0 : tablist.getBoundingClientRect().height
@@ -3967,9 +3974,7 @@ function syncWidescreenLayout(currentState: BewlyWidescreenState, syncDesc = fal
   syncAspectRatioVars(currentState)
   setCssVarIfChanged(currentState.root, '--bewly-widescreen-danmaku-height', `${danmakuHeight}px`)
 
-  const availableHeight =
-    playerFrameHeight > 0 ? playerFrameHeight : Math.max(0, window.innerHeight - danmakuHeight)
-  updateSidebarLayoutState(availableHeight)
+  updateSidebarLayoutState(Math.max(0, playerSlotHeight - danmakuHeight))
 
   // 标题换行、UP 信息异步加载和侧栏调宽后，Tab 始终贴在信息栏下方。
   setCssVarIfChanged(sidebarEl, '--bewly-widescreen-header-height', `${headerHeight}px`)

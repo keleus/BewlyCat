@@ -315,41 +315,70 @@ function isCommentDeepLink() {
   return params.has('comment_root_id') || params.has('comment_secondary_id')
 }
 
+function canAutoScrollPlayer() {
+  return (
+    settings.value.enablePlayerEnhancements &&
+    settings.value.videoPlayerScroll &&
+    !isCommentDeepLink()
+  )
+}
+
+function isPlayerOverlay(player: Element) {
+  const overlay =
+    '[data-screen="web"], [data-screen="full"], [data-screen="mini"], .web-fullscreen, .bpx-state-mini, .mini-player, .mini-player-window'
+  if (
+    player.closest(overlay) ||
+    player.querySelector(
+      `${overlay}, .bpx-player-ctrl-web.bpx-state-entered, .bilibili-player-video-web-fullscreen.bpx-state-entered, .squirtle-video-pagefullscreen.bpx-state-entered, .squirtle-video-fullscreen.bpx-state-entered`,
+    )
+  )
+    return true
+
+  // NanoPlayer 的小窗按钮也可能带 Mini 字样，只检查视频本身及其祖先。
+  if (!getBilibiliPathname().startsWith('/bangumi/play/')) return false
+  const video = player.querySelector('video, bwp-video')
+  return !!(video ?? player).closest(
+    '[class*="NanoPlayer_"][class*="mini" i], [class*="video_playerFullScreen"]',
+  )
+}
+
 // 将播放器滚动到设置的位置
 function scrollPlayerToOptimalPosition(delay = 1000, signal?: AbortSignal) {
-  // 如果设置了不滚动，直接返回
-  if (!settings.value.videoPlayerScroll || isCommentDeepLink()) return
+  if (!canAutoScrollPlayer()) return
 
   const scroll = () => {
-    if (isCommentDeepLink()) return
+    // 切集后的延迟任务执行时，用户可能已经切换模式或关闭了滚动。
+    if (
+      !canAutoScrollPlayer() ||
+      document.fullscreenElement ||
+      document.body.classList.contains('bewly-widescreen-active')
+    )
+      return
 
-    const playerElement = document.querySelector(_videoClassTag.player)
-    if (!playerElement) return
+    const playerElement =
+      document.querySelector(_videoClassTag.player) ??
+      document.querySelector('#bilibiliPlayer, #bilibili-player-wrap')
+    if (!playerElement || isPlayerOverlay(playerElement)) return
+    const playerRect = playerElement.getBoundingClientRect()
+    if (!playerRect.height) return
 
     if (settings.value.videoPlayerScrollMode === 'playerCenter') {
-      const rect = playerElement.getBoundingClientRect()
       window.scrollBy({
-        top: rect.top + rect.height / 2 - window.innerHeight / 2,
+        top: playerRect.top + playerRect.height / 2 - window.innerHeight / 2,
         behavior: 'smooth',
       })
       return
     }
 
-    // 查找弹幕发送栏
-    const sendingBar = document.querySelector('.bpx-player-sending-bar')
-    if (sendingBar) {
-      // 将弹幕发送栏底部滚动到窗口底部
-      const rect = sendingBar.getBoundingClientRect()
-      const bottomOffset = window.innerHeight - rect.bottom
-      if (bottomOffset < 0) {
-        window.scrollBy({
-          top: -bottomOffset,
-          behavior: 'smooth',
-        })
-      }
-    } else {
-      // 如果找不到弹幕发送栏，则直接居中显示播放器
+    // 隐藏发送栏后沿用「保持可见」的滚动方式，只滚动画面底部超出视口的部分。
+    const target = settings.value.hideDanmakuBar
+      ? (playerElement.querySelector(_videoClassTag.videoArea) ?? playerElement)
+      : document.querySelector('.bpx-player-sending-bar')
+    const rect = target?.getBoundingClientRect()
+    if (!rect?.height) {
       playerElement.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    } else if (rect.bottom > window.innerHeight) {
+      window.scrollBy({ top: rect.bottom - window.innerHeight, behavior: 'smooth' })
     }
   }
 
