@@ -1172,6 +1172,9 @@ function handlePageBackgroundMouseDown(event: MouseEvent) {
   blurActiveElementOnBackgroundMouseDown(event.currentTarget)
 }
 const loadMoreSentinelRef = ref<HTMLElement>() // ✅ IntersectionObserver 哨兵元素
+const LOAD_MORE_SENTINEL_ROOT_MARGIN_PX = 200
+let isLoadMoreSentinelIntersecting = false
+let lastBewlyScrollTop = 0
 const handlePageRefresh = ref<() => void>()
 const handleReachBottom = ref<() => void>()
 const handleUndoRefresh = ref<() => void>()
@@ -1265,7 +1268,10 @@ watch(isHomeTabSwitching, (switching) => {
       ? window.innerHeight
       : viewport.getBoundingClientRect().bottom
     const sentinelRect = sentinel.getBoundingClientRect()
-    if (sentinelRect.top <= viewportBottom + 200 && sentinelRect.bottom >= viewportTop)
+    if (
+      sentinelRect.top <= viewportBottom + LOAD_MORE_SENTINEL_ROOT_MARGIN_PX &&
+      sentinelRect.bottom >= viewportTop
+    )
       handleThrottledReachBottom()
   })
 })
@@ -1652,6 +1658,7 @@ watch(
 
     const viewport = scrollViewportRef.value
     if (viewport) jumpScrollTo(viewport, 0)
+    lastBewlyScrollTop = 0
     focusScrollViewport()
     isFirstTimeActivatedPageChange.value = false
   },
@@ -1712,18 +1719,20 @@ watch(
   ([visible, sentinel]) => {
     stopLoadMoreIntersectionObserver?.()
     stopLoadMoreIntersectionObserver = null
+    isLoadMoreSentinelIntersecting = false
     if (!visible || !sentinel) return
 
     const { stop } = useIntersectionObserver(
       loadMoreSentinelRef,
       ([{ isIntersecting }]) => {
+        isLoadMoreSentinelIntersecting = isIntersecting
         if (isIntersecting && !isHomeTabSwitching.value) {
           handleThrottledReachBottom()
         }
       },
       {
         root: null,
-        rootMargin: '200px', // 提前 200px 触发加载
+        rootMargin: `${LOAD_MORE_SENTINEL_ROOT_MARGIN_PX}px`, // 提前 200px 触发加载
         threshold: 0,
       },
     )
@@ -1863,12 +1872,19 @@ function handleUnifiedBewlyScrollFrame(frameScrollTop: number) {
     }
   }
 
+  const scrolledDown = frameScrollTop > lastBewlyScrollTop
+  lastBewlyScrollTop = frameScrollTop
+  if (scrolledDown && isLoadMoreSentinelIntersecting && !isHomeTabSwitching.value) {
+    handleThrottledReachBottom()
+  }
+
   syncReactiveScrollState(frameScrollTop)
 }
 
 onUnmounted(() => {
   stopLoadMoreIntersectionObserver?.()
   stopLoadMoreIntersectionObserver = null
+  isLoadMoreSentinelIntersecting = false
   stopDocumentScrollSubscription?.()
   stopDocumentScrollSubscription = null
   document.documentElement.classList.remove('bewly-scroll-locked', 'bewly-iframe-page-active')
@@ -1937,7 +1953,9 @@ async function haveScrollbar() {
   const viewport = scrollViewportRef.value
   if (!viewport) return false
 
-  return viewport.scrollHeight > viewport.clientHeight
+  // 需将触底哨兵推出 IntersectionObserver 的 rootMargin 之外，避免首屏刚好略超一屏时
+  // 哨兵一直保持 isIntersecting=true 而不再触发后续加载（#1570）。
+  return viewport.scrollHeight > viewport.clientHeight + LOAD_MORE_SENTINEL_ROOT_MARGIN_PX
 }
 
 // In drawer/dialog video, watch btn className changed and post message to parent

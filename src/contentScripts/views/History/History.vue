@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatDate } from '@vueuse/core'
+import { formatDate, useDebounceFn, useEventListener } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 
 import Icon from '~/components/Icon.vue'
@@ -186,23 +186,38 @@ watch(
   { flush: 'post' },
 )
 
+async function fillViewportIfNeeded() {
+  if (
+    disposed ||
+    !getCSRF() ||
+    isLoading.value ||
+    noMoreContent.value ||
+    !historyList.value.length
+  ) {
+    return
+  }
+
+  if (!(await haveScrollbar())) {
+    hasFilledViewport = false
+    void loadHistory()
+  }
+}
+
 watch(
   historyLayout,
   async () => {
     hasFilledViewport = false
     await nextTick()
-    if (
-      getCSRF() &&
-      !isLoading.value &&
-      !noMoreContent.value &&
-      historyList.value.length &&
-      !(await haveScrollbar())
-    ) {
-      void loadHistory()
-    }
+    void fillViewportIfNeeded()
   },
   { flush: 'post' },
 )
+
+const handleWindowResize = useDebounceFn(() => {
+  void fillViewportIfNeeded()
+}, 200)
+
+useEventListener(window, 'resize', handleWindowResize)
 
 const HistoryBusiness = computed(() => {
   return Business
@@ -297,6 +312,7 @@ function deleteHistoryItem(historyItem: HistoryItem) {
           const commitRemoval = () => {
             historyList.value = historyList.value.filter((_, i) => i !== index)
             hasFilledViewport = false
+            void fillViewportIfNeeded()
           }
           if (historyLayout.value !== 'grid') {
             animateListRemoval(historyListRef.value, getHistoryItemKey(historyItem), commitRemoval)
