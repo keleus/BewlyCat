@@ -107,6 +107,8 @@ export const useTopBarStore = defineStore('topBar', () => {
 
   // Moments State
   const newMomentsCount = ref<number>(0)
+  // 最近一次顶栏未读查询得到的最新未读动态 ID（空串表示无未读或仅非视频更新）
+  const latestUnreadMomentId = ref<string>('')
   // 添加稍后再看计数
   const watchLaterCount = ref<number>(0)
   // 添加稍后再看列表
@@ -160,9 +162,11 @@ export const useTopBarStore = defineStore('topBar', () => {
   let momentsCountRequestId = 0
   let momentsCountUpdatedAt = 0
 
-  function setLocalMomentsCount(count: number, causalTimestamp?: number) {
+  function setLocalMomentsCount(count: number, causalTimestamp?: number, latestId?: string) {
     momentsCountRevision++
     newMomentsCount.value = count
+    if (count <= 0) latestUnreadMomentId.value = ''
+    else if (latestId !== undefined) latestUnreadMomentId.value = latestId
     momentsCountUpdatedAt =
       causalTimestamp !== undefined
         ? Math.max(causalTimestamp, momentsCountUpdatedAt)
@@ -278,6 +282,7 @@ export const useTopBarStore = defineStore('topBar', () => {
     })
 
     newMomentsCount.value = 0
+    latestUnreadMomentId.value = ''
     watchLaterCount.value = 0
     watchLaterList.splice(0)
     watchLaterCursor.value = 0
@@ -693,6 +698,7 @@ export const useTopBarStore = defineStore('topBar', () => {
         if (!isLatestResponse()) return
 
         const effectiveSeenId = storedSeenId ?? ''
+        const newestUnreadId = unreadIds[0] ?? ''
         const oldestUnreadId = unreadIds.at(-1)
         if (
           effectiveSeenId &&
@@ -703,12 +709,18 @@ export const useTopBarStore = defineStore('topBar', () => {
           localSeenMomentId.value = ''
           if (seenBeforeRequest)
             void clearLocalSeenMomentId(accountId, { ifNotNewerThan: seenBeforeRequest })
-          setLocalMomentsCount(count, requestStartedAt)
+          setLocalMomentsCount(count, requestStartedAt, newestUnreadId)
         } else {
           localSeenMomentId.value = effectiveSeenId
+          const effectiveCount = resolveEffectiveUnreadMomentsCount(
+            count,
+            unreadIds,
+            effectiveSeenId,
+          )
           setLocalMomentsCount(
-            resolveEffectiveUnreadMomentsCount(count, unreadIds, effectiveSeenId),
+            effectiveCount,
             requestStartedAt,
+            effectiveCount > 0 ? newestUnreadId : '',
           )
         }
       }
@@ -1212,9 +1224,10 @@ export const useTopBarStore = defineStore('topBar', () => {
   }
 
   function markMomentsHeadRead(accountId: number) {
+    void clearLocalSeenMomentId(accountId)
+    if (!isCurrentAccount(accountId)) return
     hasNewerMoments.value = false
     localSeenMomentId.value = ''
-    void clearLocalSeenMomentId(accountId)
     setLocalMomentsCount(0)
     void publishLocalMomentsCount()
   }
@@ -1557,7 +1570,11 @@ export const useTopBarStore = defineStore('topBar', () => {
 
   function createSharedStateSnapshot(scope?: RefreshScope): Partial<TopBarSharedState> {
     const messages = { unReadMessage: { ...unReadMessage }, unReadDm: { ...unReadDm } }
-    const momentsCount = { newMomentsCount: newMomentsCount.value, momentsCountUpdatedAt }
+    const momentsCount = {
+      newMomentsCount: newMomentsCount.value,
+      latestUnreadMomentId: latestUnreadMomentId.value,
+      momentsCountUpdatedAt,
+    }
     const watchLater = { watchLaterCount: watchLaterCount.value }
     if (scope === 'messages') return messages
     if (scope === 'moments') return momentsCount
@@ -1582,12 +1599,16 @@ export const useTopBarStore = defineStore('topBar', () => {
     const canApplyMomentsCount =
       momentsCountUpdatedAt === 0 || incomingMomentsUpdatedAt > momentsCountUpdatedAt
     if (snapshot.newMomentsCount !== undefined && canApplyMomentsCount) {
+      const incomingLatestUnreadId =
+        snapshot.newMomentsCount > 0 ? (snapshot.latestUnreadMomentId ?? '') : ''
       if (
         newMomentsCount.value !== snapshot.newMomentsCount ||
+        latestUnreadMomentId.value !== incomingLatestUnreadId ||
         incomingMomentsUpdatedAt > momentsCountUpdatedAt
       ) {
         momentsCountRevision++
         newMomentsCount.value = snapshot.newMomentsCount
+        latestUnreadMomentId.value = incomingLatestUnreadId
       }
       if (incomingMomentsUpdatedAt > momentsCountUpdatedAt) {
         momentsCountUpdatedAt = incomingMomentsUpdatedAt
@@ -1921,6 +1942,7 @@ export const useTopBarStore = defineStore('topBar', () => {
     unReadDm,
     unReadMessageCount,
     newMomentsCount,
+    latestUnreadMomentId,
     watchLaterCount,
     watchLaterList,
     favoriteStateVersion,
@@ -1975,6 +1997,7 @@ export const useTopBarStore = defineStore('topBar', () => {
     isLastSeenMoment,
     getNewerTopBarMoments,
     advanceMomentsSeenProgress,
+    markMomentsHeadRead,
     jumpToLastSeenMoment,
     jumpToLatestMoments,
 

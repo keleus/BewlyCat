@@ -4,6 +4,7 @@ export interface TopBarSharedState {
   unReadMessage: UnReadMessage
   unReadDm: UnReadDm
   newMomentsCount: number
+  latestUnreadMomentId?: string
   momentsCountUpdatedAt?: number
   watchLaterCount: number
   hasBCoinToReceive: boolean
