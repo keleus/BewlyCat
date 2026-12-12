@@ -76,12 +76,21 @@ function save() {
   emit('save')
 }
 
-function move(widget: MomentsWidget, target: MomentsContainer, index: number) {
+function move(
+  widget: MomentsWidget,
+  target: MomentsContainer,
+  index: number,
+  trigger?: EventTarget | null,
+) {
   const next = moveMomentsWidget(containers.value, widget, target, index)
   if (next === containers.value) return
   order.value = next
-  // 跨栏后原按钮会被卸载，键盘操作仍应停留在刚移动的组件上。
-  nextTick(() => dialog.value?.querySelector<HTMLElement>(`[data-widget="${widget}"]`)?.focus())
+  nextTick(() => {
+    // 栏内可连续使用同一个排序按钮。到达边界或跨栏卸载按钮后，焦点跟随组件。
+    if (trigger instanceof HTMLButtonElement && trigger.isConnected && !trigger.disabled)
+      trigger.focus()
+    else dialog.value?.querySelector<HTMLElement>(`[data-widget="${widget}"]`)?.focus()
+  })
 }
 
 const dragging = ref<MomentsWidget>()
@@ -98,6 +107,9 @@ function endDrag() {
   dragging.value = undefined
   insertion.value = undefined
 }
+
+// 其他页面同步布局可能在拖动中卸载源节点，此时不会收到冒泡的 dragend。
+watch(containers, endDrag)
 
 function leaveColumn(event: DragEvent) {
   if (
@@ -238,7 +250,14 @@ function handleDrag(event: DragEvent, target: MomentsContainer) {
                   :disabled="
                     direction === 'up' ? index === 0 : index === containers[location].length - 1
                   "
-                  @click="move(widget, location, direction === 'up' ? index - 1 : index + 2)"
+                  @click="
+                    move(
+                      widget,
+                      location,
+                      direction === 'up' ? index - 1 : index + 2,
+                      $event.currentTarget,
+                    )
+                  "
                 >
                   <span
                     :class="direction === 'up' ? 'i-tabler-arrow-up' : 'i-tabler-arrow-down'"

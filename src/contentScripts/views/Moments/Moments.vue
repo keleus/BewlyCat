@@ -38,6 +38,7 @@ import {
   VIDEO_DIALOG_IFRAME_NAME,
 } from '~/constants/globalEvents'
 import { getVideoPreviewDelay } from '~/constants/videoPreview'
+import { settingsOverlayVisible } from '~/contentScripts/features/settingsOverlay'
 import { settings } from '~/logic'
 import { parseDedeUserID } from '~/logic/loginStatus'
 import type { MomentsGridColumns } from '~/logic/storage'
@@ -562,7 +563,7 @@ function handleViewportPointerDown(event: PointerEvent) {
 }
 
 function handleUserScrollKeydown(event: KeyboardEvent) {
-  if (selectedMoment.value) return
+  if (selectedMoment.value || isLayoutEditing.value || settingsOverlayVisible.value) return
   const target = event.composedPath()[0]
   if (
     target === document.body ||
@@ -1730,7 +1731,7 @@ function handleUpNavKeydown(event: KeyboardEvent) {
     return
   }
 
-  if (isLayoutEditing.value || !navigationOrder.value.length) return
+  if (isLayoutEditing.value || settingsOverlayVisible.value || !navigationOrder.value.length) return
 
   const targets = upNavTargets.value
   if (!targets.length) return

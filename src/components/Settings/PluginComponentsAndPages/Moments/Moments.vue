@@ -37,50 +37,43 @@ const showBewlySections = computed(
 )
 const showOriginalSections = computed(() => props.scope !== 'bewly')
 
-const pluginComponentOptions = computed(() => [
+const pluginComponentOptions = [
   {
-    setting: 'momentsSidebarShowUserCard' as const,
-    label: t('settings.moments_show_user_card'),
+    setting: 'momentsSidebarShowUserCard',
     labelKey: 'settings.moments_show_user_card',
     icon: 'i-tabler-user-square-rounded',
   },
   {
-    setting: 'momentsSidebarShowPublish' as const,
-    label: t('settings.moments_show_publish'),
-    labelKey: undefined,
+    setting: 'momentsSidebarShowPublish',
+    labelKey: 'settings.moments_show_publish',
     icon: 'i-tabler-edit',
   },
   {
-    setting: 'momentsSidebarShowLive' as const,
-    label: t('settings.moments_show_live'),
-    labelKey: undefined,
+    setting: 'momentsSidebarShowLive',
+    labelKey: 'settings.moments_show_live',
     icon: 'i-tabler-live-photo',
   },
   {
-    setting: 'momentsSidebarShowHotSearch' as const,
-    label: t('settings.moments_show_hot_search'),
+    setting: 'momentsSidebarShowHotSearch',
     labelKey: 'settings.moments_show_hot_search',
     icon: 'i-tabler-flame',
   },
   {
-    setting: 'momentsShowUpList' as const,
-    label: t('settings.moments_show_up_list'),
-    labelKey: undefined,
+    setting: 'momentsShowUpList',
+    labelKey: 'settings.moments_show_up_list',
     icon: 'i-tabler-users',
   },
   {
-    setting: 'momentsShowPinnedUsers' as const,
-    label: t('settings.moments_show_pinned_users'),
+    setting: 'momentsShowPinnedUsers',
     labelKey: 'settings.moments_show_pinned_users',
     icon: 'i-tabler-pin',
   },
   {
-    setting: 'momentsShowPinnedGroups' as const,
-    label: t('settings.moments_show_pinned_groups'),
+    setting: 'momentsShowPinnedGroups',
     labelKey: 'settings.moments_show_pinned_groups',
     icon: 'i-tabler-folder',
   },
-])
+] as const
 
 const originalComponentOptions = computed(() => [
   {
@@ -251,7 +244,7 @@ const momentsTabsPositionOptions = computed<{ label: string; value: TabsPosition
                 v-for="option in pluginComponentOptions"
                 :key="option.setting"
                 v-model="settings[option.setting]"
-                :label="option.label"
+                :label="t(option.labelKey)"
                 :icon="option.icon"
                 :data-settings-key="option.labelKey"
                 :search-key="option.labelKey"
@@ -363,7 +356,7 @@ const momentsTabsPositionOptions = computed<{ label: string; value: TabsPosition
               :key="option.setting"
               :model-value="settings[option.setting] ?? settings.momentsShowUpList"
               @update:model-value="settings[option.setting] = $event"
-              :label="option.label"
+              :label="t(option.labelKey)"
               :icon="option.icon"
               :data-settings-key="option.labelKey"
               :search-key="option.labelKey"

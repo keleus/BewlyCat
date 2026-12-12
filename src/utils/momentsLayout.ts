@@ -51,6 +51,7 @@ export function moveMomentsWidget(
   const source = momentsContainers.find((key) => containers[key].includes(widget))
   if (
     !source ||
+    !momentsContainers.includes(target) ||
     !acceptsMomentsWidget(target, widget) ||
     !Number.isInteger(index) ||
     index < 0 ||

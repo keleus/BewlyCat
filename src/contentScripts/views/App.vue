@@ -233,6 +233,7 @@ onKeyStroke(
   (e: KeyboardEvent) => {
     // 点击遮罩后焦点可能落在 body，仍由原生 dialog 处理 Escape。
     if (!isLayoutEditing.value || arrangingMoments.value) return
+    if (momentsEditSettingsOpen.value) return
     e.preventDefault()
     e.stopPropagation()
     e.stopImmediatePropagation()
@@ -1428,6 +1429,10 @@ const showBewlyPage = computed((): boolean => {
 const canArrangeMoments = computed(
   () => isLayoutEditing.value && showBewlyPage.value && activatedPage.value === AppPage.Moments,
 )
+// 从动态页编辑入口打开设置时，先让设置浮层接管快捷键和点击，关闭后继续编辑。
+const momentsEditSettingsOpen = computed(
+  () => canArrangeMoments.value && settingsOverlayVisible.value,
+)
 const arrangingMoments = ref(false)
 watch(canArrangeMoments, (available) => {
   if (!available) arrangingMoments.value = false
@@ -2361,7 +2366,7 @@ if (settings.value.cleanUrlArgument) {
       @save="exitLayoutEditMode"
     />
     <div
-      v-if="isLayoutEditing"
+      v-if="isLayoutEditing && !momentsEditSettingsOpen"
       class="layout-edit-helper"
       :class="{ 'layout-edit-helper--dock-left': settings.dockPosition === 'left' }"
       data-layout-edit-control
