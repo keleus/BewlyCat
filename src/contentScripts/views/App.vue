@@ -231,7 +231,8 @@ const { activeConfirmDialog, showConfirmDialog, finishConfirmDialog } = useConfi
 onKeyStroke(
   'Escape',
   (e: KeyboardEvent) => {
-    if (!isLayoutEditing.value) return
+    // 点击遮罩后焦点可能落在 body，仍由原生 dialog 处理 Escape。
+    if (!isLayoutEditing.value || arrangingMoments.value) return
     e.preventDefault()
     e.stopPropagation()
     e.stopImmediatePropagation()

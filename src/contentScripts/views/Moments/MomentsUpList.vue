@@ -29,20 +29,18 @@ const pinnedListExpanded = ref(false)
 let pinnedListCollapseTimer = 0
 const UP_LIST_ITEM_WIDTH = 72
 const UP_LIST_ITEM_GAP = 4
-const PINNED_DIVIDER_SPACE = 14
-const pinnedListCount = computed(() => Math.max(1, momentsPinnedUsers.value.length))
-const pinnedCollapsedWidth = computed(() => PINNED_DIVIDER_SPACE + UP_LIST_ITEM_WIDTH)
-const pinnedExpandedWidth = computed(() => {
-  if (!momentsPinnedUsers.value.length) return PINNED_DIVIDER_SPACE + 80
-  return (
-    PINNED_DIVIDER_SPACE +
-    pinnedListCount.value * UP_LIST_ITEM_WIDTH +
-    Math.max(0, pinnedListCount.value - 1) * UP_LIST_ITEM_GAP
-  )
-})
-const isPinnedListExpanded = computed(
-  () => isLayoutEditing.value || pinnedListExpanded.value || momentsPinnedUsers.value.length <= 1,
+const canCollapsePinned = computed(
+  () =>
+    !props.vertical &&
+    props.widgets.includes('frequent') &&
+    !isLayoutEditing.value &&
+    momentsPinnedUsers.value.length > 1,
 )
+const pinnedWidth = computed(() => {
+  if (!canCollapsePinned.value) return undefined
+  const count = pinnedListExpanded.value ? momentsPinnedUsers.value.length : 1
+  return `${count * UP_LIST_ITEM_WIDTH + (count - 1) * UP_LIST_ITEM_GAP}px`
+})
 
 function expandPinnedList() {
   if (pinnedListCollapseTimer) {
@@ -157,7 +155,8 @@ watch(
         <span class="moments-up-list__name">{{ t('moments.all_posts') }}</span>
       </button>
     </div>
-    <template v-for="widget in widgets" :key="widget">
+    <template v-for="(widget, index) in widgets" :key="widget">
+      <span v-if="!vertical && index > 0" class="moments-up-list__divider" aria-hidden="true" />
       <div
         v-if="widget === 'groups'"
         class="moments-up-list__pinned-groups"
@@ -198,11 +197,6 @@ watch(
           </span>
           <span class="moments-up-list__name">{{ group.name }}</span>
         </button>
-        <span
-          v-if="visiblePinnedGroups.length"
-          class="moments-up-list__divider"
-          aria-hidden="true"
-        />
       </div>
 
       <div
@@ -295,12 +289,8 @@ watch(
       <div
         v-else
         class="moments-up-list__pinned"
-        :class="{ 'is-expanded': isPinnedListExpanded }"
-        :style="{
-          width: vertical
-            ? undefined
-            : `${isPinnedListExpanded ? pinnedExpandedWidth : pinnedCollapsedWidth}px`,
-        }"
+        :class="{ 'moments-up-list__pinned--collapsible': canCollapsePinned }"
+        :style="{ width: pinnedWidth }"
         role="list"
         :aria-label="t('moments.pin_uploader')"
         data-layout-edit-target="moments-pinned-users"
@@ -311,9 +301,7 @@ watch(
         @mouseleave="collapsePinnedList"
         @focusin="expandPinnedList"
         @focusout="handlePinnedListFocusOut"
-        @wheel="handleUpListWheel"
       >
-        <span class="moments-up-list__divider" aria-hidden="true" />
         <span
           v-if="isLayoutEditing && !momentsPinnedUsers.length"
           class="moments-up-list__editor-placeholder"
@@ -458,8 +446,10 @@ watch(
   flex: 0 0 auto;
   align-items: center;
   gap: var(--bew-space-1);
-  overflow: hidden;
   background: transparent;
+}
+.moments-up-list__pinned--collapsible {
+  overflow: clip;
   transition: width var(--bew-duration-moderate) var(--bew-ease-standard);
 }
 .moments-up-list__editor-placeholder {
@@ -477,6 +467,7 @@ watch(
 }
 .moments-up-list__divider {
   flex: 0 0 auto;
+  align-self: center;
   width: 2px;
   height: 28px;
   margin: 0 var(--bew-space-1);
@@ -636,7 +627,6 @@ watch(
   .moments-up-list__scroller::-webkit-scrollbar {
     display: block;
   }
-  .moments-up-list__divider,
   .moments-up-list__arrow,
   .moments-up-list__fade {
     display: none;

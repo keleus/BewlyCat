@@ -304,6 +304,7 @@ p {
 }
 h3 {
   font-size: var(--bew-font-size-title);
+  font-weight: var(--bew-font-weight-semibold);
   line-height: var(--bew-line-height-title);
 }
 p {

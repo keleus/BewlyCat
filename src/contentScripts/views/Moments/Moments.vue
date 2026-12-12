@@ -525,7 +525,8 @@ function isNestedScrollable(target: EventTarget | null, boundary: HTMLElement | 
         el.classList.contains('moments-up-list__pinned')
       ) {
         if (el.scrollWidth > el.clientWidth) return true
-      } else if (el.scrollHeight > el.clientHeight) {
+      }
+      if (el.scrollHeight > el.clientHeight) {
         const overflowY = getComputedStyle(el).overflowY
         if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') return true
       }
@@ -1699,8 +1700,14 @@ function findUpNavButton(key: UpNavTargetKey) {
 }
 
 function revealUpNavTarget(key: UpNavTargetKey) {
-  nextTick(() => findUpNavButton(key)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
+  nextTick(() => {
+    const button = findUpNavButton(key)
+    // 横排置顶区会自行展开，过渡期间滚动会裁切左侧头像。
+    if (!button || button.closest('.moments-up-list__pinned--collapsible')) return
+    button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  })
 }
+
 /** 判断当前键盘焦点是否已在 UP 导航栏内（用户通过 Tab 进入后再按方向键的场景） */
 function isUpNavFocused(event: KeyboardEvent): boolean {
   const target = event.composedPath()[0]
