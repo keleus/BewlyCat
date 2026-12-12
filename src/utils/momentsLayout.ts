@@ -1,6 +1,7 @@
 export const momentsPresets = ['double', 'left', 'right', 'immersive'] as const
 export type MomentsPreset = (typeof momentsPresets)[number]
-export type MomentsContainer = 'left' | 'top' | 'right'
+export const momentsContainers = ['left', 'top', 'right'] as const
+export type MomentsContainer = (typeof momentsContainers)[number]
 
 export const momentsVisibilityKeys = {
   user: 'momentsSidebarShowUserCard',
@@ -40,11 +41,40 @@ export function acceptsMomentsWidget(container: MomentsContainer, widget: Moment
   return container !== 'top' || (widget !== 'user' && widget !== 'hotSearch')
 }
 
+// 插入位置按移动前的列表计算，末尾和空容器都可以作为落点。
+export function moveMomentsWidget(
+  containers: MomentsContainers,
+  widget: MomentsWidget,
+  target: MomentsContainer,
+  index: number,
+) {
+  const source = momentsContainers.find((key) => containers[key].includes(widget))
+  if (
+    !source ||
+    !acceptsMomentsWidget(target, widget) ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index > containers[target].length
+  )
+    return containers
+
+  const from = containers[source].indexOf(widget)
+  const to = source === target && from < index ? index - 1 : index
+  if (source === target && from === to) return containers
+  const next = {
+    ...containers,
+    [source]: [...containers[source]],
+    [target]: [...containers[target]],
+  }
+  next[source].splice(from, 1)
+  next[target].splice(to, 0, widget)
+  return next
+}
+
 export function normalizeMomentsLayout(value?: unknown): MomentsLayout {
   const raw = (value && typeof value === 'object' ? value : {}) as Partial<MomentsLayout>
   const containers: MomentsContainers = { left: [], top: [], right: [] }
   const seen = new Set<MomentsWidget>()
-  const keys = Object.keys(defaultContainers) as MomentsContainer[]
   function append(key: MomentsContainer, widgets: MomentsWidget[]) {
     for (const widget of widgets) {
       if (
@@ -58,12 +88,12 @@ export function normalizeMomentsLayout(value?: unknown): MomentsLayout {
       containers[key].push(widget)
     }
   }
-  for (const key of keys) {
+  for (const key of momentsContainers) {
     const widgets = raw.containers?.[key]
     if (Array.isArray(widgets)) append(key, widgets)
   }
   // 隐藏由显示开关决定，缺失或非法的位置回到默认容器。
-  for (const key of keys) append(key, defaultContainers[key])
+  for (const key of momentsContainers) append(key, defaultContainers[key])
 
   function size(key: keyof typeof momentsSizeLimits, fallback: number) {
     const input = raw[key]
@@ -102,7 +132,7 @@ export function resolveMomentsContainers(
   const { preset, containers } = layout
   const result: MomentsContainers = { left: [], top: [], right: [] }
   if (preset === 'immersive' && !editing) return result
-  for (const key of ['left', 'top', 'right'] as const) {
+  for (const key of momentsContainers) {
     // 单栏合并两侧，切回双栏仍保留原位置与顺序。
     const target = key !== 'top' && (preset === 'left' || preset === 'right') ? preset : key
     for (const widget of containers[key]) {

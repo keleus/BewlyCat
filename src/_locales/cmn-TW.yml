@@ -93,6 +93,17 @@ layout_editor:
   following_hide_live: 如何隱藏正在直播
   following_hide_uploader_list: 如何顯示或隱藏左側 UP 列表
   following_filter_videos: 如何過濾充電和動態影片
+  moments_arrange: 排列動態頁元件
+  moments_user_card: 使用者卡片
+  moments_drag_hint: 拖曳元件名稱，或用位置與箭頭按鈕調整順序。點選眼睛圖示可隱藏或恢復元件。使用者卡片與熱搜只能放在側欄。
+  moments_hide: 隱藏元件
+  moments_restore: 恢復顯示
+  moments_move_up: 上移
+  moments_move_down: 下移
+  moments_empty: 拖曳到這裡新增元件
+  moments_reset: 恢復預設版面配置
+  moments_reset_hint: 儲存後將重設版面預設、元件位置與顯示狀態、尺寸、間距和欄數。置頂 UP 主和追蹤分組會保留。
+  moments_save: 儲存版面配置
   moments_filter_content: 如何過濾不想看的動態
   moments_preview: 如何設定動態影片預覽
   search_suggestions_history: 如何設定搜尋建議與歷史

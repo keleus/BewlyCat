@@ -93,6 +93,17 @@ layout_editor:
   following_hide_live: How to hide live streams
   following_hide_uploader_list: How to show or hide the uploader list
   following_filter_videos: How to filter charging and dynamic videos
+  moments_arrange: Arrange Moments widgets
+  moments_user_card: User card
+  moments_drag_hint: Drag a widget name or use the position and arrow buttons. Use the eye icon to hide or show a widget. The user card and Hot Search can only go in sidebars.
+  moments_hide: Hide widget
+  moments_restore: Show widget
+  moments_move_up: Move up
+  moments_move_down: Move down
+  moments_empty: Drop a widget here
+  moments_reset: Restore default layout
+  moments_reset_hint: Saving will reset the preset, widget positions and visibility, sizes, spacing and column count. Pinned uploaders and following groups will be kept.
+  moments_save: Save layout
   moments_filter_content: How to filter unwanted Moments
   moments_preview: How to configure Moments video previews
   search_suggestions_history: How to configure search suggestions and history

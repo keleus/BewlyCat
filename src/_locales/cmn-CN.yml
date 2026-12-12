@@ -93,6 +93,17 @@ layout_editor:
   following_hide_live: 如何隐藏正在直播
   following_hide_uploader_list: 如何显示或隐藏左侧 UP 列表
   following_filter_videos: 如何过滤充电和动态视频
+  moments_arrange: 编排动态页组件
+  moments_user_card: 用户卡片
+  moments_drag_hint: 拖动组件名称，或用位置和箭头按钮调整顺序。点击眼睛图标可隐藏或恢复组件。用户卡片和热搜只能放在侧栏。
+  moments_hide: 隐藏组件
+  moments_restore: 恢复显示
+  moments_move_up: 上移
+  moments_move_down: 下移
+  moments_empty: 拖到这里添加组件
+  moments_reset: 恢复默认布局
+  moments_reset_hint: 保存后将重置预设、组件位置与显示状态、尺寸、间距和列数。置顶 UP 主和关注分组会保留。
+  moments_save: 保存布局
   moments_filter_content: 如何过滤不想看的动态
   moments_preview: 如何设置动态视频预览
   search_suggestions_history: 如何设置搜索建议与历史

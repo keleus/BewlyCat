@@ -444,6 +444,7 @@ const ApiErrorDetailsDialog = defineAsyncComponent(
 const SettingsOverlay = defineAsyncComponent(
   () => import('~/components/Settings/SettingsOverlay.vue'),
 )
+const MomentsLayoutEditor = defineAsyncComponent(() => import('./Moments/MomentsLayoutEditor.vue'))
 const pages = {
   [AppPage.Home]: defineAsyncComponent(() => import('./Home/Home.vue')),
   [AppPage.Search]: defineAsyncComponent(() => import('./Search/Search.vue')),
@@ -1423,6 +1424,14 @@ const showBewlyPage = computed((): boolean => {
   return isCurrentHomePage.value && !settings.value.useOriginalBilibiliHomepage
 })
 
+const canArrangeMoments = computed(
+  () => isLayoutEditing.value && showBewlyPage.value && activatedPage.value === AppPage.Moments,
+)
+const arrangingMoments = ref(false)
+watch(canArrangeMoments, (available) => {
+  if (!available) arrangingMoments.value = false
+})
+
 watch(
   iframePageURL,
   (url) => {
@@ -2345,6 +2354,11 @@ if (settings.value.cleanUrlArgument) {
       />
     </div>
 
+    <MomentsLayoutEditor
+      v-if="canArrangeMoments && arrangingMoments"
+      @close="arrangingMoments = false"
+      @save="exitLayoutEditMode"
+    />
     <div
       v-if="isLayoutEditing"
       class="layout-edit-helper"
@@ -2362,6 +2376,16 @@ if (settings.value.cleanUrlArgument) {
         "
         class="layout-edit-quick-actions"
       >
+        <button
+          v-if="canArrangeMoments"
+          type="button"
+          class="layout-edit-quick-action"
+          aria-haspopup="dialog"
+          @click="arrangingMoments = true"
+        >
+          <Icon icon="mingcute:layout-grid-line" aria-hidden="true" />
+          <span>{{ $t('layout_editor.moments_arrange') }}</span>
+        </button>
         <button
           v-if="settings.enableTopBarModule"
           type="button"

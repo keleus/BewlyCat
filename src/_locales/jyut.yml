@@ -93,6 +93,17 @@ layout_editor:
   following_hide_live: 點樣收埋直播緊嘅內容
   following_hide_uploader_list: 點樣顯示或者收埋左邊 UP 主名單
   following_filter_videos: 點樣過濾充電同動態影片
+  moments_arrange: 排列動態頁組件
+  moments_user_card: 用戶卡片
+  moments_drag_hint: 拖動組件名，或者用位置同箭嘴掣調整次序。撳眼仔圖示可以隱藏或者重新顯示組件。用戶卡片同熱搜淨係可以擺喺側欄。
+  moments_hide: 隱藏組件
+  moments_restore: 重新顯示
+  moments_move_up: 向上移
+  moments_move_down: 向下移
+  moments_empty: 拖到呢度加組件
+  moments_reset: 還原預設佈局
+  moments_reset_hint: 儲存後會重設佈局、組件位置同顯示狀態、尺寸、間距同欄數。置頂 UP 主同關注分組會保留。
+  moments_save: 儲存佈局
   moments_filter_content: 點樣過濾唔想睇嘅動態
   moments_preview: 點樣設定動態影片預覽
   search_suggestions_history: 點樣設定搜尋建議同歷史
