@@ -117,26 +117,12 @@ const blocks = computed(() => {
   min-width: 0;
 }
 .moments-sidebar {
-  position: sticky;
-  top: calc(var(--bew-top-bar-height, 64px) + var(--bew-space-3));
-  z-index: 7;
   display: flex;
   width: 100%;
   max-width: 100%;
   flex-direction: column;
   gap: var(--moments-widget-gap);
   min-width: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  // 少量直播按内容收缩，仅以实际顶部位置到视口底部的剩余空间作为高度上限。
-  max-height: calc(
-    100dvh - max(var(--moments-sidebar-top), var(--bew-top-bar-height, 64px) + var(--bew-space-3)) -
-      var(--bew-space-3)
-  );
-}
-.moments-sidebar > :not(.moments-live-card) {
-  flex-shrink: 0;
 }
 .moments-sidebar-skeleton {
   padding: var(--bew-space-4);

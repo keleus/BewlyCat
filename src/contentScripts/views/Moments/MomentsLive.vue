@@ -121,7 +121,6 @@ useResizeObserver(sidebarLiveViewportRef, checkViewport)
   min-height: 128px;
   border-radius: var(--bew-panel-radius);
   background: var(--bew-elevated);
-  flex: 1 1 auto;
   flex-direction: column;
   padding: var(--bew-space-4) 0 var(--bew-space-3);
 }
@@ -142,12 +141,14 @@ useResizeObserver(sidebarLiveViewportRef, checkViewport)
 .moments-live-card__list {
   display: flex;
   min-height: 0;
-  flex: 1 1 auto;
+  // 侧栏随页面滚动时保留列表内部滚动上限，避免矮屏压扁或一次拉空全部直播分页。
+  max-height: clamp(320px, 50dvh, 460px);
   flex-direction: column;
   gap: var(--bew-space-1);
   overflow-y: auto;
   overflow-anchor: none;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
   padding-inline: var(--bew-space-4);
 }
 .moments-live-card__status {
@@ -256,6 +257,7 @@ useResizeObserver(sidebarLiveViewportRef, checkViewport)
 }
 
 .moments-live-card--horizontal .moments-live-card__list {
+  max-height: none;
   flex-direction: row;
   overflow-x: auto;
   overflow-y: hidden;

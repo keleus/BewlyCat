@@ -265,9 +265,6 @@ let detailLoadTimer: ReturnType<typeof setTimeout> | null = null
 let detailFocusRetryTimer: ReturnType<typeof setTimeout> | null = null
 const pageRef = ref<HTMLElement | null>(null)
 const layoutRef = ref<HTMLElement | null>(null)
-const centerRef = ref<HTMLElement | null>(null)
-const sidebarTop = ref(0)
-let cachedSidebarDocTop: number | null = null
 let cachedGridOffsetTop: number | null = null
 let cachedViewportHeight = 0
 let lastObservedLayoutWidth = 0
@@ -276,12 +273,6 @@ let lastObservedGridWidth = 0
 function readViewportScrollTop(viewport = scrollViewportRef.value): number {
   if (!viewport || isDocumentScrollViewport(viewport)) return window.scrollY || 0
   return viewport.scrollTop
-}
-
-function syncSidebarTopFromScroll(scrollTop: number) {
-  if (cachedSidebarDocTop === null) return
-  const nextTop = Math.max(0, Math.round(cachedSidebarDocTop - Math.max(0, scrollTop)))
-  if (sidebarTop.value !== nextTop) sidebarTop.value = nextTop
 }
 
 function refreshLayoutGeometryCache() {
@@ -299,19 +290,6 @@ function refreshLayoutGeometryCache() {
   } else {
     cachedGridOffsetTop = null
   }
-
-  // .moments-sidebar 为 position: sticky，滚动后再直接测其 rect.top 会把吸顶位置叠加到 scrollTop 上；
-  // .moments-center 与侧边栏同行且不吸顶，可始终精确还原侧边栏未吸顶时的文档顶部位置。
-  if (centerRef.value && centerRef.value.isConnected) {
-    cachedSidebarDocTop = centerRef.value.getBoundingClientRect().top - viewportTop + scrollTop
-    syncSidebarTopFromScroll(scrollTop)
-  } else {
-    cachedSidebarDocTop = null
-  }
-}
-
-function updateSidebarBounds() {
-  refreshLayoutGeometryCache()
 }
 const gridRef = ref<HTMLElement | null>(null)
 const gridGap = computed(() => layout.value.gap || 20)
@@ -2292,7 +2270,6 @@ const momentsContentWidth = computed(
 const layoutStyle = computed(() => ({
   maxWidth: `${layout.value.pageMaxWidth}px`,
   '--moments-sidebar-width': `${layout.value.sidebarWidth}px`,
-  '--moments-sidebar-top': `${sidebarTop.value}px`,
   '--moments-gap': `${layout.value.gap || 24}px`,
   '--moments-widget-gap': `${gridGap.value}px`,
   '--moments-row-gap': `${gridRowGap.value}px`,
@@ -2418,7 +2395,6 @@ function scheduleVirtualSettle() {
 
 function runVirtualScrollStep(fromScroll: boolean, knownScrollTop?: number) {
   const scrollTop = knownScrollTop ?? readViewportScrollTop()
-  if (fromScroll) syncSidebarTopFromScroll(scrollTop)
   updateVirtualColumns(fromScroll, scrollTop)
   maybeLoadMoreNearBottom(scrollTop)
   // 仅真实滚动事件触发近顶加载；ResizeObserver / 布局重算不应触发向上请求首页（#1561）
@@ -4475,7 +4451,7 @@ onMounted(() => {
   })
   window.addEventListener('message', handleDetailFrameMessage)
   window.addEventListener('resize', syncDetailFrameViewport)
-  window.addEventListener('resize', updateSidebarBounds, { passive: true })
+  window.addEventListener('resize', refreshLayoutGeometryCache, { passive: true })
   window.addEventListener('keydown', handleUpNavKeydown)
   window.addEventListener('pointerdown', handleViewportPointerDown, { passive: true })
   window.addEventListener('keydown', handleUserScrollKeydown)
@@ -4521,7 +4497,7 @@ onBeforeUnmount(() => {
   }
   window.removeEventListener('message', handleDetailFrameMessage)
   window.removeEventListener('resize', syncDetailFrameViewport)
-  window.removeEventListener('resize', updateSidebarBounds)
+  window.removeEventListener('resize', refreshLayoutGeometryCache)
   window.removeEventListener('keydown', handleUpNavKeydown)
   window.removeEventListener('pointerdown', handleViewportPointerDown)
   window.removeEventListener('keydown', handleUserScrollKeydown)
@@ -4827,7 +4803,7 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
         />
       </header>
 
-      <div ref="centerRef" class="moments-center">
+      <div class="moments-center">
         <div ref="topWidgetsRef">
           <MomentsWidgets
             v-if="displayedWidgets.top.length"

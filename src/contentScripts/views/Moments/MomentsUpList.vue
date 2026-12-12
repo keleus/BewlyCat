@@ -620,8 +620,9 @@ watch(
   }
   .moments-up-list__scroller,
   .moments-up-list__pinned {
-    max-height: 40dvh;
+    max-height: clamp(280px, 45dvh, 440px);
     overflow-y: auto;
+    overscroll-behavior-y: contain;
     scrollbar-width: thin;
   }
   .moments-up-list__scroller::-webkit-scrollbar {
