@@ -48,7 +48,6 @@ import type { DataItem, MomentResult } from '~/models/moment/moment'
 import { useTopBarStore } from '~/stores/topBarStore'
 import { useUserRelationStore } from '~/stores/userRelationStore'
 import api from '~/utils/api'
-import { numFormatter } from '~/utils/dataFormatter'
 import { subscribeDocumentScroll } from '~/utils/documentScroll'
 import type { FollowingGroupsResult } from '~/utils/followingGroups'
 import { getCSRF, getUserID, isProgrammaticScrollActive, scrollToTop } from '~/utils/main'
@@ -63,6 +62,12 @@ import {
   isNewerDynamicId,
   resolveUnreadMomentIdsForAccount,
 } from '~/utils/momentsLastSeen'
+import type { MomentsWidget } from '~/utils/momentsLayout'
+import {
+  calculateMomentsGrid,
+  defaultCardWidths,
+  resolveMomentsContainers,
+} from '~/utils/momentsLayout'
 import { createMomentsScrollIntent } from '~/utils/momentsScroll'
 import { resolveVideoDialogPlayerModeOverride } from '~/utils/player'
 import {
@@ -109,29 +114,16 @@ import {
   runWithConcurrency,
   shouldRefillMomentsGroupCursor,
 } from './momentsGroupAggregate'
-import MomentsHotSearch from './MomentsHotSearch.vue'
+import type {
+  MomentsPortalUpItem,
+  MomentsPortalUser,
+  MomentsSidebarLiveUser,
+} from './momentsWidgets'
+import { isNavigationWidget } from './momentsWidgets'
+import MomentsWidgets from './MomentsWidgets.vue'
 
 const loadingGifUrl = browser.runtime.getURL('/assets/loading.gif')
 const { isLayoutEditing } = useLayoutEditMode()
-
-interface MomentsPortalUser {
-  mid: string
-  name: string
-  face: string
-  following: string
-  follower: string
-  dyns: string
-  vip?: {
-    status?: number
-    nickname_color?: string
-    label?: {
-      text?: string
-    }
-  }
-  level_info?: {
-    current_level?: number
-  }
-}
 
 interface MomentsPortalLiveUser {
   mid?: string | number
@@ -151,16 +143,6 @@ interface MomentsTopBarLiveUser {
   title?: string
 }
 
-interface MomentsSidebarLiveUser {
-  key: string
-  roomId?: string
-  mid?: string
-  link: string
-  face: string
-  uname: string
-  title: string
-}
-
 interface MomentsSidebarLiveResult {
   code: number
   data?: {
@@ -168,14 +150,6 @@ interface MomentsSidebarLiveResult {
     pagesize?: number | string
     list?: MomentsTopBarLiveUser[] | null
   }
-}
-
-interface MomentsPortalUpItem {
-  face: string
-  has_update: boolean
-  is_reserve_recall?: boolean
-  mid: string
-  uname: string
 }
 
 interface MomentsPortalUpListItem {
@@ -227,7 +201,6 @@ const portalLiveUsers = shallowRef<MomentsSidebarLiveUser[]>([])
 const portalLiveCount = ref<number>()
 const supplementLiveUsers = shallowRef<MomentsSidebarLiveUser[]>([])
 const supplementLiveTotal = ref<number>()
-const sidebarLiveViewportRef = ref<HTMLElement | null>(null)
 const nextSidebarLivePage = ref<number>()
 const sidebarLiveLoadFailed = ref(false)
 const sidebarLiveRequest = shallowRef<AbortController>()
@@ -244,9 +217,13 @@ const sidebarLiveTotal = computed<number | undefined>(() => {
   if (reportedTotal !== undefined) return Math.max(reportedTotal, sidebarLiveUsers.value.length)
   return sidebarLiveUsers.value.length > 0 ? sidebarLiveUsers.value.length : undefined
 })
+const layout = computed(() => settings.value.momentsLayout)
+const liveEnabled = computed(
+  () => settings.value.momentsSidebarShowLive && layout.value.preset !== 'immersive',
+)
 const showSidebarLiveCard = computed(
   () =>
-    settings.value.momentsSidebarShowLive &&
+    liveEnabled.value &&
     (sidebarLiveUsers.value.length > 0 ||
       (portalLiveCount.value !== 0 && (isSidebarLiveLoading.value || sidebarLiveLoadFailed.value))),
 )
@@ -263,17 +240,8 @@ let groupAggregateState: MomentsGroupAggregateState = createMomentsGroupAggregat
 const groupMemberMidsCache = new Map<number, number[]>()
 let pinnedGroupsSyncToken = 0
 const isPortalLoading = ref(true)
-const upListScrollerRef = ref<HTMLElement | null>(null)
-const canScrollUpListLeft = ref(false)
-const canScrollUpListRight = ref(false)
-let upListResizeObserver: ResizeObserver | undefined
 const showMomentsSidebar = ref(true)
 const showMomentsRightbar = ref(true)
-const pinnedListExpanded = ref(false)
-let pinnedListCollapseTimer = 0
-const UP_LIST_ITEM_WIDTH = 72
-const UP_LIST_ITEM_GAP = 4
-const PINNED_DIVIDER_SPACE = 10
 const momentColumns = shallowRef<DisplayMoment[][]>([])
 const selectedMoment = ref<DisplayMoment | null>(null)
 const detailFrameUrl = ref('')
@@ -297,7 +265,6 @@ let detailFocusRetryTimer: ReturnType<typeof setTimeout> | null = null
 const pageRef = ref<HTMLElement | null>(null)
 const layoutRef = ref<HTMLElement | null>(null)
 const centerRef = ref<HTMLElement | null>(null)
-const sidebarRef = ref<HTMLElement | null>(null)
 const sidebarTop = ref(0)
 let cachedSidebarDocTop: number | null = null
 let cachedGridOffsetTop: number | null = null
@@ -334,12 +301,7 @@ function refreshLayoutGeometryCache() {
 
   // .moments-sidebar 为 position: sticky，滚动后再直接测其 rect.top 会把吸顶位置叠加到 scrollTop 上；
   // .moments-center 与侧边栏同行且不吸顶，可始终精确还原侧边栏未吸顶时的文档顶部位置。
-  if (
-    sidebarRef.value &&
-    sidebarRef.value.isConnected &&
-    centerRef.value &&
-    centerRef.value.isConnected
-  ) {
+  if (centerRef.value && centerRef.value.isConnected) {
     cachedSidebarDocTop = centerRef.value.getBoundingClientRect().top - viewportTop + scrollTop
     syncSidebarTopFromScroll(scrollTop)
   } else {
@@ -351,23 +313,11 @@ function updateSidebarBounds() {
   refreshLayoutGeometryCache()
 }
 const gridRef = ref<HTMLElement | null>(null)
-/** 多列布局的横向列距，与 .moments-grid 的 gap 及宽度预算联动。 */
-const GRID_GAP = 20
-/** 同列卡片的纵向间距(--bew-space-4)，与 .moments-grid__column 的 gap 及 CSS 联动，虚拟滚动测量按此计算。 */
-const GRID_ROW_GAP = 16
-/** 与 .moments-layout 的 column-gap(--bew-space-6) 一致。 */
-const LAYOUT_GAP = 24
-const CARD_MAX_WIDTH_BY_COLUMNS = {
-  1: 720,
-  2: 610,
-  3: 520,
-  4: 440,
-} as const
+const gridGap = computed(() => layout.value.gap || 20)
+const gridRowGap = computed(() => layout.value.gap || 16)
 const CARD_MIN_WIDTH = 360
-const CARD_COMPACT_MIN_WIDTH = 260
-const SIDEBAR_WIDTH = 248
 const gridColumnCount = ref(1)
-const gridCardWidth = ref<number>(CARD_MAX_WIDTH_BY_COLUMNS[1])
+const gridCardWidth = ref(defaultCardWidths[1])
 let rebalanceTimer: ReturnType<typeof setTimeout> | null = null
 const hoveredMediaId = ref('')
 let previewEnterTimer: ReturnType<typeof setTimeout> | undefined
@@ -639,57 +589,77 @@ const pinnedUserMids = computed(() => new Set(momentsPinnedUsers.value.map((user
 const visiblePinnedGroups = computed(() =>
   momentsPinnedGroups.value.slice(0, MAX_MOMENTS_PINNED_GROUPS),
 )
-const visiblePortalUpList = computed(() =>
-  portalUpList.value.filter((up) => !pinnedUserMids.value.has(up.mid)),
+const configuredWidgets = computed(() =>
+  resolveMomentsContainers(layout.value, settings.value, isLayoutEditing.value),
 )
-const showMomentsUpList = computed(
-  () =>
-    settings.value.momentsShowUpList &&
-    (isPortalLoading.value ||
-      portalUpList.value.length > 0 ||
-      momentsPinnedUsers.value.length > 0 ||
-      visiblePinnedGroups.value.length > 0),
-)
-
-const pinnedListCount = computed(() => Math.max(1, momentsPinnedUsers.value.length))
-const pinnedCollapsedWidth = computed(() => PINNED_DIVIDER_SPACE + UP_LIST_ITEM_WIDTH)
-const pinnedExpandedWidth = computed(() => {
-  if (!momentsPinnedUsers.value.length) return PINNED_DIVIDER_SPACE + 80
-  return (
-    PINNED_DIVIDER_SPACE +
-    pinnedListCount.value * UP_LIST_ITEM_WIDTH +
-    Math.max(0, pinnedListCount.value - 1) * UP_LIST_ITEM_GAP
-  )
+const visiblePortalUpList = computed(() => {
+  const { left, top, right } = configuredWidgets.value
+  return [...left, ...top, ...right].includes('pinned')
+    ? portalUpList.value.filter((up) => !pinnedUserMids.value.has(up.mid))
+    : portalUpList.value
 })
-const isPinnedListExpanded = computed(
-  () => isLayoutEditing.value || pinnedListExpanded.value || momentsPinnedUsers.value.length <= 1,
-)
 
-function expandPinnedList() {
-  if (pinnedListCollapseTimer) {
-    clearTimeout(pinnedListCollapseTimer)
-    pinnedListCollapseTimer = 0
+function hasWidgetContent(widget: MomentsWidget) {
+  if (isLayoutEditing.value) return true
+  switch (widget) {
+    case 'groups':
+      return visiblePinnedGroups.value.length > 0
+    case 'pinned':
+      return momentsPinnedUsers.value.length > 0
+    case 'frequent':
+      return isPortalLoading.value || visiblePortalUpList.value.length > 0
+    case 'user':
+      return isPortalLoading.value || !!portalUser.value
+    case 'live':
+      return isPortalLoading.value || showSidebarLiveCard.value
+    default:
+      return true
   }
-  pinnedListExpanded.value = true
 }
 
-function collapsePinnedList() {
-  if (pinnedListCollapseTimer) clearTimeout(pinnedListCollapseTimer)
-  pinnedListCollapseTimer = window.setTimeout(() => {
-    pinnedListExpanded.value = false
-    pinnedListCollapseTimer = 0
-  }, 120)
-}
+const availableWidgets = computed(() => ({
+  left: configuredWidgets.value.left.filter(hasWidgetContent),
+  top: configuredWidgets.value.top.filter(hasWidgetContent),
+  right: configuredWidgets.value.right.filter(hasWidgetContent),
+}))
 
-function handlePinnedListFocusOut(event: FocusEvent) {
-  const next = event.relatedTarget
-  if (next instanceof Node && (event.currentTarget as Node | null)?.contains(next)) return
-  collapsePinnedList()
-}
-
-onBeforeUnmount(() => {
-  if (pinnedListCollapseTimer) clearTimeout(pinnedListCollapseTimer)
+// 侧栏收起时仍把 UP 与分组筛选带到顶部，不改写已保存的位置。
+const displayedWidgets = computed(() => {
+  const { left, top, right } = availableWidgets.value
+  return {
+    left: showMomentsSidebar.value ? left : [],
+    top: [
+      ...(!showMomentsSidebar.value ? left.filter(isNavigationWidget) : []),
+      ...top,
+      ...(!showMomentsRightbar.value ? right.filter(isNavigationWidget) : []),
+    ],
+    right: showMomentsRightbar.value ? right : [],
+  }
 })
+const navigationOrder = computed(() => {
+  const { left, top, right } = displayedWidgets.value
+  return [...left, ...top, ...right].filter(isNavigationWidget)
+})
+const widgetProps = computed(() => ({
+  portalUser: portalUser.value,
+  isPortalLoading: isPortalLoading.value,
+  firstNavigation: navigationOrder.value[0],
+  live: {
+    sidebarLiveUsers: sidebarLiveUsers.value,
+    sidebarLiveTotal: sidebarLiveTotal.value,
+    isSidebarLiveLoading: isSidebarLiveLoading.value,
+    sidebarLiveLoadFailed: sidebarLiveLoadFailed.value,
+  },
+  navigation: {
+    visiblePinnedGroups: visiblePinnedGroups.value,
+    visiblePortalUpList: visiblePortalUpList.value,
+    selectedHostMid: selectedHostMid.value,
+    selectedGroupId: selectedGroupId.value,
+  },
+  onUp: handleUpFilterChange,
+  onGroup: handleGroupFilterChange,
+  onMore: loadSidebarLivePage,
+}))
 
 const BILIBILI_DETAIL_IMAGE_HOST_RE = /(?:^|\.)(?:hdslb|biliimg)\.com$/i
 const BILIBILI_DETAIL_BFS_HASH_RE = /\/bfs\/[^/]+\/(?:[^/]+\/)*([0-9a-f]{32,40})$/i
@@ -760,12 +730,6 @@ function normalizeDetailImageViewerPayload(value: unknown, requestedIndex: unkno
         : Math.min(limitedUrls.length - 1, mappedIndex),
     urls: limitedUrls,
   }
-}
-
-function getSidebarAvatarUrl(url = '', size = 96) {
-  const normalized = httpsUrl(url).replace(/@[^/]*$/, '')
-  if (!normalized || !/hdslb\.com|biliimg\.com|bilibili\.com/.test(normalized)) return normalized
-  return `${normalized}@${size}w_${size}h_1c.webp`
 }
 
 function parseNonNegativeInteger(value: number | string | undefined | null): number | undefined {
@@ -1532,12 +1496,8 @@ function estimateVideoCardStripHeight(contentWidth: number) {
 }
 
 function estimateCardHeight(moment: DisplayMoment) {
-  const columnWidth = Math.max(
-    CARD_COMPACT_MIN_WIDTH,
-    gridCardWidth.value ||
-      CARD_MAX_WIDTH_BY_COLUMNS[gridColumnCount.value as keyof typeof CARD_MAX_WIDTH_BY_COLUMNS],
-  )
-  const contentScale = Math.max(1, columnWidth / CARD_MAX_WIDTH_BY_COLUMNS[2])
+  const columnWidth = gridCardWidth.value
+  const contentScale = Math.max(1, columnWidth / defaultCardWidths[2])
   const scaledTextBodyExtra = Math.round(230 * (contentScale - 1))
   const interactionHeight = moment.hotComment ? 52 : 0
   const contentWidth = Math.max(1, columnWidth - 32)
@@ -1678,7 +1638,7 @@ function handleUpFilterChange(mid = '') {
   void loadMoments(true)
 }
 
-/** 选择固定在顶部左侧的关注分组；切换时 reset 列表与分页 */
+/** 选择固定的关注分组；切换时 reset 列表与分页 */
 function handleGroupFilterChange(tagid: number) {
   if (selectedGroupId.value === tagid && !selectedHostMid.value) return
 
@@ -1688,72 +1648,27 @@ function handleGroupFilterChange(tagid: number) {
   void loadMoments(true)
 }
 
-function handleUpListWheel(event: WheelEvent) {
-  const scroller = event.currentTarget as HTMLElement | null
-  if (!scroller || scroller.scrollWidth <= scroller.clientWidth) return
-
-  // 将纵向滚轮转为横向滚动，贴近 B 站经常访问列表交互
-  if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
-
-  scroller.scrollLeft += event.deltaY
-  event.preventDefault()
-  updateUpListScrollState()
-}
-
-function updateUpListScrollState() {
-  const scroller = upListScrollerRef.value
-  if (!scroller) {
-    canScrollUpListLeft.value = false
-    canScrollUpListRight.value = false
-    return
-  }
-
-  const maxScrollLeft = scroller.scrollWidth - scroller.clientWidth
-  canScrollUpListLeft.value = scroller.scrollLeft > 1
-  canScrollUpListRight.value = maxScrollLeft > 1 && scroller.scrollLeft < maxScrollLeft - 1
-}
-
-function scrollUpListBy(direction: -1 | 1) {
-  const scroller = upListScrollerRef.value
-  if (!scroller) return
-
-  const distance = Math.max(Math.round(scroller.clientWidth * 0.65), 180)
-  scroller.scrollBy({ left: distance * direction, behavior: 'smooth' })
-}
-
-function setupUpListScrollerObserver() {
-  upListResizeObserver?.disconnect()
-  upListResizeObserver = undefined
-  const scroller = upListScrollerRef.value
-  if (!scroller) return
-
-  upListResizeObserver = new ResizeObserver(() => {
-    updateUpListScrollState()
-  })
-  upListResizeObserver.observe(scroller)
-  updateUpListScrollState()
-}
-
 type UpNavTargetKey = 'all' | `group:${number}` | `mid:${string}`
 interface UpNavTarget {
   key: UpNavTargetKey
   activate: () => void
 }
 
-/** 键盘左右切换时按视觉顺序遍历：全部 → 固定分组 → 经常访问 UP → 固定 UP */
+/** 键盘左右切换跟随实际显示的导航顺序。 */
 const upNavTargets = computed<UpNavTarget[]>(() => {
   const targets: UpNavTarget[] = [{ key: 'all', activate: () => handleUpFilterChange('') }]
-  for (const group of visiblePinnedGroups.value) {
-    targets.push({
-      key: `group:${group.tagid}`,
-      activate: () => handleGroupFilterChange(group.tagid),
-    })
-  }
-  for (const up of visiblePortalUpList.value) {
-    targets.push({ key: `mid:${up.mid}`, activate: () => handleUpFilterChange(up.mid) })
-  }
-  for (const user of momentsPinnedUsers.value) {
-    targets.push({ key: `mid:${user.mid}`, activate: () => handleUpFilterChange(user.mid) })
+  for (const widget of navigationOrder.value) {
+    if (widget === 'groups') {
+      for (const group of visiblePinnedGroups.value)
+        targets.push({
+          key: `group:${group.tagid}`,
+          activate: () => handleGroupFilterChange(group.tagid),
+        })
+    } else {
+      const users = widget === 'frequent' ? visiblePortalUpList.value : momentsPinnedUsers.value
+      for (const user of users)
+        targets.push({ key: `mid:${user.mid}`, activate: () => handleUpFilterChange(user.mid) })
+    }
   }
   return targets
 })
@@ -1783,20 +1698,9 @@ function findUpNavButton(key: UpNavTargetKey) {
   return pageRef.value?.querySelector<HTMLElement>(selector) ?? null
 }
 
-/** 把目标按钮带入视野：固定区只触发展开，经常访问区横向滚入列表 */
 function revealUpNavTarget(key: UpNavTargetKey) {
-  nextTick(() => {
-    const button = findUpNavButton(key)
-    if (!button) return
-    if (button.closest('.moments-up-list__pinned')) {
-      // 展开后宽度自适应容纳全部固定项，无需滚动；过渡中途滚动反而会写入多余 scrollLeft
-      expandPinnedList()
-      return
-    }
-    button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  })
+  nextTick(() => findUpNavButton(key)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
 }
-
 /** 判断当前键盘焦点是否已在 UP 导航栏内（用户通过 Tab 进入后再按方向键的场景） */
 function isUpNavFocused(event: KeyboardEvent): boolean {
   const target = event.composedPath()[0]
@@ -1819,8 +1723,7 @@ function handleUpNavKeydown(event: KeyboardEvent) {
     return
   }
 
-  // 布局编辑之外，UP 导航栏被隐藏时不处理
-  if (!isLayoutEditing.value && !showMomentsUpList.value) return
+  if (isLayoutEditing.value || !navigationOrder.value.length) return
 
   const targets = upNavTargets.value
   if (!targets.length) return
@@ -1956,7 +1859,7 @@ function getCardHeight(moment: DisplayMoment) {
 function getColumnStackHeight(column: DisplayMoment[]) {
   if (!column.length) return 0
   return column.reduce((sum, moment, index) => {
-    return sum + getCardHeight(moment) + (index > 0 ? GRID_ROW_GAP : 0)
+    return sum + getCardHeight(moment) + (index > 0 ? gridRowGap.value : 0)
   }, 0)
 }
 
@@ -1967,7 +1870,7 @@ function getColumnHeadOffset(columnIndex: number) {
 /** 列底部在网格内的位置，包含顶部已回收区域 */
 function getColumnBottom(column: DisplayMoment[], columnIndex: number) {
   const headOffset = getColumnHeadOffset(columnIndex)
-  if (!column.length) return Math.max(0, headOffset - GRID_ROW_GAP)
+  if (!column.length) return Math.max(0, headOffset - gridRowGap.value)
   return headOffset + getColumnStackHeight(column)
 }
 
@@ -2018,9 +1921,9 @@ function balanceColumnBottoms(columns: DisplayMoment[][]) {
           if (targetIndex === sourceIndex) return
 
           const candidateHeights = [...heights]
-          candidateHeights[sourceIndex] -= itemHeight + GRID_ROW_GAP
+          candidateHeights[sourceIndex] -= itemHeight + gridRowGap.value
           candidateHeights[targetIndex] +=
-            itemHeight + (heights[targetIndex] > 0 ? GRID_ROW_GAP : 0)
+            itemHeight + (heights[targetIndex] > 0 ? gridRowGap.value : 0)
           const spread = Math.max(...candidateHeights) - Math.min(...candidateHeights)
           if (spread >= currentSpread - 4 || (bestMove && spread >= bestMove.spread)) return
 
@@ -2050,7 +1953,7 @@ function redistributeColumns() {
   moments.value.forEach((item) => {
     const columnIndex = findShortestColumnIndex(next, heights)
     next[columnIndex].push(item)
-    heights[columnIndex] += (heights[columnIndex] > 0 ? GRID_ROW_GAP : 0) + getCardHeight(item)
+    heights[columnIndex] += (heights[columnIndex] > 0 ? gridRowGap.value : 0) + getCardHeight(item)
   })
 
   // 整体重排从网格顶部开始，已回收区域不再保留
@@ -2062,53 +1965,29 @@ function redistributeColumns() {
 
 /** 列宽是上限。设置要求显示左右栏时，先给侧栏留位，再把卡片从上限往下缩。 */
 function updateGridColumnCount() {
-  const layoutWidth =
-    layoutRef.value?.clientWidth || Math.max(CARD_MAX_WIDTH_BY_COLUMNS[1], window.innerWidth - 220)
-  const preferredColumns = Math.min(4, Math.max(1, Number(settings.value.momentsGridColumns) || 2))
-  const wantLeft =
-    settings.value.momentsSidebarShowUserCard ||
-    settings.value.momentsSidebarShowPublish ||
-    settings.value.momentsSidebarShowLive
-  const wantRight = settings.value.momentsSidebarShowHotSearch
-
-  function tryLayout(cols: number, left: boolean, right: boolean) {
-    const reserve =
-      (left ? SIDEBAR_WIDTH + LAYOUT_GAP : 0) + (right ? SIDEBAR_WIDTH + LAYOUT_GAP : 0)
-    const budget = layoutWidth - reserve
-    if (budget < CARD_COMPACT_MIN_WIDTH) return null
-    const availableCardWidth = Math.floor((budget - GRID_GAP * (cols - 1)) / cols)
-    if (availableCardWidth < CARD_COMPACT_MIN_WIDTH) return null
-    const cardMaxWidth = CARD_MAX_WIDTH_BY_COLUMNS[cols as keyof typeof CARD_MAX_WIDTH_BY_COLUMNS]
-    return {
-      cols,
-      cardWidth: Math.min(cardMaxWidth, availableCardWidth),
-      left,
-      right,
-    }
-  }
-
-  let result = tryLayout(preferredColumns, wantLeft, wantRight)
-  if (!result) {
-    for (let cols = preferredColumns - 1; cols >= 1 && !result; cols--)
-      result = tryLayout(cols, wantLeft, wantRight)
-  }
-  if (!result && wantRight) {
-    for (let cols = preferredColumns; cols >= 1 && !result; cols--)
-      result = tryLayout(cols, wantLeft, false)
-  }
-  if (!result && (wantLeft || !wantRight)) {
-    for (let cols = preferredColumns; cols >= 1 && !result; cols--)
-      result = tryLayout(cols, false, false)
-  }
-
-  const nextCols = result?.cols ?? 1
-  const nextCardWidth = result?.cardWidth ?? CARD_COMPACT_MIN_WIDTH
-  showMomentsSidebar.value = Boolean(result?.left)
-  showMomentsRightbar.value = Boolean(result?.right)
+  const width = layoutRef.value?.clientWidth || window.innerWidth
+  const {
+    left,
+    right,
+    cols: nextCols,
+    cardWidth: nextCardWidth,
+  } = calculateMomentsGrid(
+    layout.value,
+    width,
+    settings.value.momentsGridColumns,
+    availableWidgets.value,
+  )
+  showMomentsSidebar.value = left
+  showMomentsRightbar.value = right
 
   const colsChanged = nextCols !== gridColumnCount.value
   const widthChanged = nextCardWidth !== gridCardWidth.value
   const needInitColumns = momentColumns.value.length !== nextCols
+  // 仅在实际卡宽改变时清除测量值，避免只调间距时丢失已挂载卡片的高度。
+  if (widthChanged) {
+    Object.keys(cardHeights).forEach((key) => delete cardHeights[key])
+    settledHeights.clear()
+  }
 
   gridColumnCount.value = nextCols
   gridCardWidth.value = nextCardWidth
@@ -2336,11 +2215,11 @@ function prependMoments(items: DisplayMoment[]) {
     const columnIndex = findShortestColumnIndex(prefixColumns, prefixHeights)
     prefixColumns[columnIndex].push(item)
     prefixHeights[columnIndex] +=
-      (prefixHeights[columnIndex] > 0 ? GRID_ROW_GAP : 0) + getCardHeight(item)
+      (prefixHeights[columnIndex] > 0 ? gridRowGap.value : 0) + getCardHeight(item)
     prependedCardIds.add(item.id)
   })
   const shifts = prefixColumns.map((column, index) =>
-    column.length ? prefixHeights[index] + GRID_ROW_GAP : 0,
+    column.length ? prefixHeights[index] + gridRowGap.value : 0,
   )
 
   moments.value = [...fresh, ...moments.value]
@@ -2373,7 +2252,7 @@ function appendMoments(items: DisplayMoment[]) {
     appended.push(item)
     baseColumns[columnIndex].push(item)
     columnHeights[columnIndex] +=
-      (columnHeights[columnIndex] > 0 ? GRID_ROW_GAP : 0) + getCardHeight(item)
+      (columnHeights[columnIndex] > 0 ? gridRowGap.value : 0) + getCardHeight(item)
     existingIds.add(item.id)
   })
   if (appended.length > 0) {
@@ -2393,12 +2272,23 @@ function appendMoments(items: DisplayMoment[]) {
 const momentsGridStyle = computed(() => ({
   gridTemplateColumns: `repeat(${Math.max(1, gridColumnCount.value)}, ${gridCardWidth.value}px)`,
   justifyContent: 'center',
-  gap: `${GRID_GAP}px`,
+  gap: `${gridGap.value}px`,
   width: '100%',
 }))
 
-const momentsContentStyle = computed(() => ({
-  width: `${Math.max(1, gridColumnCount.value) * gridCardWidth.value + Math.max(0, gridColumnCount.value - 1) * GRID_GAP}px`,
+const momentsContentWidth = computed(
+  () =>
+    `${Math.max(1, gridColumnCount.value) * gridCardWidth.value + Math.max(0, gridColumnCount.value - 1) * gridGap.value}px`,
+)
+
+const layoutStyle = computed(() => ({
+  maxWidth: `${layout.value.pageMaxWidth}px`,
+  '--moments-sidebar-width': `${layout.value.sidebarWidth}px`,
+  '--moments-sidebar-top': `${sidebarTop.value}px`,
+  '--moments-gap': `${layout.value.gap || 24}px`,
+  '--moments-widget-gap': `${gridGap.value}px`,
+  '--moments-row-gap': `${gridRowGap.value}px`,
+  '--moments-center-width': momentsContentWidth.value,
 }))
 
 function scheduleBottomRebalance() {
@@ -2689,7 +2579,7 @@ function rebuildColumnMetrics() {
         cardMetricPositions.set(moment.id, { column: columnIndex, index })
         return getCardHeight(moment)
       }),
-      GRID_ROW_GAP,
+      gridRowGap.value,
     )
     return metrics
   })
@@ -2755,7 +2645,7 @@ function updateVirtualColumns(fromScroll = false, knownScrollTop?: number, force
       const expectedTopPad = getVirtualTopPad(
         headOffset,
         mounted.start,
-        Math.max(0, metrics.offsetOf(mounted.start) - GRID_ROW_GAP),
+        Math.max(0, metrics.offsetOf(mounted.start) - gridRowGap.value),
       )
       if (
         mounted.start > required.start ||
@@ -2836,7 +2726,7 @@ function updateVirtualColumns(fromScroll = false, knownScrollTop?: number, force
  */
 function getVirtualTopPad(headOffset: number, start: number, topPad: number) {
   if (headOffset <= 0) return topPad
-  return start > 0 ? headOffset + topPad : headOffset - GRID_ROW_GAP
+  return start > 0 ? headOffset + topPad : headOffset - gridRowGap.value
 }
 
 function scheduleHeadTrim() {
@@ -2941,8 +2831,8 @@ function trimMomentsHead() {
 
   // 剩余回收高度要么为 0，要么大于行间距，否则 spacer 无法表达该位置。
   let collapse = Math.min(...nextOffsets)
-  if (nextOffsets.some((offset) => offset - collapse > 0 && offset - collapse <= GRID_ROW_GAP))
-    collapse = Math.max(0, collapse - GRID_ROW_GAP * 2)
+  if (nextOffsets.some((offset) => offset - collapse > 0 && offset - collapse <= gridRowGap.value))
+    collapse = Math.max(0, collapse - gridRowGap.value * 2)
 
   columnHeadOffsets = nextOffsets.map((offset) => offset - collapse)
   momentColumns.value = columns.map((column, columnIndex) =>
@@ -4424,7 +4314,7 @@ async function loadSidebarLivePage() {
     currentPage === undefined ||
     account === undefined ||
     isMomentsDisposed ||
-    !settings.value.momentsSidebarShowLive ||
+    !liveEnabled.value ||
     isSidebarLiveLoading.value
   ) {
     return
@@ -4495,30 +4385,6 @@ async function loadSidebarLivePage() {
   } finally {
     if (sidebarLiveRequest.value === request) sidebarLiveRequest.value = undefined
   }
-}
-
-function fillSidebarLiveViewport() {
-  const viewport = sidebarLiveViewportRef.value
-  if (
-    !viewport?.clientHeight ||
-    !sidebarLiveUsers.value.length ||
-    isLayoutEditing.value ||
-    sidebarLiveLoadFailed.value
-  )
-    return
-
-  if (viewport.scrollHeight <= viewport.clientHeight) void loadSidebarLivePage()
-}
-
-function handleSidebarLiveScroll(event: Event) {
-  if (isLayoutEditing.value || sidebarLiveLoadFailed.value) return
-
-  const viewport = event.currentTarget as HTMLElement
-  if (
-    viewport.scrollTop > 0 &&
-    viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1
-  )
-    void loadSidebarLivePage()
 }
 
 function refresh() {
@@ -4621,8 +4487,6 @@ onBeforeUnmount(() => {
   gridObserver?.disconnect()
   cardMeasureObserver?.disconnect()
   visibilityObserver?.disconnect()
-  upListResizeObserver?.disconnect()
-  upListResizeObserver = undefined
   detachViewportScroll()
   cancelVirtualSettle()
   clearMomentPreview()
@@ -4690,18 +4554,24 @@ watch(isInitialLoading, async (loading) => {
   updateVirtualColumns()
 })
 
-watch(
-  [
-    () => settings.value.momentsSidebarShowUserCard,
-    () => settings.value.momentsSidebarShowPublish,
-    () => settings.value.momentsSidebarShowLive,
-    () => settings.value.momentsSidebarShowHotSearch,
-  ],
-  async () => {
-    await nextTick()
-    updateGridColumnCount()
-  },
-)
+watch(availableWidgets, updateGridColumnCount, { flush: 'post' })
+
+const topWidgetsRef = ref<HTMLElement | null>(null)
+useResizeObserver(topWidgetsRef, () => {
+  refreshLayoutGeometryCache()
+  updateVirtualColumns()
+})
+
+watch([navigationOrder, isLayoutEditing, isPortalLoading], () => {
+  if (isLayoutEditing.value || isPortalLoading.value) return
+  if (selectedGroupId.value !== null && !navigationOrder.value.includes('groups'))
+    handleUpFilterChange('')
+  if (
+    selectedHostMid.value &&
+    !upNavTargets.value.some((item) => item.key === activeUpNavKey.value)
+  )
+    handleUpFilterChange('')
+})
 
 watch(sidebarLiveAccount, (account, prevAccount) => {
   if (account === prevAccount) return
@@ -4722,63 +4592,34 @@ watch(sidebarLiveAccount, (account, prevAccount) => {
   reloadSidebarLive()
 })
 
-watch(
-  () => settings.value.momentsSidebarShowLive,
-  () => {
-    reloadSidebarLive()
-  },
-)
+watch(liveEnabled, reloadSidebarLive)
 
-// 等新一页渲染后检查滚动高度，窗口尺寸变化时也重新检查。
 watch(
   [
-    sidebarLiveViewportRef,
-    nextSidebarLivePage,
-    isLayoutEditing,
-    isSidebarLiveLoading,
-    () => sidebarLiveUsers.value.length,
+    () => settings.value.momentsGridColumns,
+    () => layout.value.gap,
+    () => layout.value.cardMaxWidth,
+    () => layout.value.sidebarWidth,
+    () => layout.value.pageMaxWidth,
   ],
-  fillSidebarLiveViewport,
-  { flush: 'post' },
-)
-useResizeObserver(sidebarLiveViewportRef, fillSidebarLiveViewport)
-
-watch(
-  () => settings.value.momentsGridColumns,
   async () => {
-    Object.keys(cardHeights).forEach((key) => delete cardHeights[key])
-    settledHeights.clear()
     await nextTick()
     updateGridColumnCount()
+    refreshLayoutGeometryCache()
     rebuildColumnMetrics()
     updateVirtualColumns()
   },
 )
 
-watch(upListScrollerRef, async () => {
-  await nextTick()
-  setupUpListScrollerObserver()
-})
-
-watch(
-  [() => visiblePortalUpList.value.map((up) => up.mid).join(','), () => isPortalLoading.value],
-  async () => {
-    await nextTick()
-    updateUpListScrollState()
-  },
-)
-
 watch(
   () => visiblePinnedGroups.value.map((group) => `${group.tagid}:${group.name}`).join(','),
-  async () => {
+  () => {
     if (
       selectedGroupId.value !== null &&
       !visiblePinnedGroups.value.some((group) => group.tagid === selectedGroupId.value)
     ) {
       handleUpFilterChange('')
     }
-    await nextTick()
-    updateUpListScrollState()
   },
 )
 
@@ -4822,14 +4663,6 @@ watch(
 
     resetMomentsScroll()
     void loadMoments(true)
-  },
-)
-
-watch(
-  () => momentsPinnedUsers.value.map((user) => user.mid).join(','),
-  async () => {
-    await nextTick()
-    updateUpListScrollState()
   },
 )
 
@@ -4930,193 +4763,19 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
     <div
       ref="layoutRef"
       class="moments-layout"
+      :style="layoutStyle"
       :class="{
-        'moments-layout--with-sidebar': showMomentsSidebar || isLayoutEditing,
-        'moments-layout--with-rightbar': showMomentsRightbar || isLayoutEditing,
+        'moments-layout--with-sidebar': showMomentsSidebar,
+        'moments-layout--with-rightbar': showMomentsRightbar,
       }"
     >
-      <aside
-        v-if="showMomentsSidebar || isLayoutEditing"
-        ref="sidebarRef"
-        class="moments-sidebar"
-        :class="{
-          'moments-sidebar--with-live': !isLayoutEditing && !isPortalLoading && showSidebarLiveCard,
-        }"
-        :style="{ '--moments-sidebar-top': `${sidebarTop}px` }"
-        :aria-label="t('moments.user_info')"
-      >
-        <div
-          v-if="isPortalLoading && !isLayoutEditing"
-          class="moments-sidebar-skeleton"
-          aria-hidden="true"
-        >
-          <div v-if="settings.momentsSidebarShowUserCard" class="moments-sidebar-skeleton__profile">
-            <span class="moments-sidebar-skeleton__avatar moments-skeleton-block" />
-            <span class="moments-sidebar-skeleton__name moments-skeleton-block" />
-          </div>
-          <div v-if="settings.momentsSidebarShowUserCard" class="moments-sidebar-skeleton__stats">
-            <span v-for="index in 3" :key="index" class="moments-skeleton-block" />
-          </div>
-          <div
-            v-if="settings.momentsSidebarShowPublish"
-            class="moments-sidebar-skeleton__button moments-skeleton-block"
-          />
-          <div v-if="settings.momentsSidebarShowLive" class="moments-sidebar-skeleton__live">
-            <span v-for="index in 3" :key="index" class="moments-skeleton-block" />
-          </div>
-        </div>
-        <template v-else>
-          <article
-            v-if="isLayoutEditing || (settings.momentsSidebarShowUserCard && portalUser)"
-            class="moments-user-card"
-            data-layout-edit-target="moments-sidebar-user-card"
-            data-layout-settings-menu="BewlyPages"
-            data-layout-settings-page="moments"
-            data-layout-settings-title-key="settings.moments_show_user_card"
-          >
-            <a
-              v-if="portalUser"
-              class="moments-user-card__profile"
-              :href="`https://space.bilibili.com/${portalUser.mid}`"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <img :src="getSidebarAvatarUrl(portalUser.face)" :alt="portalUser.name" />
-              <span class="moments-user-card__identity">
-                <strong :style="{ color: portalUser.vip?.nickname_color || undefined }">{{
-                  portalUser.name
-                }}</strong>
-                <span class="moments-user-card__badges">
-                  <em v-if="portalUser.vip?.status === 1 && portalUser.vip.label?.text">{{
-                    portalUser.vip.label.text
-                  }}</em>
-                  <i v-if="portalUser.level_info?.current_level"
-                    >LV{{ portalUser.level_info.current_level }}</i
-                  >
-                </span>
-              </span>
-            </a>
-            <div v-if="portalUser" class="moments-user-card__stats">
-              <a
-                class="moments-user-card__stat"
-                :href="`https://space.bilibili.com/${portalUser.mid}/fans/follow`"
-                :title="`${portalUser.following}`"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <strong>{{ numFormatter(portalUser.following) }}</strong>
-                <small>{{ t('moments.following') }}</small>
-              </a>
-              <a
-                class="moments-user-card__stat"
-                :href="`https://space.bilibili.com/${portalUser.mid}/fans/fans`"
-                :title="`${portalUser.follower}`"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <strong>{{ numFormatter(portalUser.follower) }}</strong>
-                <small>{{ t('moments.followers') }}</small>
-              </a>
-              <a
-                class="moments-user-card__stat"
-                :href="`https://space.bilibili.com/${portalUser.mid}/dynamic`"
-                :title="`${portalUser.dyns}`"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <strong>{{ numFormatter(portalUser.dyns) }}</strong>
-                <small>{{ t('moments.posts') }}</small>
-              </a>
-            </div>
-            <div v-else class="moments-sidebar-editor-placeholder">
-              {{ $t('settings.moments_show_user_card') }}
-            </div>
-          </article>
-
-          <a
-            v-if="isLayoutEditing || settings.momentsSidebarShowPublish"
-            class="moments-publish-link"
-            href="https://t.bilibili.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            data-layout-edit-target="moments-sidebar-publish"
-            data-layout-settings-menu="BewlyPages"
-            data-layout-settings-page="moments"
-            data-layout-settings-title-key="settings.moments_show_publish"
-          >
-            <span i-tabler-edit />
-            <span>{{ t('moments.publish') }}</span>
-            <span i-tabler-external-link />
-          </a>
-
-          <section
-            v-if="isLayoutEditing || showSidebarLiveCard"
-            class="moments-live-card"
-            data-layout-edit-target="moments-sidebar-live"
-            data-layout-settings-menu="BewlyPages"
-            data-layout-settings-page="moments"
-            data-layout-settings-title-key="settings.moments_show_live"
-          >
-            <header>
-              <strong>
-                {{ t('moments.live_now') }}
-                <span v-if="sidebarLiveTotal !== undefined || sidebarLiveUsers.length">{{
-                  sidebarLiveTotal ?? sidebarLiveUsers.length
-                }}</span>
-              </strong>
-            </header>
-            <div
-              v-if="sidebarLiveUsers.length || !isLayoutEditing"
-              ref="sidebarLiveViewportRef"
-              class="moments-live-card__list"
-              :aria-busy="isSidebarLiveLoading"
-              @scroll.passive="handleSidebarLiveScroll"
-            >
-              <a
-                v-for="liveUser in isLayoutEditing
-                  ? sidebarLiveUsers.slice(0, 1)
-                  : sidebarLiveUsers"
-                :key="liveUser.key"
-                :href="liveUser.link"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <span class="moments-live-card__avatar">
-                  <img
-                    :src="getSidebarAvatarUrl(liveUser.face, 64)"
-                    :alt="liveUser.uname"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </span>
-                <span class="moments-live-card__info">
-                  <strong>{{ liveUser.uname }}</strong>
-                  <small>{{ liveUser.title }}</small>
-                </span>
-              </a>
-              <p
-                v-if="!isLayoutEditing && isSidebarLiveLoading"
-                class="moments-live-card__status"
-                role="status"
-              >
-                {{ t('common.loading') }}
-              </p>
-              <Button
-                v-else-if="!isLayoutEditing && sidebarLiveLoadFailed"
-                class="shrink-0"
-                type="tertiary"
-                size="small"
-                block
-                center
-                :title="t('common.load_failed')"
-                @click="loadSidebarLivePage()"
-              >
-                {{ t('moments.reload') }}
-              </Button>
-            </div>
-          </section>
-        </template>
-      </aside>
+      <MomentsWidgets
+        v-if="showMomentsSidebar"
+        class="moments-left"
+        location="left"
+        :widgets="displayedWidgets.left"
+        v-bind="widgetProps"
+      />
 
       <header
         class="moments-filter-header"
@@ -5160,223 +4819,15 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
         />
       </header>
 
-      <div ref="centerRef" class="moments-center" :style="momentsContentStyle">
-        <section
-          v-if="isLayoutEditing || showMomentsUpList"
-          class="moments-up-list"
-          :aria-label="t('moments.posts')"
-          data-layout-edit-target="moments-up-list"
-          data-layout-settings-menu="BewlyPages"
-          data-layout-settings-page="moments"
-          data-layout-settings-title-key="settings.moments_show_up_list"
-        >
-          <div class="moments-up-list__start" role="list" :aria-label="t('moments.group_label')">
-            <button
-              type="button"
-              class="moments-up-list__item"
-              :class="{
-                'moments-up-list__item--active': !selectedHostMid && selectedGroupId === null,
-              }"
-              role="listitem"
-              :aria-pressed="!selectedHostMid && selectedGroupId === null"
-              data-up-nav="all"
-              :title="t('moments.all_posts')"
-              @click="handleUpFilterChange('')"
-            >
-              <span class="moments-up-list__avatar moments-up-list__avatar--all" aria-hidden="true">
-                <span
-                  class="moments-up-list__all-icon"
-                  :class="
-                    !selectedHostMid && selectedGroupId === null
-                      ? 'i-tabler-windmill-filled'
-                      : 'i-tabler-windmill'
-                  "
-                />
-              </span>
-              <span class="moments-up-list__name">{{ t('moments.all_posts') }}</span>
-            </button>
-            <div
-              v-if="isLayoutEditing || visiblePinnedGroups.length"
-              class="moments-up-list__pinned-groups"
-              data-layout-edit-target="moments-pinned-groups"
-              data-layout-settings-menu="BewlyPages"
-              data-layout-settings-page="moments"
-              data-layout-settings-title-key="settings.group_moments_pinned_groups"
-            >
-              <span
-                v-if="isLayoutEditing && !visiblePinnedGroups.length"
-                class="moments-up-list__editor-placeholder"
-              >
-                {{ $t('settings.group_moments_pinned_groups') }}
-              </span>
-              <button
-                v-for="group in visiblePinnedGroups"
-                :key="group.tagid"
-                type="button"
-                class="moments-up-list__item"
-                :class="{ 'moments-up-list__item--active': selectedGroupId === group.tagid }"
-                role="listitem"
-                :aria-pressed="selectedGroupId === group.tagid"
-                :data-up-nav-group="group.tagid"
-                :title="group.name"
-                @click="handleGroupFilterChange(group.tagid)"
-              >
-                <span
-                  class="moments-up-list__avatar moments-up-list__avatar--all"
-                  aria-hidden="true"
-                >
-                  <span
-                    class="moments-up-list__all-icon"
-                    :class="
-                      group.tagid === -10
-                        ? 'i-mingcute:star-fill'
-                        : selectedGroupId === group.tagid
-                          ? 'i-mingcute:folder-2-fill'
-                          : 'i-mingcute:folder-2-line'
-                    "
-                  />
-                </span>
-                <span class="moments-up-list__name">{{ group.name }}</span>
-              </button>
-              <span
-                v-if="visiblePinnedGroups.length"
-                class="moments-up-list__divider"
-                aria-hidden="true"
-              />
-            </div>
-          </div>
-
-          <div class="moments-up-list__main">
-            <span
-              class="moments-up-list__fade moments-up-list__fade--prev"
-              :class="{ 'moments-up-list__fade--visible': canScrollUpListLeft }"
-              aria-hidden="true"
-            />
-            <button
-              v-show="canScrollUpListLeft"
-              type="button"
-              class="moments-up-list__arrow moments-up-list__arrow--prev"
-              :aria-label="t('moments.scroll_left')"
-              :title="t('moments.scroll_left')"
-              @click="scrollUpListBy(-1)"
-            >
-              <span i-tabler-chevron-left aria-hidden="true" />
-            </button>
-            <button
-              v-show="canScrollUpListRight"
-              type="button"
-              class="moments-up-list__arrow moments-up-list__arrow--next"
-              :aria-label="t('moments.scroll_right')"
-              :title="t('moments.scroll_right')"
-              @click="scrollUpListBy(1)"
-            >
-              <span i-tabler-chevron-right aria-hidden="true" />
-            </button>
-
-            <div
-              v-if="isPortalLoading && !portalUpList.length"
-              ref="upListScrollerRef"
-              class="moments-up-list__scroller"
-              aria-hidden="true"
-            >
-              <div
-                v-for="index in 8"
-                :key="index"
-                class="moments-up-list__item moments-up-list__item--skeleton"
-              >
-                <span class="moments-up-list__avatar moments-skeleton-block" />
-                <span class="moments-up-list__name moments-skeleton-block" />
-              </div>
-            </div>
-            <div
-              v-else
-              ref="upListScrollerRef"
-              class="moments-up-list__scroller"
-              role="list"
-              :aria-label="t('moments.frequent_uploaders')"
-              @scroll="updateUpListScrollState"
-              @wheel="handleUpListWheel"
-            >
-              <button
-                v-for="up in visiblePortalUpList"
-                :key="up.mid"
-                type="button"
-                class="moments-up-list__item"
-                :data-up-nav-mid="up.mid"
-                :class="{ 'moments-up-list__item--active': selectedHostMid === up.mid }"
-                role="listitem"
-                :aria-pressed="selectedHostMid === up.mid"
-                :title="up.uname"
-                @click="handleUpFilterChange(up.mid)"
-              >
-                <span class="moments-up-list__avatar">
-                  <img
-                    :src="getSidebarAvatarUrl(up.face, 96)"
-                    :alt="up.uname"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                  <span
-                    v-if="up.has_update"
-                    class="moments-up-list__dot"
-                    :aria-label="t('moments.has_updates')"
-                  />
-                </span>
-                <span class="moments-up-list__name">{{ up.uname }}</span>
-              </button>
-            </div>
-          </div>
-
-          <div
-            v-if="isLayoutEditing || momentsPinnedUsers.length"
-            class="moments-up-list__pinned"
-            :class="{ 'is-expanded': isPinnedListExpanded }"
-            :style="{
-              width: `${isPinnedListExpanded ? pinnedExpandedWidth : pinnedCollapsedWidth}px`,
-            }"
-            role="list"
-            :aria-label="t('moments.pin_uploader')"
-            data-layout-edit-target="moments-pinned-users"
-            data-layout-settings-menu="BewlyPages"
-            data-layout-settings-page="moments"
-            data-layout-settings-title-key="settings.group_moments_pinned_users"
-            @mouseenter="expandPinnedList"
-            @mouseleave="collapsePinnedList"
-            @focusin="expandPinnedList"
-            @focusout="handlePinnedListFocusOut"
-            @wheel="handleUpListWheel"
-          >
-            <span class="moments-up-list__divider" aria-hidden="true" />
-            <span
-              v-if="isLayoutEditing && !momentsPinnedUsers.length"
-              class="moments-up-list__editor-placeholder"
-            >
-              {{ $t('settings.group_moments_pinned_users') }}
-            </span>
-            <button
-              v-for="user in momentsPinnedUsers"
-              :key="user.mid"
-              type="button"
-              class="moments-up-list__item"
-              :data-up-nav-mid="user.mid"
-              :class="{ 'moments-up-list__item--active': selectedHostMid === user.mid }"
-              role="listitem"
-              :aria-pressed="selectedHostMid === user.mid"
-              :title="user.name"
-              @click="handleUpFilterChange(user.mid)"
-            >
-              <span class="moments-up-list__avatar">
-                <img
-                  :src="getSidebarAvatarUrl(user.face, 96)"
-                  :alt="user.name"
-                  loading="lazy"
-                  decoding="async"
-                />
-              </span>
-              <span class="moments-up-list__name">{{ user.name }}</span>
-            </button>
-          </div>
-        </section>
+      <div ref="centerRef" class="moments-center">
+        <div ref="topWidgetsRef">
+          <MomentsWidgets
+            v-if="displayedWidgets.top.length"
+            location="top"
+            :widgets="displayedWidgets.top"
+            v-bind="widgetProps"
+          />
+        </div>
         <div class="moments-feed">
           <!-- 零高度容器内的悬浮按钮，不参与布局，避免影响向上插入时的滚动补偿 -->
           <div
@@ -5597,29 +5048,13 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
         </div>
       </div>
 
-      <aside
-        v-if="showMomentsRightbar || isLayoutEditing"
-        class="moments-rightbar"
-        :aria-label="t('search_bar.hot_search_title')"
-      >
-        <MomentsHotSearch
-          v-if="settings.momentsSidebarShowHotSearch"
-          data-layout-edit-target="moments-sidebar-hot-search"
-          data-layout-settings-menu="BewlyPages"
-          data-layout-settings-page="moments"
-          data-layout-settings-title-key="settings.moments_show_hot_search"
-        />
-        <div
-          v-else
-          class="moments-rightbar-placeholder moments-sidebar-editor-placeholder"
-          data-layout-edit-target="moments-sidebar-hot-search"
-          data-layout-settings-menu="BewlyPages"
-          data-layout-settings-page="moments"
-          data-layout-settings-title-key="settings.moments_show_hot_search"
-        >
-          {{ $t('settings.moments_show_hot_search') }}
-        </div>
-      </aside>
+      <MomentsWidgets
+        v-if="showMomentsRightbar"
+        class="moments-right"
+        location="right"
+        :widgets="displayedWidgets.right"
+        v-bind="widgetProps"
+      />
     </div>
 
     <MomentLotteryDialog
@@ -5858,31 +5293,39 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
   display: grid;
   justify-content: center;
   align-items: start;
-  column-gap: var(--bew-space-6);
-  row-gap: var(--bew-space-6);
+  gap: var(--moments-gap);
   width: 100%;
-  grid-template-columns: auto;
+  margin-inline: auto;
+  grid-template-columns: var(--moments-center-width);
   grid-template-areas:
     'header'
     'center';
 }
 .moments-layout--with-sidebar {
-  grid-template-columns: 248px auto;
+  grid-template-columns: var(--moments-sidebar-width) var(--moments-center-width);
   grid-template-areas:
     '. header'
     'sidebar center';
 }
 .moments-layout--with-rightbar {
-  grid-template-columns: auto 248px;
+  grid-template-columns: var(--moments-center-width) var(--moments-sidebar-width);
   grid-template-areas:
     'header .'
     'center rightbar';
 }
 .moments-layout--with-sidebar.moments-layout--with-rightbar {
-  grid-template-columns: 248px auto 248px;
+  grid-template-columns: var(--moments-sidebar-width) var(--moments-center-width) var(
+      --moments-sidebar-width
+    );
   grid-template-areas:
     '. header .'
     'sidebar center rightbar';
+}
+.moments-left {
+  grid-area: sidebar;
+}
+.moments-right {
+  grid-area: rightbar;
 }
 .moments-center {
   grid-area: center;
@@ -5932,627 +5375,6 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
 .moments-newer-bar__live-icon {
   color: var(--bew-theme-color);
 }
-.moments-up-list {
-  display: flex;
-  align-items: stretch;
-  gap: 0;
-  margin-bottom: var(--bew-space-4);
-  padding: var(--bew-space-4);
-  border-radius: var(--bew-card-radius);
-  background: var(--bew-elevated);
-  box-shadow: none;
-}
-.moments-up-list__main {
-  position: relative;
-  min-width: 64px;
-  flex: 1 1 0;
-}
-.moments-up-list__start {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--bew-space-1);
-  margin-right: var(--bew-space-2);
-}
-.moments-up-list__pinned-groups {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--bew-space-1);
-}
-.moments-up-list__scroller {
-  display: flex;
-  gap: var(--bew-space-1);
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-.moments-up-list__scroller::-webkit-scrollbar {
-  display: none;
-}
-.moments-up-list__fade {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  z-index: 1;
-  width: 32px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--bew-duration-fast) var(--bew-ease-standard);
-}
-.moments-up-list__fade--prev {
-  left: 0;
-  background: linear-gradient(90deg, var(--bew-elevated), transparent);
-}
-.moments-up-list__fade--visible {
-  opacity: 1;
-}
-.moments-up-list__arrow {
-  position: absolute;
-  top: 50%;
-  z-index: 2;
-  display: grid;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: 50%;
-  color: var(--bew-text-1);
-  background: color-mix(
-    in oklab,
-    var(--bew-elevated-solid, var(--bew-elevated)) 88%,
-    var(--bew-text-1) 12%
-  );
-  box-shadow: var(--bew-shadow-1, 0 2px 8px rgb(0 0 0 / 12%));
-  opacity: 0;
-  place-items: center;
-  pointer-events: none;
-  transform: translateY(-50%);
-  transition:
-    opacity var(--bew-duration-fast) var(--bew-ease-standard),
-    background-color var(--bew-duration-fast) var(--bew-ease-standard);
-  cursor: pointer;
-}
-.moments-up-list__arrow--prev {
-  left: 4px;
-}
-.moments-up-list__arrow--next {
-  right: 4px;
-}
-.moments-up-list:hover .moments-up-list__arrow,
-.moments-up-list:focus-within .moments-up-list__arrow {
-  opacity: 1;
-  pointer-events: auto;
-}
-.moments-up-list__arrow:hover {
-  background: color-mix(
-    in oklab,
-    var(--bew-elevated-solid, var(--bew-elevated)) 78%,
-    var(--bew-text-1) 22%
-  );
-}
-.moments-up-list__arrow:focus-visible {
-  outline: 2px solid var(--bew-theme-color);
-  outline-offset: 2px;
-  opacity: 1;
-  pointer-events: auto;
-}
-.moments-up-list__pinned {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--bew-space-1);
-  overflow: hidden;
-  background: transparent;
-  transition: width var(--bew-duration-moderate) var(--bew-ease-standard);
-}
-.moments-up-list__editor-placeholder {
-  display: inline-flex;
-  min-width: 80px;
-  min-height: 40px;
-  align-items: center;
-  justify-content: center;
-  padding: 0 var(--bew-space-2);
-  color: var(--bew-text-2);
-  font-size: var(--bew-font-size-caption);
-  font-weight: var(--bew-font-weight-medium);
-  line-height: var(--bew-line-height-caption);
-  white-space: nowrap;
-}
-.moments-up-list__divider {
-  flex: 0 0 auto;
-  width: 2px;
-  height: 28px;
-  margin: 0 var(--bew-space-1);
-  border-radius: var(--bew-radius-full);
-  background: color-mix(in oklab, var(--bew-border-color), transparent 24%);
-}
-.moments-up-list__item {
-  display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--bew-space-1);
-  // 72px：48px 头像 + 上下留白后内容区 64px
-  width: 72px;
-  min-width: 72px;
-  padding: var(--bew-space-1);
-  border: 0;
-  border-radius: var(--bew-interactive-radius);
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  text-decoration: none;
-  transition:
-    color var(--bew-duration-fast) var(--bew-ease-standard),
-    transform var(--bew-duration-fast) var(--bew-ease-standard);
-}
-.moments-up-list__item:focus-visible {
-  outline: 2px solid var(--bew-theme-color);
-  outline-offset: 2px;
-}
-// hover 即选中态：光环与名称变色复用 active 样式，移开时平滑过渡
-@mixin up-item-selected {
-  .moments-up-list__name {
-    color: var(--bew-theme-color);
-  }
-
-  .moments-up-list__avatar > img,
-  .moments-up-list__avatar--all {
-    box-shadow:
-      0 0 0 2px var(--bew-elevated),
-      0 0 0 4px var(--bew-theme-color);
-  }
-
-  .moments-up-list__avatar--all {
-    border-color: var(--bew-theme-color);
-    color: #fff;
-    background: var(--bew-theme-color);
-  }
-}
-
-.moments-up-list__item--active,
-.moments-up-list__item:hover:not(:disabled) {
-  @include up-item-selected;
-}
-.moments-up-list__item--skeleton {
-  pointer-events: none;
-}
-.moments-up-list__avatar {
-  position: relative;
-  width: 48px;
-  height: 48px;
-  flex: 0 0 auto;
-}
-.moments-up-list__avatar > img,
-.moments-up-list__item--skeleton .moments-up-list__avatar {
-  display: block;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  object-fit: cover;
-  background: var(--bew-fill-1);
-  transition: box-shadow var(--bew-duration-fast) var(--bew-ease-standard);
-}
-.moments-up-list__avatar--all {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  box-sizing: border-box;
-  border: 2px solid transparent;
-  border-radius: 50%;
-  color: var(--bew-theme-color);
-  background: var(--bew-theme-color-20);
-  transition:
-    color var(--bew-duration-fast) var(--bew-ease-standard),
-    background-color var(--bew-duration-fast) var(--bew-ease-standard),
-    border-color var(--bew-duration-fast) var(--bew-ease-standard),
-    box-shadow var(--bew-duration-fast) var(--bew-ease-standard);
-}
-.moments-up-list__item:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-.moments-up-list__all-icon {
-  display: block;
-  width: 22px;
-  height: 22px;
-  line-height: 1;
-}
-.moments-up-list__dot {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 10px;
-  height: 10px;
-  border: 2px solid var(--bew-elevated);
-  border-radius: 50%;
-  background: var(--bew-bili-pink);
-  box-sizing: border-box;
-}
-.moments-up-list__name {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--bew-text-2);
-  font-size: var(--bew-font-size-caption);
-  font-weight: var(--bew-font-weight-medium);
-  line-height: var(--bew-line-height-caption);
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition: color var(--bew-duration-fast) var(--bew-ease-standard);
-}
-.moments-up-list__item--skeleton .moments-up-list__name {
-  width: 40px;
-  height: 12px;
-  border-radius: var(--bew-radius-sm);
-}
-.moments-sidebar,
-.moments-rightbar {
-  position: sticky;
-  top: calc(var(--bew-top-bar-height, 64px) + var(--bew-space-3));
-  z-index: 7;
-  display: flex;
-  width: 248px;
-  max-width: 100%;
-  max-height: calc(100dvh - var(--bew-top-bar-height, 64px) - var(--bew-space-6));
-  flex-direction: column;
-  gap: var(--bew-space-5);
-  min-width: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.moments-sidebar {
-  grid-area: sidebar;
-}
-.moments-sidebar--with-live {
-  // 少量直播按内容收缩，仅以实际顶部位置到视口底部的剩余空间作为高度上限。
-  max-height: calc(
-    100dvh - max(var(--moments-sidebar-top), var(--bew-top-bar-height, 64px) + var(--bew-space-3)) -
-      var(--bew-space-3)
-  );
-}
-.moments-sidebar > :not(.moments-live-card) {
-  flex-shrink: 0;
-}
-.moments-rightbar {
-  grid-area: rightbar;
-}
-.moments-rightbar-placeholder {
-  min-height: 160px;
-  border-radius: var(--bew-panel-radius);
-  background: var(--bew-elevated);
-}
-.moments-user-card,
-.moments-live-card,
-.moments-sidebar-skeleton {
-  overflow: hidden;
-  border: 0;
-  border-radius: var(--bew-panel-radius);
-  background: var(--bew-elevated);
-  box-shadow: none;
-}
-.moments-user-card {
-  padding: var(--bew-space-4);
-}
-.moments-sidebar-editor-placeholder {
-  display: flex;
-  min-height: 72px;
-  align-items: center;
-  justify-content: center;
-  color: var(--bew-text-2);
-  font-size: var(--bew-font-size-control);
-  font-weight: var(--bew-font-weight-semibold);
-  line-height: var(--bew-line-height-control);
-  text-align: center;
-}
-.moments-user-card__profile {
-  display: flex;
-  align-items: center;
-  gap: var(--bew-space-3);
-  color: inherit;
-  text-decoration: none;
-}
-.moments-user-card__profile > img {
-  flex: 0 0 auto;
-  width: 58px;
-  height: 58px;
-  border-radius: 50%;
-  background: var(--bew-fill-1);
-  object-fit: cover;
-}
-.moments-user-card__identity {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--bew-space-2);
-}
-.moments-user-card__identity > strong {
-  overflow: hidden;
-  color: var(--bew-text-1);
-  font-size: var(--bew-font-size-heading);
-  font-weight: var(--bew-font-weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition: color var(--bew-duration-fast) var(--bew-ease-standard);
-}
-.moments-user-card__profile:hover .moments-user-card__identity > strong {
-  color: var(--bew-theme-color);
-}
-.moments-user-card__badges {
-  display: flex;
-  align-items: center;
-  gap: var(--bew-space-1);
-}
-.moments-user-card__badges em,
-.moments-user-card__badges i {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 var(--bew-space-1);
-  border-radius: var(--bew-radius-half);
-  font-size: var(--bew-font-size-caption);
-  font-style: normal;
-  font-weight: var(--bew-font-weight-bold);
-  line-height: var(--bew-line-height-caption);
-}
-.moments-user-card__badges em {
-  color: #fff;
-  background: #fb7299;
-}
-.moments-user-card__badges i {
-  color: #fb7299;
-  border: 1px solid currentcolor;
-}
-// 统计区对齐 UserPanelPop 的 channel-info-item：竖线分隔、hover 变主题色、可跳转
-.moments-user-card__stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--bew-space-2);
-  margin-top: var(--bew-space-4);
-}
-.moments-user-card__stat {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--bew-space-1);
-  color: inherit;
-  text-decoration: none;
-}
-.moments-user-card__stat:hover strong,
-.moments-user-card__stat:hover small {
-  color: var(--bew-theme-color);
-}
-.moments-user-card__stat strong {
-  overflow: hidden;
-  max-width: 100%;
-  color: var(--bew-text-1);
-  font-size: var(--bew-font-size-heading);
-  font-weight: var(--bew-font-weight-semibold);
-  text-overflow: ellipsis;
-  transition: color var(--bew-duration-normal) var(--bew-ease-standard);
-}
-.moments-user-card__stat small {
-  color: var(--bew-text-2);
-  font-size: var(--bew-font-size-caption);
-  font-weight: var(--bew-font-weight-semibold);
-  line-height: var(--bew-line-height-caption);
-  transition: color var(--bew-duration-normal) var(--bew-ease-standard);
-}
-.moments-publish-link {
-  display: flex;
-  align-items: center;
-  gap: var(--bew-space-2);
-  min-height: 44px;
-  padding: 0 var(--bew-space-4);
-  border: 0;
-  border-radius: var(--bew-panel-radius);
-  color: var(--bew-text-1);
-  background: var(--bew-elevated);
-  box-shadow: none;
-  font-size: var(--bew-font-size-body);
-  font-weight: var(--bew-font-weight-semibold);
-  line-height: var(--bew-line-height-body);
-  text-decoration: none;
-  transition:
-    color var(--bew-duration-fast) var(--bew-ease-standard),
-    border-color var(--bew-duration-fast) var(--bew-ease-standard),
-    background-color var(--bew-duration-fast) var(--bew-ease-standard);
-}
-.moments-publish-link > :last-child {
-  margin-left: auto;
-  color: var(--bew-text-3);
-}
-.moments-publish-link:hover {
-  color: var(--bew-text-1);
-  background: color-mix(in oklab, var(--bew-elevated-solid) 92%, var(--bew-text-1) 8%);
-}
-.moments-live-card {
-  display: flex;
-  min-height: 0;
-  flex: 1 1 auto;
-  flex-direction: column;
-  padding: var(--bew-space-4) 0 var(--bew-space-3);
-}
-.moments-live-card > header {
-  flex-shrink: 0;
-  padding: 0 var(--bew-space-4) var(--bew-space-2);
-}
-.moments-live-card > header strong {
-  color: var(--bew-text-1);
-  font-size: var(--bew-font-size-title);
-  font-weight: var(--bew-font-weight-semibold);
-  line-height: var(--bew-line-height-title);
-}
-.moments-live-card > header span {
-  color: var(--bew-text-3);
-  font-weight: var(--bew-font-weight-medium);
-}
-.moments-live-card__list {
-  display: flex;
-  min-height: 0;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--bew-space-1);
-  overflow-y: auto;
-  overflow-anchor: none;
-  overscroll-behavior: contain;
-  padding-inline: var(--bew-space-4);
-}
-.moments-live-card__status {
-  flex-shrink: 0;
-  margin: 0;
-  padding: var(--bew-space-1) 0;
-  color: var(--bew-text-3);
-  font-size: var(--bew-font-size-caption);
-  line-height: var(--bew-line-height-caption);
-  text-align: center;
-}
-.moments-live-card__list > a {
-  display: flex;
-  align-items: center;
-  gap: var(--bew-space-3);
-  height: 72px;
-  min-width: 0;
-  flex: 0 0 72px;
-  padding: var(--bew-space-2);
-  border-radius: var(--bew-interactive-radius);
-  color: inherit;
-  text-decoration: none;
-  transition: background-color var(--bew-duration-fast) var(--bew-ease-standard);
-}
-.moments-live-card__list > a:hover {
-  background: var(--bew-fill-1);
-}
-.moments-live-card__avatar {
-  position: relative;
-  flex: 0 0 auto;
-  width: 48px;
-  height: 48px;
-}
-.moments-live-card__avatar::before,
-.moments-live-card__avatar::after {
-  content: '';
-  position: absolute;
-  /* 2px 环 + 2px 外偏移：静止时与顶部 UP 切换列表头像光环位置一致 */
-  inset: -2px;
-  border: 2px solid var(--bew-theme-color);
-  border-radius: 50%;
-  pointer-events: none;
-  animation: moments-live-ripple 2s var(--bew-ease-standard) infinite;
-}
-.moments-live-card__avatar::after {
-  animation-delay: -1s;
-}
-.moments-live-card__avatar img {
-  display: block;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: var(--bew-fill-1);
-  object-fit: cover;
-}
-@media (prefers-reduced-motion: reduce) {
-  .moments-live-card__avatar::before {
-    animation: none;
-    opacity: 0.8;
-  }
-
-  .moments-live-card__avatar::after {
-    display: none;
-  }
-}
-.moments-live-card__info {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--bew-space-1);
-}
-.moments-live-card__info strong,
-.moments-live-card__info small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.moments-live-card__info strong {
-  color: var(--bew-text-1);
-  font-size: var(--bew-font-size-body);
-  font-weight: var(--bew-font-weight-semibold);
-  line-height: var(--bew-line-height-body);
-}
-.moments-live-card__info small {
-  color: var(--bew-text-3);
-  font-size: var(--bew-font-size-control);
-  line-height: var(--bew-line-height-control);
-}
-.moments-sidebar-skeleton {
-  padding: var(--bew-space-4);
-}
-.moments-sidebar-skeleton__profile {
-  display: flex;
-  align-items: center;
-  gap: var(--bew-space-3);
-}
-.moments-sidebar-skeleton__avatar {
-  width: 58px;
-  height: 58px;
-  border-radius: 50%;
-}
-.moments-sidebar-skeleton__name {
-  width: 104px;
-  height: 17px;
-  border-radius: var(--bew-radius-half);
-}
-.moments-sidebar-skeleton__stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--bew-space-4);
-  margin-top: var(--bew-space-5);
-}
-.moments-sidebar-skeleton__stats > span {
-  height: 34px;
-  border-radius: var(--bew-radius-md);
-}
-.moments-sidebar-skeleton__button {
-  display: block;
-  height: 44px;
-  margin-top: var(--bew-space-4);
-  border-radius: var(--bew-radius-lg);
-}
-.moments-sidebar-skeleton__live {
-  display: flex;
-  flex-direction: column;
-  gap: var(--bew-space-1);
-  margin-top: var(--bew-space-4);
-}
-/* 与 .moments-live-card__list > a 的尺寸和圆角一致，加载完成后不跳动。 */
-.moments-sidebar-skeleton__live > span {
-  height: 72px;
-  border-radius: var(--bew-interactive-radius);
-}
-@keyframes moments-live-ripple {
-  /* 淡入出生：首尾均为 opacity 0，消除循环接缝处的闪现 */
-  0% {
-    opacity: 0;
-    transform: scale(0.94);
-  }
-
-  15% {
-    opacity: 0.8;
-    transform: scale(1);
-  }
-
-  70%,
-  100% {
-    opacity: 0;
-    transform: scale(1.28);
-  }
-}
 .moments-page__initial-loading {
   position: relative;
   min-height: calc(100dvh - var(--bew-top-bar-height) - 90px);
@@ -6566,7 +5388,7 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
 .moments-skeleton-column {
   display: flex;
   flex-direction: column;
-  gap: var(--bew-space-4);
+  gap: var(--moments-row-gap);
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -6579,7 +5401,7 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
   background: color-mix(in oklab, var(--bew-elevated), transparent 42%);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--bew-border-color), transparent 72%);
 }
-.moments-skeleton-block {
+.moments-page :deep(.moments-skeleton-block) {
   background: linear-gradient(
     100deg,
     color-mix(in oklab, var(--bew-fill-1), transparent 24%) 25%,
@@ -6724,8 +5546,7 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
   max-width: 100%;
   min-width: 0;
   flex-direction: column;
-  /* 与 JS 的 GRID_ROW_GAP 一致 */
-  gap: var(--bew-space-4);
+  gap: var(--moments-row-gap);
 }
 .moments-grid :deep(.moment-card) {
   width: 100%;

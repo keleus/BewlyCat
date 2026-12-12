@@ -533,6 +533,19 @@ settings:
   moments_enable_live_preview_desc: Play a live preview when hovering over a live moment cover.
   moments_enable_video_preview: Preview video moments on hover
   moments_enable_video_preview_desc: Preview video moments and reposted videos on hover, with configurable trigger area, delay, and playback interactions.
+  moments_layout_preset: Layout preset
+  moments_layout_preset_desc: A single sidebar combines both sides. Immersive mode keeps only the feed and filters. Switching presets preserves widget positions and visibility settings.
+  moments_preset_double: Both sidebars (default)
+  moments_preset_left: Left sidebar only
+  moments_preset_right: Right sidebar only
+  moments_preset_immersive: Immersive
+  moments_sidebar_width: Sidebar width
+  moments_page_max_width: Maximum page width
+  moments_card_max_width: Maximum post width
+  moments_layout_gap: Layout and card spacing
+  moments_size_auto: Automatic
+  moments_show_pinned_users: Show pinned uploaders
+  moments_show_pinned_groups: Show following groups
   moments_grid_columns: Moments columns
   moments_tabs_position: Moments tabs position
   moments_start_from_last_seen: Start from where you left off
@@ -576,10 +589,10 @@ settings:
   moments_video_card_open_mode_opt:
     inherit: Follow moment cards
   group_moments_pinned_groups: Pinned Following Groups
-  group_moments_pinned_groups_desc: Pin up to 2 following groups next to "All posts" on the left of the Moments bar. Saved locally only.
+  group_moments_pinned_groups_desc: Pin up to two following groups. Saved on this device only.
   moments_pinned_groups: Pinned following groups
   group_moments_pinned_users: Pinned Uploaders
-  group_moments_pinned_users_desc: Manage uploaders pinned to the right side of the Moments bar by UID or name. The list is stored only on this device.
+  group_moments_pinned_users_desc: Manage pinned uploaders by UID or name. Saved on this device only.
   moments_pinned_users: Pinned uploaders
   btn:
     authorize: Authorize
@@ -1166,7 +1179,7 @@ settings:
     pinned_removed: Unpinned {name}
     remove_pinned: Unpin {name}
     remove_pinned_title: Unpin
-    pinned_empty: No uploaders pinned. Pinned uploaders appear on the right of Moments.
+    pinned_empty: No uploaders pinned.
     blocked_already: This uploader is already blocked
     blocked_added: Blocked moments from {name}
     blocked_removed: Unblocked moments from {name}

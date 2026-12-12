@@ -530,6 +530,19 @@ settings:
   moments_enable_live_preview_desc: 滑鼠懸停直播動態封面時播放直播預覽。
   moments_enable_video_preview: 影片動態懸停預覽
   moments_enable_video_preview_desc: 滑鼠懸停影片動態或轉發影片時播放預覽，可設定觸發範圍、延遲和播放互動。
+  moments_layout_preset: 版面配置
+  moments_layout_preset_desc: 單側欄合併兩側元件，沉浸式僅保留動態串和篩選列。切換配置會保留元件位置和顯示設定。
+  moments_preset_double: 預設雙側欄
+  moments_preset_left: 僅左欄
+  moments_preset_right: 僅右欄
+  moments_preset_immersive: 沉浸式
+  moments_sidebar_width: 側欄寬度
+  moments_page_max_width: 頁面最大寬度
+  moments_card_max_width: 動態卡片最大寬度
+  moments_layout_gap: 版面與卡片間距
+  moments_size_auto: 自動
+  moments_show_pinned_users: 顯示置頂 UP 主
+  moments_show_pinned_groups: 顯示追蹤分組
   moments_grid_columns: 動態欄數
   moments_tabs_position: 動態標籤列位置
   moments_start_from_last_seen: 從上次看到的位置開始載入
@@ -573,10 +586,10 @@ settings:
   moments_video_card_open_mode_opt:
     inherit: 跟隨動態卡片
   group_moments_pinned_groups: 固定追蹤分組
-  group_moments_pinned_groups_desc: 選擇要固定在動態欄左側「全部動態」旁的追蹤分組，最多可固定 2 個，設定僅儲存在本機。
+  group_moments_pinned_groups_desc: 最多固定 2 個追蹤分組，設定僅儲存在本機。
   moments_pinned_groups: 固定的追蹤分組
   group_moments_pinned_users: 固定 UP 主
-  group_moments_pinned_users_desc: 管理固定在動態欄右側的 UP 主；支援輸入 UID 或暱稱，名單僅儲存在本機。
+  group_moments_pinned_users_desc: 透過 UID 或暱稱管理置頂 UP 主，名單僅儲存在本機。
   moments_pinned_users: 固定的 UP 主
   btn:
     authorize: 授權
@@ -1094,7 +1107,7 @@ settings:
     pinned_removed: 已取消固定 {name}
     remove_pinned: 取消固定 {name}
     remove_pinned_title: 取消固定
-    pinned_empty: 尚未加入固定 UP 主。加入後會顯示在動態欄右側。
+    pinned_empty: 尚未加入固定 UP 主。
     blocked_already: 該 UP 主已在屏蔽清單中
     blocked_added: 已屏蔽 {name} 的動態
     blocked_removed: 已取消屏蔽 {name} 的動態

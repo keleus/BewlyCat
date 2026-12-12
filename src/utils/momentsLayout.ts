@@ -1,0 +1,148 @@
+export const momentsPresets = ['double', 'left', 'right', 'immersive'] as const
+export type MomentsPreset = (typeof momentsPresets)[number]
+export type MomentsContainer = 'left' | 'top' | 'right'
+
+export const momentsVisibilityKeys = {
+  user: 'momentsSidebarShowUserCard',
+  publish: 'momentsSidebarShowPublish',
+  live: 'momentsSidebarShowLive',
+  hotSearch: 'momentsSidebarShowHotSearch',
+  frequent: 'momentsShowUpList',
+  pinned: 'momentsShowPinnedUsers',
+  groups: 'momentsShowPinnedGroups',
+} as const
+export type MomentsWidget = keyof typeof momentsVisibilityKeys
+export type MomentsContainers = Record<MomentsContainer, MomentsWidget[]>
+
+const defaultContainers: MomentsContainers = {
+  left: ['user', 'publish', 'live'],
+  top: ['groups', 'frequent', 'pinned'],
+  right: ['hotSearch'],
+}
+export const momentsSizeLimits = {
+  sidebarWidth: { min: 208, max: 360, step: 4 },
+  cardMaxWidth: { min: 360, max: 960, step: 4 },
+  pageMaxWidth: { min: 720, max: 3840, step: 8 },
+  gap: { min: 8, max: 40, step: 4 },
+}
+export interface MomentsLayout {
+  preset: MomentsPreset
+  containers: MomentsContainers
+  sidebarWidth: number
+  /** 0 保留按实际列数计算的卡片宽度上限。 */
+  cardMaxWidth: number
+  pageMaxWidth: number
+  /** 0 保留原有栏间距、列间距和卡片行距。 */
+  gap: number
+}
+
+export function acceptsMomentsWidget(container: MomentsContainer, widget: MomentsWidget) {
+  return container !== 'top' || (widget !== 'user' && widget !== 'hotSearch')
+}
+
+export function normalizeMomentsLayout(value?: unknown): MomentsLayout {
+  const raw = (value && typeof value === 'object' ? value : {}) as Partial<MomentsLayout>
+  const containers: MomentsContainers = { left: [], top: [], right: [] }
+  const seen = new Set<MomentsWidget>()
+  const keys = Object.keys(defaultContainers) as MomentsContainer[]
+  function append(key: MomentsContainer, widgets: MomentsWidget[]) {
+    for (const widget of widgets) {
+      if (
+        typeof widget !== 'string' ||
+        !Object.hasOwn(momentsVisibilityKeys, widget) ||
+        seen.has(widget) ||
+        !acceptsMomentsWidget(key, widget)
+      )
+        continue
+      seen.add(widget)
+      containers[key].push(widget)
+    }
+  }
+  for (const key of keys) {
+    const widgets = raw.containers?.[key]
+    if (Array.isArray(widgets)) append(key, widgets)
+  }
+  // 隐藏由显示开关决定，缺失或非法的位置回到默认容器。
+  for (const key of keys) append(key, defaultContainers[key])
+
+  function size(key: keyof typeof momentsSizeLimits, fallback: number) {
+    const input = raw[key]
+    if (typeof input !== 'number' || !Number.isFinite(input) || input === 0) return fallback
+    const { min, max, step } = momentsSizeLimits[key]
+    return Math.min(max, Math.max(min, Math.round(input / step) * step))
+  }
+  return {
+    preset: momentsPresets.find((p) => p === raw.preset) ?? 'double',
+    containers,
+    sidebarWidth: size('sidebarWidth', 248),
+    cardMaxWidth: size('cardMaxWidth', 0),
+    pageMaxWidth: size('pageMaxWidth', 2560),
+    gap: size('gap', 0),
+  }
+}
+
+type VisibilitySettings = Record<(typeof momentsVisibilityKeys)[MomentsWidget], boolean | null>
+
+export function normalizeMomentsVisibility(settings: VisibilitySettings) {
+  // 旧版的经常访问开关同时控制整条导航，拆分时只继承一次。
+  for (const key of Object.values(momentsVisibilityKeys)) {
+    if (typeof settings[key] !== 'boolean')
+      settings[key] =
+        key === 'momentsShowPinnedUsers' || key === 'momentsShowPinnedGroups'
+          ? settings.momentsShowUpList !== false
+          : true
+  }
+}
+
+export function resolveMomentsContainers(
+  layout: MomentsLayout,
+  settings: VisibilitySettings,
+  editing: boolean,
+) {
+  const { preset, containers } = layout
+  const result: MomentsContainers = { left: [], top: [], right: [] }
+  if (preset === 'immersive' && !editing) return result
+  for (const key of ['left', 'top', 'right'] as const) {
+    // 单栏合并两侧，切回双栏仍保留原位置与顺序。
+    const target = key !== 'top' && (preset === 'left' || preset === 'right') ? preset : key
+    for (const widget of containers[key]) {
+      if (editing || settings[momentsVisibilityKeys[widget]] !== false) result[target].push(widget)
+    }
+  }
+  return result
+}
+
+export const defaultCardWidths = [0, 720, 610, 520, 440]
+
+export function calculateMomentsGrid(
+  layout: MomentsLayout,
+  width: number,
+  columns: string,
+  containers: MomentsContainers,
+) {
+  const available = Math.max(1, Math.min(Math.floor(width), layout.pageMaxWidth))
+  const preferred = ['1', '2', '3', '4'].includes(columns) ? Number(columns) : 2
+  const sidebar = layout.sidebarWidth + (layout.gap || 24)
+  const gap = layout.gap || 20
+  const wantLeft = containers.left.length > 0
+  const wantRight = containers.right.length > 0
+  // 与旧布局一致，先减少列数，再依次收起右、左栏。
+  for (const [left, right] of [
+    [wantLeft, wantRight],
+    [wantLeft, false],
+    [false, false],
+  ]) {
+    const budget = available - (Number(left) + Number(right)) * sidebar
+    for (let cols = preferred; cols >= 1; cols--) {
+      const cardWidth = Math.floor((budget - gap * (cols - 1)) / cols)
+      if (cardWidth >= 260)
+        return {
+          left,
+          right,
+          cols,
+          cardWidth: Math.min(layout.cardMaxWidth || defaultCardWidths[cols], cardWidth),
+        }
+    }
+  }
+  return { left: false, right: false, cols: 1, cardWidth: available }
+}

@@ -2,9 +2,11 @@
 import { useI18n } from 'vue-i18n'
 
 import Select from '~/components/Select.vue'
+import Slider from '~/components/Slider.vue'
 import { useConfirmDialog } from '~/composables/useConfirmDialog'
 import { settings } from '~/logic'
 import type { MomentsGridColumns, TabsPosition } from '~/logic/storage'
+import { momentsPresets, momentsSizeLimits } from '~/utils/momentsLayout'
 
 import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
@@ -66,6 +68,18 @@ const pluginComponentOptions = computed(() => [
     labelKey: undefined,
     icon: 'i-tabler-users',
   },
+  {
+    setting: 'momentsShowPinnedUsers' as const,
+    label: t('settings.moments_show_pinned_users'),
+    labelKey: 'settings.moments_show_pinned_users',
+    icon: 'i-tabler-pin',
+  },
+  {
+    setting: 'momentsShowPinnedGroups' as const,
+    label: t('settings.moments_show_pinned_groups'),
+    labelKey: 'settings.moments_show_pinned_groups',
+    icon: 'i-tabler-folder',
+  },
 ])
 
 const originalComponentOptions = computed(() => [
@@ -100,6 +114,35 @@ const originalComponentOptions = computed(() => [
     icon: 'i-tabler-users',
   },
 ])
+
+const presetOptions = computed(() =>
+  momentsPresets.map((value) => ({
+    value,
+    label: t(`settings.moments_preset_${value}`),
+  })),
+)
+const sizeOptions = computed(
+  () =>
+    [
+      { key: 'sidebarWidth', label: t('settings.moments_sidebar_width') },
+      { key: 'pageMaxWidth', label: t('settings.moments_page_max_width') },
+    ] as const,
+)
+
+function pixelOptions(key: 'cardMaxWidth' | 'gap', step: number) {
+  const { min, max } = momentsSizeLimits[key]
+  const values = new Set(Array.from({ length: (max - min) / step + 1 }, (_, i) => min + i * step))
+  const current = settings.value.momentsLayout[key]
+  if (current) values.add(current)
+  return [
+    { label: t('settings.moments_size_auto'), value: 0 },
+    ...Array.from(values)
+      .sort((a, b) => a - b)
+      .map((value) => ({ label: `${value} px`, value })),
+  ]
+}
+const cardWidthOptions = computed(() => pixelOptions('cardMaxWidth', 40))
+const gapOptions = computed(() => pixelOptions('gap', momentsSizeLimits.gap.step))
 
 const openModeOptions = computed(() => [
   {
@@ -183,6 +226,18 @@ const momentsTabsPositionOptions = computed<{ label: string; value: TabsPosition
         warning-desc
       >
         <SettingsItem
+          :title="$t('settings.moments_layout_preset')"
+          :desc="$t('settings.moments_layout_preset_desc')"
+          right-width="auto"
+        >
+          <Select
+            v-model="settings.momentsLayout.preset"
+            :aria-label="$t('settings.moments_layout_preset')"
+            :options="presetOptions"
+            w="180px"
+          />
+        </SettingsItem>
+        <SettingsItem
           :title="$t('settings.moments_visible_components')"
           :desc="$t('settings.moments_visible_components_plugin_desc')"
         >
@@ -216,6 +271,31 @@ const momentsTabsPositionOptions = computed<{ label: string; value: TabsPosition
             :options="gridColumnOptions"
             w="160px"
             @update:model-value="selectGridColumns"
+          />
+        </SettingsItem>
+        <SettingsItem v-for="item in sizeOptions" :key="item.key" :title="item.label">
+          <Slider
+            v-model="settings.momentsLayout[item.key]"
+            v-bind="momentsSizeLimits[item.key]"
+            :aria-label="item.label"
+            editable
+            unit="px"
+          />
+        </SettingsItem>
+        <SettingsItem :title="$t('settings.moments_card_max_width')" right-width="auto">
+          <Select
+            v-model="settings.momentsLayout.cardMaxWidth"
+            :aria-label="$t('settings.moments_card_max_width')"
+            :options="cardWidthOptions"
+            w="160px"
+          />
+        </SettingsItem>
+        <SettingsItem :title="$t('settings.moments_layout_gap')" right-width="auto">
+          <Select
+            v-model="settings.momentsLayout.gap"
+            :aria-label="$t('settings.moments_layout_gap')"
+            :options="gapOptions"
+            w="160px"
           />
         </SettingsItem>
         <SettingsItem :title="$t('settings.moments_tabs_position')" right-width="auto">
@@ -281,7 +361,8 @@ const momentsTabsPositionOptions = computed<{ label: string; value: TabsPosition
             <SettingsToggleTag
               v-for="option in originalComponentOptions"
               :key="option.setting"
-              v-model="settings[option.setting]"
+              :model-value="settings[option.setting] ?? settings.momentsShowUpList"
+              @update:model-value="settings[option.setting] = $event"
               :label="option.label"
               :icon="option.icon"
               :data-settings-key="option.labelKey"

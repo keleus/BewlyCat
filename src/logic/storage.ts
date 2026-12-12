@@ -36,6 +36,8 @@ import {
 import { isInIframe } from '~/utils/main'
 import type { MomentsBlockedUser } from '~/utils/momentsBlockedUsers'
 import { normalizeMomentsBlockedUsers } from '~/utils/momentsBlockedUsers'
+import type { MomentsLayout } from '~/utils/momentsLayout'
+import { normalizeMomentsLayout, normalizeMomentsVisibility } from '~/utils/momentsLayout'
 import { normalizePlaybackRate, normalizePlaybackRateStep } from '~/utils/playbackRate'
 import { normalizeVideoScreenshotSubfolder } from '~/utils/videoScreenshotDownload'
 import { normalizeWheelVolumeStep } from '~/utils/wheelVolume'
@@ -83,7 +85,7 @@ export interface MomentsPinnedUser {
   face: string
 }
 
-/** Bewly 动态页横向栏右侧“固定 UP”名单；缓存用户资料以避免每次进入页面重复请求。 */
+/** Bewly 动态页的“固定 UP”名单；缓存用户资料以避免每次进入页面重复请求。 */
 export const momentsPinnedUsers = useStorageLocal<MomentsPinnedUser[]>('momentsPinnedUsers', [], {
   writeDefaults: false,
 })
@@ -95,7 +97,7 @@ export interface MomentsPinnedGroup {
 
 export const MAX_MOMENTS_PINNED_GROUPS = 2
 
-/** Bewly 动态页横向栏左侧“全部动态”旁的固定关注分组（最多 2 个）；仅保存在本地。 */
+/** Bewly 动态页的固定关注分组（最多 2 个）；仅保存在本地。 */
 export const momentsPinnedGroups = useStorageLocal<MomentsPinnedGroup[]>(
   'momentsPinnedGroups',
   [],
@@ -605,6 +607,9 @@ export interface Settings {
   momentsSidebarShowLive: boolean
   momentsSidebarShowHotSearch: boolean
   momentsShowUpList: boolean
+  momentsShowPinnedUsers: boolean | null
+  momentsShowPinnedGroups: boolean | null
+  momentsLayout: MomentsLayout
   momentsTabsPosition: TabsPosition
   /** 插件动态页与顶栏动态下拉从上次看到的位置开始加载 */
   momentsStartFromLastSeen: boolean
@@ -1037,6 +1042,9 @@ export const originalSettings: Settings = {
   momentsSidebarShowLive: true,
   momentsSidebarShowHotSearch: true,
   momentsShowUpList: true,
+  momentsShowPinnedUsers: null,
+  momentsShowPinnedGroups: null,
+  momentsLayout: normalizeMomentsLayout(),
   momentsTabsPosition: 'left',
   momentsStartFromLastSeen: true,
   momentsEnableLivePreview: true,
@@ -2208,6 +2216,8 @@ export const settings = useSettingsStorage(originalSettings, {
     Reflect.deleteProperty(record, 'videoPageDarkMode')
 
     if (!['1', '2', '3', '4'].includes(record.momentsGridColumns)) record.momentsGridColumns = '2'
+    normalizeMomentsVisibility(value)
+    record.momentsLayout = normalizeMomentsLayout(record.momentsLayout)
     record.momentsBlockedUsers = normalizeMomentsBlockedUsers(record.momentsBlockedUsers)
 
     record.commentStaticFilterDisplayMode = normalizeCommentAiFilterDisplayMode(
