@@ -325,11 +325,10 @@ const commonOptions = computed((): OptionItem[][] => {
     }
   }
 
-  // 已关注的 UP 主、正在关注页、动态及缺少作者 mid 的卡片隐藏拉黑选项。
+  // 仅在确认未关注且非本人、非关注页、非动态时显示拉黑选项，避免关系未确定时对已关注作者短暂闪现。
   if (
-    authorMid &&
-    authorMid !== userRelationStore.accountMid &&
-    authorFollowed !== true &&
+    canFollowAuthor &&
+    authorFollowed === false &&
     !props.isFollowingPage &&
     !props.hideBlockUser
   ) {
