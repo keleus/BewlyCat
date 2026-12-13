@@ -105,7 +105,19 @@ layout_editor:
   original_moments_show_hot_search: 如何顯示原版動態頁熱門搜尋
   original_moments_show_up_list: 如何顯示原版動態頁 UP 橫幅
   switch_to_bewly_topbar: 如何切換到 BewlyCat 頂欄
-  switch_to_original_topbar: 如何切換到 Bilibili 頂欄
+  switch_to_original_topbar: 如何切換到 Bilibili 頂部列
+quick_settings:
+  more_settings: 更多設定
+  disable_menu: 關閉右鍵快捷選單
+  disabled_toast: 已關閉右鍵快捷選單，可在設定中搜尋「右鍵快捷設定選單」重新啟用
+  header_entries: 標籤列右側入口
+  recommendation_mode_switcher: 推薦模式切換
+  recommendation_filter_entry: 推薦過濾
+  immersive_mode_entry: 沉浸式模式
+  grid_layout_switcher: 格線佈局切換
+  video_preview: 影片卡片懸停預覽
+  hide_logo: 隱藏 Logo
+  logo_hidden_toast: 已隱藏 Logo，可在設定的搜尋頁中恢復
 iframe_drawer:
   open_in_new_tab: 在新索引標籤開啟連結
   close: 關閉
@@ -132,7 +144,7 @@ settings:
     enable: 啟用影片環境光
     enable_desc: 在影片播放頁四周或影片黑邊區域投射隨畫面變化的柔和環境光，增強觀影沉浸感。
     dark_mode_only: 僅深色主題生效
-    dark_mode_only_desc: 開啟後，僅在目前播放頁處於深色主題時啟用影片環境光，淺色主題下自動關閉。
+    dark_mode_only_desc: 啟用後，僅在目前播放頁處於深色主題時啟用影片環境光，淺色主題下自動關閉。
     scope: 生效範圍
     scope_desc: 選擇環境光的渲染區域。「僅影片黑邊」不限播放器形態，僅在出現黑邊時點亮黑邊，不改變頁面背景與文字對比度。
     scope_page: 僅頁面背景
@@ -177,7 +189,7 @@ settings:
     summary: 平衡不同影片之間的響度，同時平滑同一個影片內的大小聲。
     title: 音量均衡
     enable: 啟用局部音量均衡
-    description: 即時平衡不同影片及影片內的音量差異（最高提升 6 dB）。開啟後會關閉 B 站原生均衡，關閉本功能後不會自動恢復。
+    description: 即時平衡不同影片及影片內的音量差異（最高提升 6 dB）。啟用後會關閉 Bilibili 原生均衡，關閉本功能後不會自動恢復。
     target: 目標響度
     target_desc: 建議從 -18 LUFS 開始。數值越低越安靜；播放器音量仍可單獨調整。
     strength: 均衡強度
@@ -192,7 +204,7 @@ settings:
       unsupported: 目前音源無法安全接入，保持原聲。
   player_adjustment:
     title: 畫面與聲音調整
-    desc: 在影片控制列顯示調整按鈕，懸停開啟面板。以下兩項可單獨關閉，音量均衡項也可在「播放器 → 影片頁功能」中關閉顯示；三項均不顯示時隱藏按鈕。
+    desc: 在影片控制列顯示調整按鈕，懸停開啟面板。以下三項均可單獨關閉，三項均不顯示時隱藏按鈕。
     show_picture: 畫面旋轉與鏡像
     show_picture_desc: 在面板中旋轉、鏡像畫面，只對目前影片生效；關閉後會重設目前畫面調整。
     show_audio_delay: 音畫同步
@@ -216,12 +228,34 @@ settings:
   following_sort_group_aggregate: 按分組聚合
   title: 設定
   open_in_new_tab: 在新分頁開啟設定
+  menu_current_page: 本頁相關
+  current_page_more: 更多設定
+  current_page_shared_cards: 這些變更會套用到所有使用 Bewly 影片卡片的頁面。
+  current_page_empty: 本頁暫無專屬設定，可透過搜尋或左側分類尋找其他設定。
+  current_page_desc: 這裡彙整了與目前頁面有關的設定。更多選項可透過分類或搜尋查找。
+  current_page_original: 原版
+  current_page_kind_video: 影片播放頁
+  current_page_kind_bangumi: 番劇播放頁
+  current_page_kind_dynamic_detail: 動態詳情頁
+  current_page_kind_space: 個人空間
+  current_page_kind_other: 其他 Bilibili 頁面
+  current_page_empty_title: 本頁暫無專屬設定
+  current_page_empty_search: 搜尋全部設定
+  current_page_empty_modules: 查看一般與模組
+  current_page_related: 也許你想找
+  current_page_playback_shortcuts: 播放快捷鍵
+  current_page_card_opening: 卡片開啟方式
+  related_card_fonts: 影片卡片字級
+  current_page_search_suggestions: 搜尋推薦
+  current_page_search_history: 搜尋歷史
+  current_page_card_menu: 卡片更多選單
+  related_video_appearance: 影片頁外觀
   menu_general: 一般
-  menu_bewly_pages: Bewly 頁面
-  menu_bewly_components: Bewly 元件
-  menu_bilibili: Bilibili
+  menu_bewly_pages: 頁面
+  menu_bewly_components: 元件與互動
+  menu_bilibili: 站內增強
   menu_navigation: 頁面與元件
-  menu_playback: 播放與聲音
+  menu_playback: 播放器
   menu_advanced: 進階與維護
   category_navigation: 設定分類導覽
   category_group_pages: 頁面
@@ -239,48 +273,58 @@ settings:
     located: 已定位到此設定
     results_title: 搜尋結果
     results_count: 找到 {count} 個設定
-  category_general_desc: 設定語言與互動方式，並依需求開啟外掛的各個部分，可以只保留評論、大會員等單項功能。
+  category_general_desc: 設定語言與互動方式，並依需求啟用擴充功能的各個部分，可以只保留評論、大會員等單項功能。
   category_appearance_desc: 設定視覺效果、主題顏色、頁面樣式、桌布、字型和自訂樣式。
-  category_shortcuts_desc: 啟用、修改或還原 BewlyCat 與播放器快速鍵。
+  category_appearance_theme_desc: 設定全域與影片頁主題、顏色、視覺效果與影片頁樣式。
+  category_appearance_wallpaper_desc: 設定全域背景圖片、自訂字型、排版與自訂 CSS。
+  appearance_pages:
+    theme: 主題與樣式
+    wallpaper: 桌布與字型
+  category_shortcuts_desc: 啟用、修改或還原 BewlyCat 與播放器快捷鍵。
   breadcrumb: 設定位置
   group_modules_interface: 介面模組
-  group_modules_interface_desc: 關閉後恢復 B 站原有介面，只服務於該模組的設定也會一併隱藏。
+  group_modules_interface_desc: 關閉後恢復 Bilibili 原有介面，只服務於該模組的設定也會一併隱藏。
   module_bewly_pages: Bewly 頁面
-  module_bewly_pages_desc: 自訂首頁、動態、搜尋等頁面及其影片卡片和桌布。關閉後使用 B 站原版頁面，已開啟的首頁會自動重新整理。
-  module_top_bar: 頂欄
-  module_top_bar_desc: 由外掛接管頂欄顯示（可在頂欄設定中切換外掛頂欄或原版頂欄）。關閉後外掛不再變更或隱藏任何頂欄，恢復 B 站原生頂欄；Bewly 首頁整頁由外掛接管，不顯示頂欄。
-  module_dock: Dock 欄
-  module_dock_desc: 頁面切換導覽與懸浮側欄。Bewly 頁面開啟時需保持開啟；Bewly 頁面關閉時點擊直接跳轉 B 站原站頁面，關閉本模組後可從瀏覽器工具列圖示開啟設定。
+  module_bewly_pages_desc: 自訂首頁、動態、搜尋等頁面及其影片卡片和桌布。關閉後使用 Bilibili 原版頁面，已開啟的首頁會自動重新整理。
+  module_top_bar: 頂部列
+  module_top_bar_desc: 由擴充功能接管頂部列顯示（可在頂部列設定中切換 BewlyCat 頂部列或 Bilibili 原版頂部列）。關閉後擴充功能不再變更或隱藏任何頂部列，恢復 Bilibili 原生頂部列；Bewly 首頁整頁由擴充功能接管，不顯示頂部列。
+  module_dock: Dock
+  module_dock_desc: 頁面切換導覽與懸浮側欄。Bewly 頁面啟用時需保持啟用；Bewly 頁面關閉時點擊直接跳轉 Bilibili 原版頁面，關閉本模組後可從瀏覽器工具列圖示開啟設定。
   module_sidebar: 懸浮側欄
   module_sidebar_desc: 提供主題切換和設定入口，Dock 顯示時不顯示。關閉後可從瀏覽器工具列圖示開啟設定。
+  module_sidebar_opt:
+    disabled: 關閉
+    always: 常駐
+    auto_hide: 自動隱藏
   group_modules_enhancements: 功能增強
-  group_modules_enhancements_desc: 不依賴上方介面模組。大會員、收藏夾整理、原版動態和通用淨化功能在「Bilibili」分類中單獨設定。
+  group_modules_enhancements_desc: 不依賴上方介面模組。收藏整理、淨化與大會員功能在「站內增強」分類中單獨設定，原版動態和搜尋去個人化可在「頁面」分類中設定。
   module_comments: 評論增強
   module_comments_desc: 回覆樹、IP 屬地、性別、樓主標識和評論圖片最佳化。
   module_player: 播放器增強
   module_player_desc: 顯示模式、播放器按鈕、快捷鍵、音量均衡、環境光和連播控制。重新整理頁面後生效。
   module_shortcuts: 鍵盤快捷鍵
-  module_shortcuts_desc: 外掛提供的播放器和首頁快捷鍵。
+  module_shortcuts_desc: 擴充功能提供的播放器和首頁快捷鍵。
   category_bilibili_moments_desc: 調整原版動態頁的模組和評論行為，並過濾動態。
   group_interaction: 互動
   category_browsing_home_desc: 設定首頁推薦、內容過濾、關注頁和首頁分頁。
   category_browsing_video_card_desc: 設定影片卡片的版面、預覽、網格、資訊顯示與更多選單。
-  category_browsing_favorites_desc: 依規則整理收藏夾，並在一鍵三連後自動同步到對應收藏夾。
-  category_navigation_link_opening_desc: 統一設定頂欄、影片卡片與搜尋列連結的開啟位置和抽屜行為。
-  category_navigation_topbar_desc: 統一調整頂欄版面、元件、頻道、搜尋入口和通知顯示。
-  category_navigation_dock_desc: 設定 Dock 列與側欄的位置、顯示和快捷操作。
+  category_browsing_favorites_desc: 設定影片頁收藏彈窗與稍後觀看外置按鈕，並依規則整理收藏夾、在一鍵三連後自動同步。
+  category_navigation_link_opening_desc: 統一設定頂部列、影片卡片與搜尋列連結的開啟位置和抽屜行為。
+  category_navigation_topbar_desc: 統一調整頂部列模式、樣式、Logo、功能圖示、通知與常駐頻道。
+  category_navigation_dock_desc: 設定 Dock 與側欄的位置、顯示和快捷操作。
   category_navigation_interaction_desc: 設定連結開啟方式、抽屜行為與清單捲動。
-  category_navigation_search_desc: 設定搜尋頁外觀、建議、歷史、熱門搜尋與結果頁。
-  category_navigation_moments_desc: 設定外掛動態頁的元件版面、懸停預覽、開啟方式、動態過濾與固定 UP 主。
-  category_playback_player_desc: 設定播放器模式、捲動行為、彈幕、字幕和播放狀態。
-  category_playback_autoplay_desc: 設定自動連播與自訂播放行為。
-  category_bilibili_comments_desc: 增強留言區的使用者資訊與內容顯示。
+  category_navigation_search_desc: 設定共用搜尋列、搜尋結果與去個人化，以及搜尋頁外觀。
+  category_navigation_moments_desc: 統一設定 Bewly 動態頁、Bilibili 原版動態頁與共用動態過濾規則。
+  category_playback_player_desc: 設定播放模式、彈幕與字幕、倍速與狀態記憶，以及控制列按鈕與截圖。
+  category_playback_autoplay_desc: 設定播放結束動作、自訂播放順序與播放列表起點。
+  category_bilibili_comments_desc: 增強評論區的使用者資訊、回覆樹、圖片預覽與內容過濾。
   category_bilibili_vip_desc: 設定大會員 B 幣券與每日經驗的提醒及自動領取。
-  category_bilibili_volume_balance_desc: 在本機平衡影片響度，並設定播放器畫面旋轉、鏡像與音畫同步。
+  category_bilibili_volume_balance_desc: 設定滾輪與方向鍵音量、局部音量均衡，以及控制列畫面旋轉、鏡像與音畫同步。
   category_bilibili_ambilight_desc: 在播放器四周投射隨畫面變化的柔和環境光。
-  category_advanced_compatibility_desc: 設定原版首頁前進後退、搜尋去個人化、廣告攔截、連結淨化與頁面相容選項。
+  category_advanced_compatibility_desc: 攔截站內廣告，清除網址和分享連結中的追蹤參數。
+  category_site_features_desc: 設定原版首頁推薦記錄、行動版重新導向和大會員權益領取方式。
   category_advanced_maintenance_desc: 匯出備份、匯入設定或還原 BewlyCat 預設配置。
-  category_data_desc: 開啟瀏覽器雲端同步，匯出備份、匯入設定或還原 BewlyCat 預設配置。
+  category_data_desc: 啟用瀏覽器雲端同步，匯出備份、匯入設定或還原 BewlyCat 預設配置。
   maintenance:
     title: 備份與重設
     backup_title: 設定備份
@@ -305,7 +349,9 @@ settings:
   menu_plugin_components_and_pages: BewlyCat 介面
   menu_bilibili_features_enhancement: Bilibili 功能
   menu_appearance: 外觀
-  menu_compatibility: 通用與淨化
+  menu_compatibility: 廣告與連結淨化
+  menu_site_features: 網站功能與大會員
+  menu_data_about: 資料與關於
   menu_data: 資料與同步
   menu_about: 關於
   menu_changelog: 更新日誌
@@ -315,29 +361,29 @@ settings:
   plugin:
     general: 一般
     video_card: 影片卡片
-    topbar: 頂欄
+    topbar: 頂部列
     dock_and_sidebar: Dock
     home: 首頁
-    moments: 動態頁
+    moments: 動態
     favorites: 收藏
-    search: 搜尋頁
+    search: 搜尋
     interaction: 互動行為
 
   # Bilibili 功能增強 子選單
   bilibili_features:
     comments: 評論
-    moments: 動態增強
-    favorite_organizer: 收藏夾整理
-    video_playback: 播放器
-    auto_play: 播放行為
+    moments: 原版動態
+    favorite_organizer: 收藏與稍後觀看
+    video_playback: 播放設定
+    auto_play: 連播與順序
     vip_features: 大會員
     vip_features_placeholder: 大會員功能增強將在未來版本中新增。
-    volume_balance: 音量均衡
+    volume_balance: 聲音與畫面調節
     ambilight: 影片環境光
 
   changelog_placeholder: 更新日誌內容將在這裡顯示。
 
-  group_common: 常用
+  group_common: 網站行為
   group_drawer_behavior: 抽屜行為
   group_list_scrolling: 清單捲動
   group_language: 語言
@@ -359,7 +405,7 @@ settings:
   video_card_context_menu_follow_user: 追蹤或取消追蹤
   video_card_content_region_stats: 數據
   video_card_content_region_tags: 標籤
-  video_card_content_region_other: 其它
+  video_card_content_region_other: 其他
   group_performance: 毛玻璃與效能
   group_player_settings: 播放器設定
   group_player_components: 播放器組件
@@ -371,9 +417,11 @@ settings:
   group_playback_rate: 播放倍速
   group_volume_control: 音量控制
   group_playback_memory: 播放狀態記憶
-  group_playback_memory_desc: 選擇是否記住倍速、畫質和影片比例。
-  group_video_page_actions: 影片頁功能
-  group_video_page_actions_desc: 選擇影片頁和播放器控制列中顯示的功能按鈕。
+  group_playback_memory_desc: 選擇是否記住畫質與影片比例（倍速記憶可在上方「播放倍速」中設定）。
+  group_video_page_actions: 播放器控制列與截圖
+  group_video_page_actions_desc: 選擇播放器控制列中顯示的功能按鈕以及截圖儲存方式。
+  group_video_toolbar_actions: 影片頁快捷操作
+  group_video_toolbar_actions_desc: 增強影片頁工具列中的收藏彈窗與稍後觀看入口。
   group_playback_behavior: 播放行為
   group_auto_play: 自動連播
   group_custom_auto_play_behavior: 播放結束行為
@@ -389,42 +437,47 @@ settings:
   topbar_logo_and_channels_desc: 設定頂部列 Logo 樣式，以及觸控模式下是否顯示首頁按鈕。
   topbar_switchers: BewlyCat/Bilibili 頁面切換器
   topbar_switchers_desc: 控制 BewlyCat 與 Bilibili 原版頁面切換器是否顯示。
-  topbar_actions: 頂部列功能圖示
-  topbar_actions_desc: 分別設定右側功能圖示的顯示狀態、角標樣式與頂欄模式。
+  topbar_actions: 功能圖示與通知
+  topbar_action_icon: 功能圖示
+  topbar_actions_desc: 設定右側功能圖示的顯示狀態、角標樣式、通知類型、動態下拉與使用者選單。
   topbar_user_menu: 頂部列使用者選單
-  topbar_display_settings: 頂部列顯示與行為
-  topbar_display_settings_desc: 調整頂部列在不同頁面與互動情境下的顯示方式。
-  topbar_style_settings: 頂部列樣式
-  topbar_style_settings_desc: 調整頂部列背景、漸變和頁面背景適配方式。
-  group_navigation: Dock與側邊欄
+  topbar_display_settings: 模式與顯示
+  topbar_display_settings_desc: 選擇頂部列模式，並調整頂部列在不同頁面下的顯示時機與點擊行為。
+  topbar_style_settings: 外觀與入口
+  topbar_style_settings_desc: 調整頂部列樣式、Logo 與頁面切換器。
+  group_navigation: Dock 與側欄
   group_dock: Dock
-  group_sidebar: 側邊欄
+  dock_shortcut_buttons: 快捷按鈕
+  dock_scroll_refresh: 回頂與重新整理
+  group_sidebar: 側欄
   group_sidebar_desc: 位於首頁以外的頁面右側或左側，通常有淺/深色模式切換按鈕和設定按鈕。
   group_color: 顏色
   group_page_style: 頁面樣式
   group_wallpaper: 背景圖片
-  group_logo: LOGO
+  group_logo: Logo
   group_search_bar: 搜尋列
   group_hot_search: 熱門搜尋
   group_recommendation_mode: 「為你推薦」推薦模式
   group_immersive_mode: 沉浸式模式
+  immersive_navigation: 切換方式
+  immersive_playback: 自動播放
   group_recommendation_filters: 「為你推薦」過濾
   group_recommendation_filters_desc: |
-    限制的數值不要設太大，不然載入時間可能會增加！頻繁請求可能會導致 Bilibili 對 IP 的封禁!
+    只保留符合所有條件的影片。數值留空表示不限。
   group_following: 正在跟隨
   group_following_desc: 設定「正在跟隨」頁面的版面、直播內容與影片過濾規則。
   group_favorites: 收藏
   group_favorite_organizer: 收藏夾整理
-  sidebar_cover_blur: 側邊欄封面高斯漸變
-  sidebar_cover_blur_desc: 在收藏、稍後再看等頁面側邊欄使用封面模糊背景；關閉後使用頁面桌布背景。
+  sidebar_cover_blur: 側欄封面高斯漸變
+  sidebar_cover_blur_desc: 在收藏、稍後觀看等頁面側欄使用封面模糊背景；關閉後使用頁面桌布背景。
   group_search_page_mode: 搜尋頁模式
   group_home_tabs: 首頁標籤欄
   group_home_layout: 首頁版面
-  group_original_moments_page: Bilibili 頁面
-  group_new_moments_page: Bewly動態頁
+  group_original_moments_page: Bilibili 原版動態頁
+  group_new_moments_page: Bewly 動態頁
   group_new_moments_page_desc: 此頁面並非最終成品，相關形式後續可能會有較大調整。
   group_moments_filters: 動態過濾
-  group_moments_filters_desc: 過濾類型與關鍵字規則在 Bewly 動態頁與 B 站原版動態頁之間共用。
+  group_moments_filters_desc: 過濾類型與關鍵字規則在 Bewly 動態頁與 Bilibili 原版動態頁之間共用。
   group_moments_sidebar: 動態頁左側元件
   group_moments_interaction: 動態卡片互動
   group_environment_info: 環境資訊
@@ -445,11 +498,13 @@ settings:
   original_moments_show_hot_search: 顯示熱門搜尋
   original_moments_show_up_list: 顯示動態 UP 橫幅
   original_moments_use_bewly_filters: 過濾原版動態流
-  original_moments_use_bewly_filters_desc: 啟用後，以上動態類型與關鍵詞過濾設定也會套用至 Bilibili 原版動態頁。
-  original_moments_show_fold_comments_button: 顯示收起留言按鈕
-  original_moments_show_fold_comments_button_desc: 在 Bilibili 原版動態頁的評論區底部顯示「收起留言」按鈕。
-  original_moments_click_blank_to_fold_comments: 點擊空白處收起留言
-  original_moments_click_blank_to_fold_comments_desc: 啟用後，在原版動態頁展開評論，點擊動態卡片兩側的空白區域即可收起留言。
+  original_moments_use_bewly_filters_desc: 啟用後，共用的動態過濾規則也會套用至 Bilibili 原版動態頁。
+  moments_shared_filter_rules: 共用過濾規則
+  moments_shared_filter_rules_desc: 過濾類型、關鍵字與屏蔽的 UP 主與 Bewly 動態頁共用，請在動態頁設定中編輯。
+  original_moments_show_fold_comments_button: 顯示收起評論按鈕
+  original_moments_show_fold_comments_button_desc: 在 Bilibili 原版動態頁的評論區底部顯示「收起評論」按鈕。
+  original_moments_click_blank_to_fold_comments: 點擊空白處收起評論
+  original_moments_click_blank_to_fold_comments_desc: 啟用後，在原版動態頁展開評論，點擊動態卡片兩側的空白區域即可收起評論。
   moments_show_user_card: 顯示使用者卡片
   moments_show_publish: 顯示發布動態元件
   moments_show_live: 顯示正在直播元件
@@ -459,9 +514,11 @@ settings:
   moments_visible_components_original_desc: 控制 Bilibili 原版動態頁側欄與橫幅等元件是否顯示。主題色表示顯示，灰色表示隱藏。
   moments_visible_components_plugin_desc: 控制 Bewly 動態頁側欄與頂部元件是否顯示。主題色表示顯示，灰色表示隱藏。
   moments_show_filter_entry: 顯示動態過濾入口
-  moments_show_filter_entry_desc: 在 Bewly 動態頁標籤列右側顯示過濾按鈕，可直接調整顯示的動態類型與封鎖關鍵詞；關閉面板後依新條件重新整理動態。
+  moments_show_filter_entry_desc: 在 Bewly 動態頁標籤列右側顯示過濾按鈕，可直接調整顯示的動態類型與封鎖關鍵字；關閉面板後依新條件重新整理動態。
   moments_filtered_types: 過濾動態
-  moments_filtered_types_desc: 控制動態流中顯示的動態類型，選中表示顯示。過濾較多時可能需要手動載入更多。
+  moments_filtered_types_desc: 睜眼表示顯示，眼睛加上斜線表示隱藏。隱藏的動態較多時，可能需要手動載入更多。
+  moments_type_visible: 目前顯示，點選即可隱藏
+  moments_type_hidden: 目前隱藏，點選即可顯示
   moments_enable_live_preview: 直播動態懸停預覽
   moments_enable_live_preview_desc: 滑鼠懸停直播動態封面時播放直播預覽。
   moments_enable_video_preview: 影片動態懸停預覽
@@ -469,14 +526,14 @@ settings:
   moments_grid_columns: 動態欄數
   moments_tabs_position: 動態標籤列位置
   moments_start_from_last_seen: 從上次看到的位置開始載入
-  moments_start_from_last_seen_desc: 開啟外掛動態頁和頂欄動態下拉時直接定位到上次看到的位置，可向上繼續載入更新的動態。關閉後從最新開始載入，仍可點擊按鈕跳轉到上次看到的位置。
+  moments_start_from_last_seen_desc: 開啟 Bewly 動態頁和頂部列動態下拉時直接定位到上次看到的位置，可向上繼續載入更新的動態。關閉後從最新開始載入，仍可點擊按鈕跳轉到上次看到的位置。
   moments_grid_columns_desc: 設定 Bewly 動態頁的欄數，視窗空間不足時會自動減少。
   moments_grid_columns_option: '{count} 欄'
   moments_grid_columns_more: 更多
-  moments_grid_columns_more_confirm: 擴充功能提供更多欄數的選擇，但不會針對更多欄數做相關最佳化
-  moments_filter_up_recommendation: 過濾：UP主的推薦
-  moments_filter_up_recommendation_desc: 過濾所有帶有「UP主的推薦」附加資訊的動態。
-  moments_filter_up_recommendation_short: UP主的推薦
+  moments_grid_columns_more_confirm: 擴充功能提供更多欄數的選擇，但不會針對更多欄數做相關最佳化。
+  moments_filter_up_recommendation: 過濾：UP 主的推薦
+  moments_filter_up_recommendation_desc: 過濾所有帶有「UP 主的推薦」附加資訊的動態。
+  moments_filter_up_recommendation_short: UP 主的推薦
   moments_filter_video_dynamic: 影片動態
   moments_filter_draw_dynamic: 圖文動態
   moments_filter_ugc_season_dynamic: 合集影片動態
@@ -487,21 +544,25 @@ settings:
   moments_filter_video_reservation: 影片預約動態
   moments_filter_live_reservation: 直播預約動態
   moments_filter_live_dynamic: 直播動態
-  moments_keyword_filter: 按關鍵詞封鎖動態
-  moments_keyword_filter_desc: 啟用後，過濾作者、標題或內容（含轉發原動態）中包含任一關鍵詞的動態。多個關鍵詞請用逗號分隔，不區分大小寫。
-  moments_keyword_filter_placeholder: 輸入關鍵詞，以逗號分隔
+  moments_keyword_filter: 按關鍵字封鎖動態
+  moments_keyword_filter_desc: 作者、標題或內文（含轉發的原動態）包含任一關鍵字時隱藏該動態。以逗號分隔，不區分大小寫。
+  moments_keyword_filter_placeholder: 輸入關鍵字，以逗號分隔
+  filter_paused_keywords_hint: 已暫停（保留上次關鍵字），點擊恢復
   moments_blocked_users: 屏蔽指定 UP 主動態
   moments_blocked_users_desc: 屏蔽指定 UP 主在全部動態與分組動態中的內容（無需取消追蹤或封鎖，單獨點進該 UP 主動態仍可見）。
   moments_hide_charge_exclusive: 隱藏充電專屬動態
-  moments_hide_charge_exclusive_desc: 從外掛動態流中過濾所有充電專屬動態。
+  moments_hide_charge_exclusive_desc: 從 Bewly 動態流中過濾所有充電專屬動態。
   moments_card_open_mode: 動態卡片點擊行為
-  moments_card_open_mode_desc: 選擇點擊動態卡片時使用彈窗、新分頁或背景分頁。直播動態只能在新分頁或背景分頁開啟。
+  moments_card_opening: 動態卡片開啟方式
+  moments_card_open_mode_label: 預設開啟方式
+  moments_card_open_mode_desc: 直播動態僅支援在新分頁或背景分頁開啟。
   moments_card_open_mode_opt:
     dialog: 彈窗
     new_tab: 新分頁
     background: 背景分頁
   moments_video_card_open_mode: 影片動態卡片點擊行為
-  moments_video_card_open_mode_desc: 單獨控制影片、合集、番劇及轉發影片動態卡片的開啟位置；選擇「跟隨動態卡片」時使用上方設定。
+  moments_video_card_open_mode_label: 影片動態
+  moments_video_card_open_mode_desc: 適用於影片、合集、番劇及轉發的影片。選擇「跟隨動態卡片」可沿用預設設定。
   moments_video_card_open_mode_opt:
     inherit: 跟隨動態卡片
   group_moments_pinned_groups: 固定追蹤分組
@@ -520,9 +581,9 @@ settings:
   show_home_button_in_touch_mode: 顯示 Home 按鈕
   show_home_button_in_touch_mode_desc: 在頂部列 Logo 旁顯示直接跳轉至首頁的按鈕。
   open_top_bar_items_in_bewly: 點選頂部列圖示開啟 Bewly 頁面
-  open_top_bar_items_in_bewly_desc: 未啟用觸控螢幕優化時，點選動態、收藏、歷史或稍後再看圖示及其彈窗中的「檢視所有」，將依照「頂部列連結開啟行為」直接開啟對應的 Bewly 頁面，不受 Dock 欄「使用原版 Bilibili 網頁」設定影響；關閉後則開啟原版頁面。
+  open_top_bar_items_in_bewly_desc: 未啟用觸控螢幕優化時，點選動態、收藏、歷史或稍後觀看圖示及其彈窗中的「檢視所有」，將依照「頂部列連結開啟行為」直接開啟對應的 Bewly 頁面，不受 Dock「使用原版 Bilibili 網頁」設定影響；關閉後則開啟原版頁面。
   show_bewly_or_bili_page_switcher_desc: 在首頁 Logo 旁顯示切換器，用於在 BewlyCat 頁面與 Bilibili 原版頁面之間切換。
-  show_bewly_or_bili_page_switcher_on_more_pages_desc: 在動態、搜尋、番劇、收藏、歷史和稍後再看等 Bilibili 原版頁面顯示切換器；切換到 BewlyCat 時會開啟對應的插件頁面。
+  show_bewly_or_bili_page_switcher_on_more_pages_desc: 在動態、搜尋、番劇、收藏、歷史和稍後觀看等 Bilibili 原版頁面顯示切換器；切換到 BewlyCat 時會開啟對應的 Bewly 頁面。
   show_lv6_last_login_location_in_top_bar_user_pop: 顯示 LV6 等級最後登入資訊
   show_lv6_last_login_location_in_top_bar_user_pop_desc: 在頂部列頭像彈窗中的 LV6 等級區域顯示最後登入時間和地點；關閉後改為顯示滿級經驗進度。
   chk_box:
@@ -563,29 +624,32 @@ settings:
   enable_liquid_segment_indicator_desc: 在首頁標籤、版面切換等分段控件上使用滑動液態指示器。低效能裝置建議保持關閉。
   enable_shadow: 啟用陰影
   link_opening_behavior_opt:
-    current_tab: 目前索引標籤
+    current_tab: 目前分頁
     current_tab_if_not_homepage: 首頁外目前分頁
     current_tab_if_homepage: 首頁內目前分頁
     current_tab_if_not_video_page: 影片頁外目前分頁
-    background: 背景打開
-    new_tab: 新索引標籤
+    background: 背景開啟
+    new_tab: 新分頁
     drawer: 抽屜開啟
     dialog: 彈窗開啟
   top_bar_link_opening_behavior: 頂部列連結開啟行為
+  top_bar_link_opening_behavior_label: 頂部列連結
   video_card_link_opening_behavior: 影片和番劇卡片連結開啟行為
-  link_opening_behavior_desc: 控制點擊連結後的開啟位置。「首頁外目前分頁」：僅在首頁用新索引標籤開啟；「首頁內目前分頁」：僅在首頁用目前索引標籤開啟。
-  video_card_link_opening_behavior_desc: 控制點擊影片和番劇卡片後的開啟位置。視窗較窄時彈窗會改用新索引標籤開啟。
+  video_card_link_opening_behavior_label: 影片和番劇卡片
+  link_opening_behavior_desc: 控制點擊連結後的開啟位置。「首頁外目前分頁」：僅在首頁用新分頁開啟；「首頁內目前分頁」：僅在首頁用目前分頁開啟。
+  video_card_link_opening_behavior_desc: 視窗較窄時，彈窗會改用新分頁開啟。
   search_bar_link_opening_behavior: 搜尋列連結開啟行為
+  search_bar_link_opening_behavior_label: 搜尋列連結
   close_drawer_without_pressing_esc_again: 關閉抽屜時不用再次按 <kbd>Esc</kbd> 關閉
-  show_drawer_esc_hint: 顯示抽屜的 Esc 快速鍵提示
-  show_drawer_esc_hint_desc: 在抽屜關閉按鈕與通知抽屜中顯示 Esc 按鍵提示；關閉後 Esc 快速鍵仍可使用。
+  show_drawer_esc_hint: 顯示抽屜的 Esc 快捷鍵提示
+  show_drawer_esc_hint_desc: 在抽屜關閉按鈕與通知抽屜中顯示 Esc 按鍵提示；關閉後 Esc 快捷鍵仍可使用。
   block_ads: 封鎖廣告
   block_top_search_page_ads: 封鎖 Bilibili 搜尋頁上方的廣告
 
   # Video Card Grid Settings
   group_video_card_grid: 影片卡片網格
   auto_switch_list_layout: 根據影片卡片區域寬度自動切換單雙列
-  auto_switch_list_layout_desc: 開啟後，雙列模式會在影片卡片區域寬度小於設定寬度時自動切換為單列。
+  auto_switch_list_layout_desc: 啟用後，雙列模式會在影片卡片區域寬度小於設定寬度時自動切換為單列。
   auto_switch_list_layout_breakpoint: 切換寬度
   video_card_cover_ratio: 封面占比
   video_card_cover_ratio_desc: 分別設定單列與雙列橫向影片卡片中封面所占的寬度。
@@ -599,9 +663,9 @@ settings:
   grid_add_breakpoint: 新增斷點
 
   home_adaptive_title_auto_size: 標題字級自適應
-  home_adaptive_title_auto_size_desc: 依據網格寬度自動調整標題字級
+  home_adaptive_title_auto_size_desc: 依據網格寬度自動調整標題字級。
   home_adaptive_title_font_size: 標題字級
-  home_adaptive_title_font_size_desc: 固定標題字級（像素），開啟自適應時不生效
+  home_adaptive_title_font_size_desc: 固定標題字級（像素），啟用自適應時不生效。
   video_card_title_font_size: 標題字級
   video_card_title_font_size_desc: 控制影片卡片標題的字級。
   video_card_author_font_size: UP 資訊字級
@@ -626,7 +690,7 @@ settings:
   hide_danmaku_bar: 隱藏彈幕輸入欄
   hide_danmaku_bar_desc: 隱藏播放器下方的整條輸入欄，包含彈幕開關和設定。一般模式、寬螢幕和 Bewly 寬螢幕均生效。
   skip_concise_danmaku: 彈幕開關略過精簡彈幕
-  skip_concise_danmaku_desc: 點擊彈幕開關或按 D 時直接在開啟和關閉之間切換，不經過 B 站新增的「精簡彈幕」檔位。重新整理頁面後生效。
+  skip_concise_danmaku_desc: 點擊彈幕開關或按 D 時直接在開啟和關閉之間切換，不經過 Bilibili 新增的「精簡彈幕」檔位。重新整理頁面後生效。
   video_caption_default_state: 字幕預設狀態
   video_caption_default_state_desc: 開啟影片時自動調整字幕開關，也可以保持原樣。
   video_default_state_opt:
@@ -639,25 +703,25 @@ settings:
     default: 預設
     web_fullscreen: 網頁全螢幕
     widescreen: 寬螢幕
-    bewly_widescreen: Bewly寬螢幕
+    bewly_widescreen: Bewly 寬螢幕
     exit_bewly_widescreen: 結束 Bewly 寬螢幕
     switching_to_bewly_widescreen: 正在切換至 Bewly 寬螢幕，請稍候…
     enable_overrides: 啟用依情境覆寫
-    enable_overrides_desc: 開啟後，下方各播放情境的顯示模式設定才會生效。
+    enable_overrides_desc: 啟用後，下方各播放情境的顯示模式設定才會生效。
     overrides: 情境顯示模式
     overrides_desc: 選擇「繼承預設」時會使用上方的基礎顯示模式。
-    context_multipart: 分P影片
+    context_multipart: 分 P 影片
     context_collection: 合集影片
     context_bangumi: 番劇 / 影視
     context_watch_later: 稍後觀看
     context_playlist: 收藏 / 播放列表
     context_moments_dialog: 影片彈窗
     context_moments_dialog_desc: 對動態頁和影片卡片彈窗內播放的影片生效，優先於其他情境。
-    bewly_widescreen_sidebar_position: Bewly寬螢幕側邊欄位置
-    bewly_widescreen_sidebar_position_desc: 選擇 Bewly 寬螢幕模式下側邊欄的顯示位置
+    bewly_widescreen_sidebar_position: Bewly 寬螢幕側欄位置
+    bewly_widescreen_sidebar_position_desc: 選擇 Bewly 寬螢幕模式下側欄的顯示位置。
     bewly_widescreen_sidebar_position_left: 左側
     bewly_widescreen_sidebar_position_right: 右側
-    bewly_widescreen_sidebar_display_mode: Bewly寬螢幕側邊欄顯示模式
+    bewly_widescreen_sidebar_display_mode: Bewly 寬螢幕側欄顯示模式
     bewly_widescreen_sidebar_display_mode_desc: 選擇側欄的顯示方式：自動收合會在空間不足時收合並支援懸停展開，始終隱藏則僅在滑鼠移至側邊時顯示。僅始終顯示模式支援手動調整寬度。
     bewly_widescreen_sidebar_display_mode_auto: 自動收合（預設）
     bewly_widescreen_sidebar_display_mode_always: 始終顯示
@@ -667,42 +731,63 @@ settings:
     bewly_widescreen_video_alignment_sidebar: 側欄外區域（預設）
     bewly_widescreen_video_alignment_viewport: 整個瀏覽器視窗（空間允許時）
     enable_bewly_widescreen_sidebar_resize: 允許手動調整 Bewly 寬螢幕側欄寬度
-    enable_bewly_widescreen_sidebar_resize_desc: 拖曳影片與側欄間的分隔線調整寬度，按兩下恢復預設。開啟後會將側欄切換為始終顯示。
+    enable_bewly_widescreen_sidebar_resize_desc: 拖曳影片與側欄間的分隔線調整寬度，按兩下恢復預設。啟用後會將側欄切換為始終顯示。
     bewly_widescreen_tab_priority: 標籤設定
     bewly_widescreen_tab_priority_desc: 拖曳或點擊箭頭調整 Bewly 寬螢幕側欄標籤的排序與預設啟用優先順序，點擊項目或開關可啟用/關閉對應標籤；進入寬螢幕時會自動切換到目前頁面已啟用且優先順序最高的標籤。
     bewly_widescreen_tab_cheese_playlist: 課堂選集
     bewly_widescreen_tab_bangumi_playlist: 番劇選集
-    bewly_widescreen_tab_comment: 留言
+    bewly_widescreen_tab_comment: 評論
     bewly_widescreen_tab_danmaku: 彈幕
     bewly_widescreen_tab_playlist: 選集
-    bewly_widescreen_tab_playlist_hint: 合集、分P、收藏/稍後觀看列表
+    bewly_widescreen_tab_playlist_hint: 合集、分 P、收藏/稍後觀看列表
     bewly_widescreen_tab_recommend: 推薦
-    bewly_widescreen_tab_recommend_hint: 無合集/分P的一般影片（僅推薦）
+    bewly_widescreen_tab_recommend_hint: 無合集/分 P 的一般影片（僅推薦）
     bewly_widescreen_tab_toggle: 啟用或關閉「{name}」
     bewly_widescreen_tab_move_up: 將「{name}」上移
     bewly_widescreen_tab_move_down: 將「{name}」下移
-  enable_video_preview: 啟用影片預覽功能（如果可以的話）
+  enable_video_preview: 啟用影片卡片懸停預覽
+  video_preview_group: 影片預覽
+  video_preview_interactions: 播放互動
+  only_cover_video_preview_label: 僅封面區域
+  hover_video_card_delayed_label: 延遲預覽
+  hover_video_card_delayed_desc: 懸停等待時間從 {normal} 秒延長至 {delayed} 秒。
+  resume_from_video_preview_label: 從預覽進度播放
+  enable_video_ctrl_bar_on_video_card_label: 顯示控制列
+  video_preview_swipe_seek_label: 滑動微調進度
   enable_video_ctrl_bar_on_video_card: 在影片卡片上顯示影片控制欄
   video_preview_swipe_seek: 滑動小範圍跳轉
-  video_preview_swipe_seek_desc: 在影片預覽上按住並直接左右滑動，在目前播放位置附近倒退或快進。
+  video_preview_swipe_seek_desc: 按住預覽畫面左右拖曳，在目前位置附近倒退或快進。
   resume_from_video_preview: 從預覽進度繼續播放
-  resume_from_video_preview_desc: 點擊正在預覽的影片卡片時，在影片頁從預覽位置繼續播放；關閉後一律從頭或依歷史進度播放。
-  hover_video_card_delayed: 將滑鼠懸停在影片卡片上時延遲影片預覽
-  only_cover_video_preview: 僅封面影片預覽
+  resume_from_video_preview_desc: 點擊預覽中的卡片時，從預覽位置繼續播放。關閉後從頭或依歷史進度播放。
+  hover_video_card_delayed: 延遲懸停預覽
+  only_cover_video_preview: 僅在封面區域觸發懸停預覽
+  video_card_content_label:
+    author_avatar: 頭像
+    author_name: 暱稱
+    category: 分區
+    video_tag: 推薦理由與搜尋標籤
+    recommend_tag: 擴充功能計算標籤
+    publish_time: 發布時間
+    view_count: 播放量
+    danmaku_count: 彈幕數
+    like_count: 按讚數
+    duration: 片長
+    watch_later: 稍後觀看
+    more_button: 更多選單
   show_video_card_author_avatar: 顯示使用者頭像
   show_video_card_author_name: 顯示使用者暱稱
   show_video_card_category: 顯示影片分區
   show_video_card_category_desc: 顯示影片所屬分區，點擊可搜尋該分區。
   show_video_card_video_tag: 顯示推薦理由與搜尋標籤
-  show_video_card_video_tag_desc: 顯示 B 站提供的推薦理由或狀態標籤，以及搜尋頁的影片內容標籤。
-  show_video_card_recommend_tag: 顯示插件計算標籤
-  show_video_card_recommend_tag_desc: 顯示插件計算的標籤，如「高讚」、「高互動」、「百萬播放」等
+  show_video_card_video_tag_desc: 顯示 Bilibili 提供的推薦理由或狀態標籤，以及搜尋頁的影片內容標籤。
+  show_video_card_recommend_tag: 顯示擴充功能計算標籤
+  show_video_card_recommend_tag_desc: 顯示擴充功能計算的標籤，如「高讚」、「高互動」、「百萬播放」等。
   show_video_card_publish_time: 顯示發布時間
   show_video_card_view_count: 顯示播放量
   show_video_card_danmaku_count: 顯示彈幕數
   show_video_card_like_count: 顯示按讚數
   show_video_card_duration: 顯示影片時長
-  show_video_card_watch_later: 顯示稍後再看按鈕
+  show_video_card_watch_later: 顯示稍後觀看按鈕
   show_video_card_more_button: 顯示更多選單按鈕
   show_video_watched_badge: 記錄並顯示已觀看
   other_page_top_bar_config: 其他頁面頂部列配置
@@ -712,7 +797,7 @@ settings:
   video_page_top_bar_config_opt:
     alwaysShow: 總是顯示
     alwaysHide: 總是隱藏
-    showOnMouse: 滑鼠顯示（僅插件）
+    showOnMouse: 滑鼠顯示（僅 BewlyCat）
     showOnScroll: 滾動顯示
   top_bar_style: 頂部列樣式
   top_bar_style_desc: 選擇頂部列的背景效果。
@@ -732,38 +817,60 @@ settings:
     number: 數字
     dot: 圓點
     none: 不顯示
-  show_bcoin_receive_reminder: 大會員B幣領取提醒
-  auto_receive_bcoin_coupon: 大會員B幣自動領取
-  auto_receive_bcoin_coupon_desc: 啟用後，當檢測到有未領取的B幣券時將自動領取
+  bcoin_coupon_mode: 大會員 B 幣券
+  bcoin_coupon_mode_desc: 選擇在頂部列提醒領取，或在偵測到未領取的 B 幣券時自動領取。
+  bcoin_coupon_mode_opt:
+    off: 關閉
+    remind: 僅提醒
+    auto: 自動領取
+  show_bcoin_receive_reminder: 大會員 B 幣領取提醒
+  auto_receive_bcoin_coupon: 大會員 B 幣自動領取
+  auto_receive_bcoin_coupon_desc: 啟用後，當偵測到有未領取的 B 幣券時將自動領取。
   auto_receive_vip_exp: 大會員經驗自動領取
-  auto_receive_vip_exp_desc: 啟用後，將自動領取大會員每日經驗
+  auto_receive_vip_exp_desc: 啟用後，將自動領取大會員每日經驗。
   notification_badge_types: 通知角標計入的訊息
-  notification_badge_types_desc: 選擇計入頂欄通知角標的訊息類型，下拉選單也僅顯示所選類型的未讀角標。
+  notification_badge_types_desc: 選擇計入頂部列通知角標的訊息類型，下拉選單也僅顯示所選類型的未讀角標。
   notification_followed_private_messages: 已關注使用者的私訊
   notification_unfollowed_private_messages: 未關注使用者的私訊
-  open_notifications_page_as_drawer: 以抽屜形式打開通知頁面
+  open_notifications_page_as_drawer: 以抽屜形式開啟通知頁面
   show_layout_edit_button: 顯示版面編輯按鈕
-  show_layout_edit_button_desc: 在 Dock 或側邊欄顯示版面編輯入口；關閉後可在這裡重新開啟。
+  show_layout_edit_button_label: 編輯版面配置
+  show_layout_edit_button_desc: 在 Dock 或側欄顯示版面編輯入口；關閉後可在這裡重新啟用。
+  enable_quick_settings_menu: 右鍵快捷設定選單
+  enable_quick_settings_menu_desc: 在 Dock、側欄、首頁/動態/搜尋結果頁標籤列及搜尋頁 Logo 上點擊右鍵，可直接切換常用顯示選項；關閉後恢復瀏覽器預設右鍵選單。
   always_use_dock: 總是使用 Dock
-  always_use_dock_desc: 啟用後，Dock 將始終顯示，側邊欄將隱藏。我們推薦你同時啟用自動隱藏 Dock。
+  always_use_dock_desc: 啟用後，Dock 將始終顯示，側欄將隱藏。我們推薦你同時啟用自動隱藏 Dock。
   auto_hide_dock: 自動隱藏 Dock
   half_hide_dock: 半隱藏 Dock
+  dock_display_mode: Dock 顯示方式
+  dock_display_mode_desc: 半隱藏時未懸停的 Dock 會收起一半並變淡；自動隱藏時游標移到螢幕邊緣才顯示。
+  dock_display_mode_opt:
+    always: 常駐
+    half_hide: 半隱藏
+    auto_hide: 自動隱藏
   dock_position: Dock 位置
   dock_position_desc: 螢幕上的位置。
   dock_content_adjustment: Dock 內容調整
   dock_content_adjustment_desc: 第一個啟用的 Dock 項目的頁面將是起始頁面。
-  dock_item_open_in_new_tab: 在新索引標籤開啟
+  dock_item_visible: 在 Dock 中顯示
+  dock_item_open_in_new_tab: 在新分頁開啟
   dock_item_use_original_bili_web_page: 使用原版 Bilibili 網頁
   enable_dock_glowing_effect: 啟用 Dock 發光效果
+  enable_dock_glowing_effect_label: 發光效果
   enable_dock_icon_animation: 啟用 Dock 圖示懸停動畫
+  enable_dock_icon_animation_label: 圖示懸停動畫
   enable_dock_icon_animation_desc: 在懸停、聚焦 Dock 圖示時播放彈跳、旋轉等動畫；關閉後不影響點擊回彈與操作按鈕脈衝。
   enable_light_dark_mode_switcher: 啟用淺/深色模式切換按鈕
+  enable_light_dark_mode_switcher_label: 切換明暗
   enable_back_to_top_button_on_dock: 啟用 Dock 回到頂部按鈕
+  enable_back_to_top_button_on_dock_label: 回到頂端
   enable_refresh_button_on_dock: 啟用 Dock 重新整理按鈕
-  back_to_top_and_refresh_buttons_are_separated: 分離回到頂部列和重新整理按鈕
+  enable_refresh_button_on_dock_label: 重新整理
+  back_to_top_and_refresh_buttons_are_separated: 分離回到頂部和重新整理按鈕
+  back_to_top_and_refresh_buttons_are_separated_label: 分開顯示
   always_show_dock_actions_when_auto_hide: 自動隱藏 Dock 時始終顯示操作按鈕
-  sidebar_position: 側邊欄位置
-  auto_hide_sidebar: 自動隱藏側邊欄
+  sidebar_position: 側欄位置
+  auto_hide_sidebar: 自動隱藏側欄
   theme: 主題
   theme_opt:
     light: 淺色
@@ -773,14 +880,15 @@ settings:
   theme_schedule: 淺色時間
   theme_schedule_desc: 在所選時間範圍內使用淺色模式，其餘時間使用深色模式。
   video_page_follow_global_theme: 影片頁跟隨淺/深色主題
-  video_page_follow_global_theme_desc: 開啟後影片播放頁與全站主題保持一致；關閉後可單獨指定影片播放頁使用淺色或深色模式。
+  video_page_follow_global_theme_desc: 啟用後影片播放頁與全站主題保持一致；關閉後可單獨指定影片播放頁使用淺色或深色模式。
   video_page_theme: 影片播放頁主題
   video_page_theme_desc: 僅對影片播放頁生效（包含一般影片、番劇、課程與播放清單）。
+  video_page_theme_follow_global: 跟隨全域
   theme_color: 主題色
   dark_mode_base_color: 深色模式基準顏色
   gradient_theme_color_background: 在深色模式下使用漸層主題色作為背景
   individually_set_dark_mode_wallpaper: 分別為深、淺色模式設定背景圖片
-  individually_set_dark_mode_wallpaper_desc: 關閉時深、淺色模式共用同一張背景圖片；開啟後可分別為淺色與深色模式指定不同背景。
+  individually_set_dark_mode_wallpaper_desc: 關閉時深、淺色模式共用同一張背景圖片；啟用後可分別為淺色與深色模式指定不同背景。
   wallpaper_theme_target: 目前編輯的主題模式
   wallpaper_mode: 背景圖片模式
   wallpaper_mode_desc: 選擇內建/本機上傳圖片，或直接填寫網路圖片連結。
@@ -796,6 +904,7 @@ settings:
     https://cdn.jsdelivr.net/gh/BewlyBewly/Imgs/wallpapers/green-white-mountains.jpg
   enable_wallpaper_masking: 啟用背景遮蔽效果
   wallpaper_cache_time: 背景圖片快取時間
+  wallpaper_cache_hours: 快取時長（小時）
   wallpaper_cache_time_desc: 設定 URL 桌布的本機快取策略，可選擇不快取、永久快取或按小時定時快取；本機上傳的圖片不受影響。
   wallpaper_cache_mode_opt:
     off: 不快取
@@ -818,16 +927,20 @@ settings:
   enable_logo_glowing_effect: 啟用 Logo 發光效果
   logo_visibility: Logo 可視性
   bg_darkens_when_the_search_bar_is_focused: 當搜尋列聚焦時背景變暗
+  search_focus_effects: 搜尋列聚焦時
+  bg_darkens_when_the_search_bar_is_focused_label: 背景變暗
   bg_blurs_when_the_search_bar_is_focused: 當搜尋列聚焦時背景變模糊
+  bg_blurs_when_the_search_bar_is_focused_label: 背景模糊
   choose_search_bar_focused_character: 選擇搜尋列聚焦時出現的人物
-  show_hot_search_in_top_bar: 顯示搜尋熱門搜尋
-  show_hot_search_in_top_bar_desc: 統一控制頂部列搜尋框與擴充功能搜尋頁中的熱門搜尋列表顯示。
+  show_hot_search_in_top_bar: 顯示熱門搜尋
+  show_hot_search_in_top_bar_desc: 統一控制頂部列搜尋框與 Bewly 搜尋頁中的熱門搜尋列表顯示。
+  show_hot_search_in_top_bar_shared_desc: 與搜尋頁設定共用，同時控制頂部列搜尋框與 Bewly 搜尋頁的熱門搜尋列表，請在搜尋頁設定中修改。
   show_hot_search_in_search_page: 在搜尋頁顯示熱門搜尋
   show_hot_search_in_search_page_desc: 同時控制搜尋頁與頂部列搜尋框的熱門搜尋顯示。
   show_search_recommendation: 顯示搜尋推薦
-  show_search_recommendation_desc: 在搜尋框中顯示推薦的搜尋詞作為佔位符，空白輸入時按 Enter 將搜尋該推薦詞
+  show_search_recommendation_desc: 在搜尋框中顯示推薦的搜尋詞作為佔位符，空白輸入時按 Enter 將搜尋該推薦詞。
   enable_search_history: 啟用搜尋歷史
-  enable_search_history_desc: 啟用後，搜尋欄將記錄和顯示您的搜尋歷史記錄。關閉後將清除所有歷史記錄
+  enable_search_history_desc: 啟用後，搜尋列將記錄和顯示你的搜尋歷史記錄；關閉後將清除所有歷史記錄。
   depersonalize_search_results: 去除個人化搜尋
   depersonalize_search_results_desc: 啟用後以未登入狀態搜尋，結果不受個人偏好影響。
   show_search_identity_switcher: 顯示登入 / 訪客快速切換按鈕組
@@ -840,13 +953,13 @@ settings:
   recommendation_mode_switcher_options: 顯示的推薦模式
   recommendation_mode_switcher_options_desc: 選擇快速切換按鈕組中顯示的選項，拖動可調整順序；至少保留 2 個。
   show_immersive_mode_entry: 啟用沉浸式模式
-  show_immersive_mode_entry_desc: 選取首頁「為你推薦」時，在頂部分頁列右側顯示入口：以 Bewly 寬螢幕開啟 B 站影片頁連續播放推薦影片，側欄顯示首頁推薦流。
+  show_immersive_mode_entry_desc: 選取首頁「為你推薦」時，在頂部分頁列右側顯示入口：以 Bewly 寬螢幕開啟 Bilibili 影片頁連續播放推薦影片，側欄顯示首頁推薦流。
   immersive_wheel_switch: 滾輪切換影片
   immersive_wheel_switch_desc: 在播放畫面上捲動滾輪切換上一部 / 下一部。
   immersive_keyboard_switch: 快捷鍵切換影片
   immersive_keyboard_switch_desc: 使用 ↑↓、W / S 或 PageUp / PageDown 切換上一部 / 下一部，輸入文字時不會觸發。關閉後 ↑↓ 恢復為播放器音量調整。
   immersive_auto_play: 切換後自動開播
-  immersive_auto_play_desc: 即使關閉了 B 站播放器的「自動開播」，切換到新影片後也開始播放。
+  immersive_auto_play_desc: 即使關閉了 Bilibili 播放器的「自動開播」，切換到新影片後也開始播放。
   immersive_auto_next: 播完自動下一部
   immersive_auto_next_desc: 目前影片播放結束後自動切到推薦流中的下一部；關閉後遵循播放器自身的播完行為。
   immersive_preload_next: 預先載入下一部
@@ -861,36 +974,47 @@ settings:
     當手機端推薦失敗時自動切換至網頁模式。
   authorize_app: 授權 BewlyCat 使用 access key
   authorize_app_desc: >
-    授權使用後能在首頁推送 bilibili 手機端推介演算法的影片，授權金鑰的有效期約為一個月，過了有效期後，請記得重新取得授權以取得 access
+    授權使用後能在首頁推送 Bilibili 手機端推介演算法的影片，授權金鑰的有效期約為一個月，過了有效期後，請記得重新取得授權以取得 access
     key。
   authorize_app_more_info_access_key: 關於 access key
   scan_qrcode_desc: 使用 Bilibili 手機應用程式掃描這個行動條碼，以授權取得 access key。
   show_recommendation_filter_entry: 顯示推薦過濾入口
-  show_recommendation_filter_entry_desc: 選取首頁「為你推薦」時，在頂部分頁列右側顯示過濾按鈕，可直接調整過濾條件；關閉面板後依新條件重新整理推薦。
+  show_recommendation_filter_entry_desc: 在首頁「為你推薦」分頁列右側顯示過濾按鈕，關閉面板後依新條件重新整理推薦。
   show_recommendation_filter_risk_warning: 顯示過濾風控警告
-  show_recommendation_filter_risk_warning_desc: 過濾掉的推薦過多時，提示頻繁請求可能觸發風控。
+  show_recommendation_filter_risk_warning_desc: 過濾掉過多影片時發出提醒。頻繁請求可能導致 Bilibili 封鎖 IP。
   disable_filters_for_followed_users: 正在跟隨的使用者不受過濾條件限制
+  disable_filters_for_followed_users_label: 不過濾已跟隨使用者的影片
   disable_filters_for_followed_users_desc: |
     如果啟用此選項，正在跟隨的使用者不受過濾條件限制。
-  filter_out_vertical_videos: 過濾直式影片（僅在 app 推薦模式下有效）
+  filter_out_vertical_videos: 過濾直式影片（僅在 App 推薦模式下有效）
+  filter_app_only: 僅 App
+  filter_web_only: 僅 Web
   filter_by_view_count: 依觀看次數篩選
-  filter_by_view_count_desc: 篩選掉觀看次數少於你設定的影片。
+  filter_by_view_count_label: 觀看次數超過
+  filter_by_view_count_desc: 只保留觀看次數大於設定值的影片。
   filter_by_view_count_unit: 次
   filter_by_like_count: 依按讚數篩選
-  filter_by_like_count_desc: 篩選掉按讚數少於設定值的影片（僅在 Web 推薦模式下生效）。
+  filter_by_like_count_label: 按讚數超過
+  filter_by_like_count_desc: 只保留按讚數大於設定值的影片，僅適用於 Web 推薦。
   filter_by_like_count_unit: 次
   filter_by_duration: 依影片長度篩選
-  filter_by_duration_desc: 篩選掉時長少於你設定的影片。
+  filter_by_duration_label: 影片長度超過
+  filter_by_duration_desc: 只保留長度大於設定值的影片。
   filter_by_duration_unit: 秒
   filter_by_publish_time: 依發布時間篩選
-  filter_by_publish_time_desc: 篩選掉發布時間超過設定天數的影片（僅在 Web 推薦模式下有效，最少 7 天）。
+  filter_by_publish_time_label: 發布至今不超過
+  filter_by_publish_time_desc: 只保留最近指定天數內發布的影片，僅適用於 Web 推薦。
   filter_by_publish_time_unit: 天
+  filter_import_failed: 無法匯入篩選規則，請選擇有效的規則 JSON 檔案。
   filter_item_already_exist: 這個篩選項目已經存在！
+  filter_no_limit: 不限
+  filter_clear: 清空
+  filter_collapse: 收起
   favorite_organizer:
     quick_favorite: 快速收藏快捷鍵
     quick_favorite_desc: 在影片頁按快捷鍵（目前：{key}）一鍵將影片加入預設收藏夾及符合規則的收藏夾。可在「快捷鍵」設定中修改按鍵。
     auto_check_dialog: 原生收藏彈窗自動勾選
-    auto_check_dialog_desc: 點開未收藏影片的 B 站原生收藏彈窗時，自動勾選符合規則的收藏夾；已收藏過的影片保留原有勾選狀態。
+    auto_check_dialog_desc: 點開未收藏影片的 Bilibili 原生收藏彈窗時，自動勾選符合規則的收藏夾；已收藏過的影片保留原有勾選狀態。
     sync_after_triple: 三連後自動同步
     sync_after_triple_desc: 在影片頁一鍵三連後，依下方規則把影片同時加入符合的收藏夾，預設收藏夾中的影片保留。
     batch_title: 批次整理預設收藏夾
@@ -1007,40 +1131,40 @@ settings:
     username_or_mid: 使用者名稱 / MID
   following_tab_show_livestreaming_videos: 在「正在跟隨」中顯示實況直播
   following_filter_charging_videos: 過濾充電專屬影片
-  following_filter_charging_videos_desc: 啟用後，在「正在跟隨」頁面中將隱藏需要充電才能觀看的付費影片
+  following_filter_charging_videos_desc: 啟用後，在「正在跟隨」頁面中將隱藏需要充電才能觀看的付費影片。
   following_filter_dynamic_videos: 過濾動態影片
-  following_filter_dynamic_videos_desc: 啟用後，在「正在跟隨」頁面中將隱藏標記為動態影片的內容
+  following_filter_dynamic_videos_desc: 啟用後，在「正在跟隨」頁面中將隱藏標記為動態影片的內容。
   use_following_new_layout: 使用正在跟隨新版面
-  use_following_new_layout_desc: 左側顯示關注的 UP 主列表，右側顯示影片流
+  use_following_new_layout_desc: 左側顯示關注的 UP 主列表，右側顯示影片流。
   collected_season_play_all_mode: 訂閱合集「播放全部」起播位置
-  collected_season_play_all_mode_desc: 控制收藏頁、頂欄與空間頁訂閱合集「播放全部」的起播位置。找不到上次觀看記錄時從開頭播放。
+  collected_season_play_all_mode_desc: 控制收藏頁、頂部列與空間頁訂閱合集「播放全部」的起播位置。找不到上次觀看記錄時從開頭播放。
   collected_season_play_all_mode_beginning: 合集開頭
   collected_season_play_all_mode_latest: 最新一期
   collected_season_play_all_mode_last_watched: 上次觀看
   enable_version_reminder: 新版本提醒
-  enable_version_reminder_desc: 在外掛首頁提醒尚未確認的新版本；每個版本只提醒一次。
+  enable_version_reminder_desc: 在 Bewly 首頁提醒尚未確認的新版本；每個版本只提醒一次。
   preserve_for_you_state: 留存為你推薦切換前狀態
-  preserve_for_you_state_desc: 當從 Dock 列切換到其他頁面時，留存為你推薦頁面的瀏覽狀態，返回時保持切換前的內容
+  preserve_for_you_state_desc: 當從 Dock 切換到其他頁面時，留存為你推薦頁面的瀏覽狀態，返回時保持切換前的內容。
   use_search_page_mode: 首頁使用搜尋頁模式
   settings_shared_with_the_search_page: 與搜尋頁共用的設定
   settings_shared_with_the_search_page_desc: 這些設定都與搜尋頁共用。
   search_page_mode_wallpaper_fixed: 將搜尋頁模式的背景固定
   home_tabs_adjustment: 標籤列調整
-  home_tabs_adjustment_desc: 第一個啟用的標籤將作為預設首頁分頁。
+  home_tabs_adjustment_desc: 拖曳調整順序，點選顯示或隱藏。第一個顯示的標籤為預設頁面。
   home_tabs_position: 首頁標籤列位置
   fixed_home_tabs_on_home_page: 固定首頁標籤列
   topbar_visibility: 顯示頂部列
-  topbar_visibility_desc: 關閉後會隱藏外掛與 B 站原版頂欄，供 Bilibili Evolved 等第三方頂欄接管；若只想恢復 B 站原生頂欄，請關閉「通用 → 介面模組 → 頂欄」。
-  use_original_bilibili_topbar: 使用原版 Bilibili 頂欄
-  use_original_bilibili_topbar_desc: 僅在「頂部列可視性」開啟時生效。開啟後使用 B 站原版頂欄，關閉後使用 BewlyCat 頂欄。
-  top_bar_mode: 頂欄類型
+  topbar_visibility_desc: 關閉後會隱藏 BewlyCat 與 Bilibili 原版頂部列，供 Bilibili Evolved 等第三方頂部列接管；若只想恢復 Bilibili 原生頂部列，請關閉「一般 → 介面模組 → 頂部列」。
+  use_original_bilibili_topbar: 使用原版 Bilibili 頂部列
+  use_original_bilibili_topbar_desc: 僅在「顯示頂部列」啟用時生效。啟用後使用 Bilibili 原版頂部列，關閉後使用 BewlyCat 頂部列。
+  top_bar_mode: 頂部列類型
   top_bar_mode_opt:
-    original: 原版頂欄
-    bewly: BewlyCat 頂欄
+    original: 原版頂部列
+    bewly: BewlyCat 頂部列
   adapt_to_other_page_styles: 適應其他頁面風格
   adapt_to_other_page_styles_desc: 適應一些常見頁面，以配合 BewlyCat 主題。
   enable_background: 啟用背景
-  enable_background_desc: 在擴充功能頁面顯示純色背景、漸層背景與桌布（含搜尋頁桌布）；關閉後顯示 B 站原頁面背景。
+  enable_background_desc: 在 Bewly 頁面顯示純色背景、漸層背景與桌布（含搜尋頁桌布）；關閉後顯示 Bilibili 原版頁面背景。
   video_page_glass_style: 影片頁玻璃風格
   video_page_glass_style_desc: 在影片與番劇播放頁（含 Bewly 寬螢幕）顯示背景，使內容直接融入。桌布、遮罩、漸層與模糊強度沿用外觀設定，不含課程頁。
   video_page_glass_style_overlay: 最佳化影片頁玻璃文字顯示
@@ -1076,7 +1200,7 @@ settings:
   third_party_licenses_desc: 以下為封裝進擴充功能的第三方相依套件及其授權條款。
   third_party_licenses_failed: 第三方授權資訊載入失敗
   enable_settings_sync: 允許同步設定
-  enable_settings_sync_desc: 開啟後同步到瀏覽器雲端（需登入瀏覽器帳號）；桌布、自訂 CSS 與本機播放狀態不同步。
+  enable_settings_sync_desc: 啟用後同步到瀏覽器雲端（需登入瀏覽器帳號）；桌布、自訂 CSS 與本機播放狀態不同步。
   sync_cloud_conflict_title: 偵測到雲端設定備份
   sync_cloud_conflict_desc: 雲端已有一份設定備份。兩側都存在的設定將以你所選的一側為準。
   sync_cloud_use_cloud: 下載：以雲端設定為準
@@ -1085,21 +1209,21 @@ settings:
   sync_cloud_enable_failed: 開啟雲端同步失敗
   sync_cloud_incompatible: 雲端資料由較新版本的擴充功能寫入，請先升級擴充功能再開啟同步
   disable_auto_play_collection: 自動關閉合集自動播放
-  disable_auto_play_collection_desc: 自動關閉影片合集的自動播放功能
+  disable_auto_play_collection_desc: 自動關閉影片合集的自動播放功能。
   keep_collection_video_default_mode: 合集影片保持預設模式
-  keep_collection_video_default_mode_desc: 當啟用時，合集影片將始終使用預設播放器模式，不會套用寬螢幕或全螢幕設定
+  keep_collection_video_default_mode_desc: 啟用後，合集影片將始終使用預設播放器模式，不會套用寬螢幕或全螢幕設定。
   keep_watch_later_video_default_mode: 稍後觀看保持預設模式
-  keep_watch_later_video_default_mode_desc: 啟用後，稍後觀看中的影片將始終使用預設播放器模式，不會套用寬螢幕或全螢幕設定
+  keep_watch_later_video_default_mode_desc: 啟用後，稍後觀看中的影片將始終使用預設播放器模式，不會套用寬螢幕或全螢幕設定。
   enable_default_playback_rate: 預設倍速
-  enable_default_playback_rate_desc: 開啟後，每次進入影片自動套用下方設定的倍速；播放中手動修改僅對目前影片生效。
-  enable_default_playback_rate_disabled_desc: 已開啟「記住倍速」，無法同時開啟預設倍速；如需使用請先關閉「記住倍速」。
+  enable_default_playback_rate_desc: 開啟影片時自動套用設定的倍速（0.25–5 倍）。播放時手動調速只影響目前影片。
+  enable_default_playback_rate_disabled_desc: 已啟用「記住倍速」，無法同時啟用預設倍速；如需使用請先關閉「記住倍速」。
   default_playback_rate: 預設播放倍速
   default_playback_rate_desc: 輸入 0.25–5 倍；每次進入影片時自動套用此倍速。
   remember_playback_rate: 記住倍速
-  remember_playback_rate_desc: 啟用後，播放器會記住你上次設定的倍速，並在下次打開影片時自動套用
-  remember_playback_rate_disabled_default_notice: 已開啟「記住倍速」，並自動關閉「預設倍速」。
+  remember_playback_rate_desc: 啟用後，播放器會記住你上次設定的倍速，並在下次開啟影片時自動套用。
+  remember_playback_rate_disabled_default_notice: 已啟用「記住倍速」，並自動關閉「預設倍速」。
   custom_playback_rate: 自訂播放倍速
-  custom_playback_rate_desc: 輸入 0.25–5 倍，套用至最近造訪的影片分頁。開啟「記住倍速」後會儲存此值。
+  custom_playback_rate_desc: 輸入 0.25–5 倍，套用至最近造訪的影片分頁。啟用「記住倍速」後會儲存此值。
   custom_playback_rate_apply: 套用至影片
   custom_playback_rate_no_video: 找不到可控制的影片，請先在其他分頁開啟影片。
   playback_rate_step: 倍速快捷鍵調整幅度
@@ -1107,33 +1231,33 @@ settings:
   enable_stepless_playback_rate: 播放器倍速選單無段變速
   enable_stepless_playback_rate_desc: 在播放器原生倍速選單底部嵌入 0.25–5x 滑桿與微調按鈕，方便直接拖動調整倍速。
   fullscreen_wheel_volume: 滾輪音量調整
-  fullscreen_wheel_volume_desc: 在全螢幕、網頁全螢幕及 Bewly 寬螢幕（游標位於影片區域內，不含首頁沉浸模式）下由擴充功能接管滾輪調整音量，每滾一格按固定幅度調整，取代 B 站原生不規律的調整幅度。
+  fullscreen_wheel_volume_desc: 在全螢幕、網頁全螢幕和 Bewly 寬螢幕的影片區域內，每滾一格調整 1–50% 音量，預設 5%。首頁沉浸模式除外。
   fullscreen_wheel_volume_step: 滾輪音量調整幅度
   fullscreen_wheel_volume_step_desc: 每格增減 1–50；預設 5。
   keyboard_volume: 方向鍵音量調整
-  keyboard_volume_desc: 在播放器內按上下方向鍵時由擴充功能接管，按下方幅度調整；關閉時沿用 B 站預設（每次 10）。
+  keyboard_volume_desc: 在播放器內，每按一次 ↑ 或 ↓ 調整 1–50% 音量。關閉後使用 Bilibili 預設的 10%。
   keyboard_volume_step: 方向鍵音量調整幅度
-  keyboard_volume_step_desc: 每按一次增減 1–50；B 站預設為 10。
+  keyboard_volume_step_desc: 每按一次增減 1–50；Bilibili 預設為 10。
   remember_video_quality: 記住畫質
   remember_video_quality_desc: 啟用後自動恢復上次選擇的畫質，無法使用時沿用目前畫質。
-  remember_video_quality_confirm_title: 確認開啟記住畫質？
-  remember_video_quality_confirm_message: B 站本身就有記住畫質的功能，外掛的記住畫質功能僅用於網路不佳時避免 B 站自動試用高畫質。若網路狀況良好，無需開啟此功能，使用 B 站預設的記憶邏輯即可。
+  remember_video_quality_confirm_title: 確認啟用記住畫質？
+  remember_video_quality_confirm_message: Bilibili 本身就有記住畫質的功能，擴充功能的記住畫質功能僅用於網路不佳時避免 Bilibili 自動試用高畫質。若網路狀況良好，無需啟用此功能，使用 Bilibili 預設的記憶邏輯即可。
   remember_video_aspect_ratio: 記住影片比例
-  remember_video_aspect_ratio_desc: 啟用後，播放器會記住你上次選擇的影片比例，並在下次打開影片時自動套用
+  remember_video_aspect_ratio_desc: 啟用後，播放器會記住你上次選擇的影片比例，並在下次開啟影片時自動套用。
   auto_exit_fullscreen_on_end: 全螢幕/網頁全螢幕播放完畢後自動退出
   auto_exit_fullscreen_on_end_desc: 影片播完且無單集循環、隨機播放或自動連播時，自動退出全螢幕或網頁全螢幕。
   use_bilibili_default_auto_play: 使用 Bilibili 預設自動播放行為
   use_bilibili_default_auto_play_desc: 啟用後由 Bilibili 決定播放結束行為，不套用下方依影片類型設定。
   auto_play_watch_later: 稍後觀看
-  auto_remove_watch_later_on_end: 稍後再看播放結束自動移除
-  auto_remove_watch_later_on_end_desc: 在稍後再看播放頁播完影片後，自動將其移出稍後再看；多 P 影片僅在最後一 P 播完後移除。
+  auto_remove_watch_later_on_end: 稍後觀看播放結束自動移除
+  auto_remove_watch_later_on_end_desc: 在稍後觀看播放頁播完影片後，自動將其移出稍後觀看；多 P 影片僅在最後一 P 播完後移除。
   auto_play_mode_default: Bilibili 預設
   auto_play_mode_auto_play: 自動連播
   auto_play_mode_auto_play_with_recommend: 連播推薦
   auto_play_mode_pause_at_end: 播完暫停
   auto_play_mode_loop: 單集循環
-  auto_play_multipart: 分P影片
-  auto_play_multipart_desc: 選擇分P影片的自動播放行為。
+  auto_play_multipart: 分 P 影片
+  auto_play_multipart_desc: 選擇分 P 影片的自動播放行為。
   auto_play_collection: 合集影片
   auto_play_collection_desc: 選擇合集影片的自動播放行為。
   auto_play_recommend: 單影片推薦
@@ -1141,7 +1265,7 @@ settings:
   auto_play_playlist: 收藏列表
   auto_play_playlist_desc: 選擇收藏列表的自動播放行為。
   enable_random_play: 啟用影片合集自訂播放
-  enable_random_play_desc: 為多P影片、合集、稍後觀看或播放列表加入順序、逆序、隨機播放與列表編輯功能。
+  enable_random_play_desc: 為多 P 影片、合集、稍後觀看或播放列表加入順序、逆序、隨機播放與列表編輯功能。
   default_custom_play_order: 預設自訂播放選項
   default_custom_play_order_desc: 設定播放器中預設選取的播放順序；依影片類型單獨設定時以類型設定為準。
   enable_custom_play_order_overrides: 依影片類型設定自訂播放預設值
@@ -1150,11 +1274,11 @@ settings:
   custom_play_order_overrides_desc: 選擇「繼承預設」時會使用上方的預設自訂播放選項。
   custom_play_order_inherit: 繼承預設
   random_play_mode: 隨機播放啟用方式
-  random_play_mode_desc: 隨機播放適用時保持關閉並由使用者手動開啟，或在影片數量達到條件時自動開啟
+  random_play_mode_desc: 隨機播放適用時保持關閉並由使用者手動啟用，或在影片數量達到條件時自動啟用。
   random_play_mode_manual: 手動切換
   random_play_mode_auto: 自動啟用
   min_videos_for_random: 啟用隨機播放的最小影片數
-  min_videos_for_random_desc: 僅在隨機播放啟用方式為自動時生效
+  min_videos_for_random_desc: 僅在隨機播放啟用方式為自動時生效。
   random_play: 自訂播放
   random_play_order_sequential: 順序播放
   random_play_order_reverse: 逆序播放
@@ -1166,13 +1290,14 @@ settings:
   random_play_edit_playlist_save: 儲存
   random_play_edit_playlist_cancel: 取消
   random_play_enabled: 自訂播放已啟用
-  random_play_disabled: 自訂播放已停用
+  random_play_disabled: 自訂播放已關閉
   random_play_not_enabled: 自訂播放功能未啟用
-  random_play_min_videos_required: 需要至少{count}個影片才能啟用隨機播放
+  random_play_min_videos_required: 需要至少 {count} 個影片才能啟用隨機播放
   enable_undo_refresh_button: 啟用首頁前進後退按鈕
-  enable_undo_refresh_button_desc: 在擴充功能首頁推薦重新整理後顯示撤銷與前進按鈕，點擊可切換回之前重新整理的內容。
+  enable_undo_refresh_button_label: 首頁上一頁與下一頁
+  enable_undo_refresh_button_desc: 在 Bewly 首頁推薦重新整理後顯示撤銷與前進按鈕，點擊可切換回之前重新整理的內容。
   enable_native_home_feed_history: 啟用原版首頁推薦前進後退按鈕
-  enable_native_home_feed_history_desc: 在 B 站原版首頁「換一換」旁加入前進與後退按鈕，支援切換回之前瀏覽的推薦（最多保留 5 組推薦）。
+  enable_native_home_feed_history_desc: 在 Bilibili 原版首頁「換一換」旁加入前進與後退按鈕，支援切換回之前瀏覽的推薦（最多保留 5 組推薦）。
   native_home_feed_back: 返回上一組推薦
   native_home_feed_forward: 前往下一組推薦
   shortcuts:
@@ -1180,16 +1305,17 @@ settings:
     reset_undo_hint: 已重設，可在離開此頁前復原，還原最近一次重設前的快捷鍵設定。
     title: 快捷鍵
     enable_all_shortcuts_toggle: 啟用鍵盤快捷鍵
-    enable_all_shortcuts_toggle_desc: 啟用或停用所有鍵盤快捷鍵功能
+    enable_all_shortcuts_toggle_desc: 啟用或關閉所有鍵盤快捷鍵功能。
     group:
       official_bilibili: Bilibili 官方快捷鍵
       general: 常規快捷鍵
       fullscreen_mode: 全螢幕模式快捷鍵
+      video_page: 影片頁操作快捷鍵
       homepage: 首頁快捷鍵
     official:
       play_pause: 播放/暫停
-      forward: 快進5秒
-      backward: 後退5秒
+      forward: 快進 5 秒
+      backward: 後退 5 秒
       volume_up: 音量增加
       volume_down: 音量減少
       exit_fullscreen: 結束全螢幕
@@ -1199,20 +1325,20 @@ settings:
       like: 按讚
       coin: 投幣
       favorite: 收藏
-      prev_video: 播放上一個視訊
-      next_video: 播放下一個視訊
-      speed_1: 播放速度設為1倍速
-      speed_2: 播放速度設為2倍速
+      prev_video: 播放上一個影片
+      next_video: 播放下一個影片
+      speed_1: 播放速度設為 1 倍速
+      speed_2: 播放速度設為 2 倍速
       input_danmu: 輸入彈幕
     item:
       edit_key: 編輯快捷鍵
       cancel_edit: 取消編輯
-      reset_default: 重置為預設值
-    reset_all_button: 重置所有快捷鍵
-    reset_all_ext_shortcuts: 重置所有擴充套件快捷鍵
+      reset_default: 重設為預設值
+    reset_all_button: 重設所有快捷鍵
+    reset_all_ext_shortcuts: 重設所有擴充功能快捷鍵
     press_keys: 請按下快捷鍵
     not_set: 未設定
-    conflict: 此快捷鍵已被擴充套件快捷鍵「{name}」使用，不能重複設定。
+    conflict: 此快捷鍵已被擴充功能快捷鍵「{name}」使用，不能重複設定。
     danmu_status: 顯示彈幕狀態
     danmu_status_desc: 顯示目前彈幕開關狀態
     web_fullscreen: 網頁全螢幕
@@ -1222,36 +1348,36 @@ settings:
     bewly_widescreen: Bewly 寬螢幕
     bewly_widescreen_desc: 切換 Bewly 寬螢幕模式
     short_step_backward: 快退
-    short_step_backward_desc: 快退5秒
+    short_step_backward_desc: 快退 5 秒
     long_step_backward: 長退
-    long_step_backward_desc: 快退30秒
+    long_step_backward_desc: 快退 30 秒
     play_pause_ext: 播放/暫停
     play_pause_ext_desc: 播放或暫停影片（擴充功能）
     short_step_forward: 快進
-    short_step_forward_desc: 快進5秒
+    short_step_forward_desc: 快進 5 秒
     long_step_forward: 長進
-    long_step_forward_desc: 快進30秒
+    long_step_forward_desc: 快進 30 秒
     next_video_ext: 下一個影片
     next_video_ext_desc: 播放清單的下一個影片（擴充功能）
     pip: 子母畫面
     pip_desc: 切換子母畫面模式
     turn_off_light: 關燈
-    turn_off_light_desc: 開啟/關閉關燈模式
+    turn_off_light_desc: 切換關燈模式
     caption: 字幕
-    caption_desc: 開啟/關閉字幕
+    caption_desc: 切換字幕
     video_screenshot: 影片截圖
     video_screenshot_desc: 將目前影片畫面儲存為 PNG 圖片，關閉播放器截圖按鈕後仍可使用。
     increase_playback_rate: 加速播放
     increase_playback_rate_desc: 提高播放速度
     decrease_playback_rate: 減速播放
     decrease_playback_rate_desc: 降低播放速度
-    reset_playback_rate: 重置播放速度
+    reset_playback_rate: 重設播放速度
     toggle_playback_rate: 切換播放速度
     toggle_playback_rate_desc: 非 1x 時切回 1x，再次按下恢復原倍速
     previous_frame: 上一幀
-    previous_frame_desc: 回退到上一幀(暫停時)
+    previous_frame_desc: 回退到上一幀（暫停時）
     next_frame: 下一幀
-    next_frame_desc: 前進到下一幀(暫停時)
+    next_frame_desc: 前進到下一幀（暫停時）
     replay: 重播
     replay_desc: 從頭開始播放
     increase_video_size: 放大影片
@@ -1273,28 +1399,28 @@ settings:
     quick_favorite: 快速收藏
     quick_favorite_desc: 在影片頁依收藏夾整理規則一鍵收藏，並加入預設收藏夾
   clean_url_argument: 清理 URL 追蹤參數
-  clean_url_argument_desc: 自動清理 URL 中的追蹤參數，使連結更加簡潔
+  clean_url_argument_desc: 自動清理 URL 中的追蹤參數，使連結更加簡潔。
 
   # Clean Share Link
-  group_clean_share_link: 分享連結淨化
+  group_clean_share_link: 連結淨化
   enable_clean_share_link: 啟用分享連結淨化
   enable_clean_share_link_desc: >
     淨化 BewlyCat 複製連結與 Bilibili 原生分享按鈕複製的內容，可依需要移除追蹤參數或附帶影片標題。
   clean_share_link_include_title: 分享時包含影片標題
   clean_share_link_include_title_desc: >
-    分享時在連結前新增影片標題，例如 "影片標題 https://www.bilibili.com/video/BVxxx"
+    分享時在連結前新增影片標題，例如「影片標題 https://www.bilibili.com/video/BVxxx」。
   clean_share_link_remove_tracking_params: 移除連結中的追蹤參數
   clean_share_link_remove_tracking_params_desc: >
     移除分享連結中的追蹤參數，如 spm_id_from、vd_source、share_source 等。
 
   show_ip_location: 顯示 IP 歸屬地
-  show_ip_location_desc: 在影片/動態評論區顯示IP歸屬地
+  show_ip_location_desc: 在影片/動態評論區顯示 IP 歸屬地。
   show_sex: 顯示使用者性別
-  show_sex_desc: 在影片/動態評論區顯示使用者性別
+  show_sex_desc: 在影片/動態評論區顯示使用者性別。
   show_comment_host_tag: 顯示樓主標示
-  show_comment_host_tag_desc: 在評論回覆詳情頁標示樓主
+  show_comment_host_tag_desc: 在評論回覆詳情頁標示樓主。
   enable_comment_reply_tree_display: 評論區樹狀顯示
-  enable_comment_reply_tree_display_desc: 開啟後依回覆關係以樹狀結構整理樓中樓。
+  enable_comment_reply_tree_display_desc: 啟用後依回覆關係以樹狀結構整理樓中樓。
   comment_reply_tree_mode:
     title: 評論回覆樹樣式
     desc: 線條模式可收合任意父級評論的回覆：「收起主評論」連同父評論一起收合，「不收起主評論」僅隱藏子回覆。
@@ -1311,16 +1437,16 @@ settings:
   comment_reply_tree_container_height: 回覆容器高度
   comment_reply_tree_container_height_desc: 容器的最大高度，回覆較少時自動收縮。
   adjust_comment_image_height: 調整評論區圖片高度
-  adjust_comment_image_height_desc: 自動調整評論區圖片高度以匹配實際長寬比，避免圖片變形
+  adjust_comment_image_height_desc: 自動調整評論區圖片高度以匹配實際長寬比，避免圖片變形。
   hide_comment_image_scrollbar: 評論圖片預覽時隱藏頁面滾動條
   hide_comment_image_scrollbar_desc: 避免頁面滾動條顯示在預覽遮罩右側。
   image_viewer_close_at_bottom: 圖片檢視器關閉按鈕置於底部居中
   image_viewer_close_at_bottom_desc: 作用於評論區和動態圖片檢視器。
   comment_static_filter:
     group_title: 靜態評論過濾
-    group_desc: 在本機依內建規則、關鍵字或正規表示式過濾評論，無需網路請求，支援原站評論區與 Bewly 動態評論區。
+    group_desc: 在本機依內建規則、關鍵字或正規表示式過濾評論，無需網路請求，支援 Bilibili 原版評論區與 Bewly 動態評論區。
     enable: 啟用靜態評論過濾
-    enable_desc: 開啟後在本機即時依下方內建規則及自訂關鍵字／正規表示式屏蔽或隱藏評論；若同時開啟 AI 評論過濾，命中的評論將跳過 AI 請求。
+    enable_desc: 啟用後在本機即時依下方內建規則及自訂關鍵字／正規表示式屏蔽或隱藏評論；若同時啟用 AI 評論過濾，命中的評論將跳過 AI 請求。
     include_replies: 包含樓中樓子回覆
     include_replies_desc: 一併對展開的樓中樓子回覆套用靜態規則過濾。
     display_mode:
@@ -1330,11 +1456,11 @@ settings:
       title: 內建靜態規則
       desc: 零開銷本機快速規則，可按需開關（均自動跳過 UP 主本人評論）。
       pure_mention: "僅 {'@'} 他人"
-      pure_mention_desc: "過濾僅 {'@'} 好友（含純表情／標點）、不含實質文字的評論"
+      pure_mention_desc: "過濾僅 {'@'} 好友（含純表情／標點）、不含實質文字的評論。"
       pure_emote: 純表情 / 純符號
-      pure_emote_desc: 過濾僅包含 B 站表情、Emoji 或無意義重複符號的評論
+      pure_emote_desc: 過濾僅包含 Bilibili 表情、Emoji 或無意義重複符號的評論。
       check_in_spam: 打卡搶頭香 / 純數字洗版
-      check_in_spam_desc: 過濾第一、沙發、前排、打卡、簽到或連續重複數字等水評
+      check_in_spam_desc: 過濾第一、沙發、前排、打卡、簽到或連續重複數字等水評。
     rules: 自訂關鍵字 / 正規表示式規則
     rules_desc: '每行一條：純文字忽略大小寫包含比對；使用 /正規/ 或 /正規/i 進行正規比對；以 author: 開頭可依評論作者暱稱比對。'
     rules_placeholder: |-
@@ -1352,11 +1478,11 @@ settings:
     test_not_matched: 未命中目前靜態過濾規則
   comment_ai_filter:
     group_title: AI 評論過濾
-    group_desc: 使用 B 站內建免費 Index-Translate 介面批次偵測並標記評論區中的低品質評論，支援原站評論區與 Bewly 動態評論區。
+    group_desc: 使用 Bilibili 內建免費 Index-Translate 介面批次偵測並標記評論區中的低品質評論，支援 Bilibili 原版評論區與 Bewly 動態評論區。
     enable: 啟用 AI 評論過濾
-    enable_desc: 開啟後將目前可視範圍內的評論文字分批傳送至 B 站 Index-Translate 介面進行品質篩選。
+    enable_desc: 啟用後將目前可視範圍內的評論文字分批傳送至 Bilibili Index-Translate 介面進行品質篩選。
     auto_scan: 自動批次篩選
-    auto_scan_desc: 開啟後自動偵測新載入的評論；關閉後僅在點擊評論區按鈕時手動篩選。
+    auto_scan_desc: 啟用後自動偵測新載入的評論；關閉後僅在點擊評論區按鈕時手動篩選。
     include_replies: 包含樓中樓子回覆
     include_replies_desc: 一併偵測展開的樓中樓子回覆，會增加 API 請求量。
     display_mode:
@@ -1369,15 +1495,16 @@ settings:
       title: 預設判定維度
       desc: 選擇需要標記的低品質評論類型，可搭配下方自訂提示詞進一步微調。
       spam: 廣告引流 / 詐騙推銷
-      spam_desc: 廣告、假福利、QR Code 私訊引流或詐騙推銷
+      spam_desc: 廣告、假福利、QR Code 私訊引流或詐騙推銷。
       low_effort: 無意義水評 / 洗版複讀
-      low_effort_desc: 純打卡搶頭香、洗版複讀或湊字數水評
+      low_effort_desc: 純打卡搶頭香、洗版複讀或湊字數水評。
       toxic: 引戰嘲諷 / 人身攻擊
-      toxic_desc: 惡意帶風向、引戰嘲諷或人身攻擊
+      toxic_desc: 惡意帶風向、引戰嘲諷或人身攻擊。
       spoiler_or_bait: 劇透 / 釣魚 / 情緒謾罵
-      spoiler_or_bait_desc: 惡意劇透、釣魚引流或情緒化謾罵
+      spoiler_or_bait_desc: 惡意劇透、釣魚引流或情緒化謾罵。
       ai_slop: AI 生成低品質評論
-      ai_slop_desc: 模板化套話、機械總結或 AI 水軍評論
+      ai_slop_desc: 模板化套話、機械總結或 AI 水軍評論。
+    advanced_title: 進階設定
     batch_size: 單批偵測條數
     batch_size_desc: 每次請求送審的評論數量（3–5 條）。
     custom_prompt: 附加篩選規則（選填）
@@ -1387,21 +1514,22 @@ settings:
     test_connection_desc: 傳送兩條範例評論驗證目前模型與介面是否可用。
     test_btn: 測試介面連線
     testing: 測試中…
-    test_success: '連線成功（{model}，耗時 {ms}ms，識別到 {flagged} 條低品質範例）'
+    test_success: '連線成功（{model}，耗時 {ms} ms，識別到 {flagged} 條低品質範例）'
     test_failed: '連線失敗：{error}'
-  video_player_scroll: 調整顯示模式後滾動
+  video_player_scroll: 調整顯示模式後捲動
   video_player_scroll_desc: 啟用後，調整顯示模式時會自動捲動到所選位置。
   video_player_scroll_mode:
     title: 捲動位置
+    off: 關閉
     sending_bar: 保持彈幕欄可見
     player_bottom: 保持播放器底部可見
     player_center: 播放器置中
   enlarge_favorite_dialog: 放大收藏彈窗
   enlarge_favorite_dialog_desc: 以更大尺寸顯示影片頁收藏彈窗，方便查看和管理收藏夾。
-  external_watch_later_button: 稍後再看按鈕外置
-  external_watch_later_button_desc: 在影片頁工具欄顯示獨立的稍後再看按鈕，可查看狀態並點擊加入或移除。
+  external_watch_later_button: 稍後觀看按鈕外置
+  external_watch_later_button_desc: 在影片頁工具欄顯示獨立的稍後觀看按鈕，可查看狀態並點擊加入或移除。
   show_vertical_video_zoom_button: 直式影片放大按鈕
-  show_vertical_video_zoom_button_desc: 在直式影片播放器中顯示放大/縮小按鈕與畫面位置調整控制項
+  show_vertical_video_zoom_button_desc: 在直式影片播放器中顯示放大/縮小按鈕與畫面位置調整控制項。
   show_bewly_widescreen_button: 顯示播放器 Bewly 寬螢幕按鈕
   show_bewly_widescreen_button_desc: 啟用後，在影片播放器控制列中顯示 Bewly 寬螢幕按鈕。
   show_video_screenshot_button: 顯示播放器截圖按鈕
@@ -1416,7 +1544,7 @@ settings:
   video_screenshot_subfolder_desc: 在瀏覽器預設下載目錄下建立相對子目錄儲存截圖（例如 B站截圖 或 B站截圖/動畫），留空則直接儲存在預設下載目錄。
   video_screenshot_subfolder_placeholder: B站截圖
   video_screenshot_save_as: 每次截圖詢問儲存位置
-  video_screenshot_save_as_desc: 開啟後，每次下載截圖都會彈出系統「另存新檔」對話框，方便自由選擇儲存位置。
+  video_screenshot_save_as_desc: 啟用後，每次下載截圖都會彈出系統「另存新檔」對話框，方便自由選擇儲存位置。
   video_screenshot_downloads_permission: 下載權限狀態
   video_screenshot_downloads_permission_granted_desc: 已授權「下載」選用權限，截圖將依自訂儲存子目錄或每次選擇儲存位置的設定儲存。
   video_screenshot_downloads_permission_missing_desc: 自訂儲存子目錄或每次選擇儲存位置需要擴充功能的「下載」選用權限；未授權時將退回瀏覽器預設下載目錄。
@@ -1429,7 +1557,7 @@ settings:
   video_screenshot_downloads_permission_prompt:
     title: 授權 BewlyCat 下載權限
     desc: 為了將影片截圖儲存到自訂子目錄，或在每次截圖時彈出「另存新檔」對話框選擇儲存位置，BewlyCat 需要瀏覽器的「下載」選用權限。此權限僅用於儲存你的影片截圖。
-    granted: 已成功授權下載權限，你可以關閉此分頁並返回 B 站繼續使用。
+    granted: 已成功授權下載權限，你可以關閉此分頁並返回 Bilibili 繼續使用。
     denied: 未取得下載權限。你可以點擊下方按鈕重新授權，或關閉此分頁繼續使用預設下載目錄。
     unsupported: 目前瀏覽器不支援「下載」選用權限，截圖將繼續儲存至瀏覽器預設下載目錄。
     grant_btn: 授權下載權限
@@ -1446,7 +1574,7 @@ settings:
   badge_type: 角標類型
   group_topbar_components: 頂部列工具設定
   topbar_components_adjustment: 頂部列工具角標設定
-  topbar_components_adjustment_desc: 配置各個頂部列圖像的角標顯示方式
+  topbar_components_adjustment_desc: 配置各個頂部列圖示的角標顯示方式。
   group_topbar_pinned_channels: 頂部列常駐分區
   topbar_pinned_channels_desc: 依順序優先顯示，放不下的分區會收進更多選單。
   topbar_pinned_channels_title: 常駐分區
@@ -1491,16 +1619,16 @@ settings:
     brand: 品牌標誌
   visibility: 顯示
   group_search_results: 搜尋結果
-  use_plugin_search_results_page: 使用插件搜尋結果頁
-  use_plugin_search_results_page_desc: 啟用後，搜尋時將使用外掛內建的搜尋結果頁面，支援分類篩選等功能
+  use_plugin_search_results_page: 使用 Bewly 搜尋結果頁
+  use_plugin_search_results_page_desc: 啟用後，搜尋時將使用擴充功能內建的搜尋結果頁面，支援分類篩選等功能。
   search_results_pagination_mode: 搜尋結果分頁模式
-  search_results_pagination_mode_desc: 選擇搜尋結果的顯示方式：捲動自動載入或翻頁
+  search_results_pagination_mode_desc: 選擇搜尋結果的顯示方式：捲動自動載入或翻頁。
 auth:
   auth_access_key_first: 在這之前請先授權 BewlyCat 使用 access key
 topbar:
-  top_bar_switcher: Bilibili/BewlyCat 頂欄切換器
-  switch_to_bilibili_top_bar: 切換到 Bilibili 頂欄
-  switch_to_bewly_top_bar: 切換到 BewlyCat 頂欄
+  top_bar_switcher: Bilibili/BewlyCat 頂部列切換器
+  switch_to_bilibili_top_bar: 切換到 Bilibili 頂部列
+  switch_to_bewly_top_bar: 切換到 BewlyCat 頂部列
   sign_in: 登入
   notifications: 通知
   moments: 動態
@@ -1972,7 +2100,7 @@ moments:
     entry: 動態過濾
     entry_active: 動態過濾（已啟用 {count} 項）
     more_settings: 更多設定
-    shown_types: 選取的類型會顯示在動態流中
+    shown_types: 睜眼表示顯示，眼睛加上斜線表示隱藏
     apply_hint: 關閉面板後依新條件重新整理動態。
   filter_all: 全部
   filter_video: 影片投稿
