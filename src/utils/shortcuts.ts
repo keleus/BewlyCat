@@ -15,13 +15,14 @@ import {
   changePlaybackRate,
   playPause as playerPlayPause,
   replay as playerReplay,
-  resetPlaybackRate,
   showDanmuState,
+  startPlaybackRateToggleMonitoring,
   stepSeek,
   toggleCaption,
   toggleClockTime,
   toggleLight,
   togglePictureInPicture,
+  togglePlaybackRate,
   toggleVideoTime,
   toggleVideoTitle,
   webFullscreenClick,
@@ -377,9 +378,12 @@ export function registerDefaultHandlers(): void {
     changePlaybackRate(false)
   })
 
-  // 重置播放速度
-  registerShortcutHandler('resetPlaybackRate', () => {
-    resetPlaybackRate()
+  // 切换播放速度（保留历史配置键 resetPlaybackRate 以兼容已有绑定）
+  startPlaybackRateToggleMonitoring()
+  registerShortcutHandler('resetPlaybackRate', (event) => {
+    if (event.repeat) return
+
+    togglePlaybackRate()
   })
 
   // 随机播放切换已移除

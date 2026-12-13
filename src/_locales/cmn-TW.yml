@@ -1246,7 +1246,8 @@ settings:
     decrease_playback_rate: 減速播放
     decrease_playback_rate_desc: 降低播放速度
     reset_playback_rate: 重置播放速度
-    reset_playback_rate_desc: 恢復正常播放速度
+    toggle_playback_rate: 切換播放速度
+    toggle_playback_rate_desc: 非 1x 時切回 1x，再次按下恢復原倍速
     previous_frame: 上一幀
     previous_frame_desc: 回退到上一幀(暫停時)
     next_frame: 下一幀

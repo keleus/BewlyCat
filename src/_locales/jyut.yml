@@ -1255,7 +1255,8 @@ settings:
     reset_all_button: 重設所有快捷鍵
     reset_all_ext_shortcuts: 重設所有延伸功能快捷鍵
     reset_playback_rate: 重設播放速度
-    reset_playback_rate_desc: 恢復正常播放速度。
+    toggle_playback_rate: 切換播放速度
+    toggle_playback_rate_desc: 非 1x 嗰陣切返 1x，再撳一下恢復原倍速。
     reset_video_size: 重設影片大細
     reset_video_size_desc: 恢復預設影片大細。
     short_step_backward: 快褪
