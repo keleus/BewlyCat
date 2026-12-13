@@ -5,6 +5,7 @@ import { useToast } from 'vue-toastification'
 import type { ContextMenuOption } from '~/components/ContextMenu.vue'
 import ContextMenu from '~/components/ContextMenu.vue'
 import Dialog from '~/components/Dialog.vue'
+import WarningNotice from '~/components/WarningNotice.vue'
 import { useUserRelationStore } from '~/stores/userRelationStore'
 import api from '~/utils/api'
 import type { FollowingGroup, FollowingGroupsResult } from '~/utils/followingGroups'
@@ -36,20 +37,20 @@ let revision = 0
 let disposed = false
 
 const menuOptions = computed<ContextMenuOption[]>(() => [
-  { value: 'move', label: t('home.following_move_group'), icon: 'i-mingcute:folder-line' },
+  { value: 'move', label: t('home.following_move_group'), icon: 'i-tabler-folder' },
   ...(target.value?.groupIds.includes(-10)
     ? [
         {
           value: 'unspecial',
           label: t('home.following_remove_special'),
-          icon: 'i-mingcute:star-line',
+          icon: 'i-tabler-star-off',
         },
       ]
-    : [{ value: 'special', label: t('home.following_add_special'), icon: 'i-mingcute:star-line' }]),
+    : [{ value: 'special', label: t('home.following_add_special'), icon: 'i-tabler-star' }]),
   {
     value: 'unfollow',
     label: t('video_card.operation.unfollow_user'),
-    icon: 'i-solar:user-minus-bold-duotone',
+    icon: 'i-tabler-user-minus',
     danger: true,
   },
 ])
@@ -61,7 +62,7 @@ const groupOptions = computed<ContextMenuOption[]>(() => {
   return normalGroups.map((group) => ({
     value: group.tagid,
     label: group.tagid === 0 ? t('home.following_default_group') : group.name,
-    icon: 'i-mingcute:folder-line',
+    icon: 'i-tabler-folder',
     checked: target.value?.groupIds.includes(group.tagid) ?? false,
   }))
 })
@@ -204,9 +205,9 @@ defineExpose({ open })
   >
     <div class="unfollow-confirm-content">
       <p>{{ $t('video_card.unfollow_user_confirm.message', { name: target.name }) }}</p>
-      <p class="unfollow-confirm-warning">
+      <WarningNotice>
         {{ $t('video_card.unfollow_user_confirm.warning') }}
-      </p>
+      </WarningNotice>
     </div>
   </Dialog>
 </template>
@@ -218,11 +219,5 @@ defineExpose({ open })
   gap: var(--bew-space-4);
   font-size: var(--bew-font-size-body);
   line-height: var(--bew-line-height-body);
-}
-
-.unfollow-confirm-warning {
-  color: var(--bew-text-3);
-  font-size: var(--bew-font-size-control);
-  line-height: var(--bew-line-height-control);
 }
 </style>

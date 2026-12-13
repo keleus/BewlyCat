@@ -2,6 +2,7 @@
 import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toastification'
 
+import WarningNotice from '~/components/WarningNotice.vue'
 import type { ApiErrorReport, ApiErrorReportSource } from '~/utils/apiDiagnostics'
 import { buildApiErrorReport } from '~/utils/apiDiagnostics'
 
@@ -50,9 +51,9 @@ async function copyReport() {
     <p v-if="report?.missingHostPermission" class="api-error-note api-error-note--permission">
       {{ $t('common.api_error.host_permission_hint') }}
     </p>
-    <p v-else-if="report?.likelyRiskControl" class="api-error-note api-error-note--risk">
+    <WarningNotice v-else-if="report?.likelyRiskControl" class="api-error-note--risk">
       {{ $t('common.api_error.risk_hint') }}
-    </p>
+    </WarningNotice>
     <p v-else-if="report && !report.hasRequestRecords" class="api-error-note">
       {{ $t('common.api_error.no_records') }}
     </p>
@@ -63,7 +64,7 @@ async function copyReport() {
       </Button>
       <Button type="primary" :disabled="!report" @click="copyReport">
         <template #left>
-          <span i-mingcute:copy-2-line aria-hidden="true" />
+          <span class="bew-control-icon i-tabler-copy" aria-hidden="true" />
         </template>
         {{ $t('common.api_error.copy') }}
       </Button>
@@ -79,19 +80,15 @@ async function copyReport() {
   line-height: var(--bew-line-height-control);
 }
 
-.api-error-note--permission,
-.api-error-note--risk {
+.api-error-note--permission {
   padding: var(--bew-space-2) var(--bew-space-3);
   color: var(--bew-text-1);
   border-radius: var(--bew-interactive-radius);
-}
-
-.api-error-note--permission {
   background: var(--bew-error-color-20);
 }
 
 .api-error-note--risk {
-  background: var(--bew-warning-color-20);
+  margin-bottom: var(--bew-space-3);
 }
 
 .api-error-report {

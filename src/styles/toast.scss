@@ -40,8 +40,8 @@
   }
 
   &.Vue-Toastification__toast--warning {
-    --bew-toast-accent: var(--bew-warning-color);
-    --bew-toast-accent-soft: var(--bew-warning-color-20);
+    --bew-toast-accent: var(--bew-warning-text-color);
+    --bew-toast-accent-soft: var(--bew-warning-color-10);
   }
 
   &.Vue-Toastification__toast--error {
@@ -50,10 +50,10 @@
   }
 
   .Vue-Toastification__icon {
-    width: 18px;
-    height: 18px;
-    flex: 0 0 18px;
-    margin: 1px 0 0;
+    width: var(--bew-icon-size-md);
+    height: var(--bew-icon-size-md);
+    flex: 0 0 var(--bew-icon-size-md);
+    margin: var(--bew-space-0-5) 0 0;
     color: var(--bew-toast-accent);
     filter: drop-shadow(0 2px 5px var(--bew-toast-accent-soft));
   }

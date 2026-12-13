@@ -2,6 +2,7 @@
 import { useI18n } from 'vue-i18n'
 
 import Button from '~/components/Button.vue'
+import WarningNotice from '~/components/WarningNotice.vue'
 import {
   canRequestDownloadsPermissionDirectly,
   getDownloadsPermissionStatus,
@@ -103,14 +104,9 @@ onBeforeUnmount(() => {
       >
         {{ t('settings.video_screenshot_downloads_permission_prompt.granted') }}
       </p>
-      <p
-        v-else-if="state === 'denied'"
-        class="downloads-permission-status is-warning"
-        role="status"
-        aria-live="polite"
-      >
+      <WarningNotice v-else-if="state === 'denied'" role="status" aria-live="polite">
         {{ t('settings.video_screenshot_downloads_permission_prompt.denied') }}
-      </p>
+      </WarningNotice>
       <p
         v-else-if="state === 'unsupported'"
         class="downloads-permission-status is-neutral"
@@ -218,11 +214,6 @@ onBeforeUnmount(() => {
   &.is-success {
     color: var(--bew-success-color);
     background-color: var(--bew-success-color-10);
-  }
-
-  &.is-warning {
-    color: var(--bew-warning-color);
-    background-color: var(--bew-warning-color-10);
   }
 
   &.is-neutral {
