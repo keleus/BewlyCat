@@ -133,13 +133,17 @@ function removeRule(folder: FavoriteOrganizerFolder, rule: FavoriteOrganizerRule
       <div class="organizer-rules__toolbar">
         <Button size="small" type="primary" :disabled="!loaded" @click="openEditor('create')">
           <template #left>
-            <i i-mingcute:add-line />
+            <i class="bew-control-icon i-tabler-plus" aria-hidden="true" />
           </template>
           {{ t('settings.favorite_organizer.new_rule') }}
         </Button>
         <Button size="small" type="tertiary" :disabled="loading" @click="loadFolders">
           <template #left>
-            <i :class="loading ? 'i-svg-spinners:ring-resize' : 'i-mingcute:refresh-2-line'" />
+            <i
+              class="bew-control-icon"
+              :class="loading ? 'i-svg-spinners:ring-resize' : 'i-tabler-refresh'"
+              aria-hidden="true"
+            />
           </template>
           {{ t('settings.favorite_organizer.refresh_folders') }}
         </Button>
@@ -181,7 +185,7 @@ function removeRule(folder: FavoriteOrganizerFolder, rule: FavoriteOrganizerRule
               :title="t('settings.favorite_organizer.copy_rule')"
               @click="openEditor('copy', folder, rule)"
             >
-              <i i-mingcute:copy-2-line />
+              <i class="bew-control-icon i-tabler-copy" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -190,7 +194,7 @@ function removeRule(folder: FavoriteOrganizerFolder, rule: FavoriteOrganizerRule
               :title="t('settings.favorite_organizer.edit_rule')"
               @click="openEditor('edit', folder, rule)"
             >
-              <i i-mingcute:edit-2-line />
+              <i class="bew-control-icon i-tabler-pencil" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -199,7 +203,7 @@ function removeRule(folder: FavoriteOrganizerFolder, rule: FavoriteOrganizerRule
               :title="t('settings.favorite_organizer.remove_rule')"
               @click="removeRule(folder, rule)"
             >
-              <i i-mingcute:delete-2-line />
+              <i class="bew-control-icon i-tabler-trash" aria-hidden="true" />
             </button>
           </div>
         </li>
@@ -325,7 +329,7 @@ function removeRule(folder: FavoriteOrganizerFolder, rule: FavoriteOrganizerRule
 }
 
 .organizer-rule-row__warning {
-  color: var(--bew-warning-color);
+  color: var(--bew-warning-text-color);
   font-size: var(--bew-font-size-caption);
   line-height: var(--bew-line-height-caption);
 }

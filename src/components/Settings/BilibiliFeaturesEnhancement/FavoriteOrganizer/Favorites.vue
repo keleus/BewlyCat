@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
-import Radio from '~/components/Radio.vue'
 import { originalSettings, settings } from '~/logic'
 import type { FavoriteOrganizerProgress, FavoriteOrganizerResult } from '~/utils/favoriteOrganizer'
 import { FavoriteOrganizerError, organizeDefaultFavoriteFolder } from '~/utils/favoriteOrganizer'
@@ -9,7 +8,18 @@ import { formatShortcutKey, resolveEffectiveShortcutSetting } from '~/utils/shor
 
 import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
+import SettingsSwitch from '../../components/SettingsSwitch.vue'
 import FavoriteOrganizerRules from './FavoriteOrganizerRules.vue'
+
+const props = withDefaults(
+  defineProps<{
+    /** 是否显示视频页工具栏相关项（放大收藏弹窗、稍后再看按钮外置）；收藏页「本页相关」传入 false。 */
+    showVideoToolbarActions?: boolean
+  }>(),
+  {
+    showVideoToolbarActions: true,
+  },
+)
 
 const { t } = useI18n()
 const defaultQuickFavoriteKey = originalSettings.shortcuts.quickFavorite?.key || 'Shift+E'
@@ -101,28 +111,39 @@ function stopOrganize() {
 
 <template>
   <div>
+    <SettingsItemGroup
+      v-if="props.showVideoToolbarActions"
+      :title="t('settings.group_video_toolbar_actions')"
+      :desc="t('settings.group_video_toolbar_actions_desc')"
+    >
+      <SettingsSwitch
+        :title="t('settings.enlarge_favorite_dialog')"
+        :desc="t('settings.enlarge_favorite_dialog_desc')"
+        v-model="settings.enlargeFavoriteDialog"
+      />
+      <SettingsSwitch
+        :title="t('settings.external_watch_later_button')"
+        :desc="t('settings.external_watch_later_button_desc')"
+        v-model="settings.externalWatchLaterButton"
+      />
+    </SettingsItemGroup>
+
     <SettingsItemGroup :title="t('settings.group_favorite_organizer')">
-      <SettingsItem
+      <SettingsSwitch
         :title="t('settings.favorite_organizer.quick_favorite')"
         :desc="t('settings.favorite_organizer.quick_favorite_desc', { key: quickFavoriteKey })"
-        right-width="auto"
-      >
-        <Radio v-model="quickFavoriteEnabled" />
-      </SettingsItem>
-      <SettingsItem
+        v-model="quickFavoriteEnabled"
+      />
+      <SettingsSwitch
         :title="t('settings.favorite_organizer.auto_check_dialog')"
         :desc="t('settings.favorite_organizer.auto_check_dialog_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.favoriteOrganizerAutoCheckDialog" />
-      </SettingsItem>
-      <SettingsItem
+        v-model="settings.favoriteOrganizerAutoCheckDialog"
+      />
+      <SettingsSwitch
         :title="t('settings.favorite_organizer.sync_after_triple')"
         :desc="t('settings.favorite_organizer.sync_after_triple_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.favoriteOrganizerSyncAfterTriple" />
-      </SettingsItem>
+        v-model="settings.favoriteOrganizerSyncAfterTriple"
+      />
       <SettingsItem
         :title="t('settings.favorite_organizer.batch_title')"
         :desc="t('settings.favorite_organizer.batch_desc')"

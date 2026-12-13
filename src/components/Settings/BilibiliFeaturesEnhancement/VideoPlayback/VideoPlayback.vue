@@ -1,28 +1,18 @@
 <script lang="ts" setup>
-import { useEventListener, usePreferredReducedMotion } from '@vueuse/core'
+import { useEventListener } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toastification'
-import Draggable from 'vuedraggable'
 
 import Button from '~/components/Button.vue'
 import Input from '~/components/Input.vue'
-import Radio from '~/components/Radio.vue'
 import Select from '~/components/Select.vue'
+import { useBewlyApp } from '~/composables/useAppProvider'
 import { settings } from '~/logic'
 import type {
-  BewlyWidescreenSidebarPriority,
-  BewlyWidescreenTabPriorityItem,
   PlayerDefaultState,
   VideoPlayerModeContext,
-  VideoPlayerScrollMode,
   VideoScreenshotAction,
 } from '~/logic/storage'
-import {
-  DEFAULT_BEWLY_WIDESCREEN_TAB_PRIORITY,
-  normalizeBewlyWidescreenDisabledTabs,
-  normalizeBewlyWidescreenTabPriority,
-} from '~/logic/storage'
-import { normalizeKeyboardVolumeStep } from '~/utils/keyboardVolume'
 import type { DownloadsPermissionStatus } from '~/utils/videoScreenshotDownload'
 import {
   canRequestDownloadsPermissionDirectly,
@@ -31,177 +21,40 @@ import {
   openDownloadsPermissionPage,
   subscribeDownloadsPermissionChanges,
 } from '~/utils/videoScreenshotDownload'
-import { normalizeWheelVolumeStep } from '~/utils/wheelVolume'
 
+import SettingsGrid from '../../components/SettingsGrid.vue'
 import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
-import SettingsItemSubgroup from '../../components/SettingsItemSubgroup.vue'
-import SettingsSearchContainer from '../../components/SettingsSearchContainer.vue'
-import SettingsToggleTag from '../../components/SettingsToggleTag.vue'
+import SettingsSwitch from '../../components/SettingsSwitch.vue'
 import PlaybackRate from './PlaybackRate.vue'
+import PlayerModeControls from './PlayerModeControls.vue'
 
 const { t } = useI18n()
 const toast = useToast()
+const { openSettings } = useBewlyApp()
 
-const bewlyWidescreenSidebarPositionOptions = computed(() => {
-  return [
-    {
-      label: t('settings.video_player_mode.bewly_widescreen_sidebar_position_left'),
-      value: 'left',
-    },
-    {
-      label: t('settings.video_player_mode.bewly_widescreen_sidebar_position_right'),
-      value: 'right',
-    },
-  ]
-})
-
-const bewlyWidescreenVideoAlignmentOptions = computed(() => {
-  return [
-    {
-      label: t('settings.video_player_mode.bewly_widescreen_video_alignment_sidebar'),
-      value: 'sidebar',
-    },
-    {
-      label: t('settings.video_player_mode.bewly_widescreen_video_alignment_viewport'),
-      value: 'viewport',
-    },
-  ]
-})
-
-const bewlyWidescreenSidebarDisplayModeOptions = computed<
-  { label: string; value: BewlyWidescreenSidebarPriority }[]
->(() => [
-  {
-    label: t('settings.video_player_mode.bewly_widescreen_sidebar_display_mode_auto'),
-    value: 'video',
-  },
-  {
-    label: t('settings.video_player_mode.bewly_widescreen_sidebar_display_mode_always'),
-    value: 'sidebar',
-  },
-  {
-    label: t('settings.video_player_mode.bewly_widescreen_sidebar_display_mode_hidden'),
-    value: 'hidden',
-  },
-])
-
-// 沿用原设置值以兼容已有配置：video 表示自动收起，sidebar 表示始终显示，hidden 表示始终隐藏（悬停显示）。
-const bewlyWidescreenSidebarDisplayMode = computed<BewlyWidescreenSidebarPriority>({
-  get: () => settings.value.bewlyWidescreenSidebarPriority,
-  set: (mode) => {
-    settings.value = {
-      ...settings.value,
-      bewlyWidescreenSidebarPriority: mode,
-      enableBewlyWidescreenSidebarResize:
-        mode === 'sidebar' ? settings.value.enableBewlyWidescreenSidebarResize : false,
-    }
-  },
-})
-
-const bewlyWidescreenSidebarResize = computed({
-  get: () => settings.value.enableBewlyWidescreenSidebarResize,
-  set: (enabled: boolean) => {
-    settings.value = {
-      ...settings.value,
-      enableBewlyWidescreenSidebarResize: enabled,
-      bewlyWidescreenSidebarPriority: enabled
-        ? 'sidebar'
-        : settings.value.bewlyWidescreenSidebarPriority,
-    }
-  },
-})
-
-// 沿用原布尔值：false 为侧栏外区域，true 为整个浏览器窗口。
-const bewlyWidescreenVideoAlignment = computed({
-  get: () => (settings.value.bewlyWidescreenCenterVerticalVideo ? 'viewport' : 'sidebar'),
-  set: (value) => (settings.value.bewlyWidescreenCenterVerticalVideo = value === 'viewport'),
-})
-
-const reducedMotion = usePreferredReducedMotion()
-
-interface BewlyWidescreenTabPriorityOption {
-  value: BewlyWidescreenTabPriorityItem
-  label: string
-  hint?: string
-  enabled: boolean
+function openBewlyWidescreenSettings() {
+  openSettings({
+    menu: 'Playback',
+    secondaryPage: 'bewly-widescreen',
+    targetTitleKey: 'settings.show_bewly_widescreen_button',
+  })
 }
 
-const bewlyWidescreenTabPriorityMeta = computed<
-  Record<BewlyWidescreenTabPriorityItem, { label: string; hint?: string }>
->(() => ({
-  cheesePlaylist: {
-    label: t('settings.video_player_mode.bewly_widescreen_tab_cheese_playlist'),
+const props = withDefaults(
+  defineProps<{
+    /** 仅展示指定场景的播放模式覆盖；传空数组 [] 时隐藏按场景覆盖开关与子组，缺省全部 6 项。 */
+    overrideContexts?: readonly VideoPlayerModeContext[]
+    /** 是否显示竖屏视频缩放按钮；课程页不支持时可设为 false。 */
+    showVerticalVideoZoom?: boolean
+    /** 是否在控制栏按钮组中提供 Bewly 宽屏按钮快捷开关与跳转；视频页「本页相关」已同页展示宽屏卡片时设为 false。 */
+    showBewlyWidescreenShortcut?: boolean
+  }>(),
+  {
+    showVerticalVideoZoom: true,
+    showBewlyWidescreenShortcut: true,
   },
-  bangumiPlaylist: {
-    label: t('settings.video_player_mode.bewly_widescreen_tab_bangumi_playlist'),
-  },
-  comment: {
-    label: t('settings.video_player_mode.bewly_widescreen_tab_comment'),
-  },
-  danmaku: {
-    label: t('settings.video_player_mode.bewly_widescreen_tab_danmaku'),
-  },
-  playlist: {
-    label: t('settings.video_player_mode.bewly_widescreen_tab_playlist'),
-    hint: t('settings.video_player_mode.bewly_widescreen_tab_playlist_hint'),
-  },
-  recommend: {
-    label: t('settings.video_player_mode.bewly_widescreen_tab_recommend'),
-    hint: t('settings.video_player_mode.bewly_widescreen_tab_recommend_hint'),
-  },
-}))
-
-const bewlyWidescreenDisabledTabSet = computed(
-  () => new Set(normalizeBewlyWidescreenDisabledTabs(settings.value.bewlyWidescreenDisabledTabs)),
 )
-
-const bewlyWidescreenTabPriorityList = computed<BewlyWidescreenTabPriorityOption[]>({
-  get: () =>
-    normalizeBewlyWidescreenTabPriority(settings.value.bewlyWidescreenTabPriority).map((value) => ({
-      value,
-      ...bewlyWidescreenTabPriorityMeta.value[value],
-      enabled: !bewlyWidescreenDisabledTabSet.value.has(value),
-    })),
-  set: (items) => {
-    settings.value.bewlyWidescreenTabPriority = normalizeBewlyWidescreenTabPriority(
-      items.map((item) => item.value),
-    )
-  },
-})
-
-const isDefaultWidescreenTabPriority = computed(() => {
-  if (bewlyWidescreenDisabledTabSet.value.size > 0) return false
-  const current = normalizeBewlyWidescreenTabPriority(settings.value.bewlyWidescreenTabPriority)
-  return current.every((item, index) => item === DEFAULT_BEWLY_WIDESCREEN_TAB_PRIORITY[index])
-})
-
-function setWidescreenTabEnabled(tab: BewlyWidescreenTabPriorityItem, enabled: boolean) {
-  const nextDisabled = new Set(bewlyWidescreenDisabledTabSet.value)
-  if (enabled) nextDisabled.delete(tab)
-  else nextDisabled.add(tab)
-  settings.value.bewlyWidescreenDisabledTabs = normalizeBewlyWidescreenDisabledTabs([
-    ...nextDisabled,
-  ])
-}
-
-function toggleWidescreenTabEnabled(tab: BewlyWidescreenTabPriorityItem) {
-  setWidescreenTabEnabled(tab, bewlyWidescreenDisabledTabSet.value.has(tab))
-}
-
-function moveWidescreenTabPriority(index: number, offset: number) {
-  const next = normalizeBewlyWidescreenTabPriority(settings.value.bewlyWidescreenTabPriority)
-  const target = index + offset
-  if (target < 0 || target >= next.length) return
-  const [moved] = next.splice(index, 1)
-  next.splice(target, 0, moved)
-  settings.value.bewlyWidescreenTabPriority = next
-}
-
-function resetWidescreenTabPriority() {
-  settings.value.bewlyWidescreenTabPriority = [...DEFAULT_BEWLY_WIDESCREEN_TAB_PRIORITY]
-  settings.value.bewlyWidescreenDisabledTabs = []
-}
 
 // 截图后行为选项
 const videoScreenshotActionOptions = computed(() => [
@@ -325,77 +178,15 @@ onBeforeUnmount(() => {
   unsubscribeDownloadsPermission = undefined
 })
 
-// 视频播放器模式选项
-const videoPlayerModeOptions = computed(() => {
-  return [
-    {
-      label: t('settings.video_player_mode.default'),
-      value: 'default',
-    },
-    {
-      label: t('settings.video_player_mode.web_fullscreen'),
-      value: 'webFullscreen',
-    },
-    {
-      label: t('settings.video_player_mode.widescreen'),
-      value: 'widescreen',
-    },
-    {
-      label: t('settings.video_player_mode.bewly_widescreen'),
-      value: 'bewlyWidescreen',
-    },
-  ]
-})
+type ToggleSetting = 'rememberVideoAspectRatio' | 'rememberVideoQuality'
 
-const videoPlayerModeOverrideOptions = computed(() => [
-  {
-    label: t('settings.video_player_mode.inherit'),
-    value: 'inherit',
-  },
-  ...videoPlayerModeOptions.value,
-])
-
-const videoPlayerModeContextOptions = computed<
-  { label: string; value: VideoPlayerModeContext; desc?: string }[]
->(() => [
-  { label: t('settings.video_player_mode.context_multipart'), value: 'multipart' },
-  { label: t('settings.video_player_mode.context_collection'), value: 'collection' },
-  { label: t('settings.video_player_mode.context_bangumi'), value: 'bangumi' },
-  { label: t('settings.video_player_mode.context_watch_later'), value: 'watchLater' },
-  { label: t('settings.video_player_mode.context_playlist'), value: 'playlist' },
-  {
-    label: t('settings.video_player_mode.context_moments_dialog'),
-    value: 'momentsDialog',
-    desc: t('settings.video_player_mode.context_moments_dialog_desc'),
-  },
-])
-
-const videoPlayerScrollModeOptions = computed<{ label: string; value: VideoPlayerScrollMode }[]>(
-  () => [
-    {
-      label: settings.value.hideDanmakuBar
-        ? t('settings.video_player_scroll_mode.player_bottom')
-        : t('settings.video_player_scroll_mode.sending_bar'),
-      value: 'sendingBar',
-    },
-    { label: t('settings.video_player_scroll_mode.player_center'), value: 'playerCenter' },
-  ],
-)
-
-type ToggleSetting = 'rememberPlaybackRate' | 'rememberVideoAspectRatio' | 'rememberVideoQuality'
-
-interface ToggleTagOption {
+interface PlaybackMemoryOption {
   setting: ToggleSetting
   label: string
   icon: string
 }
 
-const playbackMemoryOptions = computed<ToggleTagOption[]>(() => [
-  {
-    setting: 'rememberPlaybackRate',
-    label: t('settings.remember_playback_rate'),
-    icon: 'i-tabler-gauge',
-  },
+const playbackMemoryOptions = computed<PlaybackMemoryOption[]>(() => [
   {
     setting: 'rememberVideoQuality',
     label: t('settings.remember_video_quality'),
@@ -416,40 +207,7 @@ function updatePlaybackMemory(setting: ToggleSetting, enabled: boolean) {
     showVideoQualityMemoryConfirm.value = true
     return
   }
-  if (setting === 'rememberPlaybackRate' && enabled && settings.value.enableDefaultPlaybackRate) {
-    settings.value = {
-      ...settings.value,
-      rememberPlaybackRate: true,
-      enableDefaultPlaybackRate: false,
-    }
-    toast.info(t('settings.remember_playback_rate_disabled_default_notice'))
-    return
-  }
   settings.value[setting] = enabled
-}
-
-const wheelVolumeStep = ref<string | number>(settings.value.fullscreenWheelVolumeStep)
-watch(
-  () => settings.value.fullscreenWheelVolumeStep,
-  (value) => (wheelVolumeStep.value = value),
-)
-
-function saveWheelVolumeStep() {
-  const value = wheelVolumeStep.value === '' ? Number.NaN : Number(wheelVolumeStep.value)
-  settings.value.fullscreenWheelVolumeStep = normalizeWheelVolumeStep(value)
-  wheelVolumeStep.value = settings.value.fullscreenWheelVolumeStep
-}
-
-const keyboardVolumeStep = ref<string | number>(settings.value.keyboardVolumeStep)
-watch(
-  () => settings.value.keyboardVolumeStep,
-  (value) => (keyboardVolumeStep.value = value),
-)
-
-function saveKeyboardVolumeStep() {
-  const value = keyboardVolumeStep.value === '' ? Number.NaN : Number(keyboardVolumeStep.value)
-  settings.value.keyboardVolumeStep = normalizeKeyboardVolumeStep(value)
-  keyboardVolumeStep.value = settings.value.keyboardVolumeStep
 }
 
 const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefaultState }[]>(() => [
@@ -466,209 +224,7 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
       :title="t('settings.group_player_display_mode')"
       :desc="t('settings.group_player_display_mode_desc')"
     >
-      <SettingsItem :title="$t('settings.video_default_player_mode')" right-width="auto">
-        <Select
-          v-model="settings.defaultVideoPlayerMode"
-          :options="videoPlayerModeOptions"
-          w="160px"
-        />
-      </SettingsItem>
-
-      <SettingsItem :title="t('settings.video_player_scroll')" right-width="auto">
-        <Radio v-model="settings.videoPlayerScroll" />
-      </SettingsItem>
-
-      <SettingsItem
-        v-if="settings.videoPlayerScroll"
-        :title="t('settings.video_player_scroll_mode.title')"
-        right-width="auto"
-      >
-        <Select
-          v-model="settings.videoPlayerScrollMode"
-          :options="videoPlayerScrollModeOptions"
-          w="160px"
-        />
-      </SettingsItem>
-
-      <SettingsItem
-        :title="t('settings.video_player_mode.enable_overrides')"
-        :desc="t('settings.video_player_mode.enable_overrides_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.enableVideoPlayerModeOverrides" />
-      </SettingsItem>
-
-      <SettingsItemSubgroup
-        v-if="settings.enableVideoPlayerModeOverrides"
-        :title="t('settings.video_player_mode.overrides')"
-        :desc="t('settings.video_player_mode.overrides_desc')"
-      >
-        <SettingsItem
-          v-for="context in videoPlayerModeContextOptions"
-          :key="context.value"
-          :title="context.label"
-          :desc="context.desc"
-          right-width="auto"
-        >
-          <Select
-            v-model="settings.videoPlayerModeOverrides[context.value]"
-            :options="videoPlayerModeOverrideOptions"
-            w="160px"
-          />
-        </SettingsItem>
-      </SettingsItemSubgroup>
-    </SettingsItemGroup>
-
-    <SettingsItemGroup
-      :title="t('settings.group_bewly_widescreen')"
-      :desc="t('settings.group_bewly_widescreen_desc')"
-    >
-      <SettingsItem :title="t('settings.show_bewly_widescreen_button')" right-width="auto">
-        <Radio v-model="settings.showBewlyWidescreenButton" />
-      </SettingsItem>
-
-      <SettingsItem
-        :title="t('settings.video_player_mode.bewly_widescreen_sidebar_position')"
-        right-width="auto"
-      >
-        <Select
-          v-model="settings.bewlyWidescreenSidebarPosition"
-          :options="bewlyWidescreenSidebarPositionOptions"
-          w="160px"
-        />
-      </SettingsItem>
-
-      <SettingsItem
-        :title="t('settings.video_player_mode.bewly_widescreen_sidebar_display_mode')"
-        :desc="t('settings.video_player_mode.bewly_widescreen_sidebar_display_mode_desc')"
-        right-width="auto"
-      >
-        <Select
-          v-model="bewlyWidescreenSidebarDisplayMode"
-          :options="bewlyWidescreenSidebarDisplayModeOptions"
-          w="200px"
-        />
-      </SettingsItem>
-
-      <SettingsItem
-        :title="t('settings.video_player_mode.bewly_widescreen_video_alignment')"
-        :desc="t('settings.video_player_mode.bewly_widescreen_video_alignment_desc')"
-        right-width="auto"
-      >
-        <Select
-          v-model="bewlyWidescreenVideoAlignment"
-          :options="bewlyWidescreenVideoAlignmentOptions"
-          w="200px"
-        />
-      </SettingsItem>
-
-      <SettingsItem
-        :title="t('settings.video_player_mode.enable_bewly_widescreen_sidebar_resize')"
-        :desc="t('settings.video_player_mode.enable_bewly_widescreen_sidebar_resize_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="bewlyWidescreenSidebarResize" />
-      </SettingsItem>
-
-      <SettingsItem
-        :title="t('settings.video_player_mode.bewly_widescreen_tab_priority')"
-        :desc="t('settings.video_player_mode.bewly_widescreen_tab_priority_desc')"
-      >
-        <template #title>
-          <div class="widescreen-tab-priority__title">
-            <span>{{ t('settings.video_player_mode.bewly_widescreen_tab_priority') }}</span>
-            <Button
-              size="small"
-              type="secondary"
-              :disabled="isDefaultWidescreenTabPriority"
-              @click="resetWidescreenTabPriority"
-            >
-              <template #left>
-                <div i-mingcute:back-line />
-              </template>
-              {{ t('common.operation.reset') }}
-            </Button>
-          </div>
-        </template>
-
-        <template #bottom>
-          <Draggable
-            v-model="bewlyWidescreenTabPriorityList"
-            item-key="value"
-            class="widescreen-tab-priority__list"
-            :animation="reducedMotion === 'reduce' ? 0 : 150"
-          >
-            <template #item="{ element, index }">
-              <div
-                class="widescreen-tab-priority__row bew-settings-option--lift"
-                :class="{
-                  'is-enabled': element.enabled,
-                  'is-disabled': !element.enabled,
-                }"
-                @click="toggleWidescreenTabEnabled(element.value)"
-              >
-                <span class="widescreen-tab-priority__handle" aria-hidden="true">
-                  <i i-mingcute:dots-line />
-                </span>
-                <span class="widescreen-tab-priority__rank">{{ index + 1 }}</span>
-                <div class="widescreen-tab-priority__label-wrap">
-                  <span class="widescreen-tab-priority__label">{{ element.label }}</span>
-                  <span v-if="element.hint" class="widescreen-tab-priority__hint">
-                    {{ element.hint }}
-                  </span>
-                </div>
-                <div class="widescreen-tab-priority__actions" @click.stop>
-                  <Radio
-                    :model-value="element.enabled"
-                    :aria-label="
-                      t('settings.video_player_mode.bewly_widescreen_tab_toggle', {
-                        name: element.label,
-                      })
-                    "
-                    @update:model-value="setWidescreenTabEnabled(element.value, Boolean($event))"
-                  />
-                  <button
-                    type="button"
-                    class="widescreen-tab-priority__move-btn"
-                    :disabled="index === 0"
-                    :aria-label="
-                      t('settings.video_player_mode.bewly_widescreen_tab_move_up', {
-                        name: element.label,
-                      })
-                    "
-                    :title="
-                      t('settings.video_player_mode.bewly_widescreen_tab_move_up', {
-                        name: element.label,
-                      })
-                    "
-                    @click="moveWidescreenTabPriority(index, -1)"
-                  >
-                    <i i-mingcute:up-line aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    class="widescreen-tab-priority__move-btn"
-                    :disabled="index === bewlyWidescreenTabPriorityList.length - 1"
-                    :aria-label="
-                      t('settings.video_player_mode.bewly_widescreen_tab_move_down', {
-                        name: element.label,
-                      })
-                    "
-                    :title="
-                      t('settings.video_player_mode.bewly_widescreen_tab_move_down', {
-                        name: element.label,
-                      })
-                    "
-                    @click="moveWidescreenTabPriority(index, 1)"
-                  >
-                    <i i-mingcute:down-line aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            </template>
-          </Draggable>
-        </template>
-      </SettingsItem>
+      <PlayerModeControls :override-contexts="props.overrideContexts" />
     </SettingsItemGroup>
 
     <SettingsItemGroup :title="t('settings.group_danmaku_and_captions')">
@@ -680,22 +236,17 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
         />
       </SettingsItem>
 
-      <SettingsItem
+      <SettingsSwitch
         :title="t('settings.hide_danmaku_bar')"
         :desc="t('settings.hide_danmaku_bar_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.hideDanmakuBar" />
-      </SettingsItem>
+        v-model="settings.hideDanmakuBar"
+      />
 
-      <SettingsItem
+      <SettingsSwitch
         :title="t('settings.skip_concise_danmaku')"
         :desc="t('settings.skip_concise_danmaku_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.skipConciseDanmaku" />
-      </SettingsItem>
-
+        v-model="settings.skipConciseDanmaku"
+      />
       <SettingsItem :title="t('settings.video_caption_default_state')" right-width="auto">
         <Select
           v-model="settings.defaultCaptionState"
@@ -707,80 +258,20 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
 
     <PlaybackRate />
 
-    <SettingsItemGroup :title="t('settings.group_volume_control')">
-      <SettingsItem
-        :title="t('settings.fullscreen_wheel_volume')"
-        :desc="t('settings.fullscreen_wheel_volume_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.customFullscreenWheelVolume" />
-      </SettingsItem>
-      <SettingsItem
-        v-if="settings.customFullscreenWheelVolume"
-        :title="t('settings.fullscreen_wheel_volume_step')"
-        :desc="t('settings.fullscreen_wheel_volume_step_desc')"
-        right-width="auto"
-      >
-        <Input
-          v-model="wheelVolumeStep"
-          type="number"
-          :min="1"
-          :max="50"
-          :step="1"
-          w="100px"
-          :aria-label="t('settings.fullscreen_wheel_volume_step')"
-          @blur="saveWheelVolumeStep"
-          @enter="saveWheelVolumeStep"
-        />
-      </SettingsItem>
-
-      <SettingsItem
-        :title="t('settings.keyboard_volume')"
-        :desc="t('settings.keyboard_volume_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.customKeyboardVolume" />
-      </SettingsItem>
-      <SettingsItem
-        v-if="settings.customKeyboardVolume"
-        :title="t('settings.keyboard_volume_step')"
-        :desc="t('settings.keyboard_volume_step_desc')"
-        right-width="auto"
-      >
-        <Input
-          v-model="keyboardVolumeStep"
-          type="number"
-          :min="1"
-          :max="50"
-          :step="1"
-          w="100px"
-          :aria-label="t('settings.keyboard_volume_step')"
-          @blur="saveKeyboardVolumeStep"
-          @enter="saveKeyboardVolumeStep"
-        />
-      </SettingsItem>
-    </SettingsItemGroup>
-
     <SettingsItemGroup
       :title="t('settings.group_playback_memory')"
       :desc="t('settings.group_playback_memory_desc')"
     >
-      <SettingsSearchContainer
-        class="video-setting-tags"
-        role="group"
-        :aria-label="t('settings.group_playback_memory')"
-      >
-        <SettingsToggleTag
+      <SettingsGrid role="group" :aria-label="t('settings.group_playback_memory')">
+        <SettingsSwitch
           v-for="option in playbackMemoryOptions"
           :key="option.setting"
           :model-value="settings[option.setting]"
-          :label="option.label"
+          :title="option.label"
           :icon="option.icon"
-          :show-state-icon="false"
-          searchable
           @update:model-value="updatePlaybackMemory(option.setting, $event)"
         />
-      </SettingsSearchContainer>
+      </SettingsGrid>
 
       <Dialog
         v-if="showVideoQualityMemoryConfirm"
@@ -800,37 +291,32 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
       :title="t('settings.group_video_page_actions')"
       :desc="t('settings.group_video_page_actions_desc')"
     >
-      <SettingsItem
-        :title="t('settings.enlarge_favorite_dialog')"
-        :desc="t('settings.enlarge_favorite_dialog_desc')"
-        right-width="auto"
+      <SettingsSwitch
+        v-if="props.showBewlyWidescreenShortcut"
+        :title="t('settings.show_bewly_widescreen_button')"
+        :desc="t('settings.show_bewly_widescreen_button_desc')"
+        v-model="settings.showBewlyWidescreenButton"
+        exclude-from-search
       >
-        <Radio v-model="settings.enlargeFavoriteDialog" />
-      </SettingsItem>
+        <template #actions>
+          <Button size="small" type="secondary" @click="openBewlyWidescreenSettings">
+            {{ t('settings.btn.open_settings') }}
+          </Button>
+        </template>
+      </SettingsSwitch>
 
-      <SettingsItem
-        :title="t('settings.external_watch_later_button')"
-        :desc="t('settings.external_watch_later_button_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.externalWatchLaterButton" />
-      </SettingsItem>
-
-      <SettingsItem
+      <SettingsSwitch
+        v-if="props.showVerticalVideoZoom"
         :title="t('settings.show_vertical_video_zoom_button')"
         :desc="t('settings.show_vertical_video_zoom_button_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.showVerticalVideoZoomButton" />
-      </SettingsItem>
+        v-model="settings.showVerticalVideoZoomButton"
+      />
 
-      <SettingsItem
+      <SettingsSwitch
         :title="t('settings.show_video_screenshot_button')"
         :desc="t('settings.show_video_screenshot_button_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.showVideoScreenshotButton" />
-      </SettingsItem>
+        v-model="settings.showVideoScreenshotButton"
+      />
 
       <SettingsItem
         :title="t('settings.video_screenshot_action')"
@@ -848,27 +334,25 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
         v-if="isScreenshotDownloadEnabled"
         :title="t('settings.video_screenshot_subfolder')"
         :desc="t('settings.video_screenshot_subfolder_desc')"
-        right-width="auto"
       >
-        <Input
-          v-model="screenshotSubfolder"
-          type="text"
-          w="220px"
-          :placeholder="t('settings.video_screenshot_subfolder_placeholder')"
-          :aria-label="t('settings.video_screenshot_subfolder')"
-          @blur="saveScreenshotSubfolder"
-          @enter="saveScreenshotSubfolder"
-        />
+        <template #bottom>
+          <Input
+            v-model="screenshotSubfolder"
+            type="text"
+            :placeholder="t('settings.video_screenshot_subfolder_placeholder')"
+            :aria-label="t('settings.video_screenshot_subfolder')"
+            @blur="saveScreenshotSubfolder"
+            @enter="saveScreenshotSubfolder"
+          />
+        </template>
       </SettingsItem>
 
-      <SettingsItem
+      <SettingsSwitch
         v-if="isScreenshotDownloadEnabled"
         :title="t('settings.video_screenshot_save_as')"
         :desc="t('settings.video_screenshot_save_as_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.videoScreenshotSaveAs" />
-      </SettingsItem>
+        v-model="settings.videoScreenshotSaveAs"
+      />
 
       <SettingsItem
         v-if="
@@ -904,175 +388,22 @@ const playerDefaultStateOptions = computed<{ label: string; value: PlayerDefault
         </span>
       </SettingsItem>
 
-      <SettingsItem
+      <SettingsSwitch
         :title="t('settings.show_video_pip_button')"
         :desc="t('settings.show_video_pip_button_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.showVideoPipButton" />
-      </SettingsItem>
+        v-model="settings.showVideoPipButton"
+      />
 
-      <SettingsItem
-        :title="t('settings.show_video_loudness_button')"
-        :desc="t('settings.show_video_loudness_button_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.showLocalLoudnessControl" />
-      </SettingsItem>
-
-      <SettingsItem
+      <SettingsSwitch
         :title="t('settings.show_fullscreen_online_count')"
         :desc="t('settings.show_fullscreen_online_count_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.showFullscreenOnlineCount" />
-      </SettingsItem>
+        v-model="settings.showFullscreenOnlineCount"
+      />
     </SettingsItemGroup>
   </div>
 </template>
 
 <style lang="scss" scoped>
-.video-setting-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--bew-space-2);
-  padding: var(--bew-space-4) 0;
-}
-
-.widescreen-tab-priority__title {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--bew-space-3);
-}
-
-.widescreen-tab-priority__list {
-  display: grid;
-  gap: var(--bew-space-2);
-  padding-top: var(--bew-space-2);
-}
-
-.widescreen-tab-priority__row {
-  display: flex;
-  align-items: center;
-  gap: var(--bew-space-2);
-  min-height: 40px;
-  padding: var(--bew-space-1) var(--bew-space-3);
-  border-radius: var(--bew-radius);
-  background: var(--bew-fill-1);
-  color: var(--bew-text-1);
-  font-size: var(--bew-font-size-control);
-  line-height: var(--bew-line-height-control);
-  cursor: pointer;
-  transition:
-    background-color var(--bew-duration-moderate) var(--bew-ease-standard),
-    color var(--bew-duration-moderate) var(--bew-ease-standard),
-    opacity var(--bew-duration-fast) var(--bew-ease-standard);
-
-  &.is-enabled {
-    background: var(--bew-theme-color-20);
-    color: var(--bew-theme-color);
-  }
-
-  &.is-disabled {
-    opacity: 0.72;
-  }
-}
-
-.widescreen-tab-priority__handle {
-  display: grid;
-  place-items: center;
-  flex: none;
-  min-width: 24px;
-  min-height: 24px;
-  color: inherit;
-  opacity: 0.72;
-  cursor: grab;
-  touch-action: none;
-
-  &:active {
-    cursor: grabbing;
-  }
-}
-
-.widescreen-tab-priority__rank {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 var(--bew-space-1);
-  border-radius: var(--bew-badge-radius);
-  background: var(--bew-fill-2);
-  color: var(--bew-text-2);
-  font-size: var(--bew-font-size-caption);
-  font-weight: var(--bew-font-weight-semibold);
-  line-height: var(--bew-line-height-caption);
-}
-
-.widescreen-tab-priority__row.is-enabled .widescreen-tab-priority__rank {
-  background: var(--bew-theme-color-30);
-  color: var(--bew-theme-color);
-}
-
-.widescreen-tab-priority__label-wrap {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--bew-space-1) var(--bew-space-2);
-  min-width: 0;
-}
-
-.widescreen-tab-priority__label {
-  font-weight: var(--bew-font-weight-medium);
-}
-
-.widescreen-tab-priority__hint {
-  color: var(--bew-text-2);
-  font-size: var(--bew-font-size-caption);
-  line-height: var(--bew-line-height-caption);
-}
-
-.widescreen-tab-priority__actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--bew-space-2);
-  flex: none;
-}
-
-.widescreen-tab-priority__move-btn {
-  display: grid;
-  place-items: center;
-  min-width: 24px;
-  min-height: 24px;
-  padding: var(--bew-space-1);
-  border: 0;
-  border-radius: var(--bew-interactive-radius);
-  background: transparent;
-  color: inherit;
-  opacity: 0.8;
-  cursor: pointer;
-  transition:
-    background-color var(--bew-duration-fast) var(--bew-ease-standard),
-    opacity var(--bew-duration-fast) var(--bew-ease-standard);
-
-  &:hover:not(:disabled) {
-    background: var(--bew-fill-2);
-    opacity: 1;
-  }
-
-  &:active:not(:disabled) {
-    background: var(--bew-fill-3);
-    opacity: 1;
-  }
-
-  &:disabled {
-    opacity: 0.35;
-    cursor: not-allowed;
-  }
-}
-
 .screenshot-permission-badge {
   display: inline-flex;
   align-items: center;

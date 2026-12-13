@@ -1,76 +1,48 @@
 <script lang="ts" setup>
-import Radio from '~/components/Radio.vue'
 import { settings } from '~/logic'
 
-import SettingsItem from '../components/SettingsItem.vue'
+import SettingsGrid from '../components/SettingsGrid.vue'
 import SettingsItemGroup from '../components/SettingsItemGroup.vue'
+import SettingsSwitch from '../components/SettingsSwitch.vue'
 </script>
 
 <template>
   <div>
-    <SettingsItemGroup :title="$t('settings.group_common')">
-      <SettingsItem
-        :title="$t('settings.enable_native_home_feed_history')"
-        :desc="$t('settings.enable_native_home_feed_history_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.enableNativeHomeFeedHistory" />
-      </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.prevent_mobile_redirect')"
-        :desc="$t('settings.prevent_mobile_redirect_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.preventMobileRedirect" />
-      </SettingsItem>
-      <SettingsItem :title="$t('settings.depersonalize_search_results')" right-width="auto">
-        <template #desc>
-          <span>{{ $t('settings.depersonalize_search_results_desc') }}</span>
-        </template>
-        <Radio v-model="settings.depersonalizeSearchResults" />
-      </SettingsItem>
-    </SettingsItemGroup>
-
     <SettingsItemGroup :title="$t('settings.group_ad_blocking')">
-      <SettingsItem :title="$t('settings.block_ads')" right-width="auto">
-        <Radio v-model="settings.blockAds" />
-      </SettingsItem>
-      <SettingsItem
+      <SettingsSwitch :title="$t('settings.block_ads')" v-model="settings.blockAds" />
+      <SettingsSwitch
         :title="$t('settings.block_top_search_page_ads')"
         :desc="$t('settings.block_top_search_page_ads_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.blockTopSearchPageAds" />
-      </SettingsItem>
-      <SettingsItem :title="$t('settings.clean_url_argument')" right-width="auto">
-        <Radio v-model="settings.cleanUrlArgument" />
-      </SettingsItem>
+        v-model="settings.blockTopSearchPageAds"
+      />
+      <SettingsSwitch
+        :title="$t('settings.clean_url_argument')"
+        v-model="settings.cleanUrlArgument"
+      />
     </SettingsItemGroup>
 
     <SettingsItemGroup :title="$t('settings.group_clean_share_link')">
-      <SettingsItem
+      <SettingsSwitch
         :title="$t('settings.enable_clean_share_link')"
         :desc="$t('settings.enable_clean_share_link_desc')"
-        right-width="auto"
+        v-model="settings.enableCleanShareLink"
+      />
+      <SettingsGrid
+        v-if="settings.enableCleanShareLink"
+        role="group"
+        :aria-label="$t('settings.group_clean_share_link')"
       >
-        <Radio v-model="settings.enableCleanShareLink" />
-      </SettingsItem>
-      <template v-if="settings.enableCleanShareLink">
-        <SettingsItem
+        <SettingsSwitch
           :title="$t('settings.clean_share_link_include_title')"
-          :desc="$t('settings.clean_share_link_include_title_desc')"
-          right-width="auto"
-        >
-          <Radio v-model="settings.cleanShareLinkIncludeTitle" />
-        </SettingsItem>
-        <SettingsItem
+          :help="$t('settings.clean_share_link_include_title_desc')"
+          v-model="settings.cleanShareLinkIncludeTitle"
+        />
+        <SettingsSwitch
           :title="$t('settings.clean_share_link_remove_tracking_params')"
-          :desc="$t('settings.clean_share_link_remove_tracking_params_desc')"
-          right-width="auto"
-        >
-          <Radio v-model="settings.cleanShareLinkRemoveTrackingParams" />
-        </SettingsItem>
-      </template>
+          :help="$t('settings.clean_share_link_remove_tracking_params_desc')"
+          v-model="settings.cleanShareLinkRemoveTrackingParams"
+        />
+      </SettingsGrid>
     </SettingsItemGroup>
   </div>
 </template>

@@ -3,15 +3,16 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import Input from '~/components/Input.vue'
-import Radio from '~/components/Radio.vue'
 import Select from '~/components/Select.vue'
 import { settings } from '~/logic'
 import type { CommentAiFilterDisplayMode } from '~/utils/commentAiFilter'
 import type { CommentStaticFilterPreset } from '~/utils/commentStaticFilter'
 import { compileCommentStaticFilter, matchStaticCommentFilter } from '~/utils/commentStaticFilter'
 
+import SettingsCollapsibleSection from '../../components/SettingsCollapsibleSection.vue'
 import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
+import SettingsSwitch from '../../components/SettingsSwitch.vue'
 import SettingsToggleTag from '../../components/SettingsToggleTag.vue'
 
 const { t } = useI18n()
@@ -102,23 +103,13 @@ function togglePreset(preset: CommentStaticFilterPreset, enabled: boolean) {
     :desc="$t('settings.comment_static_filter.group_desc')"
     icon="i-tabler-filter"
   >
-    <SettingsItem
+    <SettingsSwitch
       :title="$t('settings.comment_static_filter.enable')"
       :desc="$t('settings.comment_static_filter.enable_desc')"
-      right-width="auto"
-    >
-      <Radio v-model="settings.enableCommentStaticFilter" />
-    </SettingsItem>
+      v-model="settings.enableCommentStaticFilter"
+    />
 
     <template v-if="settings.enableCommentStaticFilter">
-      <SettingsItem
-        :title="$t('settings.comment_static_filter.include_replies')"
-        :desc="$t('settings.comment_static_filter.include_replies_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.commentStaticFilterIncludeReplies" />
-      </SettingsItem>
-
       <SettingsItem
         :title="$t('settings.comment_static_filter.display_mode.title')"
         :desc="$t('settings.comment_static_filter.display_mode.desc')"
@@ -127,9 +118,15 @@ function togglePreset(preset: CommentStaticFilterPreset, enabled: boolean) {
         <Select
           v-model="settings.commentStaticFilterDisplayMode"
           :options="displayModeOptions"
-          w="260px"
+          w="220px"
         />
       </SettingsItem>
+      <SettingsSwitch
+        v-model="settings.commentStaticFilterIncludeReplies"
+        :title="$t('settings.comment_static_filter.include_replies')"
+        :desc="$t('settings.comment_static_filter.include_replies_desc')"
+        icon="i-tabler-messages"
+      />
 
       <SettingsItem
         :title="$t('settings.comment_static_filter.presets.title')"
@@ -149,7 +146,7 @@ function togglePreset(preset: CommentStaticFilterPreset, enabled: boolean) {
               :label="option.label"
               :description="option.description"
               :icon="option.icon"
-              :show-state-icon="false"
+              state-icon="check"
               @update:model-value="togglePreset(option.value, $event)"
             />
           </div>
@@ -166,7 +163,7 @@ function togglePreset(preset: CommentStaticFilterPreset, enabled: boolean) {
             <textarea
               v-model="settings.commentStaticFilterRules"
               class="static-rules-textarea"
-              rows="5"
+              rows="3"
               spellcheck="false"
               :placeholder="$t('settings.comment_static_filter.rules_placeholder')"
               :aria-label="$t('settings.comment_static_filter.rules')"
@@ -199,12 +196,15 @@ function togglePreset(preset: CommentStaticFilterPreset, enabled: boolean) {
         </template>
       </SettingsItem>
 
-      <SettingsItem
+      <SettingsCollapsibleSection
         :title="$t('settings.comment_static_filter.test_rule')"
-        :desc="$t('settings.comment_static_filter.test_rule_desc')"
-        right-width="auto"
+        :search-title="$t('settings.comment_static_filter.test_rule')"
+        icon="i-tabler-flask"
       >
-        <template #bottom>
+        <div class="rule-tester-wrap">
+          <p class="rule-tester-desc">
+            {{ $t('settings.comment_static_filter.test_rule_desc') }}
+          </p>
           <div class="rule-tester">
             <div class="rule-tester__inputs">
               <Input
@@ -243,8 +243,8 @@ function togglePreset(preset: CommentStaticFilterPreset, enabled: boolean) {
               </span>
             </p>
           </div>
-        </template>
-      </SettingsItem>
+        </div>
+      </SettingsCollapsibleSection>
     </template>
   </SettingsItemGroup>
 </template>
@@ -290,6 +290,20 @@ function togglePreset(preset: CommentStaticFilterPreset, enabled: boolean) {
   color: var(--bew-text-3);
   font-size: var(--bew-font-size-caption);
   line-height: var(--bew-line-height-caption);
+}
+
+.rule-tester-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bew-space-2);
+  padding: var(--bew-space-3) 0 var(--bew-space-4);
+}
+
+.rule-tester-desc {
+  margin: 0;
+  color: var(--bew-text-2);
+  font-size: var(--bew-font-size-control);
+  line-height: var(--bew-line-height-control);
 }
 
 .rule-tester {

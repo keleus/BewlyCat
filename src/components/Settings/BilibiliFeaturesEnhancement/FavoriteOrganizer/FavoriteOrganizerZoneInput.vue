@@ -104,7 +104,7 @@ function confirmActive(event: KeyboardEvent) {
           v-if="open"
           :id="listboxId"
           ref="listRef"
-          class="zone-input__list bew-popover-surface"
+          class="zone-input__list bew-popover-surface bew-menu bew-menu__list"
           role="listbox"
           :style="dropdown.style.value"
           @mousedown.prevent
@@ -115,9 +115,9 @@ function confirmActive(event: KeyboardEvent) {
             :key="option.tid"
             type="button"
             role="option"
+            class="bew-menu__item"
             tabindex="-1"
             :aria-selected="index === activeIndex"
-            :class="{ active: index === activeIndex }"
             @mouseenter="activeIndex = index"
             @click="select(option)"
           >
@@ -162,39 +162,18 @@ function confirmActive(event: KeyboardEvent) {
   // 用于规则编辑弹窗内，需高于对话框层级
   z-index: calc(var(--bew-z-dialog) + 2);
   box-sizing: border-box;
-  padding: var(--bew-space-1);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 
   button {
-    display: flex;
-    align-items: center;
     justify-content: space-between;
-    gap: var(--bew-space-3);
-    width: 100%;
-    min-height: 30px;
-    padding: var(--bew-space-1) var(--bew-space-2);
-    border: 0;
-    border-radius: var(--bew-interactive-radius);
-    color: inherit;
-    background: transparent;
-    text-align: left;
-    cursor: pointer;
-    transition: background-color var(--bew-duration-fast) var(--bew-ease-standard);
-
-    &.active {
-      background: var(--bew-fill-2);
-    }
   }
 
   strong {
     min-width: 0;
     overflow: hidden;
-    color: var(--bew-text-1);
-    font-size: var(--bew-font-size-control);
-    font-weight: var(--bew-font-weight-regular);
-    line-height: var(--bew-line-height-control);
+    font-weight: inherit;
     text-overflow: ellipsis;
     white-space: nowrap;
   }

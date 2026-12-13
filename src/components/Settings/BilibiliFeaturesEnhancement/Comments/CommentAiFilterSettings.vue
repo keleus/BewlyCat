@@ -3,7 +3,6 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import Button from '~/components/Button.vue'
-import Radio from '~/components/Radio.vue'
 import Select from '~/components/Select.vue'
 import Slider from '~/components/Slider.vue'
 import { settings } from '~/logic'
@@ -14,8 +13,10 @@ import {
 } from '~/utils/commentAiFilter'
 import { testCommentAiFilterConnection } from '~/utils/commentAiFilterClient'
 
+import SettingsCollapsibleSection from '../../components/SettingsCollapsibleSection.vue'
 import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
+import SettingsSwitch from '../../components/SettingsSwitch.vue'
 import SettingsToggleTag from '../../components/SettingsToggleTag.vue'
 
 const { t } = useI18n()
@@ -136,31 +137,13 @@ async function runConnectionTest() {
     :desc="$t('settings.comment_ai_filter.group_desc')"
     icon="i-tabler-sparkles"
   >
-    <SettingsItem
+    <SettingsSwitch
       :title="$t('settings.comment_ai_filter.enable')"
       :desc="$t('settings.comment_ai_filter.enable_desc')"
-      right-width="auto"
-    >
-      <Radio v-model="settings.enableCommentAiFilter" />
-    </SettingsItem>
+      v-model="settings.enableCommentAiFilter"
+    />
 
     <template v-if="settings.enableCommentAiFilter">
-      <SettingsItem
-        :title="$t('settings.comment_ai_filter.auto_scan')"
-        :desc="$t('settings.comment_ai_filter.auto_scan_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.commentAiFilterAutoScan" />
-      </SettingsItem>
-
-      <SettingsItem
-        :title="$t('settings.comment_ai_filter.include_replies')"
-        :desc="$t('settings.comment_ai_filter.include_replies_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.commentAiFilterIncludeReplies" />
-      </SettingsItem>
-
       <SettingsItem
         :title="$t('settings.comment_ai_filter.display_mode.title')"
         :desc="$t('settings.comment_ai_filter.display_mode.desc')"
@@ -169,9 +152,21 @@ async function runConnectionTest() {
         <Select
           v-model="settings.commentAiFilterDisplayMode"
           :options="displayModeOptions"
-          w="260px"
+          w="220px"
         />
       </SettingsItem>
+      <SettingsSwitch
+        v-model="settings.commentAiFilterAutoScan"
+        :title="$t('settings.comment_ai_filter.auto_scan')"
+        :desc="$t('settings.comment_ai_filter.auto_scan_desc')"
+        icon="i-tabler-scan"
+      />
+      <SettingsSwitch
+        v-model="settings.commentAiFilterIncludeReplies"
+        :title="$t('settings.comment_ai_filter.include_replies')"
+        :desc="$t('settings.comment_ai_filter.include_replies_desc')"
+        icon="i-tabler-messages"
+      />
 
       <SettingsItem
         :title="$t('settings.comment_ai_filter.dimensions.title')"
@@ -191,72 +186,77 @@ async function runConnectionTest() {
               :label="option.label"
               :description="option.description"
               :icon="option.icon"
-              :show-state-icon="false"
+              state-icon="check"
               @update:model-value="toggleDimension(option.value, $event)"
             />
           </div>
         </template>
       </SettingsItem>
 
-      <SettingsItem
-        :title="$t('settings.comment_ai_filter.batch_size')"
-        :desc="$t('settings.comment_ai_filter.batch_size_desc')"
-        right-width="auto"
+      <SettingsCollapsibleSection
+        :title="$t('settings.comment_ai_filter.advanced_title')"
+        icon="i-tabler-adjustments"
       >
-        <div class="slider-control">
-          <Slider
-            v-model="settings.commentAiFilterBatchSize"
-            :min="COMMENT_AI_FILTER_BATCH_SIZE_MIN"
-            :max="COMMENT_AI_FILTER_BATCH_SIZE_MAX"
-            editable
-            :aria-label="$t('settings.comment_ai_filter.batch_size')"
-          />
-        </div>
-      </SettingsItem>
-
-      <SettingsItem
-        :title="$t('settings.comment_ai_filter.custom_prompt')"
-        :desc="$t('settings.comment_ai_filter.custom_prompt_desc')"
-        right-width="auto"
-      >
-        <template #bottom>
-          <textarea
-            v-model="settings.commentAiFilterCustomPrompt"
-            class="custom-prompt-textarea"
-            rows="3"
-            :placeholder="$t('settings.comment_ai_filter.custom_prompt_placeholder')"
-            :aria-label="$t('settings.comment_ai_filter.custom_prompt')"
-          />
-        </template>
-      </SettingsItem>
-
-      <SettingsItem
-        :title="$t('settings.comment_ai_filter.test_connection')"
-        :desc="$t('settings.comment_ai_filter.test_connection_desc')"
-        right-width="auto"
-      >
-        <Button type="secondary" size="small" :disabled="testing" @click="runConnectionTest">
-          <template #left>
-            <span v-if="testing" i-svg-spinners:ring-resize aria-hidden="true" />
-            <span v-else i-tabler-plug-connected aria-hidden="true" />
-          </template>
-          {{
-            testing
-              ? $t('settings.comment_ai_filter.testing')
-              : $t('settings.comment_ai_filter.test_btn')
-          }}
-        </Button>
-
-        <template v-if="testResult" #bottom>
-          <p class="test-result" :class="testResult.ok ? 'is-success' : 'is-error'" role="status">
-            <span
-              :class="testResult.ok ? 'i-tabler-circle-check' : 'i-tabler-alert-circle'"
-              aria-hidden="true"
+        <SettingsItem
+          :title="$t('settings.comment_ai_filter.batch_size')"
+          :desc="$t('settings.comment_ai_filter.batch_size_desc')"
+          right-width="auto"
+        >
+          <div class="slider-control">
+            <Slider
+              v-model="settings.commentAiFilterBatchSize"
+              :min="COMMENT_AI_FILTER_BATCH_SIZE_MIN"
+              :max="COMMENT_AI_FILTER_BATCH_SIZE_MAX"
+              editable
+              :aria-label="$t('settings.comment_ai_filter.batch_size')"
             />
-            <span>{{ testResult.message }}</span>
-          </p>
-        </template>
-      </SettingsItem>
+          </div>
+        </SettingsItem>
+
+        <SettingsItem
+          :title="$t('settings.comment_ai_filter.custom_prompt')"
+          :desc="$t('settings.comment_ai_filter.custom_prompt_desc')"
+          right-width="auto"
+        >
+          <template #bottom>
+            <textarea
+              v-model="settings.commentAiFilterCustomPrompt"
+              class="custom-prompt-textarea"
+              rows="3"
+              :placeholder="$t('settings.comment_ai_filter.custom_prompt_placeholder')"
+              :aria-label="$t('settings.comment_ai_filter.custom_prompt')"
+            />
+          </template>
+        </SettingsItem>
+
+        <SettingsItem
+          :title="$t('settings.comment_ai_filter.test_connection')"
+          :desc="$t('settings.comment_ai_filter.test_connection_desc')"
+          right-width="auto"
+        >
+          <Button type="secondary" size="small" :disabled="testing" @click="runConnectionTest">
+            <template #left>
+              <span v-if="testing" i-svg-spinners:ring-resize aria-hidden="true" />
+              <span v-else i-tabler-plug-connected aria-hidden="true" />
+            </template>
+            {{
+              testing
+                ? $t('settings.comment_ai_filter.testing')
+                : $t('settings.comment_ai_filter.test_btn')
+            }}
+          </Button>
+
+          <template v-if="testResult" #bottom>
+            <p class="test-result" :class="testResult.ok ? 'is-success' : 'is-error'" role="status">
+              <span
+                :class="testResult.ok ? 'i-tabler-circle-check' : 'i-tabler-alert-circle'"
+                aria-hidden="true"
+              />
+              <span>{{ testResult.message }}</span>
+            </p>
+          </template>
+        </SettingsItem>
+      </SettingsCollapsibleSection>
     </template>
   </SettingsItemGroup>
 </template>

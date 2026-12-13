@@ -4,13 +4,14 @@ import { useToast } from 'vue-toastification'
 
 import Button from '~/components/Button.vue'
 import Input from '~/components/Input.vue'
-import Radio from '~/components/Radio.vue'
 import { settings } from '~/logic'
 import { normalizePlaybackRate, normalizePlaybackRateStep } from '~/utils/playbackRate'
 import { requestBilibiliTab } from '~/utils/settingsPage'
 
 import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
+import SettingsSwitch from '../../components/SettingsSwitch.vue'
+import SettingsSwitchField from '../../components/SettingsSwitchField.vue'
 
 const { t } = useI18n()
 const toast = useToast()
@@ -23,34 +24,26 @@ const defaultPlaybackRateEnabled = computed({
   },
 })
 
-const defaultRate = ref<string | number>(settings.value.defaultPlaybackRate)
+function updateRememberPlaybackRate(enabled: boolean) {
+  if (enabled && settings.value.enableDefaultPlaybackRate) {
+    settings.value = {
+      ...settings.value,
+      rememberPlaybackRate: true,
+      enableDefaultPlaybackRate: false,
+    }
+    toast.info(t('settings.remember_playback_rate_disabled_default_notice'))
+    return
+  }
+  settings.value.rememberPlaybackRate = enabled
+}
+
 const rate = ref<string | number>(settings.value.savedPlaybackRate)
 const step = ref<string | number>(settings.value.playbackRateStep)
-
-watch(
-  () => settings.value.defaultPlaybackRate,
-  (value) => (defaultRate.value = value),
-)
 
 watch(
   () => settings.value.playbackRateStep,
   (value) => (step.value = value),
 )
-
-function saveDefaultRate() {
-  const value = defaultRate.value === '' ? Number.NaN : Number(defaultRate.value)
-  settings.value.defaultPlaybackRate = normalizePlaybackRate(value)
-  defaultRate.value = settings.value.defaultPlaybackRate
-}
-
-onBeforeUnmount(() => {
-  const value = defaultRate.value === '' ? Number.NaN : Number(defaultRate.value)
-  if (Number.isFinite(value)) {
-    const normalized = normalizePlaybackRate(value)
-    if (normalized !== settings.value.defaultPlaybackRate)
-      settings.value.defaultPlaybackRate = normalized
-  }
-})
 
 function saveStep() {
   const value = step.value === '' ? Number.NaN : Number(step.value)
@@ -70,35 +63,30 @@ async function applyRate() {
 
 <template>
   <SettingsItemGroup :title="t('settings.group_playback_rate')">
-    <SettingsItem
+    <SettingsSwitch
+      :model-value="settings.rememberPlaybackRate"
+      :title="t('settings.remember_playback_rate')"
+      :desc="t('settings.remember_playback_rate_desc')"
+      @update:model-value="updateRememberPlaybackRate"
+    />
+    <SettingsSwitchField
       :title="t('settings.enable_default_playback_rate')"
       :desc="
         settings.rememberPlaybackRate
           ? t('settings.enable_default_playback_rate_disabled_desc')
           : t('settings.enable_default_playback_rate_desc')
       "
-      right-width="auto"
-    >
-      <Radio v-model="defaultPlaybackRateEnabled" :disabled="settings.rememberPlaybackRate" />
-    </SettingsItem>
-    <SettingsItem
-      v-if="defaultPlaybackRateEnabled"
-      :title="t('settings.default_playback_rate')"
-      :desc="t('settings.default_playback_rate_desc')"
-      right-width="auto"
-    >
-      <Input
-        v-model="defaultRate"
-        type="number"
-        :min="0.25"
-        :max="5"
-        :step="0.01"
-        w="100px"
-        :aria-label="t('settings.default_playback_rate')"
-        @blur="saveDefaultRate"
-        @enter="saveDefaultRate"
-      />
-    </SettingsItem>
+      v-model="defaultPlaybackRateEnabled"
+      :disabled="settings.rememberPlaybackRate"
+      v-model:value="settings.defaultPlaybackRate"
+      :field-title="t('settings.default_playback_rate')"
+      :field-help="t('settings.default_playback_rate_desc')"
+      :min="0.25"
+      :max="5"
+      :step="0.01"
+      unit="×"
+      :normalize="normalizePlaybackRate"
+    />
     <SettingsItem
       :title="t('settings.custom_playback_rate')"
       :desc="t('settings.custom_playback_rate_desc')"
@@ -137,12 +125,10 @@ async function applyRate() {
         @enter="saveStep"
       />
     </SettingsItem>
-    <SettingsItem
+    <SettingsSwitch
       :title="t('settings.enable_stepless_playback_rate')"
       :desc="t('settings.enable_stepless_playback_rate_desc')"
-      right-width="auto"
-    >
-      <Radio v-model="settings.enableSteplessPlaybackRate" />
-    </SettingsItem>
+      v-model="settings.enableSteplessPlaybackRate"
+    />
   </SettingsItemGroup>
 </template>

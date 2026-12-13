@@ -2,6 +2,7 @@
 import { useI18n } from 'vue-i18n'
 
 import Dialog from '~/components/Dialog.vue'
+import WarningNotice from '~/components/WarningNotice.vue'
 import { VIDEO_ZONES } from '~/constants/videoZones'
 import type { FavoriteOrganizerFolder, FavoriteOrganizerRule } from '~/logic'
 import { getZoneName, hasRuleConditions, ruleCovers } from '~/utils/favoriteOrganizer'
@@ -158,7 +159,7 @@ function save() {
                 :aria-label="t('common.operation.delete')"
                 @click="rule.ups.splice(upIndex, 1)"
               >
-                <i i-mingcute:close-line />
+                <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
               </button>
             </span>
           </div>
@@ -182,7 +183,7 @@ function save() {
                 :aria-label="t('common.operation.delete')"
                 @click="rule.zones.splice(zoneIndex, 1)"
               >
-                <i i-mingcute:close-line />
+                <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
               </button>
             </span>
           </div>
@@ -205,7 +206,7 @@ function save() {
                 :aria-label="t('common.operation.delete')"
                 @click="rule.titleKeywords.splice(keywordIndex, 1)"
               >
-                <i i-mingcute:close-line />
+                <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
               </button>
             </span>
           </div>
@@ -220,23 +221,16 @@ function save() {
       </div>
 
       <p v-if="error" class="rule-editor__message rule-editor__message--error" role="alert">
-        <i i-mingcute:warning-line />{{ error }}
+        <i class="bew-control-icon i-tabler-alert-circle" aria-hidden="true" />{{ error }}
       </p>
-      <div
-        v-else-if="coveredRules.length"
-        class="rule-editor__message rule-editor__message--warning"
-        role="status"
-      >
-        <i i-mingcute:information-line />
-        <div>
-          <p>{{ t('settings.favorite_organizer.rule_covers', { count: coveredRules.length }) }}</p>
-          <ul>
-            <li v-for="item in coveredRules" :key="item.id">
-              {{ formatRuleSummary(item, t) }}
-            </li>
-          </ul>
-        </div>
-      </div>
+      <WarningNotice v-else-if="coveredRules.length" role="status">
+        <p>{{ t('settings.favorite_organizer.rule_covers', { count: coveredRules.length }) }}</p>
+        <ul class="covered-rules">
+          <li v-for="item in coveredRules" :key="item.id">
+            {{ formatRuleSummary(item, t) }}
+          </li>
+        </ul>
+      </WarningNotice>
     </div>
   </Dialog>
 </template>
@@ -323,20 +317,7 @@ function save() {
   line-height: var(--bew-line-height-control);
 
   > i {
-    flex: 0 0 auto;
-    width: 16px;
-    height: 16px;
     margin-top: 1px;
-  }
-
-  p,
-  ul {
-    margin: 0;
-  }
-
-  ul {
-    padding-left: var(--bew-space-4);
-    color: var(--bew-text-2);
   }
 }
 
@@ -345,9 +326,10 @@ function save() {
   background: var(--bew-error-color-10);
 }
 
-.rule-editor__message--warning {
-  color: var(--bew-warning-color);
-  background: var(--bew-fill-1);
+.covered-rules {
+  margin: var(--bew-space-1) 0 0;
+  padding-left: var(--bew-space-4);
+  list-style: disc;
 }
 
 @media (max-width: 560px) {
