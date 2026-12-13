@@ -10,6 +10,9 @@ export const VIDEO_VISIT_HISTORY_MAX_ENTRIES = 10_000
 const VIDEO_VISIT_HISTORY_TRIM_ENTRIES = 9_000
 
 const VIDEO_VISIT_HISTORY_STORAGE_KEY = 'bewlycat_video_visit_history'
+// 高频播放进度只写入小批量增量。达到阈值或总数超限时再合并到原来的主记录。
+const VIDEO_VISIT_HISTORY_DELTA_KEY = 'bewlycat_video_visit_history_delta'
+const VIDEO_VISIT_HISTORY_DELTA_LIMIT = 64
 const LEGACY_VIDEO_VISIT_HISTORY_STORAGE_KEY = 'videoVisitHistory'
 const VIDEO_VISIT_HISTORY_MIGRATION_KEY = 'bewlycat_video_visit_history_migrated'
 
@@ -68,9 +71,7 @@ function getEntryVisitedAt(entry: VideoVisitEntry): number {
   return typeof entry === 'number' ? entry : entry[0]
 }
 
-function limitVideoVisitHistory(history: VideoVisitHistory): VideoVisitHistory {
-  if (Object.keys(history).length <= VIDEO_VISIT_HISTORY_MAX_ENTRIES) return history
-
+function trimVideoVisitHistory(history: VideoVisitHistory): VideoVisitHistory {
   return Object.fromEntries(
     Object.entries(history)
       .sort(
@@ -83,11 +84,16 @@ function limitVideoVisitHistory(history: VideoVisitHistory): VideoVisitHistory {
 
 export function pruneVideoVisitHistory(history: Record<string, unknown>): VideoVisitHistory {
   const normalizedHistory: VideoVisitHistory = {}
+  let size = 0
   for (const [key, entry] of Object.entries(history)) {
     const normalizedEntry = normalizeVideoVisitEntry(entry)
-    if (normalizedEntry !== undefined) normalizedHistory[key] = normalizedEntry
+    if (normalizedEntry === undefined) continue
+    normalizedHistory[key] = normalizedEntry
+    size++
   }
-  return limitVideoVisitHistory(normalizedHistory)
+  return size > VIDEO_VISIT_HISTORY_MAX_ENTRIES
+    ? trimVideoVisitHistory(normalizedHistory)
+    : normalizedHistory
 }
 
 /** 合并同一视频的两条记录：访问时间取较新者，播放进度取较新的一条。 */
@@ -121,17 +127,40 @@ function parseVideoVisitHistory(rawValue: unknown): VideoVisitHistory {
   }
 }
 
-function readVideoVisitHistory(): VideoVisitHistory {
+function readEntries(key: string): VideoVisitHistory {
   try {
-    return parseVideoVisitHistory(localStorage.getItem(VIDEO_VISIT_HISTORY_STORAGE_KEY))
+    return parseVideoVisitHistory(localStorage.getItem(key))
   } catch {
     return {}
   }
 }
 
+function mergeEntries(history: VideoVisitHistory, entries: VideoVisitHistory) {
+  let added = 0
+  for (const [key, entry] of Object.entries(entries)) {
+    if (history[key] === undefined) added++
+    history[key] = mergeVideoVisitEntry(history[key], entry)
+  }
+  return added
+}
+
 // Parsed on first use: most frames that load this module never read the history.
 let videoVisitHistory: ShallowRef<VideoVisitHistory> | undefined
+let historySize = 0
 let settingsLoaded = false
+
+function limitMergedHistory(history: VideoVisitHistory) {
+  historySize = Object.keys(history).length
+  if (historySize <= VIDEO_VISIT_HISTORY_MAX_ENTRIES) return history
+  historySize = VIDEO_VISIT_HISTORY_TRIM_ENTRIES
+  return trimVideoVisitHistory(history)
+}
+
+function readVideoVisitHistory() {
+  const history = readEntries(VIDEO_VISIT_HISTORY_STORAGE_KEY)
+  mergeEntries(history, readEntries(VIDEO_VISIT_HISTORY_DELTA_KEY))
+  return limitMergedHistory(history)
+}
 
 function getVideoVisitHistoryRef() {
   return (videoVisitHistory ??= shallowRef(readVideoVisitHistory()))
@@ -141,18 +170,19 @@ void settingsReady.then(() => {
   settingsLoaded = true
 })
 
-/** Entries are already normalized here; only the size cap needs enforcing. */
-function persistVideoVisitHistory(history: VideoVisitHistory) {
-  const historyRef = getVideoVisitHistoryRef()
-  const limitedHistory = limitVideoVisitHistory(history)
-  if (historyRef.value === limitedHistory) triggerRef(historyRef)
-  else historyRef.value = limitedHistory
+function compactVideoVisitHistory(entries: VideoVisitHistory) {
+  // 其他标签页可能刚完成合并，不能用尚未收到 storage 事件的内存副本覆盖它。
+  const history = parseVideoVisitHistory(localStorage.getItem(VIDEO_VISIT_HISTORY_STORAGE_KEY))
+  const pending = localStorage.getItem(VIDEO_VISIT_HISTORY_DELTA_KEY)
+  mergeEntries(history, parseVideoVisitHistory(pending))
+  mergeEntries(history, entries)
+  const limited = limitMergedHistory(history)
+  if (videoVisitHistory) videoVisitHistory.value = limited
 
-  try {
-    localStorage.setItem(VIDEO_VISIT_HISTORY_STORAGE_KEY, JSON.stringify(limitedHistory))
-  } catch (error) {
-    console.warn('[BewlyCat] Failed to persist video visit history.', error)
-  }
+  // 主记录写入失败或增量在合并期间发生变化时，保留增量以供下次恢复。
+  localStorage.setItem(VIDEO_VISIT_HISTORY_STORAGE_KEY, JSON.stringify(limited))
+  if (localStorage.getItem(VIDEO_VISIT_HISTORY_DELTA_KEY) === pending)
+    localStorage.removeItem(VIDEO_VISIT_HISTORY_DELTA_KEY)
 }
 
 function migrateLegacyVideoVisitHistory() {
@@ -166,13 +196,7 @@ function migrateLegacyVideoVisitHistory() {
     .get(LEGACY_VIDEO_VISIT_HISTORY_STORAGE_KEY)
     .then((result) => {
       const legacyHistory = parseVideoVisitHistory(result[LEGACY_VIDEO_VISIT_HISTORY_STORAGE_KEY])
-      const mergedHistory = { ...getVideoVisitHistoryRef().value }
-
-      Object.entries(legacyHistory).forEach(([key, entry]) => {
-        mergedHistory[key] = mergeVideoVisitEntry(mergedHistory[key], entry)
-      })
-
-      persistVideoVisitHistory(mergedHistory)
+      if (Object.keys(legacyHistory).length) compactVideoVisitHistory(legacyHistory)
       localStorage.setItem(VIDEO_VISIT_HISTORY_MIGRATION_KEY, '1')
     })
     .catch((error) => console.warn('[BewlyCat] Failed to migrate video visit history.', error))
@@ -183,8 +207,13 @@ migrateLegacyVideoVisitHistory()
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
     // An unread history is parsed with the latest value on first use instead.
-    if (event.key === VIDEO_VISIT_HISTORY_STORAGE_KEY && videoVisitHistory)
-      videoVisitHistory.value = parseVideoVisitHistory(event.newValue)
+    if (!videoVisitHistory) return
+    if (event.key === VIDEO_VISIT_HISTORY_STORAGE_KEY || event.key === null) {
+      videoVisitHistory.value = readVideoVisitHistory()
+    } else if (event.key === VIDEO_VISIT_HISTORY_DELTA_KEY && event.newValue) {
+      historySize += mergeEntries(videoVisitHistory.value, parseVideoVisitHistory(event.newValue))
+      triggerRef(videoVisitHistory)
+    }
   })
 }
 
@@ -194,13 +223,29 @@ function recordVideoVisitEntry(video: VideoIdentity, entry: VideoVisitEntry): bo
   const keys = getVideoHistoryKeys(video)
   if (!keys.length) return false
 
-  // Update in place: copying a 10,000 entry record per playback flush is
-  // unnecessary because persistence triggers the ref explicitly.
-  const history = getVideoVisitHistoryRef().value
-  keys.forEach((key) => {
+  const historyRef = getVideoVisitHistoryRef()
+  const history = historyRef.value
+  // 重新读取这一小批，保留其他标签页刚写入、storage 事件尚未送达的进度。
+  const delta = readEntries(VIDEO_VISIT_HISTORY_DELTA_KEY)
+  historySize += mergeEntries(history, delta)
+  for (const key of keys) {
+    if (history[key] === undefined) historySize++
     history[key] = mergeVideoVisitEntry(history[key], entry)
-  })
-  persistVideoVisitHistory(history)
+    delta[key] = history[key]
+  }
+
+  const compact =
+    historySize > VIDEO_VISIT_HISTORY_MAX_ENTRIES ||
+    Object.keys(delta).length >= VIDEO_VISIT_HISTORY_DELTA_LIMIT
+  try {
+    if (compact) compactVideoVisitHistory(delta)
+    else {
+      triggerRef(historyRef)
+      localStorage.setItem(VIDEO_VISIT_HISTORY_DELTA_KEY, JSON.stringify(delta))
+    }
+  } catch (error) {
+    console.warn('[BewlyCat] Failed to persist video visit history.', error)
+  }
   return true
 }
 

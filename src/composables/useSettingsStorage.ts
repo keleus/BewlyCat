@@ -1,4 +1,4 @@
-import type { MaybeRef } from 'vue'
+import type { ComputedRef, MaybeRef } from 'vue'
 import {
   computed,
   getCurrentScope,
@@ -35,7 +35,9 @@ import {
 interface UseSettingsStorageOptions<T> {
   onError?: (error: unknown) => void
   onReady?: (value: T) => void
+  // 只替换顶层字段。嵌套对象与已缓存的快照共享，迁移时需先拷贝再修改。
   normalize?: (value: T) => void
+  debouncedKeys?: ReadonlySet<keyof T>
 }
 
 const MAX_MESSAGE_ATTEMPTS = 5
@@ -115,11 +117,32 @@ export function useSettingsStorage<T extends object>(
   const onError = options.onError ?? ((error: unknown) => console.error(error))
 
   let applyingCanonicalValue = false
-  let canonicalValue = asRecord(cloneValue(defaults))
+  let canonicalValue = asRecord(defaults)
   let currentEpoch = ''
   let canonicalRevision = 0
   let canonicalFingerprint: string | null = null
-  let observedValue = asRecord(cloneValue(data.value))
+  // 每个对象字段独立收集 Vue 依赖。拖动滑块时，过滤列表等未改动分支
+  // 直接复用上次的 JSON 快照；原地增删、嵌套编辑仍会使相应快照失效。
+  const branches = new WeakMap<object, ComputedRef<unknown>>()
+  const snapshot = computed(() => {
+    const result: Record<string, unknown> = Object.create(null)
+    for (const key of Object.keys(state)) {
+      const value = asRecord(state)[key]
+      if (!value || typeof value !== 'object') {
+        result[key] = value
+        continue
+      }
+      let branch = branches.get(value)
+      if (!branch) {
+        branch = computed(() => JSON.parse(JSON.stringify(value)))
+        branches.set(value, branch)
+      }
+      result[key] = branch.value
+    }
+    return result
+  })
+  let observedValue = snapshot.value
+  let writeTimer: ReturnType<typeof setTimeout> | undefined
   let queuedPatch = createEmptySettingsStoragePatch()
   let inFlightPatch: SettingsStoragePatch | null = null
   const clientId = createClientId()
@@ -130,27 +153,50 @@ export function useSettingsStorage<T extends object>(
   let storageGeneration = 0
   let readInFlightGeneration: number | null = null
 
-  function updateReactiveValue(value: T) {
-    const normalizedValue = cloneValue(value)
+  function updateReactiveValue(value: Record<string, unknown>) {
+    const normalizedValue = { ...value }
     // 在普通快照上完成迁移，避免组件看到未迁移值以及迁移产生的中间状态。
-    options.normalize?.(normalizedValue)
-    const patch = createTopLevelSettingsStoragePatch(asRecord(state), asRecord(normalizedValue))
+    options.normalize?.(normalizedValue as T)
+    const patch = createTopLevelSettingsStoragePatch(snapshot.value, normalizedValue)
+    if (isSettingsStoragePatchEmpty(patch)) return normalizedValue
 
     applyingCanonicalValue = true
     try {
       for (const key of patch.remove) Reflect.deleteProperty(state, key)
-      for (const [key, next] of Object.entries(patch.set)) asRecord(state)[key] = next
+      for (const [key, next] of Object.entries(patch.set)) asRecord(state)[key] = cloneValue(next)
     } finally {
       applyingCanonicalValue = false
     }
+    // 同步监听器也可能修正关联字段，实际应用后的快照才是最终结果。
+    return snapshot.value
+  }
+
+  function cancelWriteTimer() {
+    clearTimeout(writeTimer)
+    writeTimer = undefined
   }
 
   function captureLocalChanges() {
-    const nextValue = asRecord(cloneValue(state))
+    const nextValue = snapshot.value
+    if (observedValue === nextValue) return
     const patch = createTopLevelSettingsStoragePatch(observedValue, nextValue)
     observedValue = nextValue
-    if (!isSettingsStoragePatchEmpty(patch))
-      queuedPatch = mergeSettingsStoragePatches(queuedPatch, patch)
+    if (isSettingsStoragePatchEmpty(patch)) return
+    queuedPatch = mergeSettingsStoragePatches(queuedPatch, patch)
+
+    // 只延后滑块的持久化；界面和页面注入仍即时预览。普通修改会一起立即提交。
+    cancelWriteTimer()
+    const debouncedKeys = options.debouncedKeys
+    if (
+      debouncedKeys &&
+      !queuedPatch.remove.length &&
+      Object.keys(queuedPatch.set).every((key) => debouncedKeys.has(key as keyof T))
+    ) {
+      writeTimer = setTimeout(() => {
+        writeTimer = undefined
+        void flushQueuedPatch()
+      }, 150)
+    }
   }
 
   const renderCanonicalValue = () => {
@@ -158,14 +204,11 @@ export function useSettingsStorage<T extends object>(
     if (!disposed) captureLocalChanges()
     let nextValue = canonicalValue
     if (inFlightPatch) nextValue = applySettingsStoragePatch(nextValue, inFlightPatch)
-    nextValue = applySettingsStoragePatch(nextValue, queuedPatch)
-    const renderedValue = asRecord(cloneValue(nextValue))
-
-    updateReactiveValue(renderedValue as T)
-
-    const actualValue = asRecord(cloneValue(data.value))
-    const derivedPatch = createTopLevelSettingsStoragePatch(renderedValue, actualValue)
-    observedValue = actualValue
+    if (!isSettingsStoragePatchEmpty(queuedPatch))
+      nextValue = applySettingsStoragePatch(nextValue, queuedPatch)
+    const normalizedValue = updateReactiveValue(nextValue)
+    const derivedPatch = createTopLevelSettingsStoragePatch(nextValue, normalizedValue)
+    observedValue = snapshot.value
     if (!isSettingsStoragePatchEmpty(derivedPatch))
       queuedPatch = mergeSettingsStoragePatches(queuedPatch, derivedPatch)
   }
@@ -173,17 +216,18 @@ export function useSettingsStorage<T extends object>(
   const applyCanonicalValue = (storedValue: unknown, revision: number, force = false) => {
     const normalizedRevision = Number.isSafeInteger(revision) && revision >= 0 ? revision : 0
     const fingerprint = storedValueFingerprint(storedValue)
-    if (!force && normalizedRevision < canonicalRevision) return
+    if (!force && normalizedRevision < canonicalRevision) return false
     if (!force && normalizedRevision === canonicalRevision && fingerprint === canonicalFingerprint)
-      return
+      return false
 
     canonicalRevision = normalizedRevision
     canonicalFingerprint = fingerprint
     canonicalValue = {
-      ...asRecord(cloneValue(defaults)),
+      ...asRecord(defaults),
       ...parseStoredSettings(storedValue),
     }
     renderCanonicalValue()
+    return true
   }
 
   const resetStorageGeneration = (epoch: string, renderDefaults = true) => {
@@ -191,11 +235,12 @@ export function useSettingsStorage<T extends object>(
     currentEpoch = epoch
     canonicalRevision = 0
     canonicalFingerprint = null
-    canonicalValue = asRecord(cloneValue(defaults))
+    canonicalValue = asRecord(defaults)
     queuedPatch = createEmptySettingsStoragePatch()
     inFlightPatch = null
     // 存储被清空或替换时，旧 epoch 中尚未批处理的修改也必须一起丢弃。
-    observedValue = asRecord(cloneValue(state))
+    cancelWriteTimer()
+    observedValue = snapshot.value
     persistenceReady = epoch.length > 0
     if (renderDefaults) renderCanonicalValue()
   }
@@ -228,7 +273,13 @@ export function useSettingsStorage<T extends object>(
 
   const flushQueuedPatch = async () => {
     // scope 结束后仍排空此前捕获的补丁，但不再接收新的本地修改。
-    if (!ready || !persistenceReady || inFlightPatch || isSettingsStoragePatchEmpty(queuedPatch))
+    if (
+      !ready ||
+      !persistenceReady ||
+      writeTimer !== undefined ||
+      inFlightPatch ||
+      isSettingsStoragePatchEmpty(queuedPatch)
+    )
       return
 
     const patch = queuedPatch
@@ -258,9 +309,9 @@ export function useSettingsStorage<T extends object>(
         return
       }
 
-      applyCanonicalValue(response.storedValue, response.revision)
       inFlightPatch = null
-      renderCanonicalValue()
+      // onChanged 可能已收到相同或更新的版本，此时仍需去掉在途补丁的覆盖。
+      if (!applyCanonicalValue(response.storedValue, response.revision)) renderCanonicalValue()
       void flushQueuedPatch()
     } catch (error) {
       if (error instanceof StaleStorageGenerationError || generation !== storageGeneration) return
@@ -275,16 +326,17 @@ export function useSettingsStorage<T extends object>(
   function writeLocalValue(value: T) {
     if (disposed || applyingCanonicalValue) return
 
-    updateReactiveValue(value)
+    if (value === state && observedValue === snapshot.value) return
+    updateReactiveValue(value === state ? snapshot.value : asRecord(cloneValue(value)))
     captureLocalChanges()
     void flushQueuedPatch()
   }
 
   watch(
-    data,
+    snapshot,
     () => writeLocalValue(state),
     // Vue 合并同一轮数组操作和多字段修改；界面状态仍同步更新。
-    { deep: true, flush: 'pre' },
+    { flush: 'pre' },
   )
 
   const markReady = () => {
@@ -387,10 +439,27 @@ export function useSettingsStorage<T extends object>(
     void flushQueuedPatch()
   }
 
+  function flushBeforeLeave() {
+    writeLocalValue(state)
+    cancelWriteTimer()
+    void flushQueuedPatch()
+  }
+  function onVisibilityChange() {
+    if (document.hidden) flushBeforeLeave()
+  }
+
   browser.storage.onChanged.addListener(onStorageChanged)
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', flushBeforeLeave)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+  }
   if (getCurrentScope()) {
     onScopeDispose(() => {
-      writeLocalValue(state)
+      flushBeforeLeave()
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pagehide', flushBeforeLeave)
+        document.removeEventListener('visibilitychange', onVisibilityChange)
+      }
       disposed = true
       browser.storage.onChanged.removeListener(onStorageChanged)
     })

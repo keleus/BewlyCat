@@ -3,6 +3,7 @@ import { createApp, watch } from 'vue'
 import PlayerLoudnessControl from '~/components/PlayerLoudnessControl.vue'
 import { settings, settingsReady } from '~/logic'
 import { i18n } from '~/utils/i18n'
+import { isPlayerModePage } from '~/utils/main'
 import {
   applyPictureAdjustment,
   loudnessTemporarilyOff,
@@ -86,7 +87,12 @@ export function initLocalLoudnessControl() {
     const anchor = bar?.querySelector('.bpx-player-ctrl-volume')
     // Match the widescreen control: wait for the native icon wrapper before mounting.
     if (!bar || !video || !anchor?.querySelector('.bpx-player-ctrl-btn-icon')) {
-      if (Date.now() < deadline) retry = setTimeout(schedule, 500)
+      // 嵌入播放器仍可由 loadedmetadata / play 唤醒；普通页面不启动 15 秒的重试。
+      if (
+        Date.now() < deadline &&
+        (bar || isPlayerModePage() || document.querySelector('.bpx-player-container'))
+      )
+        retry = setTimeout(schedule, 500)
       return
     }
     host = document.createElement('div')
@@ -173,8 +179,13 @@ export function initLocalLoudnessControl() {
       stopVisibilityWatch()
       stopItemWatch()
     }
+    // pushstate/replacestate 先于原生 history 方法触发，在微任务里读取新地址。
+    const onNavigation = () =>
+      queueMicrotask(() => {
+        if (!stopped && !suspended) discover()
+      })
     for (const name of ['pushstate', 'replacestate', 'popstate', 'hashchange'])
-      window.addEventListener(name, discover, { signal: lifetime.signal })
+      window.addEventListener(name, onNavigation, { signal: lifetime.signal })
     for (const name of ['play', 'loadedmetadata'])
       document.addEventListener(name, discover, { capture: true, signal: lifetime.signal })
     document.addEventListener(

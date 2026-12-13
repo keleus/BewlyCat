@@ -2,7 +2,7 @@ import { createVNode, render } from 'vue'
 import browser from 'webextension-polyfill'
 
 import Icon from '~/components/Icon.vue'
-import { isInIframe } from '~/utils/main'
+import { isInIframe, isOpusDetailPage } from '~/utils/main'
 
 const SPLIT_FLAG = 'bewlyOpusSplit'
 const READY_FLAG = 'bewlyOpusReady'
@@ -958,13 +958,6 @@ html.momentsPage.drawer.bewly-opus-layout .bewly-opus-split__panel .opus-pic-vie
   }
 }
 `
-
-function isOpusDetailPage(url: string = location.href): boolean {
-  return (
-    /https?:\/\/(?:www\.)?bilibili\.com\/opus\/\d+/.test(url) ||
-    /https?:\/\/t\.bilibili\.com\/\d+/.test(url)
-  )
-}
 
 function getOpusPageWidth() {
   // Dialog 场景以父页面同步的视口宽为准，保证信息列恒为视口宽的 29%

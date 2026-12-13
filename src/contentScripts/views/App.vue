@@ -66,6 +66,7 @@ import {
   isHomePage,
   isInIframe,
   isNotificationPage,
+  isPlayerModePage,
   isSearchResultsPage,
   isVideoOrBangumiPage,
   jumpScrollTo,
@@ -1959,8 +1960,9 @@ async function haveScrollbar() {
 }
 
 // In drawer/dialog video, watch btn className changed and post message to parent
-watchEffect(async (onCleanUp) => {
-  if (!isInIframe()) return null
+watchEffect((onCleanUp) => {
+  if (!isInIframe()) return
+  const playbackPage = isPlayerModePage(currentPageUrl.value)
 
   const webFullscreenBtnSelector =
     '.bpx-player-ctrl-web, .bilibili-player-video-web-fullscreen, .squirtle-video-pagefullscreen'
@@ -1977,11 +1979,33 @@ watchEffect(async (onCleanUp) => {
   })
 
   const abort = new AbortController()
-  queryDomUntilFound(webFullscreenBtnSelector, 500, abort).then((openVideo2WebFullBtn) => {
-    if (!openVideo2WebFullBtn) return
-    notifyDrawerPageFullscreen(openVideo2WebFullBtn)
-    observer.observe(openVideo2WebFullBtn, { attributes: true, attributeFilter: ['class'] })
-  })
+  let button: HTMLElement | null = null
+  let searching = false
+  async function discoverButton() {
+    if (searching || button?.isConnected) return
+    searching = true
+    button = await queryDomUntilFound(webFullscreenBtnSelector, 500, abort)
+    searching = false
+    if (!button || abort.signal.aborted) return
+    observer.disconnect()
+    notifyDrawerPageFullscreen(button)
+    observer.observe(button, { attributes: true, attributeFilter: ['class'] })
+  }
+
+  // 非播放页的 iframe 不持续查找按钮。嵌入播放器、延迟加载和换集由媒体事件补查。
+  const onMedia = (event: Event) => {
+    if (!(event.target instanceof HTMLVideoElement)) return
+    if (
+      playbackPage ||
+      event.target.closest('.bpx-player-container, .bilibili-player-video, .squirtle-video-area') ||
+      document.querySelector(webFullscreenBtnSelector)
+    )
+      void discoverButton()
+  }
+  for (const name of ['loadedmetadata', 'play']) {
+    document.addEventListener(name, onMedia, { capture: true, signal: abort.signal })
+  }
+  if (playbackPage || document.querySelector(webFullscreenBtnSelector)) void discoverButton()
 
   onCleanUp(() => {
     observer.disconnect()

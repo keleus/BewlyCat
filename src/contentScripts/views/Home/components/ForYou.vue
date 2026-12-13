@@ -988,6 +988,61 @@ function getAppVideoKeys(item: AppVideoItem): string[] {
   return keys
 }
 
+// 列表由 shallowRef 整体替换。追加时将索引转给新数组，撤销、前进和恢复缓存
+// 时按数组身份取回或重建，避免旧列表共享被追加过的 Set。
+function createRecommendationIndex<T>(getKeys: (item: T) => string[]) {
+  type Row = { item?: T }
+  const cache = new WeakMap<Row[], { keys: Set<string>; hasEmpty: boolean }>()
+  function get(list: Row[]) {
+    let index = cache.get(list)
+    if (!index) {
+      index = { keys: new Set<string>(), hasEmpty: false }
+      for (const row of list) {
+        if (!row.item) {
+          index.hasEmpty = true
+          continue
+        }
+        for (const key of getKeys(row.item)) index.keys.add(key)
+      }
+      cache.set(list, index)
+    }
+    return index
+  }
+
+  function append<E extends Row>(list: E[], added: E[], fillEmpty?: boolean) {
+    const index = get(list)
+    let next: E[]
+    if (index.hasEmpty && fillEmpty !== undefined) {
+      // 仅 Web 推荐可能带占位；按顺序补位并一次性移除剩余空位。
+      next = []
+      let cursor = 0
+      for (const row of list) {
+        if (row.item) next.push(row)
+        else if (fillEmpty && cursor < added.length) next.push(added[cursor++])
+      }
+      next.push(...added.slice(cursor))
+      index.hasEmpty = false
+    } else {
+      if (!added.length) return list
+      next = [...list, ...added]
+    }
+    cache.delete(list)
+    for (const row of added) {
+      if (!row.item) continue
+      for (const key of getKeys(row.item)) index.keys.add(key)
+    }
+    cache.set(next, index)
+    return next
+  }
+
+  return { get, append }
+}
+
+const webRecommendationIndex = createRecommendationIndex<VideoItem>((item) => [
+  getWebVideoKey(item),
+])
+const appRecommendationIndex = createRecommendationIndex(getAppVideoKeys)
+
 function isAppAdItem(item: AppVideoItem): boolean {
   return (
     item.card_type?.includes('banner') ||
@@ -999,19 +1054,14 @@ function isAppAdItem(item: AppVideoItem): boolean {
 }
 
 function isValidAppRecommendationVideo(item: AppVideoItem): boolean {
-  return (
-    (item.card_goto === 'av' || item.card_goto === 'bangumi') &&
-    !isAppAdItem(item) &&
-    getAppVideoKeys(item).length > 0
-  )
+  return (item.card_goto === 'av' || item.card_goto === 'bangumi') && !isAppAdItem(item)
 }
 
 function rememberAppRecentShown(list: AppVideoElement[]) {
-  const listKeys = list.flatMap((video) => (video.item ? getAppVideoKeys(video.item) : []))
-  if (!listKeys.length) return
+  const listKeySet = appRecommendationIndex.get(list).keys
+  if (!listKeySet.size) return
 
   // 重新出现的记录移到末尾，超出上限时优先淘汰最早展示的
-  const listKeySet = new Set(listKeys)
   appRecentShownKeys.value = [
     ...appRecentShownKeys.value.filter((key) => !listKeySet.has(key)),
     ...listKeySet,
@@ -1627,8 +1677,6 @@ async function getRecommendVideos(
       return
     }
 
-    const beforeLoadCount = videoList.value.filter((video) => video.item).length
-
     // 使用当前的 refreshIdx，只在成功时才递增
     const isLoadMoreRequest = requestType === 'loadMore'
     const shouldUseNoCookieStoredFreshIdx =
@@ -1833,14 +1881,11 @@ async function getRecommendVideos(
       }
 
       const resData = [] as VideoItem[]
-      const existingIds = new Set<string>()
+      const existingIds = webRecommendationIndex.get(videoList.value).keys
+      const batchIds = new Set<string>()
       const activeWebFilter = hasActiveWebRecommendationFilter.value ? filterFunc.value : null
       let filteredBatchCandidateCount = 0
       let filteredBatchKeptCount = 0
-
-      videoList.value.forEach((video) => {
-        if (video.item) existingIds.add(getWebVideoKey(video.item))
-      })
 
       response.data.item.forEach((item: VideoItem) => {
         // 过滤掉广告卡片
@@ -1857,9 +1902,9 @@ async function getRecommendVideos(
         }
 
         const itemKey = getWebVideoKey(item)
-        if (existingIds.has(itemKey)) return
+        if (existingIds.has(itemKey) || batchIds.has(itemKey)) return
 
-        existingIds.add(itemKey)
+        batchIds.add(itemKey)
         if (!passesSettingsFilter) return
 
         resData.push(item)
@@ -1878,23 +1923,11 @@ async function getRecommendVideos(
         item,
         displayData: transformWebVideo(item),
       }))
-      if (!beforeLoadCount) {
-        videoList.value = newElements
-      } else if (newElements.length > 0) {
-        const currentList = videoList.value
-        const hasEmptySlot = Boolean(filterFunc.value) && currentList.some((video) => !video.item)
-        if (!hasEmptySlot) {
-          videoList.value = [...currentList, ...newElements]
-        } else {
-          const nextList = [...currentList]
-          for (const element of newElements) {
-            const findFirstEmptyItemIndex = nextList.findIndex((video) => !video.item)
-            if (findFirstEmptyItemIndex !== -1) nextList[findFirstEmptyItemIndex] = element
-            else nextList.push(element)
-          }
-          videoList.value = nextList
-        }
-      }
+      videoList.value = webRecommendationIndex.append(
+        videoList.value,
+        newElements,
+        Boolean(activeWebFilter),
+      )
 
       saveNoCookieRecommendationState(
         showlistGroup,
@@ -1902,12 +1935,7 @@ async function getRecommendVideos(
         shouldUseNoCookieStoredFreshIdx ? currentRefreshIdx + 1 : undefined,
       )
 
-      // 检查是否成功添加了新内容
-      let afterLoadCount = 0
-      for (const video of videoList.value) {
-        if (video.item) afterLoadCount++
-      }
-      if (afterLoadCount > beforeLoadCount) {
+      if (newElements.length > 0) {
         // 成功加载了新内容，重置空加载计数器
         consecutiveEmptyLoads.value = 0
       } else {
@@ -1937,11 +1965,7 @@ async function getRecommendVideos(
       version === requestVersion &&
       recommendationMode === settings.value.recommendationMode
     ) {
-      const hasEmptySlot = videoList.value.some((video) => !video.item)
-      const filledItems = hasEmptySlot
-        ? videoList.value.filter((video) => video.item)
-        : videoList.value
-      if (hasEmptySlot) videoList.value = filledItems
+      const filledItems = videoList.value
 
       // 首屏已填满且已有真实卡片时，后续 loadMore 无需等待下一帧重读布局，
       // 同步结束 loading 状态，避免跨 await 微任务边界把列表更新与 isLoading=false 拆成两次重渲染。
@@ -2034,10 +2058,7 @@ async function getAppRecommendVideos(
   let filteredBatchCandidateCount = 0
   let filteredBatchKeptCount = 0
   // 当前列表与之前刷新展示过的推荐都视为已出现，避免同一视频重复展示
-  const seenCandidateIds = new Set([
-    ...appRecentShownKeys.value,
-    ...appVideoList.value.flatMap((video) => (video.item ? getAppVideoKeys(video.item) : [])),
-  ])
+  const seenCandidateIds = new Set(appRecentShownKeys.value)
   const locale =
     settings.value.language === LanguageType.Mandarin_TW ||
     settings.value.language === LanguageType.Cantonese
@@ -2155,6 +2176,7 @@ async function getAppRecommendVideos(
         appFeedIdx.value = idx + 1
         const activeAppFilter = hasActiveAppRecommendationFilter.value ? appFilterFunc.value : null
 
+        const existingIds = appRecommendationIndex.get(appVideoList.value).keys
         const batchItems: AppVideoElement[] = []
         response.data.items.forEach((rawItem: AppVideoItem) => {
           const item = normalizeAppVideoItem(rawItem)
@@ -2162,7 +2184,11 @@ async function getAppRecommendVideos(
           if (!isValidAppRecommendationVideo(item)) return
 
           const videoKeys = getAppVideoKeys(item)
-          if (videoKeys.some((key) => seenCandidateIds.has(key))) return
+          if (
+            !videoKeys.length ||
+            videoKeys.some((key) => existingIds.has(key) || seenCandidateIds.has(key))
+          )
+            return
           videoKeys.forEach((key) => seenCandidateIds.add(key))
 
           if (activeAppFilter) {
@@ -2183,7 +2209,7 @@ async function getAppRecommendVideos(
           })
         })
         if (batchItems.length > 0) {
-          appVideoList.value = [...appVideoList.value, ...batchItems]
+          appVideoList.value = appRecommendationIndex.append(appVideoList.value, batchItems)
         }
       } else if (response.code === 62011) {
         logRecommendRequestFailure(requestLog, {

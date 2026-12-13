@@ -373,6 +373,7 @@ function findEnclosingThreadRenderer(renderer: HTMLElement): HTMLElement | null 
 
 export function createNativeCommentAiFilterController(options: {
   pageT: TranslateFn
+  extractMeta: (renderer: HTMLElement) => NativeCommentMeta | null
   onLayoutChanged?: (renderer: HTMLElement) => void
 }) {
   const { pageT, onLayoutChanged } = options
@@ -427,7 +428,7 @@ export function createNativeCommentAiFilterController(options: {
   }
 
   function ensureObserved(renderer: HTMLElement) {
-    if (!viewportObserver) return
+    if (!config.enabled || !viewportObserver) return
     const nextTarget = getRendererMeasureTarget(renderer)
     const prevTarget = observedTargetByRenderer.get(renderer)
     if (prevTarget === nextTarget) return
@@ -450,15 +451,24 @@ export function createNativeCommentAiFilterController(options: {
     visibleRenderers.delete(renderer)
   }
 
-  if (typeof IntersectionObserver !== 'undefined') {
+  function release(renderer: HTMLElement) {
+    if (headers.delete(renderer)) renderer.shadowRoot?.querySelector(`.${TOOLBAR_CLASS}`)?.remove()
+    if (!renderers.delete(renderer)) return
+    unobserveRenderer(renderer)
+    metaByRenderer.delete(renderer)
+    clearRendererDecorations(renderer)
+  }
+
+  function startViewportObserver() {
+    if (viewportObserver || typeof IntersectionObserver === 'undefined') return
     viewportObserver = new IntersectionObserver(
       (entries) => {
         let visibilityChanged = false
         for (const entry of entries) {
-          const renderer =
-            rendererByObservedTarget.get(entry.target) ?? (entry.target as HTMLElement)
+          const renderer = rendererByObservedTarget.get(entry.target)
+          if (!renderer) continue
           if (!renderer.isConnected) {
-            unobserveRenderer(renderer)
+            release(renderer)
             continue
           }
 
@@ -468,12 +478,13 @@ export function createNativeCommentAiFilterController(options: {
               visibilityChanged = true
             }
             const meta = metaByRenderer.get(renderer)
-            if (meta && config.enabled && !paused && config.autoScan) queueCommentForScan(meta)
+            if (meta && config.enabled && !paused && config.autoScan)
+              queueCommentForScan(renderer, meta)
           } else if (visibleRenderers.delete(renderer)) {
             visibilityChanged = true
           }
         }
-        if (visibilityChanged && config.enabled) refreshToolbars()
+        if (visibilityChanged && config.enabled) scheduleToolbarRefresh()
       },
       {
         rootMargin: VIEWPORT_ROOT_MARGIN,
@@ -483,7 +494,7 @@ export function createNativeCommentAiFilterController(options: {
   }
 
   function isRendererInViewport(renderer: HTMLElement): boolean {
-    if (visibleRenderers.has(renderer)) return true
+    if (viewportObserver && visibleRenderers.has(renderer)) return true
     const target = getRendererMeasureTarget(renderer)
     const rect = target.getBoundingClientRect()
     if (rect.width === 0 && rect.height === 0) return false
@@ -507,15 +518,20 @@ export function createNativeCommentAiFilterController(options: {
       visibleRenderers.add(renderer)
       const meta = metaByRenderer.get(renderer)
       if (meta && config.autoScan) {
-        queueCommentForScan(meta)
+        queueCommentForScan(renderer, meta)
         queued = true
       }
     }
-    if (!queued) refreshToolbars()
+    if (!queued) scheduleToolbarRefresh()
   }
 
   function scheduleScrollViewportCheck() {
-    if (!config.enabled || paused || scrollCheckTimer) return
+    if (!config.enabled || paused) return
+    // 有观察器时仅在滚动停稳后兜底检查，避免长列表在滚动中反复读取布局。
+    if (scrollCheckTimer) {
+      if (!viewportObserver) return
+      clearTimeout(scrollCheckTimer)
+    }
     scrollCheckTimer = setTimeout(scanVisibleRenderersOnScroll, SCROLL_THROTTLE_MS)
   }
 
@@ -524,13 +540,10 @@ export function createNativeCommentAiFilterController(options: {
 
   function pruneDisconnected() {
     for (const header of headers) {
-      if (!header.isConnected) headers.delete(header)
+      if (!header.isConnected) release(header)
     }
     for (const renderer of renderers) {
-      if (!renderer.isConnected) {
-        renderers.delete(renderer)
-        unobserveRenderer(renderer)
-      }
+      if (!renderer.isConnected) release(renderer)
     }
   }
 
@@ -599,35 +612,14 @@ export function createNativeCommentAiFilterController(options: {
     }
   }
 
-  function getStats() {
-    pruneDisconnected()
-    let eligibleCount = 0
-    let visibleUnscannedCount = 0
-    let flaggedCount = 0
-    const seen = new Set<string>()
-
+  function hasVisibleUnscannedComment() {
     for (const renderer of renderers) {
       const meta = metaByRenderer.get(renderer)
-      if (!meta || !isEligibleMeta(meta) || seen.has(meta.rpid)) continue
-      if (evaluateStaticVerdict(meta)) continue
-      seen.add(meta.rpid)
-      eligibleCount += 1
-
-      const verdict = verdicts.get(meta.rpid)
-      if (!verdict) {
-        if (!inFlightIds.has(meta.rpid) && isRendererInViewport(renderer))
-          visibleUnscannedCount += 1
-      } else if (verdict.lowQuality && !dismissedIds.has(meta.rpid)) {
-        flaggedCount += 1
-      }
+      if (!meta || !isEligibleMeta(meta) || verdicts.has(meta.rpid) || inFlightIds.has(meta.rpid))
+        continue
+      if (!evaluateStaticVerdict(meta) && isRendererInViewport(renderer)) return true
     }
-
-    return {
-      eligibleCount,
-      unscannedCount: visibleUnscannedCount,
-      flaggedCount,
-      scanning: pendingRequests.size > 0 || pendingQueue.size > 0,
-    }
+    return false
   }
 
   function removeStatusIndicator(renderer: HTMLElement) {
@@ -996,7 +988,7 @@ export function createNativeCommentAiFilterController(options: {
     flushTimer = setTimeout(flushPendingQueue, DEBOUNCE_MS)
   }
 
-  function queueCommentForScan(meta: NativeCommentMeta) {
+  function queueCommentForScan(renderer: HTMLElement, meta: NativeCommentMeta) {
     if (!config.enabled || paused || !isEligibleMeta(meta)) return
     if (dismissedIds.has(meta.rpid) || evaluateStaticVerdict(meta)) return
     if (verdicts.has(meta.rpid) || inFlightIds.has(meta.rpid)) return
@@ -1016,9 +1008,9 @@ export function createNativeCommentAiFilterController(options: {
     }
 
     pendingQueue.set(meta.rpid, toFilterInputItem(meta))
-    refreshAllRenderers()
+    applyVerdictToRenderer(renderer)
     scheduleQueueFlush()
-    refreshToolbars()
+    scheduleToolbarRefresh()
   }
 
   function triggerScanAll(forceRescan: boolean) {
@@ -1084,9 +1076,8 @@ export function createNativeCommentAiFilterController(options: {
 
     const hasAi = config.enabled
     const hasStatic = config.staticEnabled
-    const stats = hasAi
-      ? getStats()
-      : { eligibleCount: 0, unscannedCount: 0, flaggedCount: 0, scanning: false }
+    const scanning = hasAi && (pendingRequests.size > 0 || pendingQueue.size > 0)
+    const canScan = hasAi && !paused && !config.autoScan && hasVisibleUnscannedComment()
     const activeLabel =
       hasAi && hasStatic
         ? pageT('inject.comment_filter_label')
@@ -1104,8 +1095,8 @@ export function createNativeCommentAiFilterController(options: {
       hasStatic ? '1' : '0',
       paused ? '1' : '0',
       config.autoScan ? '1' : '0',
-      stats.scanning ? '1' : '0',
-      stats.unscannedCount,
+      scanning ? '1' : '0',
+      canScan ? '1' : '0',
       hasAi ? lastError : '',
       activeLabel,
       pausedLabel,
@@ -1119,12 +1110,12 @@ export function createNativeCommentAiFilterController(options: {
     // 顶部仅保留单个紧凑过滤开关按钮（不额外展示重扫与计数徽章）
     const toggleBtn = document.createElement('button')
     toggleBtn.type = 'button'
-    const isError = hasAi && !paused && !stats.scanning && Boolean(lastError)
+    const isError = hasAi && !paused && !scanning && Boolean(lastError)
     toggleBtn.className = `${TOOLBAR_CLASS}__btn${isError ? ' is-error' : !paused ? ' is-active' : ''}`
     toggleBtn.setAttribute('aria-pressed', String(!paused))
     if (hasAi && lastError) toggleBtn.title = lastError
 
-    if (hasAi && !paused && stats.scanning) {
+    if (hasAi && !paused && scanning) {
       const spinner = document.createElement('span')
       spinner.className = `${TOOLBAR_CLASS}__spinner`
       spinner.setAttribute('aria-hidden', 'true')
@@ -1148,7 +1139,7 @@ export function createNativeCommentAiFilterController(options: {
         triggerScanAll(false)
         return
       }
-      if (hasAi && !paused && !config.autoScan && stats.unscannedCount > 0) {
+      if (canScan) {
         triggerScanAll(false)
         return
       }
@@ -1160,7 +1151,18 @@ export function createNativeCommentAiFilterController(options: {
     container.appendChild(toggleBtn)
   }
 
+  let toolbarFrame: number | undefined
+  function scheduleToolbarRefresh() {
+    if (toolbarFrame !== undefined) return
+    toolbarFrame = requestAnimationFrame(() => {
+      toolbarFrame = undefined
+      refreshToolbars()
+    })
+  }
+
   function refreshToolbars() {
+    if (toolbarFrame !== undefined) cancelAnimationFrame(toolbarFrame)
+    toolbarFrame = undefined
     pruneDisconnected()
     for (const header of headers) renderToolbarIntoHeader(header)
   }
@@ -1223,8 +1225,42 @@ export function createNativeCommentAiFilterController(options: {
     refreshToolbars()
   })
 
+  function registerRenderer(renderer: HTMLElement) {
+    renderers.add(renderer)
+    ensureObserved(renderer)
+    const prevMeta = metaByRenderer.get(renderer)
+    const meta = options.extractMeta(renderer)
+    if (!meta?.rpid) {
+      metaByRenderer.delete(renderer)
+      clearRendererDecorations(renderer)
+      return
+    }
+    metaByRenderer.set(renderer, meta)
+    if (prevMeta && prevMeta.rpid !== meta.rpid) clearRendererDecorations(renderer)
+    return meta
+  }
+
+  // 只在页面中途从完全关闭切换到启用时补收集已有评论。
+  // 首次加载由组件生命周期注册，关闭期间无需长期保存评论 DOM。
+  function collectMountedComments(root: Document | ShadowRoot) {
+    root.querySelectorAll<HTMLElement>('*').forEach((element) => {
+      if (!element.shadowRoot || element.id === 'bewly') return
+      const name = element.localName
+      if (name === 'bili-comments-header-renderer') headers.add(element)
+      else if (name === 'bili-comment-renderer' || name === 'bili-comment-reply-renderer')
+        registerRenderer(element)
+      else collectMountedComments(element.shadowRoot)
+    })
+  }
+
+  let initialized = false
   return {
-    updateSettings(next: NativeCommentAiFilterSettings) {
+    isEnabled: isAnyFilterEnabled,
+    release,
+    updateSettings(next: NativeCommentAiFilterSettings, languageChanged = false) {
+      const firstUpdate = !initialized
+      initialized = true
+      const wasActive = isAnyFilterEnabled()
       const wasEnabled = config.enabled
       const prevIncludeReplies = config.includeReplies
       const prevAutoScan = config.autoScan
@@ -1257,6 +1293,24 @@ export function createNativeCommentAiFilterController(options: {
         prevStaticEnabled !== config.staticEnabled ||
         prevStaticIncludeReplies !== config.staticIncludeReplies
 
+      if (
+        !firstUpdate &&
+        !languageChanged &&
+        !staticChanged &&
+        wasEnabled === config.enabled &&
+        prevIncludeReplies === config.includeReplies &&
+        prevAutoScan === config.autoScan &&
+        prevDisplayMode === config.displayMode
+      )
+        return
+
+      if (!wasActive && !isAnyFilterEnabled()) return
+      if (config.enabled && !wasEnabled) {
+        startViewportObserver()
+        for (const renderer of renderers) ensureObserved(renderer)
+      }
+      if (!firstUpdate && !wasActive && isAnyFilterEnabled()) collectMountedComments(document)
+
       if (staticChanged) {
         for (const [id, item] of pendingQueue) {
           if (evaluateStaticVerdictForItem(item)) pendingQueue.delete(id)
@@ -1272,6 +1326,11 @@ export function createNativeCommentAiFilterController(options: {
       }
 
       if (!config.enabled) {
+        if (scrollCheckTimer) clearTimeout(scrollCheckTimer)
+        scrollCheckTimer = undefined
+        for (const renderer of renderers) unobserveRenderer(renderer)
+        viewportObserver?.disconnect()
+        viewportObserver = null
         generation += 1
         pendingQueue.clear()
         inFlightIds.clear()
@@ -1283,11 +1342,16 @@ export function createNativeCommentAiFilterController(options: {
         }
         refreshAllRenderers()
         refreshToolbars()
+        if (!config.staticEnabled) {
+          headers.clear()
+          renderers.clear()
+        }
         return
       }
 
       if (
         !wasEnabled ||
+        languageChanged ||
         prevDisplayMode !== config.displayMode ||
         prevIncludeReplies !== config.includeReplies ||
         staticChanged
@@ -1309,29 +1373,21 @@ export function createNativeCommentAiFilterController(options: {
     },
 
     observeHeader(header: HTMLElement) {
+      if (!isAnyFilterEnabled()) return
       headers.add(header)
       renderToolbarIntoHeader(header)
     },
 
-    observeRenderer(renderer: HTMLElement, meta: NativeCommentMeta | null) {
-      renderers.add(renderer)
-      ensureObserved(renderer)
-      if (!meta || !meta.rpid) {
-        clearRendererDecorations(renderer)
-        return
-      }
-
-      const prevMeta = metaByRenderer.get(renderer)
-      metaByRenderer.set(renderer, meta)
-
-      if (prevMeta && prevMeta.rpid !== meta.rpid) clearRendererDecorations(renderer)
-
+    observeRenderer(renderer: HTMLElement) {
+      if (!isAnyFilterEnabled()) return
+      const meta = registerRenderer(renderer)
+      if (!meta) return
       applyVerdictToRenderer(renderer)
 
       // 仅对当前处于可视范围内的评论自动入队，滚动进入视口时再由 IntersectionObserver / 滚动兜底触发。
       if (config.enabled && !paused && config.autoScan && isRendererInViewport(renderer))
-        queueCommentForScan(meta)
-      else if (config.enabled) refreshToolbars()
+        queueCommentForScan(renderer, meta)
+      else if (config.enabled) scheduleToolbarRefresh()
     },
 
     onNavigation() {

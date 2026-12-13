@@ -367,6 +367,13 @@ export function isWatchLaterListPage(url: string): boolean {
   }
 }
 
+export function isOpusDetailPage(url: string = location.href): boolean {
+  return (
+    /https?:\/\/(?:www\.)?bilibili\.com\/opus\/\d+/.test(url) ||
+    /https?:\/\/t\.bilibili\.com\/\d+/.test(url)
+  )
+}
+
 /**
  * Check if the current page is a video or bangumi page
  * @param url the url to check
@@ -388,6 +395,10 @@ export function isVideoOrBangumiPage(url: string = location.href): boolean {
     return true
   }
   return false
+}
+
+export function isPlayerModePage(url: string = location.href): boolean {
+  return isVideoOrBangumiPage(url) || isCheesePlaybackPage(url)
 }
 
 /**
@@ -635,22 +646,25 @@ export function queryDomUntilFound(
   selector: string,
   timeout = 500,
   abort?: AbortController,
+  maxAttempts = 30,
 ): Promise<HTMLElement | null> {
   return new Promise((resolve) => {
-    const interval = setInterval(() => {
-      const element = document.querySelector(selector)
-      if (element) {
-        clearInterval(interval)
-        resolve(element as HTMLElement)
-      }
-    }, timeout)
-
-    if (abort) {
-      abort.signal.addEventListener('abort', () => {
-        clearInterval(interval)
-        resolve(null)
-      })
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let attempts = 0
+    const finish = (element: HTMLElement | null) => {
+      clearTimeout(timer)
+      abort?.signal.removeEventListener('abort', cancel)
+      resolve(element)
     }
+    const cancel = () => finish(null)
+    const check = () => {
+      const element = document.querySelector<HTMLElement>(selector)
+      if (element || ++attempts >= maxAttempts) finish(element)
+      else timer = setTimeout(check, timeout)
+    }
+    if (abort?.signal.aborted) return cancel()
+    abort?.signal.addEventListener('abort', cancel)
+    check()
   })
 }
 

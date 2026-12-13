@@ -1556,6 +1556,27 @@ export const settingsReady = new Promise<Settings>((resolve) => {
 
 export const settings = useSettingsStorage(originalSettings, {
   onReady: (value) => resolveSettingsReady(value),
+  debouncedKeys: new Set<keyof Settings>([
+    'localLoudnessTarget',
+    'localLoudnessStrength',
+    'ambilightStrength',
+    'ambilightSmoothing',
+    'ambilightSaturation',
+    'ambilightRange',
+    'ambilightBlur',
+    'ambilightDiffusionDecay',
+    'ambilightDiffusionIterations',
+    'ambilightDiffusionFeather',
+    'frostedGlassBlurIntensity',
+    'wallpaperMaskOpacity',
+    'wallpaperBlurIntensity',
+    'searchPageWallpaperMaskOpacity',
+    'searchPageWallpaperBlurIntensity',
+    'videoCardCoverRatioOneColumn',
+    'videoCardCoverRatioTwoColumns',
+    'commentReplyTreeContainerHeight',
+    'commentAiFilterBatchSize',
+  ]),
   normalize: (value) => {
     const record = value as Record<string, any>
     if (typeof record.enableDefaultPlaybackRate !== 'boolean')
@@ -1568,17 +1589,23 @@ export const settings = useSettingsStorage(originalSettings, {
 
     // 旧配置也补齐新入口，保持菜单按钮与各项的默认可见状态一致。
     const menuConfig = record.videoCardContextMenuConfig
-    if (Array.isArray(menuConfig) && !menuConfig.some((item) => item.key === 'favorite'))
-      menuConfig.push({ key: 'favorite', visible: true })
-    if (Array.isArray(menuConfig) && !menuConfig.some((item) => item.key === 'openInDialog')) {
-      const drawerIndex = menuConfig.findIndex((item) => item.key === 'openInDrawer')
-      menuConfig.splice(drawerIndex === -1 ? menuConfig.length : drawerIndex + 1, 0, {
-        key: 'openInDialog',
-        visible: true,
-      })
+    if (Array.isArray(menuConfig)) {
+      const missing = ['favorite', 'openInDialog', 'customizeMenu'].filter(
+        (key) => !menuConfig.some((item) => item.key === key),
+      )
+      if (missing.length) {
+        const migrated = [...menuConfig]
+        for (const key of missing) {
+          const drawerIndex =
+            key === 'openInDialog' ? migrated.findIndex((item) => item.key === 'openInDrawer') : -1
+          migrated.splice(drawerIndex === -1 ? migrated.length : drawerIndex + 1, 0, {
+            key,
+            visible: true,
+          })
+        }
+        record.videoCardContextMenuConfig = migrated
+      }
     }
-    if (Array.isArray(menuConfig) && !menuConfig.some((item) => item.key === 'customizeMenu'))
-      menuConfig.push({ key: 'customizeMenu', visible: true })
 
     // 旧私信开关同时控制两类私信，拆分后保留原有选择。
     if (typeof record.showPrivateMessageUnreadCount === 'boolean') {
@@ -1908,7 +1935,10 @@ export const settings = useSettingsStorage(originalSettings, {
     ]) {
       Reflect.deleteProperty(record, key)
     }
-    if (record.shortcuts) Reflect.deleteProperty(record.shortcuts, 'listenVideo')
+    if (record.shortcuts && Object.hasOwn(record.shortcuts, 'listenVideo')) {
+      record.shortcuts = { ...record.shortcuts }
+      Reflect.deleteProperty(record.shortcuts, 'listenVideo')
+    }
 
     // 「想看」分组已移除，清理旧版本保存的开关。
     Reflect.deleteProperty(record, 'momentsEnableWantedFilter')
@@ -1994,7 +2024,10 @@ export const settings = useSettingsStorage(originalSettings, {
 
       if (!migratedOrder) continue
 
-      record.customPlayOrderOverrides[context] = migratedOrder
+      record.customPlayOrderOverrides = {
+        ...record.customPlayOrderOverrides,
+        [context]: migratedOrder,
+      }
       record[field] = 'pauseAtEnd'
       migratedLegacyCustomAutoPlay = true
     }

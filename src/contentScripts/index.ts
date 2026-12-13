@@ -74,11 +74,12 @@ import {
 import {
   getCookie,
   injectCSS,
-  isCheesePlaybackPage,
   isElectron,
   isHomePage,
   isInIframe,
   isNotificationPage,
+  isOpusDetailPage,
+  isPlayerModePage,
   isVideoOrBangumiPage,
   isVideoPlaybackPage,
   isWatchLaterListPage,
@@ -254,10 +255,6 @@ if (shouldInitializeContentScript && isHomePage()) {
 
 function isFestivalPage(): boolean {
   return /https?:\/\/(?:www\.)?bilibili\.com\/festival\/.*/.test(document.URL)
-}
-
-function isPlayerModePage(url: string = location.href): boolean {
-  return isVideoOrBangumiPage(url) || isCheesePlaybackPage(url)
 }
 
 function isSupportedPages(url: string = location.href): boolean {
@@ -619,11 +616,13 @@ if (isElectronEnv) {
     // opus 详情分栏布局与图片查看器检测都不依赖“适配其他页样式”，只要在插件抽屉 iframe 内就启用；
     // 否则关闭该设置后，首页 iframe 内打开大图时父页面顶栏不会隐藏，遮住关闭按钮（#1298）
     if (isInIframe() && !styleOnlyIframe) {
-      void import('./features/opusDetailDrawerLayout')
-        .then(({ setupOpusDetailDrawerLayout }) => setupOpusDetailDrawerLayout())
-        .catch((error) => {
-          console.error('[BewlyCat] 加载动态详情分栏布局失败:', error)
-        })
+      if (isOpusDetailPage()) {
+        void import('./features/opusDetailDrawerLayout')
+          .then(({ setupOpusDetailDrawerLayout }) => setupOpusDetailDrawerLayout())
+          .catch((error) => {
+            console.error('[BewlyCat] 加载动态详情分栏布局失败:', error)
+          })
+      }
       setupIframePhotoViewerDetector()
     }
 

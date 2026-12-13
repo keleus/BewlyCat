@@ -445,6 +445,7 @@ export function createLocalLoudnessController() {
     doc.addEventListener('play', onPlay, { capture: true, signal })
     doc.addEventListener('playing', onPlay, { capture: true, signal })
     doc.addEventListener('canplay', onCanPlay, { capture: true, signal })
+    doc.addEventListener('loadedmetadata', onCanPlay, { capture: true, signal })
     doc.addEventListener('pause', settleOwnedContext, { capture: true, signal })
     doc.addEventListener('ended', settleOwnedContext, { capture: true, signal })
     doc.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true, signal })
@@ -550,15 +551,23 @@ export function createLocalLoudnessController() {
     })
   }
 
+  function stopReconcileTimer() {
+    if (timer !== undefined) clearInterval(timer)
+    timer = undefined
+  }
+
   async function reconcile() {
     if (disposed || hidden || !config.enabled || pending) return
     attachPipWindow(getPipWindow())
     const video = findPlayerVideo()
     if (active && (active.video !== video || !video?.isConnected)) detach()
     if (!video || failed.has(video)) {
+      stopReconcileTimer()
       status(video ? 'error' : 'waiting')
       return
     }
+    // 仅在存在播放器时检查换集和音频图状态。新播放器由媒体事件或画中画切换唤醒。
+    timer ??= setInterval(() => void reconcile(), 1000)
     if (!disableNative()) {
       if (active) detach()
       status('native-unavailable')
@@ -813,17 +822,14 @@ export function createLocalLoudnessController() {
     if (disposed) return
     requested = next
     config = temporarilyOff ? { ...next, enabled: false } : next
-    generation++
-    if (timer) clearInterval(timer)
-    timer = undefined
     if (!config.enabled) {
+      stopReconcileTimer()
       lastGainSnapshot = undefined
       detach()
       status('off')
       pruneOwned()
       return
     }
-    timer = setInterval(() => void reconcile(), 1000)
     void reconcile()
   }
 
@@ -855,8 +861,7 @@ export function createLocalLoudnessController() {
     hidden = true
     detach()
     removeDelay()
-    if (timer) clearInterval(timer)
-    timer = undefined
+    stopReconcileTimer()
     if (event.persisted) {
       settleOwnedContext()
       return

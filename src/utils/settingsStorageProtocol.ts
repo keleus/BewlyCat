@@ -126,6 +126,9 @@ function valuesEqual(left: unknown, right: unknown) {
 
   // chrome.storage 读回的对象键按字母序排列，键顺序不同不算修改，否则规范化结果和云端回写会互相覆盖。
   try {
+    // 常见的同序快照可走原生序列化，避免对大型规则列表逐项排序和重建对象。
+    if (JSON.stringify(left) === JSON.stringify(right)) return true
+    if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false
     return JSON.stringify(left, sortObjectKeys) === JSON.stringify(right, sortObjectKeys)
   } catch {
     return false
@@ -145,16 +148,12 @@ export function createTopLevelSettingsStoragePatch(
   next: Record<string, unknown>,
 ): SettingsStoragePatch {
   const patch = createEmptySettingsStoragePatch()
-  const keys = new Set([...Object.keys(previous), ...Object.keys(next)])
-
-  for (const key of keys) {
+  for (const key of Object.keys(previous)) {
+    if (!hasOwn(next, key) && !BLOCKED_KEYS.has(key)) patch.remove.push(key)
+  }
+  for (const key of Object.keys(next)) {
+    if (Object.is(previous[key], next[key]) && hasOwn(previous, key)) continue
     if (BLOCKED_KEYS.has(key)) continue
-
-    if (!hasOwn(next, key)) {
-      patch.remove.push(key)
-      continue
-    }
-
     if (!hasOwn(previous, key) || !valuesEqual(previous[key], next[key])) patch.set[key] = next[key]
   }
 
