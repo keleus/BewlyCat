@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toastification'
 
 import Dialog from '~/components/Dialog.vue'
+import { useUserRelationScope } from '~/composables/useUserRelationScope'
 import { settings } from '~/logic'
 import { useUserRelationStore } from '~/stores/userRelationStore'
 import api from '~/utils/api'
@@ -78,6 +79,23 @@ function isFollowOptionVisible() {
     true
   )
 }
+
+useUserRelationScope(
+  () => (!props.video && authorMid.value ? [authorMid.value] : []),
+  () => {
+    const mid = authorMid.value
+    if (
+      props.video ||
+      !mid ||
+      !userRelationStore.accountMid ||
+      isOwnMoment.value ||
+      !isFollowOptionVisible()
+    ) {
+      return []
+    }
+    return [mid]
+  },
+)
 
 // 视频动态的打开、复制与关注选项由视频卡片菜单提供，这里只补充非视频动态所需的部分。
 const baseGroups = computed((): ContextMenuPanelItem[][] => {
