@@ -282,28 +282,21 @@ function handleTriggerKeydown(event: KeyboardEvent) {
     >
       <span truncate overflow="hidden" m="r-2" class="min-h-[1.5em]" v-text="label" />
 
-      <span
-        class="select-arrow-slot"
-        flex="none"
-        grid
-        place-items="center"
-        m="l-2"
-        aria-hidden="true"
-      >
-        <!-- arrow -->
-        <span
-          class="select-arrow"
-          border="~ solid t-0 l-0 r-2 b-2"
-          :border-color="showOptions ? '$bew-theme-color' : '$bew-fill-4'"
-          p="3px"
-          display="inline-block"
-          :transform="`~ ${!showOptions ? 'rotate-45 -translate-y-1/4' : 'rotate-225 translate-y-1/4'} `"
-          transition="background-color duration-200, border-color duration-200, transform duration-200"
-        />
-      </span>
+      <span class="bew-control-icon select-arrow i-tabler-chevron-down" aria-hidden="true" />
     </button>
 
     <Teleport :to="mainAppRef">
+      <!-- 遮罩和菜单都要高于设置窗口。同层时先挂载遮罩，让后面的菜单接收选项点击。 -->
+      <div
+        v-if="showOptions"
+        class="select-backdrop"
+        data-layout-edit-control
+        aria-hidden="true"
+        :style="{ zIndex: inDialog ? 'calc(var(--bew-z-dialog) + 1)' : undefined }"
+        @click.stop="closeOptions"
+        @wheel="closeOptions"
+      />
+
       <Transition :name="dropdownPosition.openUp ? 'dropdown-up' : 'dropdown'">
         <div
           v-if="showOptions"
@@ -311,7 +304,7 @@ function handleTriggerKeydown(event: KeyboardEvent) {
           ref="dropdownRef"
           role="listbox"
           :aria-label="ariaLabel"
-          class="bew-popover-surface select-dropdown"
+          class="bew-popover-surface bew-menu bew-menu__list select-dropdown"
           data-layout-edit-control
           :style="{
             top: `${dropdownPosition.top}px`,
@@ -323,11 +316,9 @@ function handleTriggerKeydown(event: KeyboardEvent) {
               ? `translateY(calc(-100% - ${DROPDOWN_MARGIN}px))`
               : undefined,
             marginTop: dropdownPosition.openUp ? undefined : `${DROPDOWN_MARGIN}px`,
-            zIndex: inDialog ? 'calc(var(--bew-z-dialog) + 2)' : 10004,
+            zIndex: inDialog ? 'calc(var(--bew-z-dialog) + 2)' : undefined,
           }"
           pos="fixed"
-          p="2"
-          flex="~ col gap-1"
           w="full"
           overflow-y-overlay
           will-change-transform
@@ -338,37 +329,21 @@ function handleTriggerKeydown(event: KeyboardEvent) {
             :key="option.value"
             role="option"
             :aria-selected="option.value === modelValue"
-            class="select-option"
-            :class="{
-              'is-highlighted': index === highlightedIndex,
-              'is-selected': option.value === modelValue,
-            }"
-            p="x-2 y-2"
-            rounded="$bew-interactive-radius"
-            w="full"
-            transition="colors"
-            duration-200
-            cursor="pointer"
+            class="bew-menu__item"
+            :class="{ 'is-highlighted': index === highlightedIndex }"
             @mouseenter="highlightedIndex = index"
             @mousedown.prevent
             @click="onClickOption(option)"
           >
-            <span v-text="option.label" />
+            <span class="bew-menu__label" v-text="option.label" />
+            <span
+              v-if="option.value === modelValue"
+              class="bew-control-icon i-tabler-check"
+              aria-hidden="true"
+            />
           </div>
         </div>
       </Transition>
-
-      <!-- 遮罩 外部点击或滚动时关闭下拉菜单 -->
-      <div
-        v-if="showOptions"
-        data-layout-edit-control
-        pos="fixed top-0 left-0"
-        w-full
-        h-full
-        :style="{ zIndex: inDialog ? 'calc(var(--bew-z-dialog) + 1)' : 10003 }"
-        @click="closeOptions"
-        @wheel="closeOptions"
-      />
     </Teleport>
   </div>
 </template>
@@ -377,6 +352,7 @@ function handleTriggerKeydown(event: KeyboardEvent) {
 .select-trigger {
   border: 0;
   font: inherit;
+  font-weight: var(--bew-font-weight-regular);
   transition:
     background-color var(--bew-duration-normal) var(--bew-ease-standard),
     box-shadow var(--bew-duration-normal) var(--bew-ease-standard);
@@ -400,17 +376,28 @@ function handleTriggerKeydown(event: KeyboardEvent) {
   background-color: var(--bew-fill-1);
 }
 
+.select-backdrop,
+.select-dropdown {
+  z-index: var(--bew-z-settings-popover);
+}
+
+.select-backdrop {
+  position: fixed;
+  inset: 0;
+}
+
 .select-dropdown {
   overscroll-behavior: contain;
 }
 
-.select-option:hover,
-.select-option.is-highlighted {
-  background-color: var(--bew-fill-2);
+.select-arrow {
+  color: var(--bew-text-2);
+  transition: transform var(--bew-duration-fast) var(--bew-ease-standard);
 }
 
-.select-option.is-selected {
+.select-trigger[aria-expanded='true'] .select-arrow {
   color: var(--bew-theme-color);
+  transform: rotate(180deg);
 }
 
 // 向上弹出时的过渡：方向与全局 .dropdown（向下开）相反

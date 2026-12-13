@@ -276,6 +276,7 @@
   --bew-success-color-90: color-mix(in oklab, var(--bew-success-color), transparent 10%);
 
   --bew-warning-color: #f59e0b;
+  --bew-warning-text-color: color-mix(in oklab, var(--bew-warning-color) 62%, black);
   --bew-warning-color-10: color-mix(in oklab, var(--bew-warning-color), transparent 90%);
   --bew-warning-color-20: color-mix(in oklab, var(--bew-warning-color), transparent 80%);
   --bew-warning-color-30: color-mix(in oklab, var(--bew-warning-color), transparent 70%);
@@ -429,6 +430,7 @@
 
   --bew-text-auto: black;
   --bew-text-1: hsl(220 13% 95%);
+  --bew-warning-text-color: color-mix(in oklab, var(--bew-warning-color) 70%, var(--bew-text-1));
   --bew-text-2: hsl(220 13% 85% / 90%);
   --bew-text-3: hsl(220 13% 75% / 75%);
   --bew-text-4: hsl(220 13% 65% / 55%);

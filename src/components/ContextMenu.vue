@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance, CSSProperties } from 'vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { useBewlyApp } from '~/composables/useAppProvider'
 
@@ -11,6 +11,12 @@ export interface ContextMenuOption {
   danger?: boolean
   checked?: boolean
   type?: 'radio'
+  /** 在该项前插入分割线（首项忽略） */
+  divider?: boolean
+  /** 在该项前显示不可聚焦的分组标题 */
+  group?: string
+  /** 选中该项关闭菜单时是否还原焦点，传 false 避免抢走新弹窗的焦点 */
+  restoreFocus?: boolean
 }
 
 const props = defineProps<{
@@ -89,6 +95,7 @@ function dismissFromPointer() {
 }
 
 function selectOption(option: ContextMenuOption) {
+  if (option.restoreFocus === false) shouldRestoreFocus = false
   emit('select', option.value)
   if (option.checked === undefined) emit('close')
 }
@@ -134,14 +141,25 @@ function handleKeydown(event: KeyboardEvent) {
   }
 }
 
+watch(
+  () => [props.options.length, props.cursorPosition?.x, props.cursorPosition?.y] as const,
+  ([length]) => {
+    itemRefs.value.length = length
+    if (length > 0 && activeIndex.value >= length) activeIndex.value = length - 1
+    if (props.cursorPosition) void nextTick(positionAtCursor)
+  },
+)
+
 onMounted(() => {
   positionAtCursor()
+  if (props.cursorPosition) window.addEventListener('resize', positionAtCursor)
   const activeElement = getRootActiveElement()
   triggerElement = activeElement instanceof HTMLElement ? activeElement : null
   focusItem(0)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', positionAtCursor)
   if (props.restoreFocus !== false && shouldRestoreFocus && triggerElement?.isConnected)
     triggerElement.focus({ preventScroll: true })
 })
@@ -151,56 +169,50 @@ onBeforeUnmount(() => {
   <Teleport :to="mainAppRef">
     <div
       ref="menuRef"
-      class="context-menu-container"
+      class="bew-popover-surface bew-menu"
       :class="{ 'context-menu-container--cursor': cursorPosition }"
       :style="containerStyles"
-      style="
-        backdrop-filter: var(--bew-filter-glass-1);
-        box-shadow: var(--bew-shadow-1);
-        z-index: 9999;
-      "
-      bg="$bew-elevated"
+      style="z-index: 9999"
       min-w-140px
       m="t-1 l-[calc(-140px+0.5rem)]"
-      border="1 $bew-popover-border-color"
       @contextmenu.prevent.stop
     >
-      <ul
-        class="context-menu-list"
-        role="menu"
-        aria-orientation="vertical"
-        flex="~ col gap-1"
-        @keydown="handleKeydown"
-      >
-        <li v-for="(option, index) in options" :key="option.value" role="none">
-          <button
-            :ref="(element) => setItemRef(element, index)"
-            type="button"
-            :role="
-              option.type === 'radio'
-                ? 'menuitemradio'
-                : option.checked === undefined
-                  ? 'menuitem'
-                  : 'menuitemcheckbox'
-            "
-            :aria-checked="option.checked"
-            class="context-menu-item"
-            :class="{ danger: option.danger, active: activeIndex === index }"
-            :tabindex="activeIndex === index ? 0 : -1"
-            @mouseenter="activeIndex = index"
-            @focus="activeIndex = index"
-            @click="selectOption(option)"
-          >
-            <i class="item-icon" :class="option.icon" />
-            <span class="item-label">{{ option.label }}</span>
-            <i
-              v-if="option.checked !== undefined"
-              class="item-check"
-              :class="{ 'i-mingcute:check-line': option.checked }"
-              aria-hidden="true"
-            />
-          </button>
-        </li>
+      <ul class="bew-menu__list" role="menu" aria-orientation="vertical" @keydown="handleKeydown">
+        <template v-for="(option, index) in options" :key="option.value">
+          <li v-if="option.divider && index > 0" class="bew-menu__divider" role="separator" />
+          <li v-if="option.group" class="bew-menu__group" role="presentation">
+            {{ option.group }}
+          </li>
+          <li role="none">
+            <button
+              :ref="(element) => setItemRef(element, index)"
+              type="button"
+              :role="
+                option.type === 'radio'
+                  ? 'menuitemradio'
+                  : option.checked === undefined
+                    ? 'menuitem'
+                    : 'menuitemcheckbox'
+              "
+              :aria-checked="option.checked"
+              class="bew-menu__item"
+              :class="{ 'is-danger': option.danger, 'is-highlighted': activeIndex === index }"
+              :tabindex="activeIndex === index ? 0 : -1"
+              @mouseenter="activeIndex = index"
+              @focus="activeIndex = index"
+              @click="selectOption(option)"
+            >
+              <i class="bew-control-icon bew-menu__icon" :class="option.icon" aria-hidden="true" />
+              <span class="bew-menu__label">{{ option.label }}</span>
+              <i
+                v-if="option.checked !== undefined"
+                class="bew-control-icon"
+                :class="{ 'i-tabler-check': option.checked }"
+                aria-hidden="true"
+              />
+            </button>
+          </li>
+        </template>
       </ul>
     </div>
 
@@ -217,11 +229,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style lang="scss" scoped>
-.context-menu-container {
-  padding: var(--bew-context-menu-padding);
-  border-radius: var(--bew-popover-radius);
-}
-
 .context-menu-container--cursor {
   position: fixed;
   box-sizing: border-box;
@@ -232,75 +239,5 @@ onBeforeUnmount(() => {
   max-height: calc(100vh - 16px);
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-
-.item-label {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.item-check {
-  width: var(--bew-control-icon-size);
-  height: var(--bew-control-icon-size);
-  flex: none;
-  margin-left: var(--bew-space-2);
-  color: var(--bew-theme-color);
-}
-
-.context-menu-list,
-.context-menu-list > li {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.context-menu-item {
-  --uno: 'flex items-center cursor-pointer';
-
-  width: 100%;
-  min-height: 32px;
-  padding: var(--bew-space-2);
-  border: 0;
-  border-radius: var(--bew-menu-item-radius);
-  color: inherit;
-  background: transparent;
-  font-size: var(--bew-font-size-control);
-  font-weight: var(--bew-font-weight-medium);
-  line-height: var(--bew-line-height-control);
-  text-align: left;
-  appearance: none;
-
-  &:hover,
-  &.active {
-    background: var(--bew-fill-2);
-  }
-
-  &:active {
-    background: var(--bew-fill-3);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--bew-theme-color-40);
-    outline-offset: calc(var(--bew-space-0-5) * -1);
-  }
-
-  &.danger {
-    color: var(--bew-error-color);
-
-    .item-icon {
-      color: var(--bew-error-color);
-    }
-  }
-}
-
-.item-icon {
-  display: inline-block;
-  color: var(--bew-text-2);
-
-  width: var(--bew-control-icon-size);
-  height: var(--bew-control-icon-size);
-  flex: none;
-  margin-right: var(--bew-space-2);
 }
 </style>

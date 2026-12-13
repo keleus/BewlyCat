@@ -1,17 +1,36 @@
 <script lang="ts" setup>
 defineProps<{
-  modelValue: boolean
   label?: string
+  ariaLabel?: string
+  ariaDescription?: string
+  inputId?: string
   disabled?: boolean
 }>()
 
-const model = defineModel()
+const model = defineModel<boolean>({ required: true })
+
+async function handleChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  model.value = input.checked
+  // 父级可能需要弹窗确认，未接受变更时原生勾选状态也应保持原值。
+  await nextTick()
+  input.checked = model.value
+}
 </script>
 
 <template>
   <label :class="{ disabled }" cursor="pointer" pointer="auto" flex items-center gap-3>
     <span>{{ label }}</span>
-    <input v-model="model" type="checkbox" class="radio-input" :disabled="disabled" />
+    <input
+      :id="inputId"
+      :aria-label="ariaLabel"
+      :aria-description="ariaDescription"
+      type="checkbox"
+      class="radio-input"
+      :checked="model"
+      :disabled="disabled"
+      @change="handleChange"
+    />
     <span class="radio-switch" aria-hidden="true" />
   </label>
 </template>

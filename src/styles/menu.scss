@@ -1,0 +1,131 @@
+// 操作菜单和下拉选择器共用表面与行样式，定位、限高和滚动由各自的容器处理。
+.bew-menu {
+  padding: var(--bew-context-menu-padding);
+  backdrop-filter: var(--bew-pop-glass, var(--bew-filter-glass-1));
+}
+
+.bew-menu__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bew-space-1);
+  margin: 0;
+  list-style: none;
+
+  &:not(.bew-menu) {
+    padding: 0;
+  }
+
+  > li {
+    flex: none;
+    list-style: none;
+  }
+}
+
+.bew-menu__divider {
+  height: 1px;
+  margin-block: var(--bew-space-1);
+  background: var(--bew-border-color);
+}
+
+.bew-menu__group {
+  padding: var(--bew-space-1) var(--bew-space-2) 0;
+  color: var(--bew-text-3);
+  font-size: var(--bew-font-size-caption);
+  font-weight: var(--bew-font-weight-medium);
+  line-height: var(--bew-line-height-caption);
+}
+
+.bew-menu__item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--bew-space-2);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--bew-control-height);
+  padding: var(--bew-space-2);
+  border: 0;
+  border-radius: var(--bew-menu-item-radius);
+  color: var(--bew-text-1);
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--bew-font-size-control);
+  font-weight: var(--bew-font-weight-regular);
+  line-height: var(--bew-line-height-control);
+  text-align: start;
+  appearance: none;
+  cursor: pointer;
+  transition:
+    color var(--bew-duration-fast) var(--bew-ease-standard),
+    background-color var(--bew-duration-fast) var(--bew-ease-standard);
+
+  &:hover,
+  &.is-highlighted,
+  &:focus-visible {
+    background: var(--bew-fill-2);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--bew-theme-color-40);
+    outline-offset: calc(-1 * var(--bew-space-0-5));
+  }
+
+  &:active {
+    background: var(--bew-fill-3);
+  }
+
+  // 键盘高亮只表示当前位置，勾选状态由对应的 ARIA 属性决定。
+  &[aria-checked='true'],
+  &[aria-selected='true'],
+  &[aria-pressed='true'] {
+    --bew-menu-icon-color: currentColor;
+    color: var(--bew-theme-color);
+    background: var(--bew-theme-color-10);
+
+    &:hover,
+    &.is-highlighted,
+    &:focus-visible {
+      background: var(--bew-theme-color-20);
+    }
+  }
+
+  &.is-danger {
+    --bew-menu-icon-color: currentColor;
+    color: var(--bew-error-color);
+
+    &:hover,
+    &.is-highlighted,
+    &:focus-visible {
+      background: var(--bew-error-color-10);
+    }
+  }
+
+  &:is(:disabled, [aria-disabled='true']) {
+    --bew-menu-icon-color: currentColor;
+    color: var(--bew-text-3);
+    cursor: not-allowed;
+
+    &,
+    &:hover,
+    &:focus-visible,
+    &.is-highlighted {
+      background: transparent;
+    }
+  }
+}
+
+.bew-menu__label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bew-menu__icon {
+  color: var(--bew-menu-icon-color, var(--bew-text-2));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bew-menu__item {
+    transition: none;
+  }
+}

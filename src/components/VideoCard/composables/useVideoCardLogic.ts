@@ -2,6 +2,7 @@ import type { CSSProperties } from 'vue'
 import { useToast } from 'vue-toastification'
 
 import { useBewlyApp } from '~/composables/useAppProvider'
+import { getVideoPreviewDelay } from '~/constants/videoPreview'
 import { appAuthTokens, settings } from '~/logic'
 import type { VideoInfo } from '~/models/video/videoInfo'
 import { useTopBarStore } from '~/stores/topBarStore'
@@ -308,7 +309,7 @@ export function useVideoCardLogic(
     if (event?.buttons) return
 
     const previewEnabled = props.value.showPreview && settings.value.enableVideoPreview
-    const delay = previewEnabled ? (settings.value.hoverVideoCardDelayed ? 1200 : 500) : 1000
+    const delay = previewEnabled ? getVideoPreviewDelay(settings.value.hoverVideoCardDelayed) : 1000
     mouseEnterTimeOut.value = window.setTimeout(() => {
       mouseEnterTimeOut.value = null
       isHover.value = true

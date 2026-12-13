@@ -139,6 +139,11 @@ html.dark.bewly-design:where(:not(.forceDark)) {
     line-height: var(--bew-line-height-title);
   }
 
+  .bew-control-text {
+    font-size: var(--bew-font-size-control);
+    line-height: var(--bew-line-height-control);
+  }
+
   .bew-body-text {
     font-size: var(--bew-font-size-body);
     line-height: var(--bew-line-height-body);
@@ -346,21 +351,101 @@ html.dark.bewly-design:where(:not(.forceDark)) {
 // Note: View Transition styles for theme toggle are injected dynamically via JS in useDark.ts
 // because this file is loaded in Shadow DOM and cannot affect document-level ::view-transition pseudo-elements
 
+// UnoCSS 图标默认占 1.2em，固定紧凑控件图标的实际尺寸。
+:is(i, span, div).bew-control-icon {
+  flex-shrink: 0;
+  width: var(--bew-control-icon-size);
+  height: var(--bew-control-icon-size);
+  font-size: var(--bew-control-icon-size);
+}
+
 .bew-warning-text {
-  color: var(--bew-warning-color);
+  color: var(--bew-warning-text-color);
 }
 
 // Warning badges share one visual language across settings headings and items.
 .bew-warning-badge {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   padding: var(--bew-space-0-5) var(--bew-space-2);
-  color: var(--bew-warning-color);
-  background: color-mix(in oklab, var(--bew-warning-color), transparent 88%);
-  border-radius: var(--bew-badge-radius);
+  color: var(--bew-warning-text-color);
+  background: var(--bew-warning-color-10);
+  border-radius: var(--bew-radius-sm);
   font-size: var(--bew-font-size-caption);
   font-weight: var(--bew-font-weight-semibold);
   line-height: var(--bew-line-height-caption);
+}
+
+// 推荐筛选的快捷浮层和设置页共用数值、单位与清除按钮样式。
+.bew-numeric-filter__label {
+  min-width: 0;
+  color: var(--bew-text-1);
+  font-size: var(--bew-control-label-size);
+  font-weight: var(--bew-font-weight-regular);
+  line-height: var(--bew-control-label-line-height);
+}
+
+.bew-numeric-filter__unit {
+  white-space: nowrap;
+  color: var(--bew-text-2);
+  font-size: var(--bew-font-size-caption);
+  line-height: var(--bew-line-height-caption);
+}
+
+.bew-numeric-filter__input {
+  &:hover {
+    background: var(--bew-fill-2);
+  }
+
+  .bew-numeric-filter.is-active & {
+    background: color-mix(in oklab, var(--bew-theme-color-20), var(--bew-fill-1) 60%);
+  }
+
+  input {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+    appearance: textfield;
+  }
+
+  input::-webkit-inner-spin-button,
+  input::-webkit-outer-spin-button {
+    margin: 0;
+    appearance: none;
+  }
+}
+
+.bew-numeric-filter__suffix {
+  display: flex;
+  align-items: center;
+  gap: var(--bew-space-1);
+}
+
+.bew-filter-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--bew-space-6);
+  height: var(--bew-space-6);
+  padding: 0;
+  border: 0;
+  border-radius: var(--bew-radius-sm);
+  background: transparent;
+  color: var(--bew-text-3);
+  cursor: pointer;
+  transition:
+    color var(--bew-duration-fast) var(--bew-ease-standard),
+    background-color var(--bew-duration-fast) var(--bew-ease-standard);
+
+  &:hover {
+    color: var(--bew-text-1);
+    background: var(--bew-fill-2);
+  }
+
+  &:active {
+    background: var(--bew-fill-3);
+  }
 }
 
 // Shared surface for search suggestions, filters and other anchored Pop UI.
@@ -587,10 +672,18 @@ html.dark.bewly-design:where(:not(.forceDark)) {
   cursor: pointer;
   transition: background-color var(--bew-duration-fast) var(--bew-ease-standard);
 
-  &:hover,
+  &:hover:where(:not(:disabled)) {
+    background: var(--bew-fill-2);
+  }
+
   &[aria-selected='true'],
   &[aria-pressed='true'] {
-    background: var(--bew-fill-2);
+    color: var(--bew-theme-color);
+    background: var(--bew-theme-color-10);
+
+    &:hover:not(:disabled) {
+      background: var(--bew-theme-color-20);
+    }
   }
 
   &:active {
@@ -603,22 +696,16 @@ html.dark.bewly-design:where(:not(.forceDark)) {
   }
 }
 
-// 主题色悬停变体：底色与文字同以主题色系共变（避免灰底配主题色文字的可读性问题），
-// 用于卡片表面的轻按钮（评论区操作等）；按下态仅保留主题色文字、不加底色。
+// 卡片操作按钮悬停时使用主题色。
 .bew-ghost-button--theme {
   transition:
     background-color var(--bew-duration-fast) var(--bew-ease-standard),
     color var(--bew-duration-fast) var(--bew-ease-standard);
 
-  &:hover,
-  &:active {
+  &:hover:not(:disabled),
+  &:active:not(:disabled) {
     color: var(--bew-theme-color);
     background: var(--bew-theme-color-10);
-  }
-
-  &[aria-pressed='true'] {
-    color: var(--bew-theme-color);
-    background: transparent;
   }
 }
 
