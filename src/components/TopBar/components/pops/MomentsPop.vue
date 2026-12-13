@@ -232,25 +232,24 @@ defineExpose({
   >
     <!-- top bar -->
     <header
-      flex="~ items-center justify-between"
+      flex="~ wrap items-center justify-between gap-2"
       p="x-6 y-5"
       pos="sticky top-0 left-0"
       w="full"
       z="2"
     >
-      <div flex="~">
-        <div
+      <div class="bew-segment-control bew-segment-control--static" flex-shrink-0>
+        <button
           v-for="tab in momentTabs"
           :key="tab.type"
-          m="r-4"
-          transition="background-color duration-200, color duration-200, opacity duration-200"
-          class="tab"
-          :class="tab.type === selectedMomentTab.type ? 'tab-selected' : ''"
-          cursor="pointer"
+          type="button"
+          class="bew-segment-control__item"
+          :data-active="tab.type === selectedMomentTab.type"
+          :aria-pressed="tab.type === selectedMomentTab.type"
           @click="onClickTab(tab)"
         >
           {{ tab.name }}
-        </div>
+        </button>
       </div>
       <div flex="~ items-center gap-3">
         <button
@@ -474,25 +473,6 @@ defineExpose({
 </template>
 
 <style lang="scss" scoped>
-.tab {
-  --uno: 'relative text-$bew-text-2';
-  font-weight: var(--bew-font-weight-semibold);
-
-  &::after {
-    --uno: 'absolute bottom-0 left-0 w-full h-12px bg-$bew-theme-color opacity-0 transform scale-x-0 -z-1';
-    --uno: 'transition-colors duration-200';
-    content: '';
-  }
-}
-
-.tab-selected {
-  --uno: 'text-$bew-text-1';
-
-  &::after {
-    --uno: 'scale-x-80 opacity-40';
-  }
-}
-
 // copy / title 渲染在 PopMediaCard 内部，需 :deep 穿透作用域
 .moments-pop {
   :deep(.moments-pop__copy) {

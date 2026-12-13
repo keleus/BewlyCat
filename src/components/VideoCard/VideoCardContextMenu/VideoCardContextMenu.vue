@@ -22,6 +22,7 @@ import FollowUserConfirmDialog from './components/FollowUserConfirmDialog.vue'
 import UnfollowUserConfirmDialog from './components/UnfollowUserConfirmDialog.vue'
 import type { ContextMenuPanelItem } from './ContextMenuPanel.vue'
 import ContextMenuPanel from './ContextMenuPanel.vue'
+import { videoMenuIcons } from './menuIcons'
 
 const props = withDefaults(
   defineProps<{
@@ -86,7 +87,7 @@ const recommendationGroup = computed((): ContextMenuPanelItem[] => {
         option.type === ThreePointV2Type.Dislike
           ? t('video_card.operation.not_interested')
           : option.title,
-      icon: 'i-solar:confounded-circle-bold-duotone',
+      icon: videoMenuIcons.notInterested,
       select: () => handleAppMoreCommand(option.type),
     }))
   }
@@ -94,7 +95,7 @@ const recommendationGroup = computed((): ContextMenuPanelItem[] => {
     return webVideoOptions.value.map((option) => ({
       key: `rcmd-${option.id}`,
       name: option.name,
-      icon: 'i-solar:confounded-circle-bold-duotone',
+      icon: videoMenuIcons[option.key],
       select: () => handleWebMoreCommand(option.reasonId),
     }))
   }
@@ -136,8 +137,7 @@ interface OptionItem {
   command: VideoOption
   key: VideoCardContextMenuKey
   name: string
-  icon: string
-  color?: string
+  danger?: boolean
 }
 
 function isOptionVisible(key: VideoCardContextMenuKey) {
@@ -170,7 +170,6 @@ const commonOptions = computed((): OptionItem[][] => {
             command: VideoOption.Favorite,
             key: 'favorite',
             name: t('video_card.operation.favorite'),
-            icon: 'i-solar:star-bold-duotone',
           },
         ]
       : [],
@@ -180,37 +179,31 @@ const commonOptions = computed((): OptionItem[][] => {
             command: VideoOption.OpenInNewTab,
             key: 'openInNewTab' as const,
             name: t('video_card.operation.open_in_new_tab'),
-            icon: 'i-solar:square-top-down-bold-duotone',
           },
           {
             command: VideoOption.OpenInBackground,
             key: 'openInBackground' as const,
             name: t('video_card.operation.open_in_background'),
-            icon: 'i-solar:square-top-down-bold-duotone',
           },
           {
             command: VideoOption.OpenInNewWindow,
             key: 'openInNewWindow' as const,
             name: t('video_card.operation.open_in_new_window'),
-            icon: 'i-solar:maximize-square-3-bold-duotone',
           },
           {
             command: VideoOption.OpenInCurrentTab,
             key: 'openInCurrentTab' as const,
             name: t('video_card.operation.open_in_current_tab'),
-            icon: 'i-solar:square-top-down-bold-duotone',
           },
           {
             command: VideoOption.OpenInDrawer,
             key: 'openInDrawer' as const,
             name: t('video_card.operation.open_in_drawer'),
-            icon: 'i-solar:archive-up-minimlistic-bold-duotone',
           },
           {
             command: VideoOption.OpenInDialog,
             key: 'openInDialog' as const,
             name: t('video_card.operation.open_in_dialog'),
-            icon: 'i-solar:window-frame-bold-duotone',
           },
         ]
       : [],
@@ -222,7 +215,6 @@ const commonOptions = computed((): OptionItem[][] => {
               command: VideoOption.CopyVideoLink,
               key: 'copyVideoLink' as const,
               name: t('video_card.operation.copy_video_link'),
-              icon: 'i-solar:copy-bold-duotone',
             },
           ]
         : []),
@@ -232,7 +224,6 @@ const commonOptions = computed((): OptionItem[][] => {
               command: VideoOption.CopyCleanVideoLink,
               key: 'copyCleanVideoLink' as const,
               name: t('video_card.operation.copy_clean_video_link'),
-              icon: 'i-solar:link-minimalistic-2-bold-duotone',
             },
           ]
         : []),
@@ -242,7 +233,6 @@ const commonOptions = computed((): OptionItem[][] => {
               command: VideoOption.CopyBVNumber,
               key: 'copyBVNumber' as const,
               name: t('video_card.operation.copy_bv_number'),
-              icon: 'i-solar:copy-bold-duotone',
             },
           ]
         : []),
@@ -252,7 +242,6 @@ const commonOptions = computed((): OptionItem[][] => {
               command: VideoOption.CopyAVNumber,
               key: 'copyAVNumber' as const,
               name: t('video_card.operation.copy_av_number'),
-              icon: 'i-solar:copy-bold-duotone',
             },
           ]
         : []),
@@ -264,7 +253,6 @@ const commonOptions = computed((): OptionItem[][] => {
             command: VideoOption.ViewTheOriginalCover,
             key: 'viewOriginalCover' as const,
             name: t('video_card.operation.view_the_original_cover'),
-            icon: 'i-solar:gallery-minimalistic-bold-duotone',
           },
         ]
       : [],
@@ -290,8 +278,7 @@ const commonOptions = computed((): OptionItem[][] => {
           command: VideoOption.UnfollowUser,
           key: 'followUser',
           name: t('video_card.operation.unfollow_user'),
-          icon: 'i-solar:user-minus-bold-duotone',
-          color: 'text-orange-500',
+          danger: true,
         },
       ])
     } else {
@@ -300,8 +287,6 @@ const commonOptions = computed((): OptionItem[][] => {
           command: VideoOption.FollowUser,
           key: 'followUser',
           name: t('video_card.operation.follow_user'),
-          icon: 'i-solar:user-plus-bold-duotone',
-          color: 'text-blue-500',
         },
       ])
     }
@@ -320,8 +305,7 @@ const commonOptions = computed((): OptionItem[][] => {
         command: VideoOption.BlockUser,
         key: 'blockUser',
         name: t('video_card.operation.block_user'),
-        icon: 'i-solar:user-block-bold-duotone',
-        color: 'text-red-500',
+        danger: true,
       },
     ])
   }
@@ -350,7 +334,7 @@ const customizeGroup = computed((): ContextMenuPanelItem[] =>
         {
           key: 'customize-menu',
           name: t('video_card.operation.customize_menu'),
-          icon: 'i-solar:settings-bold-duotone',
+          icon: videoMenuIcons.customizeMenu,
           select: openMenuSettings,
         },
       ]
@@ -363,8 +347,11 @@ const menuGroups = computed((): ContextMenuPanelItem[][] => [
     group.map((option) => ({
       key: option.command,
       name: option.name,
-      icon: option.icon,
-      color: option.color,
+      icon:
+        option.command === VideoOption.UnfollowUser
+          ? 'i-tabler-user-minus'
+          : videoMenuIcons[option.key],
+      danger: option.danger,
       select: () => handleCommonCommand(option.command),
     })),
   ),

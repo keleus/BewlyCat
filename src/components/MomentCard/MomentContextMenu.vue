@@ -16,6 +16,7 @@ import FollowUserConfirmDialog from '../VideoCard/VideoCardContextMenu/component
 import UnfollowUserConfirmDialog from '../VideoCard/VideoCardContextMenu/components/UnfollowUserConfirmDialog.vue'
 import type { ContextMenuPanelItem } from '../VideoCard/VideoCardContextMenu/ContextMenuPanel.vue'
 import ContextMenuPanel from '../VideoCard/VideoCardContextMenu/ContextMenuPanel.vue'
+import { videoMenuIcons } from '../VideoCard/VideoCardContextMenu/menuIcons'
 import VideoCardContextMenu from '../VideoCard/VideoCardContextMenu/VideoCardContextMenu.vue'
 import MomentReportDialog from './MomentReportDialog.vue'
 import type { DisplayMoment } from './types'
@@ -88,7 +89,7 @@ const baseGroups = computed((): ContextMenuPanelItem[][] => {
       {
         key: 'open',
         name: t('video_card.operation.open_in_new_tab'),
-        icon: 'i-solar:square-top-down-bold-duotone',
+        icon: videoMenuIcons.openInNewTab,
         select: () => {
           openLinkToNewTab(props.moment.url)
           emit('close')
@@ -97,7 +98,7 @@ const baseGroups = computed((): ContextMenuPanelItem[][] => {
       {
         key: 'copy',
         name: t('moment_card.copy_link'),
-        icon: 'i-solar:copy-bold-duotone',
+        icon: videoMenuIcons.copyVideoLink,
         select: () => {
           void navigator.clipboard.writeText(props.moment.url)
           emit('close')
@@ -119,15 +120,14 @@ const baseGroups = computed((): ContextMenuPanelItem[][] => {
         ? {
             key: 'unfollow',
             name: t('video_card.operation.unfollow_user'),
-            icon: 'i-solar:user-minus-bold-duotone',
-            color: 'text-orange-500',
+            icon: 'i-tabler-user-minus',
+            danger: true,
             select: () => openDialog('unfollow'),
           }
         : {
             key: 'follow',
             name: t('video_card.operation.follow_user'),
-            icon: 'i-solar:user-plus-bold-duotone',
-            color: 'text-blue-500',
+            icon: videoMenuIcons.followUser,
             select: () => openDialog('follow'),
           },
     ])
@@ -161,15 +161,14 @@ const momentGroups = computed((): ContextMenuPanelItem[][] => [
             ? {
                 key: 'unblock-uploader-moments',
                 name: t('moment_card.unblock_uploader_moments'),
-                icon: 'i-solar:user-check-bold-duotone',
-                color: 'text-blue-500',
+                icon: 'i-tabler-user-check',
                 select: toggleBlockUploaderMoments,
               }
             : {
                 key: 'block-uploader-moments',
                 name: t('moment_card.block_uploader_moments'),
-                icon: 'i-solar:user-block-bold-duotone',
-                color: 'text-orange-500',
+                icon: videoMenuIcons.blockUser,
+                danger: true,
                 select: toggleBlockUploaderMoments,
               },
         ]
@@ -179,7 +178,7 @@ const momentGroups = computed((): ContextMenuPanelItem[][] => [
           {
             key: 'report',
             name: t('moment_card.report'),
-            icon: 'i-solar:danger-triangle-bold-duotone',
+            icon: 'i-tabler-alert-triangle',
             select: () => openDialog('report'),
           },
         ]
@@ -189,8 +188,8 @@ const momentGroups = computed((): ContextMenuPanelItem[][] => [
           {
             key: 'delete',
             name: t('moment_card.delete'),
-            icon: 'i-solar:trash-bin-trash-bold-duotone',
-            color: 'text-red-500',
+            icon: 'i-tabler-trash',
+            danger: true,
             select: () => openDialog('delete'),
           },
         ]

@@ -65,6 +65,7 @@ export const NATIVE_SELECT_DROPDOWN_CSS = `
   background: transparent;
   color: var(--bew-text-2, var(--text2, #61666d));
   font: inherit;
+  font-weight: var(--bew-font-weight-regular, 400);
   line-height: inherit;
   cursor: pointer;
   vertical-align: baseline;
@@ -112,7 +113,7 @@ export const NATIVE_SELECT_DROPDOWN_CSS = `
   position: fixed;
   box-sizing: border-box;
   margin: 0;
-  padding: var(--bew-popover-padding, 8px);
+  padding: var(--bew-context-menu-padding, 4px);
   display: flex;
   flex-direction: column;
   gap: var(--bew-space-1, 4px);
@@ -166,9 +167,10 @@ export const NATIVE_SELECT_DROPDOWN_CSS = `
   justify-content: space-between;
   gap: var(--bew-space-2, 8px);
   width: 100%;
-  min-height: 30px;
+  flex: none;
+  min-height: var(--bew-control-height, 34px);
   box-sizing: border-box;
-  padding: var(--bew-space-1, 4px) var(--bew-space-2, 8px);
+  padding: var(--bew-space-2, 8px);
   border: 0;
   border-radius: var(--bew-interactive-radius, 8px);
   background: transparent;
@@ -187,14 +189,17 @@ export const NATIVE_SELECT_DROPDOWN_CSS = `
 
 .bewly-native-select-option:hover:not(:disabled),
 .bewly-native-select-option:focus-visible:not(:disabled) {
-  outline: none;
   background: var(--bew-fill-2, rgba(131, 131, 145, 0.24));
+}
+
+.bewly-native-select-option:focus-visible:not(:disabled) {
+  outline: 2px solid var(--bew-theme-color-40, rgba(0, 174, 236, 0.4));
+  outline-offset: -2px;
 }
 
 .bewly-native-select-option[aria-selected="true"] {
   color: var(--bew-theme-color, #00aeec);
   background: var(--bew-theme-color-10, rgba(0, 174, 236, 0.12));
-  font-weight: var(--bew-font-weight-medium, 500);
 }
 
 .bewly-native-select-option[aria-selected="true"]:hover:not(:disabled),
@@ -209,8 +214,8 @@ export const NATIVE_SELECT_DROPDOWN_CSS = `
 
 .bewly-native-select-option__check {
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: var(--bew-control-icon-size, 16px);
+  height: var(--bew-control-icon-size, 16px);
   opacity: 0;
 }
 

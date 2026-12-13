@@ -6,7 +6,7 @@ export interface ContextMenuPanelItem {
   key: string | number
   name: string
   icon: string
-  color?: string
+  danger?: boolean
   select: () => void
 }
 
@@ -150,9 +150,8 @@ onUnmounted(() => {
   <Transition name="bew-pop" appear>
     <div
       v-if="show"
-      style="backdrop-filter: var(--bew-pop-glass, var(--bew-filter-glass-1))"
       :style="menuStyles"
-      class="context-menu-container bew-popover-surface"
+      class="context-menu-container bew-popover-surface bew-menu"
       :class="opensUpward && 'context-menu-container--up'"
     >
       <button
@@ -162,13 +161,12 @@ onUnmounted(() => {
         :aria-label="t('video_card.operation.scroll_top')"
         @click="scrollToTop"
       >
-        <i class="i-mingcute:up-line" aria-hidden="true" />
+        <i class="bew-control-icon i-tabler-chevron-up" aria-hidden="true" />
       </button>
 
       <ul
         ref="menuListRef"
-        flex="~ col gap-1"
-        class="context-menu-list"
+        class="context-menu-list bew-menu__list"
         role="menu"
         aria-orientation="vertical"
         @scroll="handleScroll"
@@ -180,17 +178,21 @@ onUnmounted(() => {
               type="button"
               role="menuitem"
               tabindex="-1"
-              class="context-menu-item"
-              :class="item.color || 'text-inherit'"
+              class="bew-menu__item"
+              :class="{ 'is-danger': item.danger }"
               @focus="setActiveMenuItem"
               @click="item.select()"
             >
-              <i class="item-icon" :class="[item.icon, item.color || 'text-$bew-text-2']" />
-              {{ item.name }}
+              <i class="bew-control-icon bew-menu__icon" :class="item.icon" aria-hidden="true" />
+              <span class="bew-menu__label">{{ item.name }}</span>
             </button>
           </li>
 
-          <div v-if="index !== visibleGroups.length - 1" class="divider" role="separator" />
+          <li
+            v-if="index !== visibleGroups.length - 1"
+            class="bew-menu__divider"
+            role="separator"
+          />
         </template>
       </ul>
 
@@ -201,7 +203,7 @@ onUnmounted(() => {
         :aria-label="t('video_card.operation.scroll_bottom')"
         @click="scrollToBottom"
       >
-        <i class="i-mingcute:down-line" aria-hidden="true" />
+        <i class="bew-control-icon i-tabler-chevron-down" aria-hidden="true" />
       </button>
     </div>
   </Transition>
@@ -221,41 +223,11 @@ onUnmounted(() => {
 </template>
 
 <style lang="scss" scoped>
-// 进出动画由 main.scss 的 .bew-pop-* 共享过渡类提供。
-.context-menu-item {
-  --uno: 'hover:bg-$bew-fill-2 rounded-$bew-menu-item-radius cursor-pointer';
-  --uno: 'flex items-center transition-colors duration-200 ease-$bew-ease-standard';
-
-  width: 100%;
-  min-height: 32px;
-  padding: var(--bew-space-2) var(--bew-space-3) var(--bew-space-2) var(--bew-space-2);
-  border: 0;
-  background: transparent;
-  text-align: left;
-  font-size: var(--bew-font-size-control);
-  font-weight: var(--bew-font-weight-medium);
-  line-height: var(--bew-line-height-control);
-}
-
-.item-icon {
-  display: inline-block;
-  margin-right: var(--bew-space-3);
-}
-
-.divider {
-  --uno: 'w-full h-1px bg-$bew-border-color';
-
-  // 菜单限高并滚动时仍保留完整的 1px 分割线。
-  flex-shrink: 0;
-  margin: var(--bew-space-1) 0;
-}
-
 .context-menu-container {
   position: relative;
   display: flex;
   flex-direction: column;
   width: min(240px, calc(100vw - var(--bew-space-4)));
-  padding: var(--bew-popover-padding);
   transform-origin: top right; // 菜单右缘对齐按钮右缘，右上角即按钮位置
   max-height: min(480px, calc(100vh - var(--bew-space-4))); // 与 floatingMenu.ts 的 preferredMaxHeight 同步
   overflow: hidden;
@@ -271,15 +243,6 @@ onUnmounted(() => {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  margin: 0;
-  list-style: none;
-
-  > li {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
   /* 完全隐藏滚动条 */
   -ms-overflow-style: none; /* IE 和 Edge */
   scrollbar-width: none; /* Firefox */
@@ -305,11 +268,6 @@ onUnmounted(() => {
   background: transparent;
   transform: translateX(-50%);
   cursor: pointer;
-
-  i {
-    width: var(--bew-icon-size-sm);
-    height: var(--bew-icon-size-sm);
-  }
 
   &:hover {
     color: var(--bew-text-1);

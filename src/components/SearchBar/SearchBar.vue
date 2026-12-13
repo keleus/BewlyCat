@@ -849,7 +849,7 @@ function handleClearKeyword() {
         v-if="isFocus && suggestions.length !== 0 && keyword.length > 0"
         id="search-suggestion"
         role="listbox"
-        class="bew-popover-surface"
+        class="bew-popover-surface bew-menu bew-menu__list"
         :style="narrowTopBarPopupStyle"
       >
         <div
@@ -858,11 +858,10 @@ function handleClearKeyword() {
           :key="item.value"
           role="option"
           :aria-selected="keyboardSelectionMode === 'suggestions' && selectedIndex === index"
-          class="suggestion-item"
-          :class="{ active: keyboardSelectionMode === 'suggestions' && selectedIndex === index }"
+          class="bew-menu__item"
           @click="navigateToSearchResultPage(item.value)"
         >
-          <span v-html="DOMPurify.sanitize(item.name)" />
+          <span class="bew-menu__label" v-html="DOMPurify.sanitize(item.name)" />
         </div>
       </div>
     </Transition>
@@ -1065,18 +1064,15 @@ function handleClearKeyword() {
     }
   }
 
-  @mixin search-content {
-    --uno: 'text-base outline-none w-full p-2 mt-2 absolute hover:block';
-  }
-
-  @mixin search-content-item {
-    --uno: 'px-4 py-2 w-full rounded-$bew-radius duration-300 cursor-pointer not-first:mt-1 tracking-wider hover:bg-$bew-fill-2';
+  #search-dropdown,
+  #search-suggestion {
+    --uno: 'outline-none w-full mt-2 absolute max-h-420px important-overflow-y-auto';
+    overscroll-behavior: contain;
+    z-index: 1000;
   }
 
   #search-dropdown {
-    @include search-content;
-    --uno: 'max-h-420px important-overflow-y-auto';
-    z-index: 1000;
+    --uno: 'text-base p-2 hover:block';
 
     .title {
       --uno: 'text-lg font-500';
@@ -1149,23 +1145,10 @@ function handleClearKeyword() {
           --uno: 'py-2 px-6 bg-$bew-fill-1 hover:bg-$bew-theme-color-20 hover:text-$bew-theme-color rounded-$bew-radius-half';
 
           &.active {
-            --uno: 'bg-$bew-fill-2 text-$bew-theme-color shadow-[var(--bew-shadow-1),var(--bew-shadow-edge-glow-1)]';
+            background: var(--bew-theme-color-10);
+            color: var(--bew-theme-color);
           }
         }
-      }
-    }
-  }
-
-  #search-suggestion {
-    @include search-content;
-    --uno: 'max-h-420px important-overflow-y-auto';
-    z-index: 1000;
-
-    .suggestion-item {
-      @include search-content-item;
-
-      &.active {
-        --uno: 'bg-$bew-fill-2 shadow-[var(--bew-shadow-1),var(--bew-shadow-edge-glow-1)]';
       }
     }
   }

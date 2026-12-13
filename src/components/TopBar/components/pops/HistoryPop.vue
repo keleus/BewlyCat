@@ -26,17 +26,14 @@ const historyTabs = computed(() => [
   {
     id: 0,
     name: t('topbar.moments_dropdown.tabs.videos'),
-    isSelected: true,
   },
   {
     id: 1,
     name: t('topbar.moments_dropdown.tabs.live'),
-    isSelected: false,
   },
   {
     id: 2,
     name: t('topbar.moments_dropdown.tabs.articles'),
-    isSelected: false,
   },
 ])
 /**
@@ -113,9 +110,6 @@ function onClickTab(tabId: number) {
   noMoreContent.value = false
 
   activatedTab.value = tabId
-  historyTabs.value.forEach((tab) => {
-    tab.isSelected = tab.id === tabId
-  })
 }
 
 /**
@@ -216,25 +210,24 @@ defineExpose({
   >
     <!-- top bar -->
     <header
-      flex="~ items-center justify-between"
+      flex="~ wrap items-center justify-between gap-2"
       p="x-6 y-5"
       pos="sticky top-0 left-0"
       w="full"
       z="2"
     >
-      <div flex="~">
-        <div
+      <div class="bew-segment-control bew-segment-control--static" flex-shrink-0>
+        <button
           v-for="tab in historyTabs"
           :key="tab.id"
-          m="r-4"
-          transition="background-color duration-200, color duration-200, opacity duration-200"
-          class="tab"
-          :class="tab.isSelected ? 'tab-selected' : ''"
-          cursor="pointer"
+          type="button"
+          class="bew-segment-control__item"
+          :data-active="activatedTab === tab.id"
+          :aria-pressed="activatedTab === tab.id"
           @click="onClickTab(tab.id)"
         >
           {{ tab.name }}
-        </div>
+        </button>
       </div>
       <ALink
         :href="getTopBarPopViewAllHref('history', 'https://www.bilibili.com/history')"
@@ -327,7 +320,7 @@ defineExpose({
                   :aria-label="$t('common.operation.delete')"
                   @click="deleteHistoryItem(index, historyItem)"
                 >
-                  <i i-mingcute:close-line />
+                  <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
                 </PopCoverIconButton>
               </div>
             </template>
@@ -429,24 +422,3 @@ defineExpose({
     </main>
   </div>
 </template>
-
-<style lang="scss" scoped>
-.tab {
-  --uno: 'relative text-$bew-text-2';
-  font-weight: var(--bew-font-weight-semibold);
-
-  &::after {
-    --uno: 'absolute bottom-0 left-0 w-full h-12px bg-$bew-theme-color opacity-0 transform scale-x-0 -z-1';
-    --uno: 'transition-colors duration-200';
-    content: '';
-  }
-}
-
-.tab-selected {
-  --uno: 'text-$bew-text-1';
-
-  &::after {
-    --uno: 'scale-x-80 opacity-40';
-  }
-}
-</style>

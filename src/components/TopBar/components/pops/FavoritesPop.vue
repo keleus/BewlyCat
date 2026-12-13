@@ -339,13 +339,12 @@ defineExpose({
 
     <main flex="~" flex-1 min-h-0>
       <aside w="140px" h-full overflow="y-auto" flex="shrink-0" p="2">
-        <ul flex="~ col gap-1">
+        <ul class="bew-menu__list">
           <li v-for="item in favoriteCategories" :key="item.id">
             <button
               type="button"
-              class="favorite-category-item"
-              :class="{ 'activated-category': activatedMediaId === item.id }"
-              :aria-current="activatedMediaId === item.id ? 'true' : undefined"
+              class="bew-menu__item favorite-category-item"
+              :aria-pressed="activatedMediaId === item.id"
               @click="changeCategory(item)"
             >
               <span
@@ -497,29 +496,8 @@ defineExpose({
 }
 
 .favorite-category-item {
-  display: flex;
-  align-items: center;
-  width: 100%;
   min-height: 36px;
-  padding: var(--bew-space-2) var(--bew-space-3);
-  color: inherit;
-  text-align: left;
-  border: 0;
-  border-radius: var(--bew-menu-item-radius);
-  background: transparent;
-  cursor: pointer;
-  transition:
-    background-color 200ms,
-    color 200ms,
-    opacity 200ms;
-
-  &:hover:not(.activated-category) {
-    background: var(--bew-fill-2);
-  }
-}
-
-.activated-category {
-  --uno: 'bg-$bew-theme-color text-white';
+  padding-inline: var(--bew-space-3);
 }
 
 .favorite-pop-meta {
