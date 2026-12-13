@@ -6,10 +6,10 @@
 
 - 页面注入：`src/contentScripts/index.ts`；后台消息与 API：`src/background/`；扩展配置：`src/manifest.ts`。
 - UI：`src/components/`；状态与设置：`src/stores/`、`src/logic/storage.ts`；翻译：`src/_locales/`。
-- 主 UI 位于 Shadow DOM 内。改样式时使用 `src/styles/variables.scss` 的 token，并查阅 [样式规范](docs/agent-style-guide.md) 的相关章节；共享控件、排版、尺寸、间距、圆角和浮层规范均保留在该文档中。
+- 主 UI 位于 Shadow DOM 内。改样式时复用 `src/styles/variables.scss` 中的 token，涉及共享控件、浮层或视频页沉浸式表面时查阅 [样式约定](docs/agent-style-guide.md)。
 - 仅在搭建开发环境、加载真实扩展或打包交付时查阅 [贡献指南](docs/CONTRIBUTING-cmn_CN.md)。其构建说明用于开发者和发布流程，不要求 Agent 为日常验证打包。
-- PR 拉取、审查、本地集成测试或合并使用 [PR 工作流](docs/agent-pr-review.md)。一般代码修改不加载该流程。
-- i18n 修改保留现有键结构和注释，不使用会自动重排键或删除注释的翻译扩展。
+- PR 审查与本地集成以 PR 的实际 base 和 `merge-base` 为准；工作区有未提交改动时用独立 worktree 隔离。
+- i18n 修改保留现有键结构和注释，不使用会自动重排键或删除注释的翻译扩展；设置文案术语见 [设置术语表](docs/settings-glossary.md)。
 
 ## 子代理使用
 
