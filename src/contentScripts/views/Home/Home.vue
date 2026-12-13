@@ -4,6 +4,8 @@ import { useI18n } from 'vue-i18n'
 
 import Icon from '~/components/Icon.vue'
 import LiquidSegmentIndicator from '~/components/LiquidSegmentIndicator.vue'
+import type { QuickSettingsMenuItem } from '~/components/QuickSettingsMenu.vue'
+import QuickSettingsMenu from '~/components/QuickSettingsMenu.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { useDark } from '~/composables/useDark'
 import { provideHomeTabCache } from '~/composables/useHomeTabState'
@@ -161,6 +163,92 @@ const gridLayoutIcons = computed((): GridLayoutIcon[] => {
 const tabsIndicatorRef = ref<InstanceType<typeof LiquidSegmentIndicator> | null>(null)
 const gridIndicatorRef = ref<InstanceType<typeof LiquidSegmentIndicator> | null>(null)
 const recommendationModeIndicatorRef = ref<InstanceType<typeof LiquidSegmentIndicator> | null>(null)
+
+// 标签栏右键快捷菜单直接读写原设置字段；个性推荐专属入口只在该页列出。
+const quickSettingsMenuRef = ref<InstanceType<typeof QuickSettingsMenu> | null>(null)
+type HomeQuickToggleKey =
+  | 'fixedHomeTabsOnHomePage'
+  | 'showRecommendationModeSwitcher'
+  | 'showRecommendationFilterEntry'
+  | 'showImmersiveModeEntry'
+  | 'enableGridLayoutSwitcher'
+  | 'enableVideoPreview'
+
+function createHomeQuickToggle(
+  key: HomeQuickToggleKey,
+  labelKey: string,
+  icon: string,
+  extra: Partial<QuickSettingsMenuItem> = {},
+): QuickSettingsMenuItem {
+  return {
+    key,
+    label: t(labelKey),
+    icon,
+    checked: settings.value[key],
+    ...extra,
+    select: () => {
+      settings.value[key] = !settings.value[key]
+    },
+  }
+}
+
+const homeQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
+  const isForYou = activatedPage.value === HomeSubPage.ForYou
+  return [
+    ...(['left', 'center'] as const).map((position, index) => ({
+      key: `tabs-position-${position}`,
+      label: t(`common.position.${position}`),
+      icon: position === 'left' ? 'i-tabler-align-left' : 'i-tabler-align-center',
+      type: 'radio' as const,
+      checked: settings.value.homeTabsPosition === position,
+      group: index === 0 ? t('settings.home_tabs_position') : undefined,
+      select: () => {
+        settings.value.homeTabsPosition = position
+      },
+    })),
+    createHomeQuickToggle(
+      'fixedHomeTabsOnHomePage',
+      'settings.fixed_home_tabs_on_home_page',
+      'i-tabler-pin',
+    ),
+    ...(isForYou
+      ? [
+          createHomeQuickToggle(
+            'showRecommendationModeSwitcher',
+            'quick_settings.recommendation_mode_switcher',
+            'i-tabler-arrows-exchange',
+            { divider: true, group: t('quick_settings.header_entries') },
+          ),
+          createHomeQuickToggle(
+            'showRecommendationFilterEntry',
+            'quick_settings.recommendation_filter_entry',
+            'i-tabler-filter',
+          ),
+          createHomeQuickToggle(
+            'showImmersiveModeEntry',
+            'quick_settings.immersive_mode_entry',
+            'i-tabler-maximize',
+          ),
+        ]
+      : []),
+    createHomeQuickToggle(
+      'enableGridLayoutSwitcher',
+      'quick_settings.grid_layout_switcher',
+      'i-tabler-layout-grid',
+      isForYou ? {} : { divider: true, group: t('quick_settings.header_entries') },
+    ),
+    createHomeQuickToggle(
+      'enableVideoPreview',
+      'quick_settings.video_preview',
+      'i-tabler-player-play',
+      { divider: true },
+    ),
+  ]
+})
+
+function handleHomeHeaderContextMenu(event: MouseEvent) {
+  quickSettingsMenuRef.value?.open(event)
+}
 
 watch(currentTabs, () => {
   void tabsIndicatorRef.value?.updateIndicator(true)
@@ -536,6 +624,7 @@ function toggleTabContentLoading(loading: boolean) {
         }"
         w-full
         z-9
+        @contextmenu="handleHomeHeaderContextMenu"
       >
         <section
           v-if="shouldShowHomeTabs"
@@ -704,6 +793,15 @@ function toggleTabContentLoading(loading: boolean) {
     </main>
 
     <VersionReminder />
+    <QuickSettingsMenu
+      ref="quickSettingsMenuRef"
+      :items="homeQuickSettingsItems"
+      :settings-target="{
+        menu: 'BewlyPages',
+        secondaryPage: 'home',
+        targetTitleKey: 'settings.group_home_tabs',
+      }"
+    />
   </div>
 </template>
 

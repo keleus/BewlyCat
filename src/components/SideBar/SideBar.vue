@@ -1,5 +1,9 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+
 import Icon from '~/components/Icon.vue'
+import type { QuickSettingsMenuItem } from '~/components/QuickSettingsMenu.vue'
+import QuickSettingsMenu from '~/components/QuickSettingsMenu.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { useDark } from '~/composables/useDark'
 import { useDelayedHover } from '~/composables/useDelayedHover'
@@ -10,11 +14,13 @@ import Tooltip from '../Tooltip.vue'
 import type { HoveringDockItem } from './types'
 
 const { isDark, toggleDark } = useDark()
+const { t } = useI18n()
 const { openSettings } = useBewlyApp()
 const { isLayoutEditing, toggleLayoutEditMode } = useLayoutEditMode()
 
 const hideSidebar = ref<boolean>(false)
 const sideBarContentHover = ref<boolean>(false)
+const isQuickSettingsOpen = ref<boolean>(false)
 const sideBarContentRef = useDelayedHover({
   enterDelay: 100,
   leaveDelay: 600,
@@ -35,7 +41,7 @@ const hoveringDockItem = reactive<HoveringDockItem>({
 watch(
   () => settings.value.autoHideSidebar,
   (newValue) => {
-    if (newValue) hideSidebar.value = true
+    if (newValue) hideSidebar.value = !isQuickSettingsOpen.value
     else hideSidebar.value = false
   },
   {
@@ -44,13 +50,58 @@ watch(
 )
 
 function toggleHideSidebar(hide: boolean) {
-  if (isLayoutEditing.value) {
+  if (isLayoutEditing.value || isQuickSettingsOpen.value) {
     hideSidebar.value = false
     return
   }
   if (settings.value.autoHideSidebar) hideSidebar.value = hide
   else hideSidebar.value = false
 }
+
+function handleQuickSettingsOpen() {
+  isQuickSettingsOpen.value = true
+  hideSidebar.value = false
+}
+
+function handleQuickSettingsClose() {
+  isQuickSettingsOpen.value = false
+  if (!sideBarContentHover.value) toggleHideSidebar(true)
+}
+
+// 右键快捷菜单直接读写原设置字段。
+const quickSettingsMenuRef = ref<InstanceType<typeof QuickSettingsMenu> | null>(null)
+const sidebarQuickSettingsItems = computed((): QuickSettingsMenuItem[] => [
+  ...(['left', 'right'] as const).map((position, index) => ({
+    key: `position-${position}`,
+    label: t(`common.position.${position}`),
+    icon: position === 'left' ? 'i-tabler-layout-sidebar' : 'i-tabler-layout-sidebar-right',
+    type: 'radio' as const,
+    checked: settings.value.sidebarPosition === position,
+    group: index === 0 ? t('settings.sidebar_position') : undefined,
+    select: () => {
+      settings.value.sidebarPosition = position
+    },
+  })),
+  {
+    key: 'auto-hide',
+    label: t('settings.auto_hide_sidebar'),
+    icon: 'i-tabler-eye-off',
+    checked: settings.value.autoHideSidebar,
+    divider: true,
+    select: () => {
+      settings.value.autoHideSidebar = !settings.value.autoHideSidebar
+    },
+  },
+  {
+    key: 'layout-edit-button',
+    label: t('settings.show_layout_edit_button'),
+    icon: 'i-tabler-pencil',
+    checked: settings.value.showLayoutEditButton,
+    select: () => {
+      settings.value.showLayoutEditButton = !settings.value.showLayoutEditButton
+    },
+  },
+])
 </script>
 
 <template>
@@ -87,12 +138,13 @@ function toggleHideSidebar(hide: boolean) {
       data-layout-settings-page="dock"
       data-layout-settings-title-key="settings.group_sidebar"
       :class="{
-        hover: sideBarContentHover,
+        hover: sideBarContentHover || isQuickSettingsOpen,
         editing: isLayoutEditing,
       }"
       flex="~ gap-2 col justify-center items-center"
       pointer-events-auto
       duration-300
+      @contextmenu="quickSettingsMenuRef?.open($event)"
     >
       <Tooltip :content="isDark ? $t('dock.dark_mode') : $t('dock.light_mode')" placement="left">
         <Button
@@ -167,6 +219,18 @@ function toggleHideSidebar(hide: boolean) {
         </Button>
       </Tooltip>
     </div>
+
+    <QuickSettingsMenu
+      ref="quickSettingsMenuRef"
+      :items="sidebarQuickSettingsItems"
+      :settings-target="{
+        menu: 'BewlyComponents',
+        secondaryPage: 'dock',
+        targetTitleKey: 'settings.group_sidebar',
+      }"
+      @open="handleQuickSettingsOpen"
+      @close="handleQuickSettingsClose"
+    />
   </div>
 </template>
 

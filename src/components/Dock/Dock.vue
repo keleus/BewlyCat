@@ -5,6 +5,8 @@ import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import Icon from '~/components/Icon.vue'
+import type { QuickSettingsMenuItem } from '~/components/QuickSettingsMenu.vue'
+import QuickSettingsMenu from '~/components/QuickSettingsMenu.vue'
 import { UndoForwardState, useBewlyApp } from '~/composables/useAppProvider'
 import { useDark } from '~/composables/useDark'
 import { useDelayedHover } from '~/composables/useDelayedHover'
@@ -12,10 +14,13 @@ import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
 import { HomeSubPage } from '~/contentScripts/views/Home/types'
 import { AppPage } from '~/enums/appEnums'
 import { settings } from '~/logic'
+import type { Settings } from '~/logic/storage'
 import type { DockItem } from '~/stores/mainStore'
 import { useMainStore } from '~/stores/mainStore'
 import { stripBilibiliLocaleUrl } from '~/utils/bilibiliLocale'
 import { getNativeBiliAppPage } from '~/utils/bilibiliNativePages'
+import type { DockDisplayMode } from '~/utils/dockDisplayMode'
+import { getDockDisplayMode, setDockDisplayMode } from '~/utils/dockDisplayMode'
 import { isHomePage, openLinkToNewTab } from '~/utils/main'
 import { matchesShortcutKey } from '~/utils/shortcutKeys'
 
@@ -323,6 +328,108 @@ const tooltipPlacement = computed(() => {
   return 'right'
 })
 
+// 右键快捷菜单直接读写原设置字段；显示方式通过 dockDisplayMode 保持 autoHideDock / halfHideDock 互斥。
+const quickSettingsMenuRef = ref<InstanceType<typeof QuickSettingsMenu> | null>(null)
+const isQuickSettingsOpen = ref(false)
+const dockDisplayMode = computed((): DockDisplayMode => getDockDisplayMode(settings.value))
+
+const dockQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
+  const displayModes: { mode: DockDisplayMode; labelKey: string; icon: string }[] = [
+    {
+      mode: 'always',
+      labelKey: 'settings.dock_display_mode_opt.always',
+      icon: 'i-tabler-pin',
+    },
+    {
+      mode: 'halfHide',
+      labelKey: 'settings.dock_display_mode_opt.half_hide',
+      icon: 'i-tabler-eye',
+    },
+    {
+      mode: 'autoHide',
+      labelKey: 'settings.dock_display_mode_opt.auto_hide',
+      icon: 'i-tabler-eye-off',
+    },
+  ]
+  const positions: { value: Settings['dockPosition']; icon: string }[] = [
+    { value: 'left', icon: 'i-tabler-layout-sidebar' },
+    { value: 'right', icon: 'i-tabler-layout-sidebar-right' },
+    { value: 'bottom', icon: 'i-tabler-layout-bottombar' },
+  ]
+
+  return [
+    ...displayModes.map(({ mode, labelKey, icon }, index) => ({
+      key: `display-${mode}`,
+      label: t(labelKey),
+      icon,
+      type: 'radio' as const,
+      checked: dockDisplayMode.value === mode,
+      group: index === 0 ? t('settings.dock_display_mode') : undefined,
+      select: () => setDockDisplayMode(settings.value, mode),
+    })),
+    ...(dockDisplayMode.value === 'autoHide'
+      ? [
+          {
+            key: 'keep-dock-actions',
+            label: t('settings.always_show_dock_actions_when_auto_hide'),
+            icon: 'i-tabler-pin',
+            checked: settings.value.alwaysShowDockActionsWhenAutoHide,
+            select: () => {
+              settings.value.alwaysShowDockActionsWhenAutoHide =
+                !settings.value.alwaysShowDockActionsWhenAutoHide
+            },
+          },
+        ]
+      : []),
+    ...positions.map(({ value, icon }, index) => ({
+      key: `position-${value}`,
+      label: t(`common.position.${value}`),
+      icon,
+      type: 'radio' as const,
+      checked: settings.value.dockPosition === value,
+      divider: index === 0,
+      group: index === 0 ? t('settings.dock_position') : undefined,
+      select: () => {
+        settings.value.dockPosition = value
+      },
+    })),
+    {
+      key: 'theme-switcher',
+      label: t('settings.enable_light_dark_mode_switcher'),
+      icon: 'i-tabler-sun',
+      checked: settings.value.enableLightDarkModeSwitcherOnDock,
+      divider: true,
+      select: () => {
+        settings.value.enableLightDarkModeSwitcherOnDock =
+          !settings.value.enableLightDarkModeSwitcherOnDock
+      },
+    },
+    {
+      key: 'layout-edit-button',
+      label: t('settings.show_layout_edit_button'),
+      icon: 'i-tabler-pencil',
+      checked: settings.value.showLayoutEditButton,
+      select: () => {
+        settings.value.showLayoutEditButton = !settings.value.showLayoutEditButton
+      },
+    },
+  ]
+})
+
+function handleDockContextMenu(event: MouseEvent) {
+  quickSettingsMenuRef.value?.open(event)
+}
+
+function handleQuickSettingsOpen() {
+  isQuickSettingsOpen.value = true
+  hideDock.value = false
+}
+
+function handleQuickSettingsClose() {
+  isQuickSettingsOpen.value = false
+  if (!dockContentHover.value) toggleHideDock(true)
+}
+
 /**
  * Whether to show the back to top or refresh button
  */
@@ -384,7 +491,7 @@ const showDockActionButtons = computed((): boolean => {
 watch(
   () => settings.value.autoHideDock,
   (newValue) => {
-    hideDock.value = newValue
+    hideDock.value = newValue && !isQuickSettingsOpen.value
   },
   { immediate: true },
 )
@@ -500,7 +607,7 @@ function handleDockThemeLeave() {
 }
 
 function toggleHideDock(hide: boolean) {
-  if (isLayoutEditing.value) {
+  if (isLayoutEditing.value || isQuickSettingsOpen.value) {
     hideDock.value = false
     return
   }
@@ -906,13 +1013,14 @@ onUnmounted(() => {
         hide: hideDock && !isLayoutEditing && !keepDockActionsVisible,
         'hide-inner': hideDock && !isLayoutEditing && keepDockActionsVisible,
         'half-hide': settings.halfHideDock && !isLayoutEditing,
-        hover: dockContentHover,
+        hover: dockContentHover || isQuickSettingsOpen,
         ready: dockReady,
         'disable-icon-animation': !settings.enableDockIconAnimation,
       }"
       :style="dockTransformStyle"
       @mouseenter="handleDockAreaEnter"
       @mouseleave="toggleHideDock(true)"
+      @contextmenu="handleDockContextMenu"
     >
       <div class="dock-content-inner">
         <template v-for="dockItem in currentDockItems" :key="dockItem.page">
@@ -1351,6 +1459,18 @@ onUnmounted(() => {
         </Transition>
       </div>
     </div>
+
+    <QuickSettingsMenu
+      ref="quickSettingsMenuRef"
+      :items="dockQuickSettingsItems"
+      :settings-target="{
+        menu: 'BewlyComponents',
+        secondaryPage: 'dock',
+        targetTitleKey: 'settings.group_dock',
+      }"
+      @open="handleQuickSettingsOpen"
+      @close="handleQuickSettingsClose"
+    />
   </aside>
 </template>
 

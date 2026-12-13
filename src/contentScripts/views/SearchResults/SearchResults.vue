@@ -5,6 +5,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import LiquidSegmentIndicator from '~/components/LiquidSegmentIndicator.vue'
+import type { QuickSettingsMenuItem } from '~/components/QuickSettingsMenu.vue'
+import QuickSettingsMenu from '~/components/QuickSettingsMenu.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { settings } from '~/logic'
 import { useTopBarStore } from '~/stores/topBarStore'
@@ -198,6 +200,68 @@ const identityOptions = computed<{ label: string; value: boolean }[]>(() => [
   { label: t('search.identity_login'), value: false },
   { label: t('search.identity_guest'), value: true },
 ])
+
+// 分类标签栏右键快捷菜单直接读写原设置字段。
+const quickSettingsMenuRef = ref<InstanceType<typeof QuickSettingsMenu> | null>(null)
+const searchResultsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
+  const paginationModes = [
+    {
+      value: 'scroll' as const,
+      labelKey: 'settings.search_results_pagination_mode_opt.scroll',
+      icon: 'i-tabler-circle-arrow-down',
+    },
+    {
+      value: 'pagination' as const,
+      labelKey: 'settings.search_results_pagination_mode_opt.pagination',
+      icon: 'i-tabler-book-2',
+    },
+  ]
+
+  return [
+    ...paginationModes.map(({ value, labelKey, icon }, index) => ({
+      key: `pagination-mode-${value}`,
+      label: t(labelKey),
+      icon,
+      type: 'radio' as const,
+      checked: settings.value.searchResultsPaginationMode === value,
+      group: index === 0 ? t('settings.search_results_pagination_mode') : undefined,
+      select: () => {
+        settings.value.searchResultsPaginationMode = value
+      },
+    })),
+    ...identityOptions.value.map((option, index) => ({
+      key: `identity-${option.value ? 'guest' : 'login'}`,
+      label: option.label,
+      icon: option.value ? 'i-tabler-spy' : 'i-tabler-user',
+      type: 'radio' as const,
+      checked: settings.value.depersonalizeSearchResults === option.value,
+      divider: index === 0,
+      group: index === 0 ? t('search.identity_switcher') : undefined,
+      select: () => {
+        settings.value.depersonalizeSearchResults = option.value
+      },
+    })),
+    {
+      key: 'identity-switcher',
+      label: t('settings.show_search_identity_switcher'),
+      icon: 'i-tabler-user-shield',
+      checked: settings.value.showSearchIdentitySwitcher,
+      divider: true,
+      select: () => {
+        settings.value.showSearchIdentitySwitcher = !settings.value.showSearchIdentitySwitcher
+      },
+    },
+    {
+      key: 'video-preview',
+      label: t('quick_settings.video_preview'),
+      icon: 'i-tabler-player-play',
+      checked: settings.value.enableVideoPreview,
+      select: () => {
+        settings.value.enableVideoPreview = !settings.value.enableVideoPreview
+      },
+    },
+  ]
+})
 
 // TODO: 需要从各个 Page 组件获取实际的 counts
 // 暂时使用空对象
@@ -403,6 +467,7 @@ onMounted(() => {
       :current-category="currentCategory"
       :category-counts="categoryCounts"
       @select="switchCategory"
+      @contextmenu="quickSettingsMenuRef?.open($event)"
     >
       <template v-if="settings.showSearchIdentitySwitcher" #actions>
         <div
@@ -473,6 +538,15 @@ onMounted(() => {
       :live-filters="liveFilters"
       :initial-page="currentPage"
       @update-page="(page: number) => updateUrlParams({ pn: page })"
+    />
+    <QuickSettingsMenu
+      ref="quickSettingsMenuRef"
+      :items="searchResultsQuickSettingsItems"
+      :settings-target="{
+        menu: 'BewlyPages',
+        secondaryPage: 'search',
+        targetTitleKey: 'settings.group_search_results',
+      }"
     />
   </div>
 </template>

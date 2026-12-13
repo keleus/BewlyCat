@@ -25,6 +25,8 @@ import {
   shouldUseMomentImageGallery,
   shouldUseMomentImageGrid,
 } from '~/components/MomentCard/utils'
+import type { QuickSettingsMenuItem } from '~/components/QuickSettingsMenu.vue'
+import QuickSettingsMenu from '~/components/QuickSettingsMenu.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
 import {
@@ -34,8 +36,10 @@ import {
   OVERLAY_SCROLL_BAR_REBASE,
   VIDEO_DIALOG_IFRAME_NAME,
 } from '~/constants/globalEvents'
+import { getVideoPreviewDelay } from '~/constants/videoPreview'
 import { settings } from '~/logic'
 import { parseDedeUserID } from '~/logic/loginStatus'
+import type { MomentsGridColumns } from '~/logic/storage'
 import { MAX_MOMENTS_PINNED_GROUPS, momentsPinnedGroups, momentsPinnedUsers } from '~/logic/storage'
 import { recordUploaderLatestVideoTimes } from '~/logic/uploaderLatestVideoTimes'
 import { ensureWatchLaterState } from '~/logic/watchLaterState'
@@ -49,6 +53,7 @@ import { getCSRF, getUserID, isProgrammaticScrollActive, scrollToTop } from '~/u
 import { MasonryColumnMetrics } from '~/utils/masonryColumnMetrics'
 import emitter from '~/utils/mitt'
 import { resolveMomentAuthor } from '~/utils/momentAuthor'
+import { parseMomentKeywords } from '~/utils/momentKeywords'
 import { normalizeMomentsBlockedUsers } from '~/utils/momentsBlockedUsers'
 import {
   fetchNewerMoments,
@@ -1801,14 +1806,7 @@ function loadMoreMoments() {
 }
 
 const blockedMomentKeywords = computed(() =>
-  Array.from(
-    new Set(
-      settings.value.momentsBlockedKeywords
-        .split(/[\n,，;；]+/)
-        .map((keyword) => keyword.trim().toLowerCase())
-        .filter(Boolean),
-    ),
-  ),
+  parseMomentKeywords(settings.value.momentsBlockedKeywords),
 )
 
 const blockedMomentUserMids = computed(
@@ -3201,7 +3199,7 @@ function handleMediaEnter(moment: DisplayMoment) {
   clearMomentPreview()
   hoveredMediaId.value = moment.id
   const generation = previewRequestGeneration
-  const delay = moment.isLive ? 0 : settings.value.momentsVideoPreviewDelayed ? 1200 : 500
+  const delay = moment.isLive ? 0 : getVideoPreviewDelay(settings.value.momentsVideoPreviewDelayed)
   previewEnterTimer = setTimeout(() => {
     previewEnterTimer = undefined
     void loadMomentPreview(moment, generation)
@@ -4804,6 +4802,59 @@ watch(
   ],
   clearMomentPreview,
 )
+
+// 标签栏右键快捷菜单直接读写原设置字段；3、4 列需在设置中确认解锁，已启用时才列出。
+const quickSettingsMenuRef = ref<InstanceType<typeof QuickSettingsMenu> | null>(null)
+const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
+  const currentColumns = settings.value.momentsGridColumns
+  const columnOptions: MomentsGridColumns[] =
+    currentColumns === '3' || currentColumns === '4' ? ['2', '1', '3', '4'] : ['2', '1']
+
+  return [
+    ...(['left', 'center'] as const).map((position, index) => ({
+      key: `tabs-position-${position}`,
+      label: t(`common.position.${position}`),
+      icon: position === 'left' ? 'i-tabler-align-left' : 'i-tabler-align-center',
+      type: 'radio' as const,
+      checked: settings.value.momentsTabsPosition === position,
+      group: index === 0 ? t('settings.moments_tabs_position') : undefined,
+      select: () => {
+        settings.value.momentsTabsPosition = position
+      },
+    })),
+    ...columnOptions.map((columns, index) => ({
+      key: `grid-columns-${columns}`,
+      label: t('settings.moments_grid_columns_option', { count: Number(columns) }),
+      icon: columns === '1' ? 'i-tabler-list-check' : 'i-tabler-layout-grid',
+      type: 'radio' as const,
+      checked: currentColumns === columns,
+      divider: index === 0,
+      group: index === 0 ? t('settings.moments_grid_columns') : undefined,
+      select: () => {
+        settings.value.momentsGridColumns = columns
+      },
+    })),
+    {
+      key: 'filter-entry',
+      label: t('settings.moments_show_filter_entry'),
+      icon: 'i-tabler-filter',
+      checked: settings.value.momentsShowFilterEntry,
+      divider: true,
+      select: () => {
+        settings.value.momentsShowFilterEntry = !settings.value.momentsShowFilterEntry
+      },
+    },
+    {
+      key: 'video-preview',
+      label: t('settings.moments_enable_video_preview'),
+      icon: 'i-tabler-player-play',
+      checked: settings.value.momentsEnableVideoPreview,
+      select: () => {
+        settings.value.momentsEnableVideoPreview = !settings.value.momentsEnableVideoPreview
+      },
+    },
+  ]
+})
 </script>
 
 <template>
@@ -5008,6 +5059,7 @@ watch(
       <header
         class="moments-filter-header"
         :class="{ 'moments-filter-header--center': settings.momentsTabsPosition === 'center' }"
+        @contextmenu="quickSettingsMenuRef?.open($event)"
       >
         <section
           class="moments-filter-panel bew-segment-control bew-segment-control--surface"
@@ -5727,6 +5779,16 @@ watch(
         </div>
       </div>
     </Teleport>
+
+    <QuickSettingsMenu
+      ref="quickSettingsMenuRef"
+      :items="momentsQuickSettingsItems"
+      :settings-target="{
+        menu: 'BewlyPages',
+        secondaryPage: 'moments',
+        targetTitleKey: 'settings.moments_tabs_position',
+      }"
+    />
   </section>
 </template>
 
@@ -6925,8 +6987,10 @@ watch(
   left: 16px;
   z-index: 4;
   height: 30px;
-  font-size: 14px;
-  line-height: 30px;
+  display: flex;
+  align-items: center;
+  font-size: var(--bew-font-size-control);
+  line-height: var(--bew-line-height-control);
   font-variant-numeric: tabular-nums;
   text-shadow: 1px 1px 3px #4f4f4f;
   opacity: 0.85;

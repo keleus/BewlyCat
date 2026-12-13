@@ -548,6 +548,8 @@ export interface Settings {
   // Desktop & Dock
   otherPageTopBarConfig: OtherPageTopBarConfig
   showLayoutEditButton: boolean
+  /** 在 Dock、侧边栏、首页/动态/搜索结果页标签栏与搜索页 Logo 上右键打开快捷设置菜单；关闭后恢复浏览器默认菜单 */
+  enableQuickSettingsMenu: boolean
   videoPageTopBarConfig: VideoPageTopBarConfig
   topBarStyle: TopBarStyle
   showTopBarThemeColorGradient: boolean
@@ -971,6 +973,7 @@ export const originalSettings: Settings = {
   // Desktop & Dock
   otherPageTopBarConfig: VideoPageTopBarConfig.AlwaysShow,
   showLayoutEditButton: true,
+  enableQuickSettingsMenu: true,
   videoPageTopBarConfig: VideoPageTopBarConfig.ShowOnScroll,
   topBarStyle: 'default',
   showTopBarThemeColorGradient: true,
@@ -1842,6 +1845,9 @@ export const settings = useSettingsStorage(originalSettings, {
 
     if (typeof record.showLayoutEditButton !== 'boolean')
       record.showLayoutEditButton = originalSettings.showLayoutEditButton
+
+    if (typeof record.enableQuickSettingsMenu !== 'boolean')
+      record.enableQuickSettingsMenu = originalSettings.enableQuickSettingsMenu
 
     if (typeof record.videoPageGlassStyle !== 'boolean')
       record.videoPageGlassStyle = originalSettings.videoPageGlassStyle
