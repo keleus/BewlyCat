@@ -19,7 +19,7 @@ defineProps<{
       <header class="settings-search-result-source">
         <span class="settings-search-result-source__menu">{{ $t(section.menuTitleKey) }}</span>
         <template v-if="section.page">
-          <i i-mingcute:right-line />
+          <i class="bew-control-icon i-tabler-chevron-right" aria-hidden="true" />
           <strong class="settings-search-result-source__page">{{
             $t(section.page.titleKey)
           }}</strong>
@@ -29,7 +29,7 @@ defineProps<{
     </section>
   </div>
   <div v-else class="settings-search-empty">
-    <div class="settings-search-empty__icon" i-mingcute:search-2-line />
+    <div class="settings-search-empty__icon" i-tabler-search />
     <p class="settings-search-empty__title">
       {{ $t('settings.search.no_results') }}
     </p>

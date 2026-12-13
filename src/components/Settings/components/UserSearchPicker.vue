@@ -234,7 +234,7 @@ function confirmActive(event: KeyboardEvent) {
           v-if="open"
           :id="listboxId"
           ref="listRef"
-          class="user-search-picker__list bew-popover-surface"
+          class="user-search-picker__list bew-popover-surface bew-menu bew-menu__list"
           role="listbox"
           :style="dropdown.style.value"
           @mousedown.prevent
@@ -246,13 +246,10 @@ function confirmActive(event: KeyboardEvent) {
               :key="user.mid"
               type="button"
               role="option"
+              class="bew-menu__item"
               tabindex="-1"
               :aria-selected="index === activeIndex"
               :aria-disabled="disabled || excludedMids.has(user.mid)"
-              :class="{
-                active: index === activeIndex,
-                'is-disabled': disabled || excludedMids.has(user.mid),
-              }"
               @mouseenter="activeIndex = index"
               @click="pick(user)"
             >
@@ -344,33 +341,16 @@ function confirmActive(event: KeyboardEvent) {
   // 设置面板与规则编辑弹窗内均需位于最上层
   z-index: calc(var(--bew-z-dialog) + 2);
   box-sizing: border-box;
-  padding: var(--bew-space-1);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 
   button {
-    display: flex;
-    align-items: center;
-    gap: var(--bew-space-2);
-    width: 100%;
-    min-width: 0;
-    padding: var(--bew-space-1) var(--bew-space-2);
-    border: 0;
-    border-radius: var(--bew-interactive-radius);
-    color: inherit;
-    background: transparent;
-    text-align: left;
-    cursor: pointer;
-    transition: background-color var(--bew-duration-fast) var(--bew-ease-standard);
+    padding-block: var(--bew-space-1);
+  }
 
-    &.active {
-      background: var(--bew-fill-2);
-    }
-
-    &.is-disabled {
-      opacity: 0.5;
-    }
+  button[aria-disabled='true'] {
+    opacity: 0.5;
   }
 
   img {
@@ -396,10 +376,7 @@ function confirmActive(event: KeyboardEvent) {
   }
 
   strong {
-    color: var(--bew-text-1);
-    font-size: var(--bew-font-size-control);
-    font-weight: var(--bew-font-weight-regular);
-    line-height: var(--bew-line-height-control);
+    font-weight: inherit;
   }
 
   small {

@@ -17,15 +17,10 @@ const { visible } = useSettingsSearchNode(() => undefined)
       <div class="group-heading">
         <div class="group-heading-main">
           <p v-if="title" class="group-title" text="$bew-text-1">
-            <i v-if="icon" :class="icon" />
+            <i v-if="icon" :class="icon" aria-hidden="true" />
             {{ title }}
           </p>
-          <p
-            v-if="desc"
-            class="group-desc"
-            text="$bew-text-2"
-            :class="{ 'warning-desc': warningDesc }"
-          >
+          <p v-if="desc" class="group-desc" :class="{ 'bew-warning-text': warningDesc }">
             {{ desc }}
           </p>
         </div>
@@ -54,6 +49,15 @@ const { visible } = useSettingsSearchNode(() => undefined)
   --uno: 'mt-6';
 }
 
+// Sortable 逐帧用 transform 跟随指针，预览不能继承设置项的悬浮位移动画。
+.b-settings-item-group :deep(.sortable-fallback) {
+  transition: none;
+}
+
+.b-settings-item-group :deep(.sortable-ghost) {
+  opacity: 0.35;
+}
+
 .group-heading {
   display: flex;
   align-items: center;
@@ -73,12 +77,16 @@ const { visible } = useSettingsSearchNode(() => undefined)
 }
 
 .group-title {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--bew-space-2);
-  font-size: var(--bew-font-size-body);
-  font-weight: var(--bew-font-weight-bold);
-  line-height: var(--bew-line-height-body);
+  font-size: var(--bew-font-size-title);
+  font-weight: var(--bew-font-weight-semibold);
+  line-height: var(--bew-line-height-title);
+}
+
+.group-title + .group-desc {
+  margin-top: var(--bew-space-1);
 }
 
 .group-desc {
@@ -87,11 +95,14 @@ const { visible } = useSettingsSearchNode(() => undefined)
 }
 
 .group-title > i {
+  flex-shrink: 0;
+  width: var(--bew-icon-size-md);
+  height: var(--bew-icon-size-md);
   color: var(--bew-theme-color);
   font-size: var(--bew-icon-size-md);
 }
 
-.warning-desc {
-  color: var(--bew-warning-color);
+.group-desc:not(.bew-warning-text) {
+  color: var(--bew-text-2);
 }
 </style>

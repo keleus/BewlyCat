@@ -36,7 +36,7 @@ const { visible } = useSettingsSearchNode(() => undefined)
   display: block;
   width: 100%;
   min-width: 0;
-  padding: 0.75rem 0;
+  padding: var(--bew-space-3) 0;
   border-top: 1px solid var(--bew-border-color);
 }
 
@@ -65,23 +65,19 @@ const { visible } = useSettingsSearchNode(() => undefined)
 
 .subgroup-title {
   color: var(--bew-text-1);
-  font-size: var(--bew-font-size-body);
+  font-size: var(--bew-font-size-title);
   font-weight: var(--bew-font-weight-semibold);
-  line-height: var(--bew-line-height-body);
+  line-height: var(--bew-line-height-title);
 }
 
 .subgroup-desc {
-  margin-top: var(--bew-space-0-5);
-  color: var(--bew-text-3);
+  margin-top: var(--bew-space-1);
+  color: var(--bew-text-2);
   font-size: var(--bew-font-size-control);
   line-height: var(--bew-line-height-control);
 }
 
 .subgroup-content {
   margin-top: var(--bew-space-1);
-
-  :deep(.b-settings-item) {
-    padding: var(--bew-space-3) 0;
-  }
 }
 </style>
