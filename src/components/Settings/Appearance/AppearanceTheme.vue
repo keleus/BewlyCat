@@ -5,33 +5,21 @@ import { useI18n } from 'vue-i18n'
 import Button from '~/components/Button.vue'
 import Select from '~/components/Select.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
-import {
-  FROSTED_GLASS_BLUR_MAX_PX,
-  FROSTED_GLASS_BLUR_MIN_PX,
-  localSettings,
-  settings,
-} from '~/logic'
-import type { VideoPageSurfaceStyle } from '~/logic/storage'
+import { FROSTED_GLASS_BLUR_MAX_PX, FROSTED_GLASS_BLUR_MIN_PX, settings } from '~/logic'
 import { requestBilibiliTab } from '~/utils/settingsPage'
 
-import ChangeWallpaper from '../components/ChangeWallpaper.vue'
 import SettingsItem from '../components/SettingsItem.vue'
 import SettingsItemGroup from '../components/SettingsItemGroup.vue'
-import SettingsSectionHeading from '../components/SettingsSectionHeading.vue'
+import SettingsSwitch from '../components/SettingsSwitch.vue'
+import VideoPageStyleControls from './VideoPageStyleControls.vue'
+import VideoPageThemeControl from './VideoPageThemeControl.vue'
 
 const { t } = useI18n()
 const { openSettings } = useBewlyApp()
 
-const videoPageSurfaceStyleOptions = computed<
-  Array<{ value: VideoPageSurfaceStyle; label: string }>
->(() => [
-  { value: 'seamless', label: t('settings.video_page_surface_style_opt.seamless') },
-  { value: 'card', label: t('settings.video_page_surface_style_opt.card') },
-])
-
 function openAmbilightSettings() {
   openSettings({
-    menu: 'Bilibili',
+    menu: 'Playback',
     secondaryPage: 'ambilight',
     targetTitleKey: 'settings.ambilight.title',
   })
@@ -111,23 +99,6 @@ requestBilibiliTab<string>({ action: 'getEvolvedThemeColor' })
   })
   .catch(() => {})
 
-const fontPreferenceOptions = computed(() => {
-  return [
-    {
-      label: t('settings.customize_font_opt.default'),
-      value: 'default',
-    },
-    {
-      label: t('settings.customize_font_opt.recommend'),
-      value: 'recommend',
-    },
-    {
-      label: t('settings.customize_font_opt.custom'),
-      value: 'custom',
-    },
-  ]
-})
-
 const themeOptions = computed<Array<{ value: string; label: string }>>(() => {
   return [
     {
@@ -173,62 +144,6 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
 
 <template>
   <div>
-    <SettingsSectionHeading
-      :title="$t('settings.menu_appearance')"
-      :desc="$t('settings.category_appearance_desc')"
-      icon="i-mingcute:paint-brush-fill"
-    />
-
-    <SettingsItemGroup :title="$t('settings.group_visual_effects')">
-      <SettingsItem
-        :title="$t('settings.enable_frosted_glass')"
-        :badge="$t('settings.badge_performance_impact')"
-        right-width="auto"
-      >
-        <template #desc>
-          <span class="bew-warning-text">{{ $t('common.performance_impact_warn') }}</span>
-        </template>
-
-        <Radio v-model="settings.enableFrostedGlass" />
-      </SettingsItem>
-      <SettingsItem
-        v-if="settings.enableFrostedGlass"
-        :title="$t('settings.frosted_glass_blur_intensity')"
-        right-width="auto"
-      >
-        <div class="slider-control">
-          <Slider
-            v-model="settings.frostedGlassBlurIntensity"
-            :min="FROSTED_GLASS_BLUR_MIN_PX"
-            :max="FROSTED_GLASS_BLUR_MAX_PX"
-            :label="`${settings.frostedGlassBlurIntensity}`"
-          />
-        </div>
-      </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.enable_liquid_segment_indicator')"
-        :badge="$t('settings.badge_performance_impact')"
-        right-width="auto"
-      >
-        <template #desc>
-          <span>{{ $t('settings.enable_liquid_segment_indicator_desc') }}</span>
-          <span block class="bew-warning-text">{{ $t('common.performance_impact_warn') }}</span>
-        </template>
-        <Radio v-model="settings.enableLiquidSegmentIndicator" />
-      </SettingsItem>
-      <SettingsItem :title="$t('settings.enable_shadow')" right-width="auto">
-        <Radio v-model="settings.enableShadow" />
-      </SettingsItem>
-      <SettingsItem
-        v-if="!settings.useOriginalBilibiliHomepage"
-        :title="$t('settings.sidebar_cover_blur')"
-        :desc="$t('settings.sidebar_cover_blur_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.enableSidebarCoverBlur" />
-      </SettingsItem>
-    </SettingsItemGroup>
-
     <SettingsItemGroup :title="$t('settings.group_color')">
       <SettingsItem :title="$t('settings.theme')" right-width="auto">
         <Select v-model="settings.theme" w="160px" :options="themeOptions" />
@@ -245,50 +160,7 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
           <input v-model="themeScheduleEnd" type="time" @blur="saveThemeSchedule" />
         </div>
       </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.video_page_follow_global_theme')"
-        :desc="$t('settings.video_page_follow_global_theme_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.videoPageFollowGlobalTheme" />
-      </SettingsItem>
-      <SettingsItem
-        v-if="!settings.videoPageFollowGlobalTheme"
-        :title="$t('settings.video_page_theme')"
-        :desc="$t('settings.video_page_theme_desc')"
-        right-width="auto"
-      >
-        <div
-          class="bew-segment-control bew-segment-control--surface bew-segment-control--static"
-          role="radiogroup"
-          :aria-label="$t('settings.video_page_theme')"
-        >
-          <button
-            type="button"
-            class="bew-segment-control__item"
-            data-segment-item
-            :data-active="settings.videoPageTheme === 'light'"
-            role="radio"
-            :aria-checked="settings.videoPageTheme === 'light'"
-            @click="settings.videoPageTheme = 'light'"
-          >
-            <span class="bew-segment-control__icon i-mingcute:sun-line" aria-hidden="true" />
-            <span>{{ $t('settings.theme_opt.light') }}</span>
-          </button>
-          <button
-            type="button"
-            class="bew-segment-control__item"
-            data-segment-item
-            :data-active="settings.videoPageTheme === 'dark'"
-            role="radio"
-            :aria-checked="settings.videoPageTheme === 'dark'"
-            @click="settings.videoPageTheme = 'dark'"
-          >
-            <span class="bew-segment-control__icon i-mingcute:moon-stars-line" aria-hidden="true" />
-            <span>{{ $t('settings.theme_opt.dark') }}</span>
-          </button>
-        </div>
-      </SettingsItem>
+      <VideoPageThemeControl />
       <SettingsItem :title="$t('settings.theme_color')" right-width="auto">
         <div class="theme-color-options" flex="~ gap-2 wrap" justify-end>
           <div
@@ -428,13 +300,11 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
         </div>
       </SettingsItem>
 
-      <SettingsItem
+      <SettingsSwitch
         v-if="showGlobalBackgroundSettings"
         :title="$t('settings.gradient_theme_color_background')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.useLinearGradientThemeColorBackground" />
-      </SettingsItem>
+        v-model="settings.useLinearGradientThemeColorBackground"
+      />
       <SettingsItem
         :title="$t('settings.follow_bilibili_evolved_color')"
         :desc="$t('settings.follow_bilibili_evolved_color_desc')"
@@ -467,71 +337,45 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
       </SettingsItem>
     </SettingsItemGroup>
 
-    <SettingsItemGroup :title="$t('settings.group_page_style')">
+    <SettingsItemGroup :title="$t('settings.group_visual_effects')">
+      <SettingsSwitch
+        :title="$t('settings.enable_frosted_glass')"
+        v-model="settings.enableFrostedGlass"
+        performance-impact
+      />
       <SettingsItem
-        v-if="!settings.useOriginalBilibiliHomepage"
-        :title="$t('settings.enable_background')"
-        :desc="$t('settings.enable_background_desc')"
+        v-if="settings.enableFrostedGlass"
+        :title="$t('settings.frosted_glass_blur_intensity')"
         right-width="auto"
       >
-        <Radio v-model="settings.enableBackground" />
-      </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.video_page_glass_style')"
-        :badge="$t('settings.badge_performance_impact')"
-        right-width="auto"
-      >
-        <template #desc>
-          <span>{{ $t('settings.video_page_glass_style_desc') }}</span>
-          <span block class="bew-warning-text">{{ $t('common.performance_impact_warn') }}</span>
-        </template>
-        <Radio v-model="settings.videoPageGlassStyle" />
-      </SettingsItem>
-      <SettingsItem
-        v-if="settings.videoPageGlassStyle"
-        :title="$t('settings.video_page_glass_style_overlay')"
-        :desc="$t('settings.video_page_glass_style_overlay_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.videoPageGlassStyleOverlay" />
-      </SettingsItem>
-      <SettingsItem
-        v-if="
-          settings.videoPageGlassStyle ||
-          (settings.ambilightEnabled && settings.ambilightScope !== 'letterbox')
-        "
-        :title="$t('settings.video_page_surface_style')"
-        :desc="$t('settings.video_page_surface_style_desc')"
-        right-width="auto"
-      >
-        <div
-          class="bew-segment-control bew-segment-control--surface bew-segment-control--static"
-          role="radiogroup"
-          :aria-label="$t('settings.video_page_surface_style')"
-        >
-          <button
-            v-for="option in videoPageSurfaceStyleOptions"
-            :key="option.value"
-            type="button"
-            class="bew-segment-control__item"
-            data-segment-item
-            :data-active="settings.videoPageSurfaceStyle === option.value"
-            role="radio"
-            :aria-checked="settings.videoPageSurfaceStyle === option.value"
-            @click="settings.videoPageSurfaceStyle = option.value"
-          >
-            <span>{{ option.label }}</span>
-          </button>
+        <div class="slider-control">
+          <Slider
+            v-model="settings.frostedGlassBlurIntensity"
+            :min="FROSTED_GLASS_BLUR_MIN_PX"
+            :max="FROSTED_GLASS_BLUR_MAX_PX"
+            :label="`${settings.frostedGlassBlurIntensity}`"
+          />
         </div>
       </SettingsItem>
+      <SettingsSwitch
+        :title="$t('settings.enable_liquid_segment_indicator')"
+        v-model="settings.enableLiquidSegmentIndicator"
+        :desc="$t('settings.enable_liquid_segment_indicator_desc')"
+        performance-impact
+      />
+      <SettingsSwitch :title="$t('settings.enable_shadow')" v-model="settings.enableShadow" />
+      <SettingsSwitch
+        v-if="!settings.useOriginalBilibiliHomepage"
+        :title="$t('settings.sidebar_cover_blur')"
+        :desc="$t('settings.sidebar_cover_blur_desc')"
+        v-model="settings.enableSidebarCoverBlur"
+      />
+    </SettingsItemGroup>
+
+    <SettingsItemGroup :title="$t('settings.group_page_style')">
+      <VideoPageStyleControls />
       <SettingsItem
-        :title="$t('settings.rounded_video_player')"
-        :desc="$t('settings.rounded_video_player_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.roundedVideoPlayer" />
-      </SettingsItem>
-      <SettingsItem
+        v-if="settings.enablePlayerEnhancements"
         :title="$t('settings.ambilight.title')"
         :desc="$t('settings.video_page_ambilight_entry_desc')"
         right-width="auto"
@@ -539,61 +383,6 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
         <Button type="secondary" center @click="openAmbilightSettings">
           {{ $t('settings.btn.open_settings') }}
         </Button>
-      </SettingsItem>
-    </SettingsItemGroup>
-
-    <ChangeWallpaper v-if="showGlobalBackgroundSettings" type="global" />
-
-    <SettingsItemGroup :title="$t('settings.group_fonts')">
-      <SettingsItem :title="$t('settings.customize_font')" right-width="auto">
-        <Select v-model="settings.customizeFont" :options="fontPreferenceOptions" w="160px" />
-        <template v-if="settings.customizeFont === 'custom'" #bottom>
-          <Input v-model="settings.fontFamily" @keydown.stop.passive="() => {}" />
-          <div text="sm $bew-text-2" mt-1 v-html="t('settings.customize_font_desc')" />
-        </template>
-      </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.remove_the_indent_from_chinese_punctuation')"
-        :desc="$t('settings.remove_the_indent_from_chinese_punctuation_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.removeTheIndentFromChinesePunctuation" />
-      </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.cjk_latin_autospace')"
-        :desc="$t('settings.cjk_latin_autospace_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.enableCjkLatinAutospace" />
-      </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.override_danmaku_font')"
-        :desc="$t('settings.override_danmaku_font_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.overrideDanmakuFont" />
-      </SettingsItem>
-    </SettingsItemGroup>
-
-    <SettingsItemGroup>
-      <SettingsItem
-        :title="$t('settings.customize_css')"
-        :badge="$t('settings.badge_advanced')"
-        right-width="auto"
-      >
-        <Radio v-model="localSettings.customizeCSS" />
-        <template #desc>
-          <span text="$bew-error-color">
-            {{ $t('settings.customize_css_desc') }}
-          </span>
-        </template>
-        <template v-if="localSettings.customizeCSS" #bottom>
-          <CodeEditor
-            v-model="localSettings.customizeCSSContent"
-            language="css"
-            @keydown.stop.passive="() => {}"
-          />
-        </template>
       </SettingsItem>
     </SettingsItemGroup>
   </div>

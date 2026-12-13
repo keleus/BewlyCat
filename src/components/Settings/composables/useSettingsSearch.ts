@@ -80,9 +80,14 @@ export function useSettingsSearch(options: UseSettingsSearchOptions) {
 
   function getSearchEntryKeywordText(entry: SettingsSearchEntry) {
     // 不索引 *_desc：描述文本容易让宽泛关键词命中大量设置。
-    // 仅保留选项/单位和目录中显式声明的检索词。
+    // 保留界面短标签、选项、单位和目录中显式声明的检索词。
     const inferredKeywordKeys = entry.titleKey
-      ? [`${entry.titleKey}_opt`, `${entry.titleKey}_option`, `${entry.titleKey}_unit`]
+      ? [
+          `${entry.titleKey}_label`,
+          `${entry.titleKey}_opt`,
+          `${entry.titleKey}_option`,
+          `${entry.titleKey}_unit`,
+        ]
       : []
     const translatedKeywords = [...inferredKeywordKeys, ...(entry.keywordKeys ?? [])].flatMap(
       getTranslatedSearchTerms,
@@ -96,6 +101,7 @@ export function useSettingsSearch(options: UseSettingsSearchOptions) {
   function isSearchEntryVisible(entry: SettingsSearchEntry) {
     const menu = options.visibleMenus.value.find((item) => item.value === entry.menu)
     if (!menu) return false
+    if (entry.available && !entry.available(settings.value)) return false
     const usedByVideoPageGlassStyle =
       settings.value.videoPageGlassStyle &&
       entry.menu === MenuType.Appearance &&
@@ -191,6 +197,16 @@ export function useSettingsSearch(options: UseSettingsSearchOptions) {
     return titles
   })
 
+  const matchedSearchKeys = computed(() => {
+    const keys = new Set<string>()
+    for (const entry of searchResults.value) {
+      if (entry.titleKey) keys.add(entry.titleKey)
+      if (entry.targetTitleKey) keys.add(entry.targetTitleKey)
+      if (entry.fallbackTargetKey) keys.add(entry.fallbackTargetKey)
+    }
+    return keys
+  })
+
   function getSearchEntrySecondaryPage(entry: SettingsSearchEntry) {
     const menu = menus.find((item) => item.value === entry.menu)
     return entry.storageValues?.find(({ key }) => key === menu?.storageKey)?.value
@@ -217,6 +233,7 @@ export function useSettingsSearch(options: UseSettingsSearchOptions) {
     getSearchEntrySecondaryPage,
     getSearchEntryTitle,
     isSearching,
+    matchedSearchKeys,
     matchedSearchTitles,
     searchQuery,
     searchResultCount,

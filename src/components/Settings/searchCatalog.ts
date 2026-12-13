@@ -1,3 +1,6 @@
+import type { Settings } from '~/logic'
+import { shouldShowBewlyTopBar } from '~/utils/bilibiliTopBar'
+
 import { MenuType } from './types'
 
 export interface SettingsSearchStorageValue {
@@ -17,6 +20,8 @@ export interface SettingsSearchEntry {
   storageValues?: SettingsSearchStorageValue[]
   keywordKeys?: string[]
   keywords?: string[]
+  /** 条件入口：同一设置在不同模块状态下按需显隐。 */
+  available?: (currentSettings: Settings) => boolean
 }
 
 interface SearchRoute {
@@ -26,19 +31,23 @@ interface SearchRoute {
   storageKey?: string
 }
 
+const appearanceStorageKey = 'bewly-settings-appearance-page'
 const bewlyPagesStorageKey = 'bewly-settings-bewly-pages-page'
 const bewlyComponentsStorageKey = 'bewly-settings-bewly-components-page'
+const dataStorageKey = 'bewly-settings-data-page'
+const playbackStorageKey = 'bewly-settings-playback-page'
 const bilibiliStorageKey = 'bewly-settings-bilibili-page'
 
 // 分类菜单只用于结果定位，不应作为独立搜索项参与匹配。
 const nonSettingTitleKeyPatterns = [
   /^settings\.menu_/,
   /^settings\.group_/,
+  /^settings\.appearance_pages\./,
   /^settings\.plugin\./,
   /^settings\.bilibili_features\./,
   /^settings\.shortcuts\.group\./,
   /^settings\.maintenance\.(title|backup_title|reset_title)$/,
-  /^settings\.topbar_(display_settings|logo_and_channels|switchers|actions|user_menu)$/,
+  /^settings\.topbar_(display_settings|style_settings|logo_and_channels|switchers|actions|user_menu)$/,
 ]
 
 function isSettingTitleKey(titleKey: string) {
@@ -82,7 +91,29 @@ function createEntries(
   })
 }
 
+const isBewlyPagesEnabled = (currentSettings: Settings) =>
+  !currentSettings.useOriginalBilibiliHomepage
+const isSharedSearchBarAvailable = (currentSettings: Settings) =>
+  !currentSettings.useOriginalBilibiliHomepage ||
+  shouldShowBewlyTopBar(
+    currentSettings.enableTopBarModule,
+    currentSettings.enableTopBar,
+    currentSettings.useOriginalBilibiliTopBar,
+  )
+
 const generalRoute: SearchRoute = { menu: MenuType.General }
+const appearanceThemeRoute: SearchRoute = {
+  menu: MenuType.Appearance,
+  secondaryPage: 'theme',
+  secondaryTitleKey: 'settings.appearance_pages.theme',
+  storageKey: appearanceStorageKey,
+}
+const appearanceWallpaperRoute: SearchRoute = {
+  menu: MenuType.Appearance,
+  secondaryPage: 'wallpaper',
+  secondaryTitleKey: 'settings.appearance_pages.wallpaper',
+  storageKey: appearanceStorageKey,
+}
 const homeRoute: SearchRoute = {
   menu: MenuType.BewlyPages,
   secondaryPage: 'home',
@@ -93,6 +124,12 @@ const momentsRoute: SearchRoute = {
   menu: MenuType.BewlyPages,
   secondaryPage: 'moments',
   secondaryTitleKey: 'settings.plugin.moments',
+  storageKey: bewlyPagesStorageKey,
+}
+const searchPageRoute: SearchRoute = {
+  menu: MenuType.BewlyPages,
+  secondaryPage: 'search',
+  secondaryTitleKey: 'settings.plugin.search',
   storageKey: bewlyPagesStorageKey,
 }
 const videoCardRoute: SearchRoute = {
@@ -119,59 +156,46 @@ const interactionRoute: SearchRoute = {
   secondaryTitleKey: 'settings.plugin.interaction',
   storageKey: bewlyComponentsStorageKey,
 }
-const favoritesRoute: SearchRoute = {
-  menu: MenuType.Bilibili,
-  secondaryPage: 'favorite-organizer',
-  secondaryTitleKey: 'settings.bilibili_features.favorite_organizer',
-  storageKey: bilibiliStorageKey,
-}
-const originalMomentsRoute: SearchRoute = {
-  menu: MenuType.Bilibili,
-  secondaryPage: 'moments',
-  secondaryTitleKey: 'settings.bilibili_features.moments',
-  storageKey: bilibiliStorageKey,
-}
-const searchPageRoute: SearchRoute = {
-  menu: MenuType.BewlyPages,
-  secondaryPage: 'search',
-  secondaryTitleKey: 'settings.plugin.search',
-  storageKey: bewlyPagesStorageKey,
-}
 const playerRoute: SearchRoute = {
-  menu: MenuType.Bilibili,
+  menu: MenuType.Playback,
   secondaryPage: 'player',
   secondaryTitleKey: 'settings.bilibili_features.video_playback',
-  storageKey: bilibiliStorageKey,
+  storageKey: playbackStorageKey,
 }
-const volumeBalanceRoute: SearchRoute = {
-  menu: MenuType.Bilibili,
-  secondaryPage: 'volume-balance',
-  secondaryTitleKey: 'settings.bilibili_features.volume_balance',
-  storageKey: bilibiliStorageKey,
-}
-const ambilightRoute: SearchRoute = {
-  menu: MenuType.Bilibili,
-  secondaryPage: 'ambilight',
-  secondaryTitleKey: 'settings.bilibili_features.ambilight',
-  storageKey: bilibiliStorageKey,
+const bewlyWidescreenRoute: SearchRoute = {
+  menu: MenuType.Playback,
+  secondaryPage: 'bewly-widescreen',
+  secondaryTitleKey: 'settings.group_bewly_widescreen',
+  storageKey: playbackStorageKey,
 }
 const autoPlayRoute: SearchRoute = {
-  menu: MenuType.Bilibili,
+  menu: MenuType.Playback,
   secondaryPage: 'auto-play',
   secondaryTitleKey: 'settings.bilibili_features.auto_play',
-  storageKey: bilibiliStorageKey,
+  storageKey: playbackStorageKey,
 }
-const appearanceRoute: SearchRoute = { menu: MenuType.Appearance }
+const volumeBalanceRoute: SearchRoute = {
+  menu: MenuType.Playback,
+  secondaryPage: 'volume-balance',
+  secondaryTitleKey: 'settings.bilibili_features.volume_balance',
+  storageKey: playbackStorageKey,
+}
+const ambilightRoute: SearchRoute = {
+  menu: MenuType.Playback,
+  secondaryPage: 'ambilight',
+  secondaryTitleKey: 'settings.bilibili_features.ambilight',
+  storageKey: playbackStorageKey,
+}
 const commentsRoute: SearchRoute = {
   menu: MenuType.Bilibili,
   secondaryPage: 'comments',
   secondaryTitleKey: 'settings.bilibili_features.comments',
   storageKey: bilibiliStorageKey,
 }
-const vipFeaturesRoute: SearchRoute = {
+const favoritesRoute: SearchRoute = {
   menu: MenuType.Bilibili,
-  secondaryPage: 'vip-features',
-  secondaryTitleKey: 'settings.bilibili_features.vip_features',
+  secondaryPage: 'favorite-organizer',
+  secondaryTitleKey: 'settings.bilibili_features.favorite_organizer',
   storageKey: bilibiliStorageKey,
 }
 const compatibilityRoute: SearchRoute = {
@@ -180,9 +204,25 @@ const compatibilityRoute: SearchRoute = {
   secondaryTitleKey: 'settings.menu_compatibility',
   storageKey: bilibiliStorageKey,
 }
+const siteFeaturesRoute: SearchRoute = {
+  menu: MenuType.Bilibili,
+  secondaryPage: 'site-features',
+  secondaryTitleKey: 'settings.menu_site_features',
+  storageKey: bilibiliStorageKey,
+}
 const shortcutsRoute: SearchRoute = { menu: MenuType.Shortcuts }
-const dataRoute: SearchRoute = { menu: MenuType.Data }
-const aboutRoute: SearchRoute = { menu: MenuType.About }
+const dataRoute: SearchRoute = {
+  menu: MenuType.Data,
+  secondaryPage: 'sync',
+  secondaryTitleKey: 'settings.menu_data',
+  storageKey: dataStorageKey,
+}
+const aboutRoute: SearchRoute = {
+  menu: MenuType.Data,
+  secondaryPage: 'about',
+  secondaryTitleKey: 'settings.menu_about',
+  storageKey: dataStorageKey,
+}
 
 const wallpaperCacheModeOptionKeys = [
   'settings.wallpaper_cache_mode_opt.off',
@@ -238,7 +278,6 @@ const topBarGlobalTitleKeys = [
   'settings.top_bar_style',
   'settings.show_top_bar_theme_color_gradient',
   'settings.open_top_bar_items_in_bewly',
-  'settings.open_notifications_page_as_drawer',
   'settings.notification_badge_types',
   'settings.notification_followed_private_messages',
   'settings.notification_unfollowed_private_messages',
@@ -266,7 +305,10 @@ export const videoPageBackgroundTitleKeys = new Set([
 ])
 
 /** 只在 Bewly 顶栏中生效；关闭 Bewly 顶栏后从搜索结果中隐藏。 */
-export const bewlyTopBarOnlyTitleKeys = new Set(['settings.top_bar_link_opening_behavior'])
+export const bewlyTopBarOnlyTitleKeys = new Set([
+  'settings.top_bar_link_opening_behavior',
+  'settings.open_notifications_page_as_drawer',
+])
 
 /** 播放器扩展快捷键；关闭「播放器增强」模块后停用并从搜索结果中隐藏。 */
 export const playerShortcutTitleKeys = new Set([
@@ -324,30 +366,7 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     'settings.select_language',
     'settings.group_interaction',
     'settings.touch_screen_optimization',
-  ]),
-  ...createEntries(interactionRoute, [
-    'settings.plugin.interaction',
-    'settings.group_list_scrolling',
-    'settings.enable_horizontal_scrolling',
-    'settings.group_drawer_behavior',
-    'settings.close_drawer_without_pressing_esc_again',
-    'settings.show_drawer_esc_hint',
-  ]),
-  ...createEntries(
-    interactionRoute,
-    ['settings.group_link_opening_behavior', 'settings.top_bar_link_opening_behavior'],
-    { keywordKeys: linkOpeningOptionKeys },
-  ),
-  ...createEntries(interactionRoute, ['settings.search_bar_link_opening_behavior'], {
-    keywordKeys: [
-      ...linkOpeningOptionKeys,
-      'settings.link_opening_behavior_opt.current_tab_if_not_video_page',
-    ],
-  }),
-  ...createEntries(interactionRoute, ['settings.video_card_link_opening_behavior'], {
-    keywordKeys: videoCardLinkOpeningOptionKeys,
-  }),
-  ...createEntries(generalRoute, [
+    'settings.enable_quick_settings_menu',
     'settings.group_modules_interface',
     'settings.group_modules_enhancements',
     'settings.module_bewly_pages',
@@ -358,12 +377,61 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     'settings.module_player',
     'settings.module_shortcuts',
   ]),
-  ...createEntries(homeRoute, ['settings.menu_bewly_pages'], {
-    targetTitleKey: 'settings.plugin.home',
-  }),
-  ...createEntries(videoCardRoute, ['settings.menu_bewly_components'], {
-    targetTitleKey: 'settings.plugin.video_card',
-  }),
+
+  ...createEntries(
+    appearanceThemeRoute,
+    [
+      'settings.menu_appearance',
+      'settings.group_visual_effects',
+      'settings.enable_frosted_glass',
+      'settings.frosted_glass_blur_intensity',
+      'settings.enable_liquid_segment_indicator',
+      'settings.enable_shadow',
+      'settings.sidebar_cover_blur',
+      'settings.group_color',
+      'settings.theme',
+      'settings.theme_schedule',
+      'settings.video_page_theme',
+      'settings.theme_color',
+      'settings.dark_mode_base_color',
+      'settings.gradient_theme_color_background',
+      'settings.follow_bilibili_evolved_color',
+      'settings.group_page_style',
+      'settings.video_page_glass_style',
+      'settings.video_page_glass_style_overlay',
+      'settings.video_page_surface_style',
+      'settings.rounded_video_player',
+    ],
+    {
+      keywordKeysByTitleKey: {
+        // 合并为三选一后保留旧标题，老用户仍可按原名称搜到。
+        'settings.video_page_theme': [
+          'settings.video_page_follow_global_theme',
+          'settings.video_page_theme_follow_global',
+          'settings.theme_opt.light',
+          'settings.theme_opt.dark',
+        ],
+      },
+    },
+  ),
+  ...createEntries(
+    appearanceWallpaperRoute,
+    [
+      'settings.enable_background',
+      ...wallpaperTitleKeys,
+      'settings.group_fonts',
+      'settings.customize_font',
+      'settings.remove_the_indent_from_chinese_punctuation',
+      'settings.cjk_latin_autospace',
+      'settings.override_danmaku_font',
+      'settings.customize_css',
+    ],
+    {
+      keywordKeysByTitleKey: {
+        'settings.wallpaper_cache_time': wallpaperCacheModeOptionKeys,
+      },
+    },
+  ),
 
   ...createEntries(homeRoute, ['settings.following_sort'], {
     keywordKeys: [
@@ -388,10 +456,18 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     'settings.recommendation_mode_switcher_options',
     'settings.group_immersive_mode',
     'settings.show_immersive_mode_entry',
-    'settings.immersive_wheel_switch',
-    'settings.immersive_keyboard_switch',
-    'settings.immersive_auto_play',
-    'settings.immersive_auto_next',
+  ]),
+  ...createEntries(
+    homeRoute,
+    ['settings.immersive_wheel_switch', 'settings.immersive_keyboard_switch'],
+    {
+      keywordKeys: ['settings.immersive_navigation'],
+    },
+  ),
+  ...createEntries(homeRoute, ['settings.immersive_auto_play', 'settings.immersive_auto_next'], {
+    keywordKeys: ['settings.immersive_playback'],
+  }),
+  ...createEntries(homeRoute, [
     'settings.immersive_preload_next',
     'settings.remember_no_cookie_recommendation_state',
     'settings.authorize_app',
@@ -423,13 +499,13 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     // 保留旧名称「无 Cookie」的检索
     keywords: ['Web', 'App', 'Cookie'],
   }),
+
   ...createEntries(
     momentsRoute,
     [
       'settings.plugin.moments',
       'settings.group_new_moments_page',
       'settings.moments_visible_components',
-      'settings.moments_filtered_types',
       'settings.moments_show_user_card',
       'settings.moments_show_publish',
       'settings.moments_show_live',
@@ -446,7 +522,6 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
       'settings.only_cover_video_preview',
       'settings.moments_card_open_mode',
       'settings.moments_video_card_open_mode',
-      ...sharedMomentFilterTitleKeys,
       'settings.moments_show_filter_entry',
       'settings.group_moments_pinned_groups',
       'settings.moments_pinned_groups',
@@ -454,22 +529,20 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
       'settings.moments_pinned_users',
     ],
     {
+      available: isBewlyPagesEnabled,
+      keywordKeysByTitleKey: {
+        'settings.moments_card_open_mode': ['settings.moments_card_opening'],
+        'settings.moments_video_card_open_mode': ['settings.moments_card_opening'],
+      },
       contextTitleKeysByTitleKey: {
         'settings.moments_show_user_card': 'settings.group_new_moments_page',
         'settings.moments_show_hot_search': 'settings.group_new_moments_page',
       },
     },
   ),
-  ...createEntries(momentsRoute, ['settings.moments_filter_up_recommendation'], {
-    targetTitleKey: 'settings.moments_filter_up_recommendation_short',
-  }),
-  ...createEntries(momentsRoute, ['settings.moments_hide_charge_exclusive'], {
-    targetTitleKey: 'settings.moments_filter_charge_dynamic',
-  }),
   ...createEntries(
-    originalMomentsRoute,
+    momentsRoute,
     [
-      'settings.bilibili_features.moments',
       'settings.group_original_moments_page',
       'settings.original_moments_show_user_card',
       'settings.original_moments_show_live_list',
@@ -479,31 +552,74 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
       'settings.original_moments_show_fold_comments_button',
       'settings.original_moments_click_blank_to_fold_comments',
       'settings.original_moments_use_bewly_filters',
-      ...sharedMomentFilterTitleKeys,
     ],
-    { keywordKeys: ['settings.bilibili_features.moments'] },
+    {
+      keywordKeys: ['settings.bilibili_features.moments'],
+      contextTitleKeysByTitleKey: {
+        'settings.original_moments_show_user_card': 'settings.group_original_moments_page',
+        'settings.original_moments_show_hot_search': 'settings.group_original_moments_page',
+      },
+    },
   ),
-  ...createEntries(originalMomentsRoute, ['settings.moments_filter_up_recommendation'], {
+  ...createEntries(momentsRoute, [...sharedMomentFilterTitleKeys], {
+    keywordKeys: ['settings.bilibili_features.moments'],
+  }),
+  ...createEntries(momentsRoute, ['settings.moments_filter_up_recommendation'], {
     targetTitleKey: 'settings.moments_filter_up_recommendation_short',
     keywordKeys: ['settings.bilibili_features.moments'],
   }),
-  ...createEntries(originalMomentsRoute, ['settings.moments_hide_charge_exclusive'], {
+  ...createEntries(momentsRoute, ['settings.moments_hide_charge_exclusive'], {
     targetTitleKey: 'settings.moments_filter_charge_dynamic',
     keywordKeys: ['settings.bilibili_features.moments'],
   }),
+
   ...createEntries(
-    favoritesRoute,
+    searchPageRoute,
     [
-      'settings.bilibili_features.favorite_organizer',
-      'settings.group_favorite_organizer',
-      'settings.favorite_organizer.quick_favorite',
-      'settings.favorite_organizer.auto_check_dialog',
-      'settings.favorite_organizer.sync_after_triple',
-      'settings.favorite_organizer.batch_title',
-      'settings.favorite_organizer.rules_title',
+      'settings.show_search_recommendation',
+      'settings.enable_search_history',
+      'settings.show_hot_search_in_top_bar',
     ],
-    { keywordKeys: ['settings.bilibili_features.favorite_organizer'] },
+    {
+      available: isSharedSearchBarAvailable,
+      keywordKeysByTitleKey: {
+        'settings.show_hot_search_in_top_bar': [
+          'settings.group_topbar',
+          'settings.show_hot_search_in_search_page',
+        ],
+      },
+    },
   ),
+  ...createEntries(searchPageRoute, ['settings.depersonalize_search_results']),
+  ...createEntries(
+    searchPageRoute,
+    [
+      'settings.plugin.search',
+      'settings.group_logo',
+      'settings.logo_color',
+      'settings.enable_logo_glowing_effect',
+      'settings.logo_visibility',
+      'settings.group_search_bar',
+      'settings.bg_darkens_when_the_search_bar_is_focused',
+      'settings.bg_blurs_when_the_search_bar_is_focused',
+      'settings.choose_search_bar_focused_character',
+      'settings.group_search_results',
+      'settings.use_plugin_search_results_page',
+      'settings.show_search_identity_switcher',
+      'settings.search_results_pagination_mode',
+      'settings.individually_set_search_page_wallpaper',
+      ...wallpaperTitleKeys,
+    ],
+    {
+      available: isBewlyPagesEnabled,
+      keywordKeysByTitleKey: {
+        'settings.bg_darkens_when_the_search_bar_is_focused': ['settings.search_focus_effects'],
+        'settings.bg_blurs_when_the_search_bar_is_focused': ['settings.search_focus_effects'],
+        'settings.wallpaper_cache_time': wallpaperCacheModeOptionKeys,
+      },
+    },
+  ),
+
   ...createEntries(videoCardRoute, [
     'settings.plugin.video_card',
     'settings.group_video_card_grid',
@@ -565,6 +681,9 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
   ),
 
   ...createEntries(topBarRoute, ['settings.plugin.topbar', ...topBarGlobalTitleKeys]),
+  ...createEntries(topBarRoute, ['settings.top_bar_mode'], {
+    keywordKeys: ['settings.top_bar_mode_opt', 'settings.use_original_bilibili_topbar'],
+  }),
   ...createEntries(topBarRoute, [
     'settings.topbar_logo_and_channels',
     'settings.top_bar_logo_style',
@@ -586,10 +705,6 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     'settings.topbar_switchers',
     'settings.show_bewly_or_bili_page_switcher',
     'settings.show_bewly_or_bili_page_switcher_on_more_pages',
-  ]),
-  ...createEntries(topBarRoute, [
-    'settings.group_search_bar',
-    'settings.show_hot_search_in_top_bar',
   ]),
   ...createEntries(topBarRoute, ['settings.topbar_actions'], {
     keywordKeys: ['settings.visibility', 'settings.badge_type', 'settings.top_bar_icon_badges_opt'],
@@ -616,19 +731,12 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     ['history', 'topbar.history'],
     ['creatorCenter', 'topbar.creative_center'],
     ['upload', 'topbar.upload'],
+    ['topBarSwitcher', 'topbar.top_bar_switcher'],
   ].flatMap(([, titleKey]) =>
     createEntries(topBarRoute, [titleKey!], {
       keywordKeys: ['settings.visibility'],
     }),
   ),
-  ...createEntries(topBarRoute, ['topbar.top_bar_switcher'], {
-    keywordKeys: [
-      'settings.visibility',
-      'settings.top_bar_mode',
-      'settings.top_bar_mode_opt',
-      'settings.use_original_bilibili_topbar',
-    ],
-  }),
 
   ...createEntries(
     dockRoute,
@@ -637,9 +745,8 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
       'settings.group_dock',
       'settings.dock_position',
       'settings.always_use_dock',
-      'settings.auto_hide_dock',
+      'settings.dock_display_mode',
       'settings.always_show_dock_actions_when_auto_hide',
-      'settings.half_hide_dock',
       'settings.dock_content_adjustment',
       'settings.show_layout_edit_button',
       'settings.enable_dock_glowing_effect',
@@ -651,7 +758,6 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
       'settings.enable_undo_refresh_button',
       'settings.group_sidebar',
       'settings.module_sidebar',
-      'settings.auto_hide_sidebar',
     ],
     {
       keywordKeysByTitleKey: {
@@ -660,6 +766,17 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
           'common.position.right',
           'common.position.bottom',
         ],
+        // 合并为三选一后保留旧标题，老用户仍可按原名称搜到。
+        'settings.dock_display_mode': ['settings.auto_hide_dock', 'settings.half_hide_dock'],
+        'settings.enable_dock_glowing_effect': ['settings.group_visual_effects'],
+        'settings.enable_dock_icon_animation': ['settings.group_visual_effects'],
+        'settings.show_layout_edit_button': ['settings.dock_shortcut_buttons'],
+        'settings.enable_light_dark_mode_switcher': ['settings.dock_shortcut_buttons'],
+        'settings.enable_undo_refresh_button': ['settings.dock_shortcut_buttons'],
+        'settings.enable_back_to_top_button_on_dock': ['settings.dock_scroll_refresh'],
+        'settings.enable_refresh_button_on_dock': ['settings.dock_scroll_refresh'],
+        'settings.back_to_top_and_refresh_buttons_are_separated': ['settings.dock_scroll_refresh'],
+        'settings.module_sidebar': ['settings.auto_hide_sidebar'],
       },
     },
   ),
@@ -667,112 +784,57 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     keywordKeys: ['common.position.left', 'common.position.right'],
   }),
 
+  ...createEntries(interactionRoute, [
+    'settings.plugin.interaction',
+    'settings.group_list_scrolling',
+    'settings.enable_horizontal_scrolling',
+    'settings.group_drawer_behavior',
+    'settings.open_notifications_page_as_drawer',
+    'settings.close_drawer_without_pressing_esc_again',
+    'settings.show_drawer_esc_hint',
+  ]),
   ...createEntries(
-    searchPageRoute,
-    [
-      'settings.plugin.search',
-      'settings.group_logo',
-      'settings.logo_color',
-      'settings.enable_logo_glowing_effect',
-      'settings.logo_visibility',
-      'settings.group_search_bar',
-      'settings.show_search_recommendation',
-      'settings.enable_search_history',
-      'settings.show_hot_search_in_top_bar',
-      'settings.bg_darkens_when_the_search_bar_is_focused',
-      'settings.bg_blurs_when_the_search_bar_is_focused',
-      'settings.choose_search_bar_focused_character',
-      'settings.group_search_results',
-      'settings.use_plugin_search_results_page',
-      'settings.show_search_identity_switcher',
-      'settings.search_results_pagination_mode',
-      'settings.individually_set_search_page_wallpaper',
-      ...wallpaperTitleKeys,
-    ],
-    {
-      keywordKeysByTitleKey: {
-        'settings.wallpaper_cache_time': wallpaperCacheModeOptionKeys,
-      },
-    },
+    interactionRoute,
+    ['settings.group_link_opening_behavior', 'settings.top_bar_link_opening_behavior'],
+    { keywordKeys: linkOpeningOptionKeys },
   ),
+  ...createEntries(interactionRoute, ['settings.search_bar_link_opening_behavior'], {
+    keywordKeys: [
+      ...linkOpeningOptionKeys,
+      'settings.link_opening_behavior_opt.current_tab_if_not_video_page',
+    ],
+  }),
+  ...createEntries(interactionRoute, ['settings.video_card_link_opening_behavior'], {
+    keywordKeys: videoCardLinkOpeningOptionKeys,
+  }),
 
-  ...createEntries(volumeBalanceRoute, [
-    'settings.local_loudness.title',
-    'settings.local_loudness.enable',
-    'settings.local_loudness.target',
-    'settings.local_loudness.strength',
-    'settings.player_adjustment.title',
-    'settings.player_adjustment.show_picture',
-    'settings.player_adjustment.show_audio_delay',
-  ]),
-  ...createEntries(ambilightRoute, [
-    'settings.ambilight.title',
-    'settings.ambilight.enable',
-    'settings.ambilight.dark_mode_only',
-    'settings.ambilight.scope',
-    'settings.ambilight.preset',
-    'settings.ambilight.strength',
-    'settings.ambilight.spread',
-    'settings.ambilight.diffusion',
-    'settings.ambilight.diffusion_decay',
-    'settings.ambilight.diffusion_quality',
-    'settings.ambilight.diffusion_iterations',
-    'settings.ambilight.diffusion_feather',
-    'settings.ambilight.smoothing',
-    'settings.ambilight.blur',
-    'settings.ambilight.saturation',
-    'settings.ambilight.fps',
-  ]),
   ...createEntries(playerRoute, [
     'settings.bilibili_features.video_playback',
     'settings.group_player_display_mode',
-    'settings.video_player_scroll',
     'settings.video_player_mode.enable_overrides',
     'settings.video_player_mode.overrides',
-    'settings.group_bewly_widescreen',
-    'settings.show_bewly_widescreen_button',
-    'settings.video_player_mode.bewly_widescreen_sidebar_position',
-    'settings.video_player_mode.bewly_widescreen_video_alignment',
-    'settings.video_player_mode.enable_bewly_widescreen_sidebar_resize',
-    'settings.video_player_mode.bewly_widescreen_tab_priority',
     'settings.group_danmaku_and_captions',
     'settings.hide_danmaku_bar',
     'settings.skip_concise_danmaku',
     'settings.group_playback_rate',
-    'settings.enable_default_playback_rate',
-    'settings.default_playback_rate',
+    'settings.remember_playback_rate',
+  ]),
+  ...createEntries(playerRoute, ['settings.enable_default_playback_rate'], {
+    keywordKeys: ['settings.default_playback_rate'],
+  }),
+  ...createEntries(playerRoute, [
     'settings.custom_playback_rate',
     'settings.playback_rate_step',
     'settings.enable_stepless_playback_rate',
-    'settings.group_volume_control',
-    'settings.fullscreen_wheel_volume',
-    'settings.fullscreen_wheel_volume_step',
-    'settings.keyboard_volume',
-    'settings.keyboard_volume_step',
     'settings.group_playback_memory',
-    'settings.remember_playback_rate',
     'settings.remember_video_quality',
     'settings.remember_video_aspect_ratio',
     'settings.group_video_page_actions',
-    'settings.enlarge_favorite_dialog',
-    'settings.external_watch_later_button',
     'settings.show_vertical_video_zoom_button',
     'settings.show_video_screenshot_button',
     'settings.show_video_pip_button',
-    'settings.show_video_loudness_button',
     'settings.show_fullscreen_online_count',
   ]),
-  ...createEntries(
-    playerRoute,
-    ['settings.video_player_mode.bewly_widescreen_sidebar_display_mode'],
-    {
-      keywordKeys: [
-        'settings.video_player_mode.bewly_widescreen_sidebar_display_mode_auto',
-        'settings.video_player_mode.bewly_widescreen_sidebar_display_mode_always',
-        'settings.video_player_mode.bewly_widescreen_sidebar_display_mode_hidden',
-      ],
-    },
-  ),
   ...createEntries(playerRoute, ['settings.video_screenshot_action'], {
     keywordKeys: [
       'settings.video_screenshot_action_opt.both',
@@ -787,8 +849,10 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
       keywordKeys: ['settings.video_screenshot_downloads_permission'],
     },
   ),
-  ...createEntries(playerRoute, ['settings.video_player_scroll_mode.title'], {
+  ...createEntries(playerRoute, ['settings.video_player_scroll'], {
     keywordKeys: [
+      'settings.video_player_scroll_mode.title',
+      'settings.video_player_scroll_mode.off',
       'settings.video_player_scroll_mode.sending_bar',
       'settings.video_player_scroll_mode.player_bottom',
       'settings.video_player_scroll_mode.player_center',
@@ -813,6 +877,26 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     playerRoute,
     ['settings.video_danmaku_default_state', 'settings.video_caption_default_state'],
     { keywordKeys: ['settings.video_default_state_opt'] },
+  ),
+
+  ...createEntries(bewlyWidescreenRoute, [
+    'settings.group_bewly_widescreen',
+    'settings.show_bewly_widescreen_button',
+    'settings.video_player_mode.bewly_widescreen_sidebar_position',
+    'settings.video_player_mode.bewly_widescreen_video_alignment',
+    'settings.video_player_mode.enable_bewly_widescreen_sidebar_resize',
+    'settings.video_player_mode.bewly_widescreen_tab_priority',
+  ]),
+  ...createEntries(
+    bewlyWidescreenRoute,
+    ['settings.video_player_mode.bewly_widescreen_sidebar_display_mode'],
+    {
+      keywordKeys: [
+        'settings.video_player_mode.bewly_widescreen_sidebar_display_mode_auto',
+        'settings.video_player_mode.bewly_widescreen_sidebar_display_mode_always',
+        'settings.video_player_mode.bewly_widescreen_sidebar_display_mode_hidden',
+      ],
+    },
   ),
 
   ...createEntries(
@@ -881,49 +965,42 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     ],
   }),
 
-  ...createEntries(
-    appearanceRoute,
-    [
-      'settings.menu_appearance',
-      'settings.group_visual_effects',
-      'settings.enable_frosted_glass',
-      'settings.frosted_glass_blur_intensity',
-      'settings.enable_liquid_segment_indicator',
-      'settings.enable_shadow',
-      'settings.sidebar_cover_blur',
-      'settings.group_color',
-      'settings.theme',
-      'settings.theme_schedule',
-      'settings.video_page_follow_global_theme',
-      'settings.video_page_theme',
-      'settings.theme_color',
-      'settings.dark_mode_base_color',
-      'settings.gradient_theme_color_background',
-      'settings.follow_bilibili_evolved_color',
-      'settings.group_page_style',
-      'settings.enable_background',
-      'settings.video_page_glass_style',
-      'settings.video_page_glass_style_overlay',
-      'settings.video_page_surface_style',
-      'settings.rounded_video_player',
-      'settings.group_fonts',
-      'settings.customize_font',
-      'settings.remove_the_indent_from_chinese_punctuation',
-      'settings.cjk_latin_autospace',
-      'settings.override_danmaku_font',
-      'settings.customize_css',
-      ...wallpaperTitleKeys,
-    ],
-    {
-      keywordKeysByTitleKey: {
-        'settings.wallpaper_cache_time': wallpaperCacheModeOptionKeys,
-      },
-    },
-  ),
-
-  ...createEntries(playerRoute, ['settings.menu_bilibili'], {
-    targetTitleKey: 'settings.bilibili_features.video_playback',
+  ...createEntries(volumeBalanceRoute, ['settings.fullscreen_wheel_volume'], {
+    keywordKeys: ['settings.fullscreen_wheel_volume_step', 'settings.group_volume_control'],
   }),
+  ...createEntries(volumeBalanceRoute, ['settings.keyboard_volume'], {
+    keywordKeys: ['settings.keyboard_volume_step', 'settings.group_volume_control'],
+  }),
+  ...createEntries(volumeBalanceRoute, [
+    'settings.local_loudness.title',
+    'settings.local_loudness.enable',
+    'settings.local_loudness.target',
+    'settings.local_loudness.strength',
+    'settings.player_adjustment.title',
+    'settings.show_video_loudness_button',
+    'settings.player_adjustment.show_picture',
+    'settings.player_adjustment.show_audio_delay',
+  ]),
+
+  ...createEntries(ambilightRoute, [
+    'settings.ambilight.title',
+    'settings.ambilight.enable',
+    'settings.ambilight.dark_mode_only',
+    'settings.ambilight.scope',
+    'settings.ambilight.preset',
+    'settings.ambilight.strength',
+    'settings.ambilight.spread',
+    'settings.ambilight.diffusion',
+    'settings.ambilight.diffusion_decay',
+    'settings.ambilight.diffusion_quality',
+    'settings.ambilight.diffusion_iterations',
+    'settings.ambilight.diffusion_feather',
+    'settings.ambilight.smoothing',
+    'settings.ambilight.blur',
+    'settings.ambilight.saturation',
+    'settings.ambilight.fps',
+  ]),
+
   ...createEntries(
     commentsRoute,
     [
@@ -1040,18 +1117,26 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
       },
     },
   ),
-  ...createEntries(vipFeaturesRoute, [
-    'settings.bilibili_features.vip_features',
-    'settings.show_bcoin_receive_reminder',
-    'settings.auto_receive_bcoin_coupon',
-    'settings.auto_receive_vip_exp',
-  ]),
+
+  ...createEntries(
+    favoritesRoute,
+    [
+      'settings.bilibili_features.favorite_organizer',
+      'settings.group_video_toolbar_actions',
+      'settings.enlarge_favorite_dialog',
+      'settings.external_watch_later_button',
+      'settings.group_favorite_organizer',
+      'settings.favorite_organizer.quick_favorite',
+      'settings.favorite_organizer.auto_check_dialog',
+      'settings.favorite_organizer.sync_after_triple',
+      'settings.favorite_organizer.batch_title',
+      'settings.favorite_organizer.rules_title',
+    ],
+    { keywordKeys: ['settings.bilibili_features.favorite_organizer'] },
+  ),
+
   ...createEntries(compatibilityRoute, [
     'settings.menu_compatibility',
-    'settings.group_common',
-    'settings.enable_native_home_feed_history',
-    'settings.prevent_mobile_redirect',
-    'settings.depersonalize_search_results',
     'settings.group_ad_blocking',
     'settings.block_ads',
     'settings.block_top_search_page_ads',
@@ -1061,6 +1146,23 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     'settings.clean_share_link_include_title',
     'settings.clean_share_link_remove_tracking_params',
   ]),
+  ...createEntries(siteFeaturesRoute, [
+    'settings.enable_native_home_feed_history',
+    'settings.prevent_mobile_redirect',
+  ]),
+  ...createEntries(
+    siteFeaturesRoute,
+    ['settings.bcoin_coupon_mode', 'settings.auto_receive_vip_exp'],
+    {
+      keywordKeys: ['settings.bilibili_features.vip_features'],
+      keywordKeysByTitleKey: {
+        'settings.bcoin_coupon_mode': [
+          'settings.show_bcoin_receive_reminder',
+          'settings.auto_receive_bcoin_coupon',
+        ],
+      },
+    },
+  ),
 
   ...createEntries(
     shortcutsRoute,
@@ -1089,6 +1191,7 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
       'settings.shortcuts.previous_frame',
       'settings.shortcuts.next_frame',
       'settings.shortcuts.replay',
+      'settings.shortcuts.group.video_page',
       'settings.shortcuts.toggle_follow',
       'settings.shortcuts.quick_favorite',
       'settings.shortcuts.group.fullscreen_mode',
@@ -1132,7 +1235,7 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
 
 // 条件渲染的设置项在关闭状态没有精确目标；落到始终可见的父项。
 const fallbackTargetKeysByTitleKey: Record<string, string> = {
-  'settings.always_show_dock_actions_when_auto_hide': 'settings.auto_hide_dock',
+  'settings.always_show_dock_actions_when_auto_hide': 'settings.dock_display_mode',
   'settings.ambilight.blur': 'settings.ambilight.title',
   'settings.ambilight.dark_mode_only': 'settings.ambilight.title',
   'settings.ambilight.diffusion': 'settings.ambilight.title',
@@ -1148,13 +1251,11 @@ const fallbackTargetKeysByTitleKey: Record<string, string> = {
   'settings.ambilight.spread': 'settings.ambilight.title',
   'settings.ambilight.strength': 'settings.ambilight.title',
   'settings.authorize_app': 'settings.recommendation_mode',
-  'settings.auto_hide_sidebar': 'settings.module_sidebar',
   'settings.auto_play_collection': 'settings.use_bilibili_default_auto_play',
   'settings.auto_play_multipart': 'settings.use_bilibili_default_auto_play',
   'settings.auto_play_playlist': 'settings.use_bilibili_default_auto_play',
   'settings.auto_play_recommend': 'settings.use_bilibili_default_auto_play',
   'settings.auto_play_watch_later': 'settings.use_bilibili_default_auto_play',
-  'settings.auto_receive_bcoin_coupon': 'settings.show_bcoin_receive_reminder',
   'settings.clean_share_link_include_title': 'settings.enable_clean_share_link',
   'settings.clean_share_link_remove_tracking_params': 'settings.enable_clean_share_link',
   'settings.comment_ai_filter.auto_scan': 'settings.comment_ai_filter.enable',
@@ -1174,14 +1275,13 @@ const fallbackTargetKeysByTitleKey: Record<string, string> = {
   'settings.comment_reply_pagination_mode.title': 'settings.enable_comment_reply_tree_display',
   'settings.custom_play_order_overrides': 'settings.enable_random_play',
   'settings.default_custom_play_order': 'settings.enable_random_play',
-  'settings.default_playback_rate': 'settings.enable_default_playback_rate',
   'settings.enable_comment_reply_tree_container': 'settings.enable_comment_reply_tree_display',
   'settings.enable_custom_play_order_overrides': 'settings.enable_random_play',
   'settings.enable_wallpaper_masking': 'settings.individually_set_search_page_wallpaper',
   'settings.individually_set_dark_mode_wallpaper':
     'settings.individually_set_search_page_wallpaper',
   'settings.frosted_glass_blur_intensity': 'settings.enable_frosted_glass',
-  'settings.gradient_theme_color_background': 'settings.enable_background',
+  'settings.gradient_theme_color_background': 'settings.theme_color',
   'settings.immersive_auto_next': 'settings.show_immersive_mode_entry',
   'settings.immersive_auto_play': 'settings.show_immersive_mode_entry',
   'settings.immersive_keyboard_switch': 'settings.show_immersive_mode_entry',
@@ -1197,12 +1297,11 @@ const fallbackTargetKeysByTitleKey: Record<string, string> = {
   'settings.resume_from_video_preview': 'settings.enable_video_preview',
   'settings.search_page_mode_wallpaper_fixed': 'settings.use_search_page_mode',
   'settings.settings_shared_with_the_search_page': 'settings.use_search_page_mode',
-  'settings.show_home_button_in_touch_mode': 'settings.topbar_logo_and_channels',
+  'settings.show_home_button_in_touch_mode': 'settings.top_bar_logo_style',
   'settings.sidebar_position': 'settings.module_sidebar',
   'settings.theme_schedule': 'settings.theme',
   'settings.video_page_glass_style_overlay': 'settings.video_page_glass_style',
   'settings.video_page_surface_style': 'settings.video_page_glass_style',
-  'settings.video_page_theme': 'settings.video_page_follow_global_theme',
   'settings.third_party_licenses': 'settings.open_source_license',
   'settings.video_player_mode.context_bangumi': 'settings.video_player_mode.enable_overrides',
   'settings.video_player_mode.context_collection': 'settings.video_player_mode.enable_overrides',
@@ -1212,7 +1311,8 @@ const fallbackTargetKeysByTitleKey: Record<string, string> = {
   'settings.video_player_mode.context_playlist': 'settings.video_player_mode.enable_overrides',
   'settings.video_player_mode.context_watch_later': 'settings.video_player_mode.enable_overrides',
   'settings.video_player_mode.overrides': 'settings.video_player_mode.enable_overrides',
-  'settings.video_player_scroll_mode.title': 'settings.video_player_scroll',
+  'settings.video_screenshot_save_as': 'settings.video_screenshot_action',
+  'settings.video_screenshot_subfolder': 'settings.video_screenshot_action',
   'settings.wallpaper_cache_time': 'settings.individually_set_search_page_wallpaper',
   'settings.wallpaper_mode': 'settings.individually_set_search_page_wallpaper',
 }
@@ -1244,15 +1344,23 @@ const fallbackTargetKeysByEntry: Record<string, string> = {
     'settings.individually_set_search_page_wallpaper',
   'BewlyPages|settings.plugin.search|settings.wallpaper_blur_intensity':
     'settings.individually_set_search_page_wallpaper',
-  'Appearance||settings.choose_ur_wallpaper': 'settings.wallpaper_mode',
-  'Appearance||settings.enable_wallpaper_masking': 'settings.enable_background',
-  'Appearance||settings.image_url': 'settings.wallpaper_mode',
-  'Appearance||settings.individually_set_dark_mode_wallpaper': 'settings.enable_background',
-  'Appearance||settings.wallpaper_theme_target': 'settings.individually_set_dark_mode_wallpaper',
-  'Appearance||settings.wallpaper_blur_intensity': 'settings.enable_wallpaper_masking',
-  'Appearance||settings.wallpaper_cache_time': 'settings.enable_background',
-  'Appearance||settings.wallpaper_mask_opacity': 'settings.enable_wallpaper_masking',
-  'Appearance||settings.wallpaper_mode': 'settings.enable_background',
+  'Appearance|settings.appearance_pages.wallpaper|settings.choose_ur_wallpaper':
+    'settings.wallpaper_mode',
+  'Appearance|settings.appearance_pages.wallpaper|settings.enable_wallpaper_masking':
+    'settings.enable_background',
+  'Appearance|settings.appearance_pages.wallpaper|settings.image_url': 'settings.wallpaper_mode',
+  'Appearance|settings.appearance_pages.wallpaper|settings.individually_set_dark_mode_wallpaper':
+    'settings.enable_background',
+  'Appearance|settings.appearance_pages.wallpaper|settings.wallpaper_theme_target':
+    'settings.individually_set_dark_mode_wallpaper',
+  'Appearance|settings.appearance_pages.wallpaper|settings.wallpaper_blur_intensity':
+    'settings.enable_wallpaper_masking',
+  'Appearance|settings.appearance_pages.wallpaper|settings.wallpaper_cache_time':
+    'settings.enable_background',
+  'Appearance|settings.appearance_pages.wallpaper|settings.wallpaper_mask_opacity':
+    'settings.enable_wallpaper_masking',
+  'Appearance|settings.appearance_pages.wallpaper|settings.wallpaper_mode':
+    'settings.enable_background',
 }
 
 function getSearchEntryKey(entry: SettingsSearchEntry) {

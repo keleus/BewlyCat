@@ -4,11 +4,11 @@ export enum MenuType {
   General = 'General',
   BewlyPages = 'BewlyPages',
   BewlyComponents = 'BewlyComponents',
+  Playback = 'Playback',
   Bilibili = 'Bilibili',
   Appearance = 'Appearance',
   Shortcuts = 'Shortcuts',
   Data = 'Data',
-  About = 'About',
 }
 
 export enum PluginPage {

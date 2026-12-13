@@ -34,8 +34,11 @@ import {
   WALLPAPER_CACHE_PERMANENT,
 } from '~/utils/wallpaperCache'
 
+import SettingsGrid from './SettingsGrid.vue'
 import SettingsItem from './SettingsItem.vue'
 import SettingsItemGroup from './SettingsItemGroup.vue'
+import SettingsSliderRow from './SettingsSliderRow.vue'
+import SettingsSwitch from './SettingsSwitch.vue'
 
 const props = defineProps<Props>()
 
@@ -584,26 +587,32 @@ onMounted(() => {
 
 <template>
   <SettingsItemGroup :title="$t('settings.group_wallpaper')">
-    <SettingsItem
+    <SettingsSwitch
+      v-if="isGlobal && !settings.useOriginalBilibiliHomepage"
+      :title="$t('settings.enable_background')"
+      :desc="$t('settings.enable_background_desc')"
+      v-model="settings.enableBackground"
+    />
+    <SettingsSwitch
       v-if="!isGlobal"
       :title="$t('settings.individually_set_search_page_wallpaper')"
-      right-width="auto"
+      v-model="settings.individuallySetSearchPageWallpaper"
+      performance-impact
+    />
+
+    <template
+      v-if="
+        (isGlobal &&
+          ((!settings.useOriginalBilibiliHomepage && settings.enableBackground) ||
+            settings.videoPageGlassStyle)) ||
+        (settings.individuallySetSearchPageWallpaper && !isGlobal)
+      "
     >
-      <template #desc>
-        <span class="bew-warning-text">{{ $t('common.performance_impact_warn') }}</span>
-      </template>
-
-      <Radio v-model="settings.individuallySetSearchPageWallpaper" />
-    </SettingsItem>
-
-    <template v-if="isGlobal || (settings.individuallySetSearchPageWallpaper && !isGlobal)">
-      <SettingsItem
+      <SettingsSwitch
         :title="$t('settings.individually_set_dark_mode_wallpaper')"
         :desc="$t('settings.individually_set_dark_mode_wallpaper_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="individuallySetDarkModeWallpaper" />
-      </SettingsItem>
+        v-model="individuallySetDarkModeWallpaper"
+      />
 
       <SettingsItem
         v-if="individuallySetDarkModeWallpaper"
@@ -748,7 +757,7 @@ onMounted(() => {
                     place-items-center
                     @click.stop="triggerUploadWallpaper"
                   >
-                    <i i-mingcute:edit-2-line />
+                    <i class="bew-control-icon i-tabler-pencil" aria-hidden="true" />
                   </button>
                   <button
                     style="backdrop-filter: var(--bew-filter-glass-1)"
@@ -760,7 +769,7 @@ onMounted(() => {
                     place-items-center
                     @click.stop="handleRemoveCustomWallpaper"
                   >
-                    <i i-mingcute:delete-2-line />
+                    <i class="bew-control-icon i-tabler-trash" aria-hidden="true" />
                   </button>
                 </div>
                 <div v-if="!activeLocalWallpaper" absolute w-full h-full grid place-items-center>
@@ -781,9 +790,9 @@ onMounted(() => {
           </div>
         </template>
       </SettingsItem>
-      <SettingsItem v-else :title="$t('settings.image_url')">
+      <SettingsItem v-else class="wallpaper-url-item" :title="$t('settings.image_url')">
         <template #bottom>
-          <div flex items-center gap-4>
+          <div class="wallpaper-url">
             <picture
               aspect-video
               bg="$bew-fill-1"
@@ -792,7 +801,7 @@ onMounted(() => {
               un-border="4 transparent"
               cursor-pointer
               shrink-0
-              w="xl:1/5 lg:1/4 md:1/3"
+              w-full
             >
               <img
                 v-if="
@@ -813,7 +822,7 @@ onMounted(() => {
               />
             </picture>
             <div>
-              <Input v-model="currentWallpaper" w-full />
+              <Input v-model="currentWallpaper" :aria-label="$t('settings.image_url')" />
               <p color="sm $bew-text-3" mt-2>
                 {{ $t('settings.image_url_hint') }}
               </p>
@@ -827,8 +836,12 @@ onMounted(() => {
         <template #desc>
           {{ $t('settings.wallpaper_cache_time_desc') }}
         </template>
-        <div flex items-center gap-2>
-          <Select v-model="wallpaperCacheMode" :options="wallpaperCacheModeOptions" w="140px" />
+        <div class="wallpaper-cache">
+          <Select
+            v-model="wallpaperCacheMode"
+            :options="wallpaperCacheModeOptions"
+            :aria-label="$t('settings.wallpaper_cache_time')"
+          />
           <Input
             v-if="wallpaperCacheMode === 'custom'"
             v-model="wallpaperCacheHours"
@@ -836,7 +849,7 @@ onMounted(() => {
             :min="1"
             :max="168"
             placeholder="24"
-            w-100px
+            :aria-label="$t('settings.wallpaper_cache_hours')"
           >
             <template #suffix>
               <span text="sm $bew-text-2">h</span>
@@ -845,58 +858,30 @@ onMounted(() => {
         </div>
       </SettingsItem>
 
-      <SettingsItem :title="$t('settings.enable_wallpaper_masking')" right-width="auto">
-        <template #desc>
-          <span class="bew-warning-text">{{ $t('common.performance_impact_warn') }}</span>
-        </template>
-
-        <Radio v-if="isGlobal" v-model="settings.enableWallpaperMasking" />
-        <Radio v-else v-model="settings.searchPageEnableWallpaperMasking" />
-      </SettingsItem>
-      <SettingsItem
+      <SettingsSwitch
+        :title="$t('settings.enable_wallpaper_masking')"
+        v-model="settings[isGlobal ? 'enableWallpaperMasking' : 'searchPageEnableWallpaperMasking']"
+        performance-impact
+      />
+      <SettingsGrid
         v-if="
           isGlobal ? settings.enableWallpaperMasking : settings.searchPageEnableWallpaperMasking
         "
-        :title="$t('settings.wallpaper_mask_opacity')"
-        right-width="auto"
       >
-        <div class="slider-control">
-          <Slider
-            v-if="isGlobal"
-            v-model="settings.wallpaperMaskOpacity"
-            :label="`${settings.wallpaperMaskOpacity}%`"
-          />
-          <Slider
-            v-else
-            v-model="settings.searchPageWallpaperMaskOpacity"
-            :label="`${settings.searchPageWallpaperMaskOpacity}%`"
-          />
-        </div>
-      </SettingsItem>
-      <SettingsItem
-        v-if="
-          isGlobal ? settings.enableWallpaperMasking : settings.searchPageEnableWallpaperMasking
-        "
-        :title="$t('settings.wallpaper_blur_intensity')"
-        right-width="auto"
-      >
-        <div class="slider-control">
-          <Slider
-            v-if="isGlobal"
-            v-model="settings.wallpaperBlurIntensity"
-            :min="0"
-            :max="60"
-            :label="`${settings.wallpaperBlurIntensity}px`"
-          />
-          <Slider
-            v-else
-            v-model="settings.searchPageWallpaperBlurIntensity"
-            :min="0"
-            :max="60"
-            :label="`${settings.searchPageWallpaperBlurIntensity}px`"
-          />
-        </div>
-      </SettingsItem>
+        <SettingsSliderRow
+          v-model="settings[isGlobal ? 'wallpaperMaskOpacity' : 'searchPageWallpaperMaskOpacity']"
+          :title="$t('settings.wallpaper_mask_opacity')"
+          unit="%"
+        />
+        <SettingsSliderRow
+          v-model="
+            settings[isGlobal ? 'wallpaperBlurIntensity' : 'searchPageWallpaperBlurIntensity']
+          "
+          :title="$t('settings.wallpaper_blur_intensity')"
+          :max="60"
+          unit="px"
+        />
+      </SettingsGrid>
     </template>
   </SettingsItemGroup>
 </template>
@@ -906,7 +891,44 @@ onMounted(() => {
   --uno: 'border-$bew-theme-color-60';
 }
 
-.slider-control {
-  width: 220px;
+.wallpaper-url {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  align-items: center;
+  gap: var(--bew-space-4);
+  overflow-wrap: anywhere;
+}
+
+.wallpaper-cache {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--bew-space-2);
+
+  > :deep(*) {
+    min-width: 0;
+    max-width: 100%;
+    width: 160px;
+  }
+
+  > :deep(.b-input) {
+    width: 100px;
+  }
+}
+
+.wallpaper-url-item {
+  container-type: inline-size;
+}
+
+@container (width < 420px) {
+  .wallpaper-url {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--bew-space-2);
+
+    picture {
+      max-width: 180px;
+    }
+  }
 }
 </style>

@@ -9,7 +9,9 @@ import { openSettingsPage } from '~/utils/settingsPage'
  * `utils/settingsPage.ts`，后台读取设置页消息时不会被迫加载 Vue。
  */
 export const settingsOverlayVisible = ref(false)
-export const settingsOverlayTarget = ref<SettingsNavigationTarget | undefined>()
+// 普通打开也是一次导航请求，KeepAlive 复用浮层时需要重置上次的搜索和分类。
+export type SettingsOverlayTarget = SettingsNavigationTarget | 'current-page'
+export const settingsOverlayTarget = ref<SettingsOverlayTarget>()
 
 /**
  * 在 B 站页面内打开设置浮层；iframe 中无法承载浮层时回退到独立设置页。
@@ -20,6 +22,6 @@ export function openSettingsOverlay(target?: SettingsNavigationTarget) {
     return
   }
 
-  settingsOverlayTarget.value = target
+  settingsOverlayTarget.value = target ?? 'current-page'
   settingsOverlayVisible.value = true
 }

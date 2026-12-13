@@ -582,7 +582,7 @@ function refreshLayoutEditTargets() {
     if (player) {
       appendTarget(player, {
         key: 'video-page-player',
-        menu: 'Bilibili',
+        menu: 'Playback',
         secondaryPage: 'player',
         targetTitleKey: 'settings.group_player_display_mode',
       })
@@ -593,7 +593,7 @@ function refreshLayoutEditTargets() {
       appendTarget(watchLaterButton, {
         key: 'video-page-watch-later',
         menu: 'Bilibili',
-        secondaryPage: 'player',
+        secondaryPage: 'favorite-organizer',
         targetTitleKey: 'settings.external_watch_later_button',
       })
     }
@@ -816,7 +816,7 @@ const layoutEditContextActions = computed<LayoutEditQuickSettingsAction[]>(() =>
         key: 'video-default-player-mode',
         labelKey: 'layout_editor.video_default_player_mode',
         icon: 'mingcute:play-circle-line',
-        menu: 'Bilibili',
+        menu: 'Playback',
         secondaryPage: 'player',
         targetTitleKey: 'settings.video_default_player_mode',
       },
@@ -824,7 +824,7 @@ const layoutEditContextActions = computed<LayoutEditQuickSettingsAction[]>(() =>
         key: 'video-auto-play',
         labelKey: 'layout_editor.video_auto_play',
         icon: 'mingcute:list-check-3-line',
-        menu: 'Bilibili',
+        menu: 'Playback',
         secondaryPage: 'auto-play',
         targetTitleKey: 'settings.group_playback_end_behavior',
       },
@@ -833,7 +833,7 @@ const layoutEditContextActions = computed<LayoutEditQuickSettingsAction[]>(() =>
         labelKey: 'layout_editor.video_external_watch_later',
         icon: 'mingcute:carplay-line',
         menu: 'Bilibili',
-        secondaryPage: 'player',
+        secondaryPage: 'favorite-organizer',
         targetTitleKey: 'settings.external_watch_later_button',
       },
       ...(settings.value.enableDock &&
@@ -2570,6 +2570,7 @@ if (settings.value.cleanUrlArgument) {
       <SettingsOverlay
         v-if="settingsOverlayVisible"
         style="z-index: var(--bew-z-settings)"
+        :page-url="currentPageUrl"
         :pending-navigation="settingsOverlayTarget"
         @update:pending-navigation="settingsOverlayTarget = $event"
         @close="settingsOverlayVisible = false"

@@ -22,11 +22,11 @@ export type SettingsMenu =
   | 'General'
   | 'BewlyPages'
   | 'BewlyComponents'
+  | 'Playback'
   | 'Bilibili'
   | 'Appearance'
   | 'Shortcuts'
   | 'Data'
-  | 'About'
 
 export interface SettingsNavigationTarget {
   menu: SettingsMenu

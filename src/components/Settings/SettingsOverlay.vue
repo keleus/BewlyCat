@@ -2,12 +2,13 @@
 import { useEventListener } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 
-import type { SettingsNavigationTarget } from '~/composables/useAppProvider'
+import type { SettingsOverlayTarget } from '~/contentScripts/features/settingsOverlay'
 import { settings } from '~/logic'
 import { openSettingsPage } from '~/utils/settingsPage'
 import { createTransformer } from '~/utils/transformer'
 
 import SettingsCategoryLayout from './components/SettingsCategoryLayout.vue'
+import SettingsRelatedLinks from './components/SettingsRelatedLinks.vue'
 import SettingsSearchResults from './components/SettingsSearchResults.vue'
 import {
   createPinnedChannelHistory,
@@ -21,13 +22,16 @@ import { useSettingsSearchResults } from './composables/useSettingsSearchResults
 import { settingsMenus } from './settingsMenus'
 import type { MenuType } from './types'
 
+const CurrentPageSettings = defineAsyncComponent(() => import('./CurrentPageSettings.vue'))
+
 const props = defineProps<{
-  pendingNavigation?: SettingsNavigationTarget
+  pageUrl: string
+  pendingNavigation?: SettingsOverlayTarget
 }>()
 
 const emit = defineEmits<{
   close: []
-  'update:pendingNavigation': [value: SettingsNavigationTarget | undefined]
+  'update:pendingNavigation': [value: SettingsOverlayTarget | undefined]
 }>()
 
 const pinnedChannelHistory = createPinnedChannelHistory(
@@ -59,20 +63,41 @@ const {
 } = navigation
 const activeMenuDef = activeMenu
 const visibleSecondaryPages = computed(() => activeMenu.value.pages ?? [])
-const title = computed(() => t(activeMenu.value.titleKey))
+// 本页相关仅属于浮层，不写入独立设置页共用的菜单和搜索目录。
+const currentPageMenu = {
+  value: 'current-page',
+  titleKey: 'settings.menu_current_page',
+  icon: 'i-mingcute:aiming-2-line',
+  iconActivated: 'i-mingcute:aiming-2-fill',
+  sectionStart: false,
+} as const
+const overlayMenus = computed(() => [
+  currentPageMenu,
+  ...settingsMenuItems.value.map((item, index) =>
+    index === 0 ? { ...item, sectionStart: true } : item,
+  ),
+])
+const showCurrentPage = ref(true)
+const selectedMenuId = computed(() =>
+  showCurrentPage.value ? currentPageMenu.value : activeMenu.value.value,
+)
+const title = computed(() =>
+  t(showCurrentPage.value ? currentPageMenu.titleKey : activeMenu.value.titleKey),
+)
 
 const search = useSettingsSearch({ visibleMenus })
 const {
   getSearchEntrySecondaryPage,
   getSearchEntryTitle,
   isSearching,
+  matchedSearchKeys,
   matchedSearchTitles,
   searchQuery,
   searchResults,
   searchResultsSummary,
 } = search
 
-provideSettingsSearchFilter(isSearching, matchedSearchTitles)
+provideSettingsSearchFilter(isSearching, matchedSearchTitles, matchedSearchKeys)
 const { searchResultSections } = useSettingsSearchResults({
   visibleMenus,
   isSearching,
@@ -83,6 +108,7 @@ const { searchResultSections } = useSettingsSearchResults({
 const settingsWindow = ref<HTMLDivElement>()
 const searchInputRef = ref<HTMLInputElement>()
 const scrollViewportRef = ref<HTMLElement>()
+const menuListRef = ref<HTMLElement>()
 const settingsContentReady = ref(false)
 let settingsContentFrame: number | undefined
 
@@ -128,6 +154,7 @@ onMounted(() => {
 function focusSettingsSearch() {
   searchInputRef.value?.focus({ preventScroll: true })
 }
+provide('focusSettingsSearch', focusSettingsSearch)
 
 useEventListener(window, 'resize', () => {
   settingsWindowTransformer.applyPosition()
@@ -138,18 +165,26 @@ provide('scrollSettingsContentToTop', () => {
   scrollViewportRef.value?.scrollTo({ top: 0 })
 })
 
-watch(
-  () => activatedMenuItem.value,
-  () => {
-    breadcrumbDetail.value = undefined
-    scrollViewportRef.value?.scrollTo({ top: 0 })
-  },
-)
+watch(selectedMenuId, () => {
+  breadcrumbDetail.value = undefined
+  scrollViewportRef.value?.scrollTo({ top: 0 })
+})
 
 watch(
   () => props.pendingNavigation,
   (request) => {
     if (!request) return
+    emit('update:pendingNavigation', undefined)
+    if (request === 'current-page') {
+      changeMenuItem(request)
+      nextTick(() => {
+        menuListRef.value?.scrollTo({ top: 0 })
+        scrollViewportRef.value?.scrollTo({ top: 0 })
+      })
+      return
+    }
+
+    showCurrentPage.value = false
 
     // 二级页定位键直接取自 settingsMenus 的 storageKey，避免另建菜单映射表。
     const secondaryStorageKey = settingsMenus.find(
@@ -163,7 +198,6 @@ watch(
           ? [{ key: secondaryStorageKey, value: request.secondaryPage }]
           : undefined,
     })
-    emit('update:pendingNavigation', undefined)
   },
   { immediate: true },
 )
@@ -173,10 +207,14 @@ function handleClose() {
 }
 
 function openSettingsPageInNewTab() {
-  openSettingsPage({
-    menu: activatedMenuItem.value,
-    secondaryPage: activeSecondaryPage.value?.value,
-  })
+  openSettingsPage(
+    showCurrentPage.value
+      ? undefined
+      : {
+          menu: activeMenu.value.value,
+          secondaryPage: activeSecondaryPage.value?.value,
+        },
+  )
   handleClose()
 }
 
@@ -189,9 +227,11 @@ useEventListener(window, 'keydown', (e: KeyboardEvent) => {
   if (overlayActive.value && e.key === 'Escape') handleClose()
 })
 
-function changeMenuItem(menuItem: MenuType) {
+function changeMenuItem(menuItem: MenuType | 'current-page') {
   searchNavigation.cancelSearchNavigation()
-  activatedMenuItem.value = menuItem
+  searchQuery.value = ''
+  showCurrentPage.value = menuItem === 'current-page'
+  if (menuItem !== 'current-page') activatedMenuItem.value = menuItem
 }
 
 onBeforeUnmount(() => {
@@ -221,11 +261,11 @@ onBeforeUnmount(() => {
         z-2
       >
         <ul
+          ref="menuListRef"
           class="settings-primary-navigation__list"
           style="box-shadow: var(--bew-shadow-4)"
           relative
           bg="$bew-content-alt group-hover:$bew-elevated dark:$bew-elevated dark-group-hover:$bew-elevated"
-          overflow-hidden
           antialiased
         >
           <!-- frosted glass background -->
@@ -243,41 +283,27 @@ onBeforeUnmount(() => {
           />
 
           <li
-            v-for="menuItem in settingsMenuItems"
+            v-for="menuItem in overlayMenus"
             :key="menuItem.value"
             :class="{ 'menu-section-start': menuItem.sectionStart }"
           >
             <button
               type="button"
               class="settings-primary-navigation__item"
+              :aria-label="$t(menuItem.titleKey)"
               cursor-pointer
-              :class="{ 'menu-item-activated': menuItem.value === activatedMenuItem }"
-              :aria-current="menuItem.value === activatedMenuItem ? 'page' : undefined"
+              :class="{ 'menu-item-activated': menuItem.value === selectedMenuId }"
+              :aria-current="menuItem.value === selectedMenuId ? 'page' : undefined"
               @click="changeMenuItem(menuItem.value)"
             >
-              <div
-                v-show="menuItem.value !== activatedMenuItem"
+              <span
                 class="settings-primary-navigation__icon"
-                text="xl center"
-                w-40px
-                h-20px
-                flex="~ shrink-0"
-                justify-center
-                :class="menuItem.icon"
+                :class="menuItem.value === selectedMenuId ? menuItem.iconActivated : menuItem.icon"
+                aria-hidden="true"
               />
-              <div
-                v-show="menuItem.value === activatedMenuItem"
-                class="settings-primary-navigation__icon"
-                text="xl center"
-                w-40px
-                h-20px
-                flex="~ shrink-0"
-                justify-center
-                :class="menuItem.iconActivated"
-              />
-              <div flex="~ items-center gap-2" shrink-0>
-                <span>{{ $t(menuItem.titleKey) }}</span>
-              </div>
+              <span class="settings-primary-navigation__label" shrink-0>
+                {{ $t(menuItem.titleKey) }}
+              </span>
             </button>
           </li>
         </ul>
@@ -287,6 +313,9 @@ onBeforeUnmount(() => {
         class="settings-content"
         :style="{
           '--un-shadow': 'var(--bew-shadow-4), var(--bew-shadow-edge-glow-2)',
+          // 毛玻璃使面板成为 fixed 拖拽预览的定位容器。SortableJS 只识别 transform，
+          // 用不产生位移的变换让它按面板边界换算坐标，避免重复叠加窗口偏移。
+          transform: settings.enableFrostedGlass ? 'translate(0)' : 'none',
           backdropFilter: settings.enableFrostedGlass ? 'var(--bew-filter-glass-1)' : 'none',
         }"
         relative
@@ -344,10 +373,10 @@ onBeforeUnmount(() => {
           />
           <nav class="settings-breadcrumb" :aria-label="$t('settings.breadcrumb')">
             <span>{{ $t('settings.title') }}</span>
-            <i i-mingcute:right-line />
+            <i class="bew-control-icon i-tabler-chevron-right" aria-hidden="true" />
             <strong>{{ title }}</strong>
-            <template v-if="breadcrumbDetail">
-              <i i-mingcute:right-line />
+            <template v-if="!showCurrentPage && breadcrumbDetail">
+              <i class="bew-control-icon i-tabler-chevron-right" aria-hidden="true" />
               <strong>{{ breadcrumbDetail }}</strong>
             </template>
           </nav>
@@ -361,7 +390,7 @@ onBeforeUnmount(() => {
             }"
             @click="focusSettingsSearch"
           >
-            <i i-mingcute:search-2-line />
+            <i class="bew-control-icon i-tabler-search" aria-hidden="true" />
             <input
               ref="searchInputRef"
               v-model="searchQuery"
@@ -396,7 +425,7 @@ onBeforeUnmount(() => {
               duration-300
               @click="openSettingsPageInNewTab"
             >
-              <div class="settings-header-action__icon i-mingcute:external-link-line" />
+              <div class="bew-control-icon i-tabler-external-link" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -421,7 +450,7 @@ onBeforeUnmount(() => {
               duration-300
               @click="handleClose"
             >
-              <div class="settings-header-action__icon i-mingcute:close-line" />
+              <div class="bew-control-icon i-tabler-x" aria-hidden="true" />
             </button>
           </div>
         </header>
@@ -457,19 +486,25 @@ onBeforeUnmount(() => {
               />
             </template>
             <Transition v-else name="page-fade">
+              <CurrentPageSettings
+                v-if="settingsContentReady && showCurrentPage"
+                :page-url="pageUrl"
+              />
               <SettingsCategoryLayout
-                v-if="settingsContentReady && activeMenuDef.pages?.length"
+                v-else-if="settingsContentReady && activeMenuDef.pages?.length"
                 :key="`layout-${activatedMenuItem}`"
                 :pages="visibleSecondaryPages"
                 :storage-key="activeMenuDef.storageKey!"
                 :active-page="activeSecondaryPage?.value"
                 @update:active-page="handleSecondaryPageChange"
               />
-              <Component
-                :is="activeMenuDef.component"
+              <div
                 v-else-if="settingsContentReady && activeMenuDef.component"
                 :key="`page-${activatedMenuItem}`"
-              />
+              >
+                <Component :is="activeMenuDef.component" />
+                <SettingsRelatedLinks :items="activeMenuDef.related?.()" class="mt-$bew-space-6" />
+              </div>
             </Transition>
           </main>
         </div>
@@ -480,13 +515,17 @@ onBeforeUnmount(() => {
 
 <style lang="scss" scoped>
 .menu-item-activated {
-  color: var(--bew-text-1);
+  color: var(--bew-theme-color);
   background: var(--bew-theme-color-20);
   font-weight: var(--bew-font-weight-semibold);
+}
 
-  .settings-primary-navigation__icon {
-    color: var(--bew-theme-color);
-  }
+.settings-primary-navigation__icon {
+  flex: none;
+  width: var(--bew-icon-size-md);
+  height: var(--bew-icon-size-md);
+  margin-inline: calc((var(--settings-primary-nav-item-size) - var(--bew-icon-size-md)) / 2);
+  font-size: var(--bew-icon-size-md);
 }
 
 // Animate from the capsule's real geometric radius instead of `radius-full`.
@@ -503,6 +542,11 @@ onBeforeUnmount(() => {
     var(--settings-primary-nav-item-size) + var(--settings-primary-nav-inset) +
       var(--settings-primary-nav-inset)
   );
+  overflow-x: hidden;
+  max-height: calc(90vh - var(--bew-space-4));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
   padding: var(--settings-primary-nav-inset);
   flex-direction: column;
   align-items: stretch;
@@ -576,12 +620,6 @@ onBeforeUnmount(() => {
   font-weight: var(--bew-font-weight-regular);
   line-height: var(--bew-line-height-body);
 
-  i {
-    width: 16px;
-    height: 16px;
-    flex: 0 0 auto;
-  }
-
   strong {
     min-width: 0;
     flex: 0 1 auto;
@@ -610,17 +648,6 @@ onBeforeUnmount(() => {
   appearance: none;
   padding: 0;
   margin: 0;
-}
-
-.settings-header-action__icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  font-size: 18px;
-  line-height: 1;
-  flex: 0 0 auto;
 }
 
 .settings-search {
@@ -658,9 +685,6 @@ onBeforeUnmount(() => {
   }
 
   > i {
-    width: 18px;
-    height: 18px;
-    flex: 0 0 auto;
     color: var(--bew-text-2);
     pointer-events: none;
   }
@@ -717,14 +741,8 @@ onBeforeUnmount(() => {
       justify-content: center;
     }
 
-    button > div:last-child {
+    .settings-primary-navigation__label {
       display: none;
-    }
-
-    button > div:first-child,
-    button > div:nth-child(2) {
-      width: 40px;
-      flex: 0 0 40px;
     }
 
     &:hover {

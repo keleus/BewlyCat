@@ -7,6 +7,7 @@ import { useBewlyApp } from '~/composables/useAppProvider'
 import { settings } from '~/logic'
 import { buildSettingsPageHash } from '~/utils/settingsPage'
 
+import SettingsRelatedLinks from './components/SettingsRelatedLinks.vue'
 import SettingsSearchResults from './components/SettingsSearchResults.vue'
 import SettingsSectionHeading from './components/SettingsSectionHeading.vue'
 import {
@@ -97,13 +98,14 @@ const {
   getSearchEntrySecondaryPage,
   getSearchEntryTitle,
   isSearching,
+  matchedSearchKeys,
   matchedSearchTitles,
   searchQuery,
   searchResults,
   searchResultsSummary,
 } = search
 
-provideSettingsSearchFilter(isSearching, matchedSearchTitles)
+provideSettingsSearchFilter(isSearching, matchedSearchTitles, matchedSearchKeys)
 
 const { searchResultSections } = useSettingsSearchResults({
   visibleMenus,
@@ -245,7 +247,10 @@ const brandIconUrl = browser.runtime.getURL('/assets/icon-512.png')
                 :aria-controls="`settings-menu-${menu.value}`"
                 @click="toggleMenu(menu.value)"
               >
-                <span class="settings-sidebar__chevron i-mingcute:down-line" aria-hidden="true" />
+                <span
+                  class="settings-sidebar__chevron bew-control-icon i-tabler-chevron-down"
+                  aria-hidden="true"
+                />
               </button>
             </div>
 
@@ -300,15 +305,15 @@ const brandIconUrl = browser.runtime.getURL('/assets/icon-512.png')
       <header class="settings-header">
         <nav class="settings-breadcrumb" :aria-label="$t('settings.breadcrumb')">
           <span>{{ $t('settings.title') }}</span>
-          <i i-mingcute:right-line />
+          <i class="bew-control-icon i-tabler-chevron-right" aria-hidden="true" />
           <strong>{{ isSearching ? $t('settings.search.results_title') : title }}</strong>
           <template v-if="!isSearching && titleDetail">
-            <i i-mingcute:right-line />
+            <i class="bew-control-icon i-tabler-chevron-right" aria-hidden="true" />
             <strong>{{ titleDetail }}</strong>
           </template>
         </nav>
         <div class="settings-search" @click="focusSettingsSearch">
-          <i i-mingcute:search-2-line />
+          <i class="bew-control-icon i-tabler-search" aria-hidden="true" />
           <input
             ref="searchInputRef"
             v-model="searchQuery"
@@ -372,6 +377,10 @@ const brandIconUrl = browser.runtime.getURL('/assets/icon-512.png')
               :icon="activeSecondaryPage.iconActivated"
             />
             <Component :is="activeContent" />
+            <SettingsRelatedLinks
+              :items="(activeSecondaryPage?.related ?? activeMenu.related)?.()"
+              class="mt-$bew-space-6"
+            />
           </template>
         </main>
       </div>
@@ -469,8 +478,8 @@ const brandIconUrl = browser.runtime.getURL('/assets/icon-512.png')
     background: var(--bew-theme-color-20);
   }
 
-  &.is-current .settings-sidebar__icon,
-  &.is-active .settings-sidebar__icon {
+  &.is-current,
+  &.is-active {
     color: var(--bew-theme-color);
   }
 }
@@ -517,8 +526,8 @@ const brandIconUrl = browser.runtime.getURL('/assets/icon-512.png')
 }
 
 .settings-sidebar__icon {
-  width: 20px;
-  height: 20px;
+  width: var(--bew-icon-size-md);
+  height: var(--bew-icon-size-md);
   flex: 0 0 auto;
   font-size: var(--bew-icon-size-md);
 }
@@ -550,9 +559,6 @@ const brandIconUrl = browser.runtime.getURL('/assets/icon-512.png')
 }
 
 .settings-sidebar__chevron {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 auto;
   transform: rotate(-90deg);
   transition: transform var(--bew-duration-normal) var(--bew-ease-standard);
 }
@@ -642,12 +648,6 @@ const brandIconUrl = browser.runtime.getURL('/assets/icon-512.png')
   font-weight: var(--bew-font-weight-regular);
   line-height: var(--bew-line-height-body);
 
-  i {
-    width: 16px;
-    height: 16px;
-    flex: 0 0 auto;
-  }
-
   strong {
     min-width: 0;
     flex: 0 1 auto;
@@ -700,9 +700,6 @@ const brandIconUrl = browser.runtime.getURL('/assets/icon-512.png')
   }
 
   > i {
-    width: 18px;
-    height: 18px;
-    flex: 0 0 auto;
     color: var(--bew-text-2);
     pointer-events: none;
   }

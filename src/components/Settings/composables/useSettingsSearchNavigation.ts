@@ -145,6 +145,9 @@ export function useSettingsSearchNavigation(options: UseSettingsSearchNavigation
       return
     }
 
+    // 规则编辑器等自定义折叠项可以响应直接定位，打开后再测量高度。
+    if (keyedTarget || titleTarget) target.dispatchEvent(new CustomEvent('settings-locate'))
+
     // 展开所有祖先分组，但不启用功能或改写配置。
     let ancestor: HTMLElement | null = target
     while (ancestor && ancestor !== viewport) {

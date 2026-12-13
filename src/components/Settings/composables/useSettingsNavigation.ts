@@ -20,7 +20,37 @@ export interface UseSettingsNavigationOptions {
  */
 export function useSettingsNavigation(options: UseSettingsNavigationOptions = {}) {
   const menus = options.menus ?? settingsMenus
-  const storedMenuItem = sessionStorage.getItem(SETTINGS_MENU_STORAGE_KEY) as MenuType | null
+  const previousMenu = sessionStorage.getItem(SETTINGS_MENU_STORAGE_KEY)
+  let storedMenuItem = previousMenu
+
+  // 迁移旧会话中拆出或合并的子页，保留上次停留位置。
+  const siteKey = menus.find((menu) => menu.value === MenuType.Bilibili)?.storageKey
+  const playback = menus.find((menu) => menu.value === MenuType.Playback)
+  const pagesKey = menus.find((menu) => menu.value === MenuType.BewlyPages)?.storageKey
+  const sitePage = siteKey && sessionStorage.getItem(siteKey)
+  if (
+    siteKey &&
+    sitePage &&
+    playback?.storageKey &&
+    playback.pages?.some((page) => page.value === sitePage)
+  ) {
+    sessionStorage.setItem(playback.storageKey, sitePage)
+    sessionStorage.removeItem(siteKey)
+    if (storedMenuItem === MenuType.Bilibili) storedMenuItem = MenuType.Playback
+  } else if (siteKey && sitePage === 'moments' && pagesKey) {
+    sessionStorage.setItem(pagesKey, 'moments')
+    sessionStorage.removeItem(siteKey)
+    if (storedMenuItem === MenuType.Bilibili) storedMenuItem = MenuType.BewlyPages
+  } else if (siteKey && sitePage === 'vip-features') {
+    sessionStorage.setItem(siteKey, 'site-features')
+  }
+  if (storedMenuItem === 'About') {
+    const dataKey = menus.find((menu) => menu.value === MenuType.Data)?.storageKey
+    if (dataKey) sessionStorage.setItem(dataKey, 'about')
+    storedMenuItem = MenuType.Data
+  }
+  if (storedMenuItem && storedMenuItem !== previousMenu)
+    sessionStorage.setItem(SETTINGS_MENU_STORAGE_KEY, storedMenuItem)
 
   const activatedMenuItem = ref<MenuType>(
     storedMenuItem && menus.some((menu) => menu.value === storedMenuItem)
@@ -72,14 +102,13 @@ export function useSettingsNavigation(options: UseSettingsNavigationOptions = {}
     () => activeSecondaryPage.value?.component ?? activeMenu.value.component,
   )
 
-  const defaultExpandedMenus = menus.filter((menu) => menu.pages?.length).map((menu) => menu.value)
-
+  // 首次进入只展开当前分类，已有的手动展开记录继续保留。
   function readExpandedMenus(): MenuType[] {
     try {
       const stored = JSON.parse(localStorage.getItem(EXPANDED_MENUS_STORAGE_KEY) ?? 'null')
-      return Array.isArray(stored) ? stored : defaultExpandedMenus
+      return Array.isArray(stored) ? stored : []
     } catch {
-      return defaultExpandedMenus
+      return []
     }
   }
 
