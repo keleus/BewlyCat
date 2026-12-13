@@ -2,15 +2,6 @@ import { createVNode, render } from 'vue'
 import browser from 'webextension-polyfill'
 
 import Icon from '~/components/Icon.vue'
-import {
-  buildImageViewerCssTransform,
-  createDefaultImageViewerTransform,
-  createImageViewerActionSvg,
-  resetImageViewerOrientation,
-  rotateImageViewer,
-  toggleImageViewerFlipX,
-  toggleImageViewerFlipY,
-} from '~/utils/imageViewerTransform'
 import { isInIframe } from '~/utils/main'
 
 const SPLIT_FLAG = 'bewlyOpusSplit'
@@ -781,10 +772,6 @@ html.momentsPage.drawer.bewly-opus-layout .bewly-opus-viewer__tool {
 }
 html.momentsPage.drawer.bewly-opus-layout .bewly-opus-viewer__tool:hover {
   background: rgba(0, 0, 0, 0.72) !important;
-}
-html.momentsPage.drawer.bewly-opus-layout .bewly-opus-viewer__tool.is-active {
-  background: var(--bew-theme-color, #00aeec) !important;
-  color: #fff !important;
 }
 /* 关闭、切换按钮与计数器的位置和外观对齐 B 站原生查看器（bili-photoswipe） */
 html.momentsPage.drawer.bewly-opus-layout .bewly-opus-viewer__close,
@@ -1751,27 +1738,13 @@ function createImageGallery(rawUrls: string[]): HTMLElement {
   const viewerZoomOut = createViewerTool('缩小', '−')
   const viewerZoomIn = createViewerTool('放大', '+')
   const viewerReset = createViewerTool('适应窗口', '1:1')
-  const createViewerIconTool = (
-    label: string,
-    icon: Parameters<typeof createImageViewerActionSvg>[0],
-  ) => {
-    const button = createViewerTool(label, '')
-    button.appendChild(createImageViewerActionSvg(icon))
-    return button
-  }
-  const viewerRotateLeft = createViewerIconTool('逆时针旋转', 'rotate-ccw')
-  const viewerRotateRight = createViewerIconTool('顺时针旋转', 'rotate-cw')
-  const viewerFlipHorizontal = createViewerIconTool('水平镜像', 'flip-h')
-  const viewerFlipVertical = createViewerIconTool('垂直镜像', 'flip-v')
+  const viewerRotate = createViewerTool('顺时针旋转', '↻')
 
   viewerToolbar.appendChild(viewerZoomOut)
   viewerToolbar.appendChild(viewerZoom)
   viewerToolbar.appendChild(viewerZoomIn)
   viewerToolbar.appendChild(viewerReset)
-  viewerToolbar.appendChild(viewerRotateLeft)
-  viewerToolbar.appendChild(viewerRotateRight)
-  viewerToolbar.appendChild(viewerFlipHorizontal)
-  viewerToolbar.appendChild(viewerFlipVertical)
+  viewerToolbar.appendChild(viewerRotate)
   viewer.appendChild(viewerStage)
   viewer.appendChild(viewerClose)
   if (urls.length > 1) viewer.appendChild(viewerCounter)
@@ -1787,7 +1760,7 @@ function createImageGallery(rawUrls: string[]): HTMLElement {
   let viewerHostedByParent = false
   let viewerIndex = 0
   let viewerScale = 1
-  const viewerOrientation = createDefaultImageViewerTransform()
+  let viewerRotation = 0
   let viewerPanX = 0
   let viewerPanY = 0
   let viewerDragging = false
@@ -2102,24 +2075,16 @@ function createImageGallery(rawUrls: string[]): HTMLElement {
   }
 
   const syncViewerTransform = () => {
-    viewerImage.style.transform = buildImageViewerCssTransform(viewerOrientation, {
-      panX: viewerPanX,
-      panY: viewerPanY,
-      scale: viewerScale,
-    })
+    viewerImage.style.transform = `translate3d(${viewerPanX}px, ${viewerPanY}px, 0) scale(${viewerScale}) rotate(${viewerRotation}deg)`
     viewerImage.classList.toggle('is-zoomed', viewerScale > 1)
     // 放大后拖动用于平移，原生拖拽会取消指针事件
     viewerImage.draggable = viewerScale <= 1
     viewerZoom.value = `${Math.round(viewerScale * 100)}%`
-    viewerFlipHorizontal.classList.toggle('is-active', viewerOrientation.flipX)
-    viewerFlipHorizontal.setAttribute('aria-pressed', String(viewerOrientation.flipX))
-    viewerFlipVertical.classList.toggle('is-active', viewerOrientation.flipY)
-    viewerFlipVertical.setAttribute('aria-pressed', String(viewerOrientation.flipY))
   }
 
   const resetViewerTransform = () => {
     viewerScale = 1
-    resetImageViewerOrientation(viewerOrientation)
+    viewerRotation = 0
     viewerPanX = 0
     viewerPanY = 0
     syncViewerTransform()
@@ -2243,28 +2208,10 @@ function createImageGallery(rawUrls: string[]): HTMLElement {
     e.stopPropagation()
     resetViewerTransform()
   })
-  viewerRotateLeft.addEventListener('click', (e) => {
+  viewerRotate.addEventListener('click', (e) => {
     e.preventDefault()
     e.stopPropagation()
-    rotateImageViewer(viewerOrientation, -90)
-    syncViewerTransform()
-  })
-  viewerRotateRight.addEventListener('click', (e) => {
-    e.preventDefault()
-    e.stopPropagation()
-    rotateImageViewer(viewerOrientation, 90)
-    syncViewerTransform()
-  })
-  viewerFlipHorizontal.addEventListener('click', (e) => {
-    e.preventDefault()
-    e.stopPropagation()
-    toggleImageViewerFlipX(viewerOrientation)
-    syncViewerTransform()
-  })
-  viewerFlipVertical.addEventListener('click', (e) => {
-    e.preventDefault()
-    e.stopPropagation()
-    toggleImageViewerFlipY(viewerOrientation)
+    viewerRotation = (viewerRotation + 90) % 360
     syncViewerTransform()
   })
   viewerStage.addEventListener('click', (e) => {

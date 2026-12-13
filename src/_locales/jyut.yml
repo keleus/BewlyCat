@@ -2071,10 +2071,7 @@ moments:
   zoom_in: 放大
   fit_window: 適應視窗
   zoom_input: 縮放比例，輸入百分比之後撳 Enter 或者移開焦點套用
-  rotate_counterclockwise: 逆時針旋轉
   rotate_clockwise: 順時針旋轉
-  flip_horizontal: 水平鏡像
-  flip_vertical: 垂直鏡像
 moment_card:
   repost_pending: 呢條動態轉發緊，請稍候
   repost_placeholder: 講啲嘢啦（選填）
