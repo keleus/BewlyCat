@@ -1355,7 +1355,8 @@ settings:
     decrease_playback_rate: Decrease Speed
     decrease_playback_rate_desc: Decrease playback speed
     reset_playback_rate: Reset Speed
-    reset_playback_rate_desc: Reset to normal playback speed
+    toggle_playback_rate: Toggle Speed
+    toggle_playback_rate_desc: Switch between 1x and the previous playback speed
     previous_frame: Previous Frame
     previous_frame_desc: Go to previous frame (when paused)
     next_frame: Next Frame

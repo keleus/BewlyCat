@@ -50,12 +50,16 @@ const monitoredPlaybackRateVideos = new WeakSet<HTMLVideoElement>()
 const PLAYBACK_RATE_MENU_ITEM_SELECTOR =
   '.bpx-player-ctrl-playbackrate-menu-item, .bilibili-player-video-btn-speed-menu-list, .squirtle-speed-select-list-item'
 const VIDEO_RETRY_MAX_ATTEMPTS = 30
+const PLAYBACK_RATE_STABLE_DELAY_MS = 1500
 let applyRateRetryCount = 0
 let applyRateRetryTimer: number | undefined
 let rateMonitorRetryCount = 0
 let rateMonitorRetryTimer: number | undefined
 let manualPlaybackRateNavigationKey: string | null = null
 let playbackRateManualClickMonitored = false
+let stableNonOnePlaybackRate: { navigationKey: string; rate: number } | null = null
+let pendingStablePlaybackRateTimer: number | undefined
+let playbackRateToggleMonitorInstalled = false
 let autoExitRetryCount = 0
 let autoExitRetryTimer: number | undefined
 
@@ -1509,18 +1513,81 @@ function applyConfiguredPlaybackRate(video: HTMLVideoElement) {
   if (video.playbackRate !== defaultRate) video.playbackRate = defaultRate
 }
 
-// 改变播放速度
-export function setPlaybackRate(rate: number, video = getVideoElement()): boolean {
-  if (!video || !Number.isFinite(rate)) return false
+function cancelPendingStablePlaybackRate() {
+  if (pendingStablePlaybackRateTimer !== undefined) {
+    window.clearTimeout(pendingStablePlaybackRateTimer)
+    pendingStablePlaybackRateTimer = undefined
+  }
+}
+
+// 仅在非 1x 倍速停留一段时间后才记录为稳定倍速，避免把连续调节或拖动滑块的过渡值当作切换目标。
+function scheduleStablePlaybackRateCapture(
+  video: HTMLVideoElement,
+  navigationKey = getPlaybackRateNavigationKey(),
+) {
+  cancelPendingStablePlaybackRate()
+  const rate = normalizePlaybackRate(video.playbackRate)
+  if (rate === 1) return
+
+  pendingStablePlaybackRateTimer = window.setTimeout(() => {
+    pendingStablePlaybackRateTimer = undefined
+    const activeVideo = getVideoElement()
+    if (!activeVideo) return
+    const activeNavigationKey = getPlaybackRateNavigationKey()
+    if (activeNavigationKey !== navigationKey) return
+    const currentRate = normalizePlaybackRate(activeVideo.playbackRate)
+    if (currentRate === rate && currentRate !== 1) {
+      stableNonOnePlaybackRate = { navigationKey, rate: currentRate }
+    }
+  }, PLAYBACK_RATE_STABLE_DELAY_MS)
+}
+
+export function startPlaybackRateToggleMonitoring() {
+  if (playbackRateToggleMonitorInstalled) {
+    const video = getVideoElement()
+    if (video) scheduleStablePlaybackRateCapture(video)
+    return
+  }
+  playbackRateToggleMonitorInstalled = true
+
+  const handleVideoRateEvent = (event: Event) => {
+    if (!(event.target instanceof Element)) return
+    const video = getVideoElement()
+    if (!video || event.target !== video) return
+    scheduleStablePlaybackRateCapture(video)
+  }
+
+  document.addEventListener('ratechange', handleVideoRateEvent, true)
+  document.addEventListener('loadedmetadata', handleVideoRateEvent, true)
+
+  const video = getVideoElement()
+  if (video) scheduleStablePlaybackRateCapture(video)
+}
+
+function applyPlaybackRate(
+  rate: number,
+  video: HTMLVideoElement,
+  navigationKey = getPlaybackRateNavigationKey(),
+): boolean {
+  if (!Number.isFinite(rate)) return false
   const nextRate = normalizePlaybackRate(rate)
   video.playbackRate = nextRate
   if (settings.value.rememberPlaybackRate) {
     video.defaultPlaybackRate = nextRate
     settings.value.savedPlaybackRate = nextRate
   } else if (settings.value.enableDefaultPlaybackRate) {
-    manualPlaybackRateNavigationKey = getPlaybackRateNavigationKey()
+    manualPlaybackRateNavigationKey = navigationKey
     video.defaultPlaybackRate = nextRate
   }
+  return true
+}
+
+// 改变播放速度
+export function setPlaybackRate(rate: number, video = getVideoElement()): boolean {
+  if (!video) return false
+  const navigationKey = getPlaybackRateNavigationKey()
+  if (!applyPlaybackRate(rate, video, navigationKey)) return false
+  scheduleStablePlaybackRateCapture(video, navigationKey)
   return true
 }
 
@@ -1534,12 +1601,30 @@ export function changePlaybackRate(increase: boolean) {
   showState(t('player_state.speed', { rate: video.playbackRate }))
 }
 
-// 重置播放速度
-export function resetPlaybackRate() {
+// 切换播放速度：非 1x 时切回 1x 并记住原倍速，1x 时恢复上次稳定倍速
+export function togglePlaybackRate() {
   const video = getVideoElement()
-  if (video) {
-    setPlaybackRate(1, video)
-    showState(t('player_state.speed', { rate: 1 }))
+  if (!video) return
+
+  const navigationKey = getPlaybackRateNavigationKey()
+  const currentRate = normalizePlaybackRate(video.playbackRate)
+  if (currentRate !== 1) {
+    cancelPendingStablePlaybackRate()
+    if (applyPlaybackRate(1, video, navigationKey)) {
+      stableNonOnePlaybackRate = { navigationKey, rate: currentRate }
+      showState(t('player_state.speed', { rate: video.playbackRate }))
+    }
+    return
+  }
+
+  const targetRate =
+    stableNonOnePlaybackRate?.navigationKey === navigationKey && stableNonOnePlaybackRate.rate !== 1
+      ? stableNonOnePlaybackRate.rate
+      : 1
+
+  cancelPendingStablePlaybackRate()
+  if (applyPlaybackRate(targetRate, video, navigationKey)) {
+    showState(t('player_state.speed', { rate: video.playbackRate }))
   }
 }
 

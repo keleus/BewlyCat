@@ -134,7 +134,7 @@ export interface ShortcutsSettings {
   videoScreenshot?: BaseShortcutSetting // Shift+S
   increasePlaybackRate?: BaseShortcutSetting // +
   decreasePlaybackRate?: BaseShortcutSetting // -
-  resetPlaybackRate?: BaseShortcutSetting // 0
+  resetPlaybackRate?: BaseShortcutSetting // 0（切换播放速度；保留旧键名以兼容用户自定义绑定）
   previousFrame?: BaseShortcutSetting // ,
   nextFrame?: BaseShortcutSetting // .
   replay?: BaseShortcutSetting // Shift+Backspace

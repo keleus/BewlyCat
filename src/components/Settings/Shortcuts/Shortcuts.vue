@@ -173,8 +173,8 @@ const configurableShortcutsGroups: ShortcutGroup[] = [
       },
       {
         id: 'resetPlaybackRate',
-        name: t('settings.shortcuts.reset_playback_rate'),
-        description: t('settings.shortcuts.reset_playback_rate_desc'),
+        name: t('settings.shortcuts.toggle_playback_rate'),
+        description: t('settings.shortcuts.toggle_playback_rate_desc'),
         defaultKey: '0',
       },
       {
