@@ -80,7 +80,7 @@ function removeUser(mid: string) {
           :title="copy.removeTitle"
           @click="removeUser(user.mid)"
         >
-          <span i-tabler-trash />
+          <span class="bew-control-icon i-tabler-trash" aria-hidden="true" />
         </button>
       </article>
     </div>

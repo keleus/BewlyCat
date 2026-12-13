@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
-import Radio from '~/components/Radio.vue'
 import Select from '~/components/Select.vue'
 import { useConfirmDialog } from '~/composables/useConfirmDialog'
 import { settings } from '~/logic'
@@ -10,13 +9,31 @@ import type { MomentsGridColumns, TabsPosition } from '~/logic/storage'
 import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
 import SettingsSearchContainer from '../../components/SettingsSearchContainer.vue'
+import SettingsSelectRow from '../../components/SettingsSelectRow.vue'
+import SettingsSwitch from '../../components/SettingsSwitch.vue'
 import SettingsToggleTag from '../../components/SettingsToggleTag.vue'
+import VideoPreviewOptions from '../../components/VideoPreviewOptions.vue'
 import MomentFilterSettings from './MomentFilterSettings.vue'
 import PinnedGroupsManager from './PinnedGroupsManager.vue'
 import PinnedUsersManager from './PinnedUsersManager.vue'
 
+const props = withDefaults(
+  defineProps<{
+    /** all: 完整动态设置页；bewly: 仅 Bewly 动态页与过滤；original: 仅原版动态页与过滤。 */
+    scope?: 'all' | 'bewly' | 'original'
+  }>(),
+  {
+    scope: 'all',
+  },
+)
+
 const { t } = useI18n()
 const { confirm: showConfirmDialog } = useConfirmDialog()
+
+const showBewlySections = computed(
+  () => props.scope !== 'original' && !settings.value.useOriginalBilibiliHomepage,
+)
+const showOriginalSections = computed(() => props.scope !== 'bewly')
 
 const pluginComponentOptions = computed(() => [
   {
@@ -46,6 +63,39 @@ const pluginComponentOptions = computed(() => [
   {
     setting: 'momentsShowUpList' as const,
     label: t('settings.moments_show_up_list'),
+    labelKey: undefined,
+    icon: 'i-tabler-users',
+  },
+])
+
+const originalComponentOptions = computed(() => [
+  {
+    setting: 'originalMomentsShowUserCard' as const,
+    label: t('settings.original_moments_show_user_card'),
+    labelKey: 'settings.original_moments_show_user_card',
+    icon: 'i-tabler-user-square-rounded',
+  },
+  {
+    setting: 'originalMomentsShowLiveList' as const,
+    label: t('settings.original_moments_show_live_list'),
+    labelKey: undefined,
+    icon: 'i-tabler-live-photo',
+  },
+  {
+    setting: 'originalMomentsShowCommunityCenter' as const,
+    label: t('settings.original_moments_show_community_center'),
+    labelKey: undefined,
+    icon: 'i-tabler-layout-dashboard',
+  },
+  {
+    setting: 'originalMomentsShowHotSearch' as const,
+    label: t('settings.original_moments_show_hot_search'),
+    labelKey: 'settings.original_moments_show_hot_search',
+    icon: 'i-tabler-flame',
+  },
+  {
+    setting: 'originalMomentsShowUpList' as const,
+    label: t('settings.original_moments_show_up_list'),
     labelKey: undefined,
     icon: 'i-tabler-users',
   },
@@ -126,14 +176,101 @@ const momentsTabsPositionOptions = computed<{ label: string; value: TabsPosition
 
 <template>
   <div>
+    <template v-if="showBewlySections">
+      <SettingsItemGroup
+        :title="$t('settings.group_new_moments_page')"
+        :desc="$t('settings.group_new_moments_page_desc')"
+        warning-desc
+      >
+        <SettingsItem
+          :title="$t('settings.moments_visible_components')"
+          :desc="$t('settings.moments_visible_components_plugin_desc')"
+        >
+          <template #bottom>
+            <SettingsSearchContainer
+              class="moment-setting-tags"
+              role="group"
+              :aria-label="$t('settings.moments_visible_components')"
+            >
+              <SettingsToggleTag
+                v-for="option in pluginComponentOptions"
+                :key="option.setting"
+                v-model="settings[option.setting]"
+                :label="option.label"
+                :icon="option.icon"
+                :data-settings-key="option.labelKey"
+                :search-key="option.labelKey"
+                searchable
+              />
+            </SettingsSearchContainer>
+          </template>
+        </SettingsItem>
+        <SettingsItem
+          :title="$t('settings.moments_grid_columns')"
+          :desc="$t('settings.moments_grid_columns_desc')"
+          right-width="auto"
+        >
+          <Select
+            :model-value="settings.momentsGridColumns"
+            :aria-label="$t('settings.moments_grid_columns')"
+            :options="gridColumnOptions"
+            w="160px"
+            @update:model-value="selectGridColumns"
+          />
+        </SettingsItem>
+        <SettingsItem :title="$t('settings.moments_tabs_position')" right-width="auto">
+          <Select
+            v-model="settings.momentsTabsPosition"
+            :aria-label="$t('settings.moments_tabs_position')"
+            :options="momentsTabsPositionOptions"
+            w="160px"
+          />
+        </SettingsItem>
+        <SettingsSwitch
+          :title="$t('settings.moments_start_from_last_seen')"
+          :desc="$t('settings.moments_start_from_last_seen_desc')"
+          v-model="settings.momentsStartFromLastSeen"
+        />
+        <SettingsSwitch
+          :title="$t('settings.moments_enable_live_preview')"
+          v-model="settings.momentsEnableLivePreview"
+        />
+        <VideoPreviewOptions
+          v-model="settings.momentsEnableVideoPreview"
+          :title="$t('settings.moments_enable_video_preview')"
+          :desc="$t('settings.moments_enable_video_preview_desc')"
+          v-model:controls="settings.momentsEnableVideoControls"
+          v-model:delayed="settings.momentsVideoPreviewDelayed"
+          v-model:cover-only="settings.momentsOnlyCoverVideoPreview"
+          v-model:swipe-seek="settings.momentsEnableVideoPreviewSwipeSeek"
+        />
+      </SettingsItemGroup>
+
+      <SettingsItemGroup :title="$t('settings.moments_card_opening')">
+        <SettingsSelectRow
+          v-model="settings.momentsCardOpenMode"
+          :title="$t('settings.moments_card_open_mode')"
+          :label="$t('settings.moments_card_open_mode_label')"
+          :desc="$t('settings.moments_card_open_mode_desc')"
+          :options="openModeOptions"
+        />
+        <SettingsSelectRow
+          v-model="settings.momentsVideoCardOpenMode"
+          :title="$t('settings.moments_video_card_open_mode')"
+          :label="$t('settings.moments_video_card_open_mode_label')"
+          :desc="$t('settings.moments_video_card_open_mode_desc')"
+          :options="videoCardOpenModeOptions"
+        />
+      </SettingsItemGroup>
+    </template>
+
     <SettingsItemGroup
-      :title="$t('settings.group_new_moments_page')"
-      :desc="$t('settings.group_new_moments_page_desc')"
-      warning-desc
+      v-if="showOriginalSections"
+      :title="$t('settings.group_original_moments_page')"
     >
       <SettingsItem
         :title="$t('settings.moments_visible_components')"
-        :desc="$t('settings.moments_visible_components_plugin_desc')"
+        :desc="$t('settings.moments_visible_components_original_desc')"
       >
         <template #bottom>
           <SettingsSearchContainer
@@ -142,129 +279,70 @@ const momentsTabsPositionOptions = computed<{ label: string; value: TabsPosition
             :aria-label="$t('settings.moments_visible_components')"
           >
             <SettingsToggleTag
-              v-for="option in pluginComponentOptions"
+              v-for="option in originalComponentOptions"
               :key="option.setting"
               v-model="settings[option.setting]"
               :label="option.label"
               :icon="option.icon"
               :data-settings-key="option.labelKey"
+              :search-key="option.labelKey"
               searchable
             />
           </SettingsSearchContainer>
         </template>
       </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.moments_grid_columns')"
-        :desc="$t('settings.moments_grid_columns_desc')"
-        right-width="auto"
-      >
-        <Select
-          :model-value="settings.momentsGridColumns"
-          :aria-label="$t('settings.moments_grid_columns')"
-          :options="gridColumnOptions"
-          w="160px"
-          @update:model-value="selectGridColumns"
-        />
-      </SettingsItem>
-      <SettingsItem :title="$t('settings.moments_tabs_position')" right-width="auto">
-        <Select
-          v-model="settings.momentsTabsPosition"
-          :aria-label="$t('settings.moments_tabs_position')"
-          :options="momentsTabsPositionOptions"
-          w="160px"
-        />
-      </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.moments_start_from_last_seen')"
-        :desc="$t('settings.moments_start_from_last_seen_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.momentsStartFromLastSeen" />
-      </SettingsItem>
-      <SettingsItem :title="$t('settings.moments_enable_live_preview')" right-width="auto">
-        <Radio v-model="settings.momentsEnableLivePreview" />
-      </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.moments_enable_video_preview')"
-        :desc="$t('settings.moments_enable_video_preview_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.momentsEnableVideoPreview" />
-      </SettingsItem>
-      <template v-if="settings.momentsEnableVideoPreview">
-        <SettingsItem
-          :title="$t('settings.enable_video_ctrl_bar_on_video_card')"
-          right-width="auto"
-        >
-          <Radio v-model="settings.momentsEnableVideoControls" />
-        </SettingsItem>
-        <SettingsItem
-          :title="$t('settings.video_preview_swipe_seek')"
-          :desc="$t('settings.video_preview_swipe_seek_desc')"
-          right-width="auto"
-        >
-          <Radio v-model="settings.momentsEnableVideoPreviewSwipeSeek" />
-        </SettingsItem>
-        <SettingsItem :title="$t('settings.hover_video_card_delayed')" right-width="auto">
-          <Radio v-model="settings.momentsVideoPreviewDelayed" />
-        </SettingsItem>
-        <SettingsItem :title="$t('settings.only_cover_video_preview')" right-width="auto">
-          <Radio v-model="settings.momentsOnlyCoverVideoPreview" />
-        </SettingsItem>
-      </template>
-      <SettingsItem
-        :title="$t('settings.moments_card_open_mode')"
-        :desc="$t('settings.moments_card_open_mode_desc')"
-        right-width="auto"
-      >
-        <Select v-model="settings.momentsCardOpenMode" :options="openModeOptions" w="180px" />
-      </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.moments_video_card_open_mode')"
-        :desc="$t('settings.moments_video_card_open_mode_desc')"
-        right-width="auto"
-      >
-        <Select
-          v-model="settings.momentsVideoCardOpenMode"
-          :options="videoCardOpenModeOptions"
-          w="180px"
-        />
-      </SettingsItem>
+      <SettingsSwitch
+        :title="$t('settings.original_moments_show_fold_comments_button')"
+        :desc="$t('settings.original_moments_show_fold_comments_button_desc')"
+        v-model="settings.originalMomentsShowFoldCommentsButton"
+      />
+      <SettingsSwitch
+        :title="$t('settings.original_moments_click_blank_to_fold_comments')"
+        :desc="$t('settings.original_moments_click_blank_to_fold_comments_desc')"
+        v-model="settings.originalMomentsClickBlankToFoldComments"
+      />
     </SettingsItemGroup>
 
     <MomentFilterSettings>
-      <SettingsItem
+      <SettingsSwitch
+        v-if="showBewlySections"
         :title="$t('settings.moments_show_filter_entry')"
         :desc="$t('settings.moments_show_filter_entry_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.momentsShowFilterEntry" />
-      </SettingsItem>
+        v-model="settings.momentsShowFilterEntry"
+      />
+      <SettingsSwitch
+        v-if="showOriginalSections"
+        :title="$t('settings.original_moments_use_bewly_filters')"
+        :desc="$t('settings.original_moments_use_bewly_filters_desc')"
+        v-model="settings.originalMomentsUseBewlyFilters"
+      />
     </MomentFilterSettings>
 
-    <SettingsItemGroup
-      :title="$t('settings.group_moments_pinned_groups')"
-      :desc="$t('settings.group_moments_pinned_groups_desc')"
-      icon="i-tabler-folders"
-    >
-      <SettingsItem :title="$t('settings.moments_pinned_groups')">
-        <template #bottom>
-          <PinnedGroupsManager />
-        </template>
-      </SettingsItem>
-    </SettingsItemGroup>
+    <template v-if="showBewlySections">
+      <SettingsItemGroup
+        :title="$t('settings.group_moments_pinned_groups')"
+        :desc="$t('settings.group_moments_pinned_groups_desc')"
+        icon="i-tabler-folders"
+      >
+        <SettingsItem :title="$t('settings.moments_pinned_groups')">
+          <template #bottom>
+            <PinnedGroupsManager />
+          </template>
+        </SettingsItem>
+      </SettingsItemGroup>
 
-    <SettingsItemGroup
-      :title="$t('settings.group_moments_pinned_users')"
-      :desc="$t('settings.group_moments_pinned_users_desc')"
-      icon="i-tabler-pin-filled"
-    >
-      <SettingsItem :title="$t('settings.moments_pinned_users')">
-        <template #bottom>
-          <PinnedUsersManager />
-        </template>
-      </SettingsItem>
-    </SettingsItemGroup>
+      <SettingsItemGroup
+        :title="$t('settings.group_moments_pinned_users')"
+        :desc="$t('settings.group_moments_pinned_users_desc')"
+        icon="i-tabler-pin-filled"
+      >
+        <SettingsItem :title="$t('settings.moments_pinned_users')">
+          <template #bottom>
+            <PinnedUsersManager />
+          </template>
+        </SettingsItem>
+      </SettingsItemGroup>
+    </template>
   </div>
 </template>
 
@@ -272,6 +350,6 @@ const momentsTabsPositionOptions = computed<{ label: string; value: TabsPosition
 .moment-setting-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--bew-space-2);
 }
 </style>

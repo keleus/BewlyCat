@@ -23,7 +23,7 @@ const blockedUserMids = computed(() => blockedUsers.value.map((user) => user.mid
 
 function avatarUrl(url = '') {
   const normalized = url.replace(/^http:/, 'https:').replace(/@[^/]*$/, '')
-  return normalized ? `${normalized}@64w_64h_1c.webp` : ''
+  return normalized ? `${normalized}@48w_48h_1c.webp` : ''
 }
 
 function addUser(user: UserSearchCandidate) {
@@ -42,26 +42,26 @@ function removeUser(mid: string) {
 
 <template>
   <div class="blocked-users-manager">
-    <UserSearchPicker :select="addUser" :exclude="blockedUserMids" />
-    <div v-if="blockedUsers.length" class="blocked-users-manager__list">
-      <article v-for="user in blockedUsers" :key="user.mid">
+    <UserSearchPicker size="small" :select="addUser" :exclude="blockedUserMids" />
+    <div v-if="blockedUsers.length" class="blocked-users-manager__chips">
+      <span v-for="user in blockedUsers" :key="user.mid" class="blocked-users-manager__chip">
         <img v-if="user.face" :src="avatarUrl(user.face)" :alt="user.name" />
         <span v-else class="blocked-users-manager__avatar-fallback" aria-hidden="true">
           <span i-tabler-user />
         </span>
-        <span class="blocked-users-manager__info">
-          <strong>{{ user.name }}</strong>
-          <small>UID {{ user.mid }}</small>
+        <span class="blocked-users-manager__name" :title="`${user.name} (UID ${user.mid})`">
+          {{ user.name }}
         </span>
         <button
           type="button"
+          class="blocked-users-manager__remove"
           :aria-label="t('settings.up_picker.remove_blocked', { name: user.name })"
           :title="t('settings.up_picker.remove_blocked_title')"
           @click="removeUser(user.mid)"
         >
-          <span i-tabler-trash />
+          <span class="bew-control-icon i-tabler-x" aria-hidden="true" />
         </button>
-      </article>
+      </span>
     </div>
     <p v-else class="blocked-users-manager__empty">
       {{ t('settings.up_picker.blocked_empty') }}
@@ -73,76 +73,82 @@ function removeUser(mid: string) {
 .blocked-users-manager {
   width: 100%;
 }
-.blocked-users-manager__list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: var(--bew-space-2);
-  margin-top: var(--bew-space-4);
-}
-.blocked-users-manager__list article {
+
+.blocked-users-manager__chips {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--bew-space-2);
+  margin-top: var(--bew-space-3);
+}
+
+.blocked-users-manager__chip {
+  display: inline-flex;
   align-items: center;
-  gap: var(--bew-space-3);
-  min-width: 0;
-  padding: var(--bew-space-2);
-  border-radius: var(--bew-interactive-radius);
+  gap: var(--bew-space-1);
+  max-width: 100%;
+  padding: 2px var(--bew-space-1) 2px var(--bew-space-1);
+  border: 1px solid color-mix(in oklab, var(--bew-border-color), transparent 35%);
+  border-radius: var(--bew-radius-full);
   background: var(--bew-fill-1);
+  color: var(--bew-text-1);
+  font-size: var(--bew-font-size-control);
+  line-height: var(--bew-line-height-control);
+
+  img,
+  .blocked-users-manager__avatar-fallback {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    border-radius: 50%;
+  }
+
+  img {
+    object-fit: cover;
+  }
 }
-.blocked-users-manager__list img,
+
 .blocked-users-manager__avatar-fallback {
-  width: 40px;
-  height: 40px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-}
-.blocked-users-manager__list img {
-  object-fit: cover;
-}
-.blocked-users-manager__avatar-fallback {
-  display: grid;
+  display: inline-grid;
   place-items: center;
   background: var(--bew-fill-2);
   color: var(--bew-text-3);
+  font-size: var(--bew-font-size-caption);
 }
-.blocked-users-manager__info {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-}
-.blocked-users-manager__info strong,
-.blocked-users-manager__info small {
+
+.blocked-users-manager__name {
   overflow: hidden;
+  max-width: 140px;
+  padding-inline: var(--bew-space-0-5);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.blocked-users-manager__info strong {
-  color: var(--bew-text-1);
-  font-size: var(--bew-font-size-body);
-  line-height: var(--bew-line-height-body);
+
+.blocked-users-manager__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--bew-text-3);
+  cursor: pointer;
+  transition:
+    color var(--bew-duration-fast) var(--bew-ease-standard),
+    background-color var(--bew-duration-fast) var(--bew-ease-standard);
+
+  &:hover {
+    color: var(--bew-error-color);
+    background: var(--bew-error-color-10);
+  }
 }
-.blocked-users-manager__info small,
+
 .blocked-users-manager__empty {
+  margin: var(--bew-space-2) 0 0;
   color: var(--bew-text-3);
   font-size: var(--bew-font-size-caption);
   line-height: var(--bew-line-height-caption);
-}
-.blocked-users-manager__list button {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: var(--bew-interactive-radius);
-  color: var(--bew-text-3);
-  background: transparent;
-  place-items: center;
-  cursor: pointer;
-}
-.blocked-users-manager__list button:hover {
-  color: var(--bew-error-color);
-  background: var(--bew-error-color-10);
-}
-.blocked-users-manager__empty {
-  margin: var(--bew-space-3) 0 0;
 }
 </style>

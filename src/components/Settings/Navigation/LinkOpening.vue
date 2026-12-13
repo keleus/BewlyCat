@@ -1,14 +1,23 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
-import Select from '~/components/Select.vue'
 import { settings } from '~/logic'
 import { shouldShowBewlyTopBar } from '~/utils/bilibiliTopBar'
 
-import SettingsItem from '../components/SettingsItem.vue'
 import SettingsItemGroup from '../components/SettingsItemGroup.vue'
+import SettingsSelectRow from '../components/SettingsSelectRow.vue'
 
 const { t } = useI18n()
+
+type LinkOpeningItem = 'top-bar' | 'video-card' | 'search-bar'
+
+const props = defineProps<{
+  items?: readonly LinkOpeningItem[]
+}>()
+
+function showItem(item: LinkOpeningItem) {
+  return !props.items || props.items.includes(item)
+}
 
 const isBewlyTopBarEnabled = computed(() =>
   shouldShowBewlyTopBar(
@@ -99,37 +108,35 @@ const videoCardOpenModeOptions = computed(() => {
 </script>
 
 <template>
-  <SettingsItemGroup :title="$t('settings.group_link_opening_behavior')">
-    <SettingsItem
-      v-if="isBewlyTopBarEnabled"
+  <SettingsItemGroup
+    :title="$t('settings.group_link_opening_behavior')"
+    :desc="
+      showItem('search-bar') || (showItem('top-bar') && isBewlyTopBarEnabled)
+        ? $t('settings.link_opening_behavior_desc')
+        : undefined
+    "
+  >
+    <SettingsSelectRow
+      v-if="showItem('top-bar') && isBewlyTopBarEnabled"
+      v-model="settings.topBarLinkOpenMode"
       :title="$t('settings.top_bar_link_opening_behavior')"
-      :desc="$t('settings.link_opening_behavior_desc')"
-      right-width="auto"
-    >
-      <Select v-model="settings.topBarLinkOpenMode" :options="openModeOptions" w="160px" />
-    </SettingsItem>
-    <SettingsItem
-      v-if="!settings.useOriginalBilibiliHomepage"
+      :label="$t('settings.top_bar_link_opening_behavior_label')"
+      :options="openModeOptions"
+    />
+    <SettingsSelectRow
+      v-if="showItem('video-card') && !settings.useOriginalBilibiliHomepage"
+      v-model="settings.videoCardLinkOpenMode"
       :title="$t('settings.video_card_link_opening_behavior')"
+      :label="$t('settings.video_card_link_opening_behavior_label')"
       :desc="$t('settings.video_card_link_opening_behavior_desc')"
-      right-width="auto"
-    >
-      <Select
-        v-model="settings.videoCardLinkOpenMode"
-        :options="videoCardOpenModeOptions"
-        w="160px"
-      />
-    </SettingsItem>
-    <SettingsItem
+      :options="videoCardOpenModeOptions"
+    />
+    <SettingsSelectRow
+      v-if="showItem('search-bar')"
+      v-model="settings.searchBarLinkOpenMode"
       :title="$t('settings.search_bar_link_opening_behavior')"
-      :desc="$t('settings.link_opening_behavior_desc')"
-      right-width="auto"
-    >
-      <Select
-        v-model="settings.searchBarLinkOpenMode"
-        :options="searchBarOpenModeOptions"
-        w="160px"
-      />
-    </SettingsItem>
+      :label="$t('settings.search_bar_link_opening_behavior_label')"
+      :options="searchBarOpenModeOptions"
+    />
   </SettingsItemGroup>
 </template>

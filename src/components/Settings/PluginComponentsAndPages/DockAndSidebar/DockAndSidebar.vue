@@ -8,9 +8,13 @@ import Select from '~/components/Select.vue'
 import { settings } from '~/logic'
 import type { DockItem } from '~/stores/mainStore'
 import { useMainStore } from '~/stores/mainStore'
+import type { DockDisplayMode } from '~/utils/dockDisplayMode'
+import { getDockDisplayMode, setDockDisplayMode } from '~/utils/dockDisplayMode'
 
+import SettingsGrid from '../../components/SettingsGrid.vue'
 import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
+import SettingsSwitch from '../../components/SettingsSwitch.vue'
 
 const { t } = useI18n()
 const mainStore = useMainStore()
@@ -55,19 +59,36 @@ const sidebarPositions = computed(() => {
   ]
 })
 
-watch(
-  () => settings.value.halfHideDock,
-  (newValue) => {
-    if (newValue) settings.value.autoHideDock = false
-  },
-)
+// 常驻 / 半隐藏 / 自动隐藏三选一，底层仍读写 autoHideDock 与 halfHideDock 两个字段。
+const dockDisplayMode = computed<DockDisplayMode>({
+  get: () => getDockDisplayMode(settings.value),
+  set: (mode) => setDockDisplayMode(settings.value, mode),
+})
 
-watch(
-  () => settings.value.autoHideDock,
-  (newValue) => {
-    if (newValue) settings.value.halfHideDock = false
+const dockDisplayModeOptions = computed((): { label: string; value: DockDisplayMode }[] => [
+  { label: t('settings.dock_display_mode_opt.always'), value: 'always' },
+  { label: t('settings.dock_display_mode_opt.half_hide'), value: 'halfHide' },
+  { label: t('settings.dock_display_mode_opt.auto_hide'), value: 'autoHide' },
+])
+
+// 关闭侧栏时保留 autoHideSidebar 原值，重新开启时由用户明确选择常驻或自动隐藏。
+type SidebarDisplayMode = 'off' | 'always' | 'autoHide'
+const sidebarDisplayMode = computed<SidebarDisplayMode>({
+  get: () => {
+    if (!settings.value.enableSideBar) return 'off'
+    return settings.value.autoHideSidebar ? 'autoHide' : 'always'
   },
-)
+  set: (mode) => {
+    settings.value.enableSideBar = mode !== 'off'
+    if (mode !== 'off') settings.value.autoHideSidebar = mode === 'autoHide'
+  },
+})
+
+const sidebarDisplayModeOptions = computed((): { label: string; value: SidebarDisplayMode }[] => [
+  { label: t('settings.module_sidebar_opt.disabled'), value: 'off' },
+  { label: t('settings.module_sidebar_opt.always'), value: 'always' },
+  { label: t('settings.module_sidebar_opt.auto_hide'), value: 'autoHide' },
+])
 
 function resetDockContent() {
   settings.value.dockItemsConfig = mainStore.dockItems.map((e: DockItem) => {
@@ -98,27 +119,29 @@ function updateDockItemPageMode(dockItem: DockItem, useOriginalBiliPage: boolean
       <SettingsItem :title="$t('settings.dock_position')" right-width="auto">
         <Select v-model="settings.dockPosition" :options="dockPositions" w="160px" />
       </SettingsItem>
-      <SettingsItem
+      <SettingsSwitch
         v-if="!settings.useOriginalBilibiliHomepage"
         :title="$t('settings.always_use_dock')"
         :desc="$t('settings.always_use_dock_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.alwaysUseDock" />
-      </SettingsItem>
-      <SettingsItem :title="$t('settings.auto_hide_dock')" right-width="auto">
-        <Radio v-model="settings.autoHideDock" />
-      </SettingsItem>
+        v-model="settings.alwaysUseDock"
+      />
       <SettingsItem
-        v-if="settings.autoHideDock"
-        :title="$t('settings.always_show_dock_actions_when_auto_hide')"
+        :title="$t('settings.dock_display_mode')"
+        :desc="$t('settings.dock_display_mode_desc')"
         right-width="auto"
       >
-        <Radio v-model="settings.alwaysShowDockActionsWhenAutoHide" />
+        <Select
+          v-model="dockDisplayMode"
+          :aria-label="$t('settings.dock_display_mode')"
+          :options="dockDisplayModeOptions"
+          w="160px"
+        />
       </SettingsItem>
-      <SettingsItem :title="$t('settings.half_hide_dock')" right-width="auto">
-        <Radio v-model="settings.halfHideDock" />
-      </SettingsItem>
+      <SettingsSwitch
+        v-if="dockDisplayMode === 'autoHide'"
+        :title="$t('settings.always_show_dock_actions_when_auto_hide')"
+        v-model="settings.alwaysShowDockActionsWhenAutoHide"
+      />
       <SettingsItem
         :title="$t('settings.dock_content_adjustment')"
         :desc="$t('settings.dock_content_adjustment_desc')"
@@ -137,6 +160,7 @@ function updateDockItemPageMode(dockItem: DockItem, useOriginalBiliPage: boolean
 
         <template #bottom>
           <draggable
+            :fallback-tolerance="4"
             v-model="settings.dockItemsConfig"
             item-key="page"
             :component-data="{
@@ -189,46 +213,56 @@ function updateDockItemPageMode(dockItem: DockItem, useOriginalBiliPage: boolean
           </draggable>
         </template>
       </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.show_layout_edit_button')"
-        :desc="$t('settings.show_layout_edit_button_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.showLayoutEditButton" />
-      </SettingsItem>
-      <SettingsItem :title="$t('settings.enable_dock_glowing_effect')" right-width="auto">
-        <Radio v-model="settings.enableDockGlowingEffect" />
-      </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.enable_dock_icon_animation')"
-        :desc="$t('settings.enable_dock_icon_animation_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.enableDockIconAnimation" />
-      </SettingsItem>
-      <SettingsItem :title="$t('settings.enable_light_dark_mode_switcher')" right-width="auto">
-        <Radio v-model="settings.enableLightDarkModeSwitcherOnDock" />
-      </SettingsItem>
-      <SettingsItem :title="$t('settings.enable_back_to_top_button_on_dock')" right-width="auto">
-        <Radio v-model="settings.enableBackToTopButtonOnDock" />
-      </SettingsItem>
-      <SettingsItem :title="$t('settings.enable_refresh_button_on_dock')" right-width="auto">
-        <Radio v-model="settings.enableRefreshButtonOnDock" />
-      </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.back_to_top_and_refresh_buttons_are_separated')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.backToTopAndRefreshButtonsAreSeparated" />
-      </SettingsItem>
-      <SettingsItem
-        v-if="!settings.useOriginalBilibiliHomepage"
-        :title="$t('settings.enable_undo_refresh_button')"
-        :desc="$t('settings.enable_undo_refresh_button_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.enableUndoRefreshButton" />
-      </SettingsItem>
+      <SettingsGrid :label="$t('settings.group_visual_effects')" :columns="3">
+        <SettingsSwitch
+          :title="$t('settings.enable_dock_glowing_effect')"
+          :label="$t('settings.enable_dock_glowing_effect_label')"
+          v-model="settings.enableDockGlowingEffect"
+        />
+        <SettingsSwitch
+          :title="$t('settings.enable_dock_icon_animation')"
+          :label="$t('settings.enable_dock_icon_animation_label')"
+          :help="$t('settings.enable_dock_icon_animation_desc')"
+          v-model="settings.enableDockIconAnimation"
+        />
+      </SettingsGrid>
+      <SettingsGrid :label="$t('settings.dock_shortcut_buttons')" :columns="3">
+        <SettingsSwitch
+          :title="$t('settings.show_layout_edit_button')"
+          :label="$t('settings.show_layout_edit_button_label')"
+          :help="$t('settings.show_layout_edit_button_desc')"
+          v-model="settings.showLayoutEditButton"
+        />
+        <SettingsSwitch
+          :title="$t('settings.enable_light_dark_mode_switcher')"
+          :label="$t('settings.enable_light_dark_mode_switcher_label')"
+          v-model="settings.enableLightDarkModeSwitcherOnDock"
+        />
+        <SettingsSwitch
+          v-if="!settings.useOriginalBilibiliHomepage"
+          :title="$t('settings.enable_undo_refresh_button')"
+          :label="$t('settings.enable_undo_refresh_button_label')"
+          :help="$t('settings.enable_undo_refresh_button_desc')"
+          v-model="settings.enableUndoRefreshButton"
+        />
+      </SettingsGrid>
+      <SettingsGrid :label="$t('settings.dock_scroll_refresh')" :columns="3">
+        <SettingsSwitch
+          :title="$t('settings.enable_back_to_top_button_on_dock')"
+          :label="$t('settings.enable_back_to_top_button_on_dock_label')"
+          v-model="settings.enableBackToTopButtonOnDock"
+        />
+        <SettingsSwitch
+          :title="$t('settings.enable_refresh_button_on_dock')"
+          :label="$t('settings.enable_refresh_button_on_dock_label')"
+          v-model="settings.enableRefreshButtonOnDock"
+        />
+        <SettingsSwitch
+          :title="$t('settings.back_to_top_and_refresh_buttons_are_separated')"
+          :label="$t('settings.back_to_top_and_refresh_buttons_are_separated_label')"
+          v-model="settings.backToTopAndRefreshButtonsAreSeparated"
+        />
+      </SettingsGrid>
     </SettingsItemGroup>
 
     <SettingsItemGroup
@@ -240,7 +274,12 @@ function updateDockItemPageMode(dockItem: DockItem, useOriginalBiliPage: boolean
         :desc="$t('settings.module_sidebar_desc')"
         right-width="auto"
       >
-        <Radio v-model="settings.enableSideBar" />
+        <Select
+          v-model="sidebarDisplayMode"
+          :aria-label="$t('settings.module_sidebar')"
+          :options="sidebarDisplayModeOptions"
+          w="160px"
+        />
       </SettingsItem>
       <SettingsItem
         v-if="settings.enableSideBar"
@@ -248,13 +287,6 @@ function updateDockItemPageMode(dockItem: DockItem, useOriginalBiliPage: boolean
         right-width="auto"
       >
         <Select v-model="settings.sidebarPosition" :options="sidebarPositions" w="160px" />
-      </SettingsItem>
-      <SettingsItem
-        v-if="settings.enableSideBar"
-        :title="$t('settings.auto_hide_sidebar')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.autoHideSidebar" />
       </SettingsItem>
     </SettingsItemGroup>
   </div>

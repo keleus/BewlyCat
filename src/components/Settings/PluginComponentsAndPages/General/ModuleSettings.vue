@@ -1,9 +1,8 @@
 <script lang="ts" setup>
-import Radio from '~/components/Radio.vue'
 import { settings } from '~/logic'
 
-import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
+import SettingsSwitch from '../../components/SettingsSwitch.vue'
 
 const bewlyPagesEnabled = computed({
   get: () => !settings.value.useOriginalBilibiliHomepage,
@@ -27,60 +26,47 @@ const dockModuleEnabled = computed({
     :title="$t('settings.group_modules_interface')"
     :desc="$t('settings.group_modules_interface_desc')"
   >
-    <SettingsItem
+    <SettingsSwitch
       :title="$t('settings.module_bewly_pages')"
       :desc="$t('settings.module_bewly_pages_desc')"
-      right-width="auto"
-    >
-      <Radio v-model="bewlyPagesEnabled" />
-    </SettingsItem>
-    <SettingsItem
+      v-model="bewlyPagesEnabled"
+    />
+    <SettingsSwitch
       :title="$t('settings.module_top_bar')"
       :desc="$t('settings.module_top_bar_desc')"
-      right-width="auto"
-    >
-      <Radio v-model="settings.enableTopBarModule" />
-    </SettingsItem>
-    <SettingsItem
+      v-model="settings.enableTopBarModule"
+    />
+    <SettingsSwitch
       :title="$t('settings.module_dock')"
       :desc="$t('settings.module_dock_desc')"
-      right-width="auto"
-    >
-      <Radio v-model="dockModuleEnabled" :disabled="bewlyPagesEnabled" />
-    </SettingsItem>
-    <SettingsItem
+      v-model="dockModuleEnabled"
+      :disabled="bewlyPagesEnabled"
+    />
+    <SettingsSwitch
       :title="$t('settings.adapt_to_other_page_styles')"
       :desc="$t('settings.adapt_to_other_page_styles_desc')"
-      right-width="auto"
-    >
-      <Radio v-model="settings.adaptToOtherPageStyles" />
-    </SettingsItem>
+      v-model="settings.adaptToOtherPageStyles"
+    />
   </SettingsItemGroup>
 
   <SettingsItemGroup
     :title="$t('settings.group_modules_enhancements')"
     :desc="$t('settings.group_modules_enhancements_desc')"
   >
-    <SettingsItem
+    <SettingsSwitch
       :title="$t('settings.module_comments')"
       :desc="$t('settings.module_comments_desc')"
-      right-width="auto"
-    >
-      <Radio v-model="settings.enableCommentEnhancements" />
-    </SettingsItem>
-    <SettingsItem
+      v-model="settings.enableCommentEnhancements"
+    />
+    <SettingsSwitch
       :title="$t('settings.module_player')"
       :desc="$t('settings.module_player_desc')"
-      right-width="auto"
-    >
-      <Radio v-model="settings.enablePlayerEnhancements" />
-    </SettingsItem>
-    <SettingsItem
+      v-model="settings.enablePlayerEnhancements"
+    />
+    <SettingsSwitch
       :title="$t('settings.module_shortcuts')"
       :desc="$t('settings.module_shortcuts_desc')"
-      right-width="auto"
-    >
-      <Radio v-model="settings.keyboard" />
-    </SettingsItem>
+      v-model="settings.keyboard"
+    />
   </SettingsItemGroup>
 </template>

@@ -4,8 +4,7 @@ import { useToast } from 'vue-toastification'
 import draggable from 'vuedraggable'
 
 import AppAuthorizationDialog from '~/components/AppAuthorizationDialog.vue'
-import Input from '~/components/Input.vue'
-import Radio from '~/components/Radio.vue'
+import Button from '~/components/Button.vue'
 import Select from '~/components/Select.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { HomeSubPage } from '~/contentScripts/views/Home/types'
@@ -14,21 +13,41 @@ import type { RecommendationModeOption, Settings, TabsPosition } from '~/logic/s
 import { MIN_RECOMMENDATION_MODE_SWITCHER_OPTIONS } from '~/logic/storage'
 import { useMainStore } from '~/stores/mainStore'
 import { hasValidAppAuthTokens, revokeAccessKey } from '~/utils/authProvider'
+import type { RuleFilter } from '~/utils/recommendationFilters'
+import { numericFilterFields, ruleFilters } from '~/utils/recommendationFilters'
 import {
   applyRecommendationModeOption,
   createRecommendationModeOptions,
   getRecommendationModeOption,
 } from '~/utils/recommendationMode'
 
+import SettingsGrid from '../../components/SettingsGrid.vue'
 import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
+import SettingsSwitch from '../../components/SettingsSwitch.vue'
 import SettingsToggleTag from '../../components/SettingsToggleTag.vue'
-import FilterByTitleTable from './components/FilterByTitleTable.vue'
-import FilterByUserTable from './components/FilterByUserTable.vue'
+import FilterRuleEditor from './components/FilterRuleEditor.vue'
+import NumericFilterCell from './components/NumericFilterCell.vue'
 
 const mainStore = useMainStore()
 const { t } = useI18n()
 const toast = useToast()
+
+type HomeSettingsSection =
+  | 'search-page-mode'
+  | 'home-tabs'
+  | 'recommendation-mode'
+  | 'immersive-mode'
+  | 'recommendation-filters'
+  | 'following'
+
+const props = defineProps<{
+  sections?: readonly HomeSettingsSection[]
+}>()
+
+function showSection(section: HomeSettingsSection) {
+  return !props.sections || props.sections.includes(section)
+}
 
 const recommendationModeOptions = computed(() => createRecommendationModeOptions(t))
 const recommendationModeOption = computed({
@@ -108,20 +127,19 @@ function handleCloseQRCodeDialog() {
   showQRCodeDialog.value = false
 }
 
-function handleExport(filterType: 'title' | 'user') {
-  const filters =
-    filterType === 'title' ? settings.value.filterByTitle : settings.value.filterByUser
+function handleExport(rule: RuleFilter) {
+  const filters = settings.value[rule.listKey]
   const jsonString = JSON.stringify(filters, null, 2) // Pretty print JSON
   const blob = new Blob([jsonString], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `filter-by-${filterType}.json`
+  a.download = `filter-by-${rule.type}.json`
   a.click()
   URL.revokeObjectURL(url)
 }
 
-function handleImport(filterType: 'title' | 'user') {
+function handleImport(rule: RuleFilter) {
   const input = document.createElement('input')
   input.type = 'file'
   input.accept = '.json'
@@ -151,17 +169,15 @@ function handleImport(filterType: 'title' | 'user') {
         remark: filter.remark.trim(),
       }))
 
-      if (filterType === 'title') {
-        settings.value.filterByTitle = normalized
-      } else {
-        settings.value.filterByUser = normalized
+      if (new Set(normalized.map((item) => item.keyword)).size !== normalized.length) {
+        toast.warning(t('settings.filter_item_already_exist'))
+        return
       }
-      // toast.success(`${filterType} filters imported successfully`)
-    } catch (error) {
-      console.error(`Error importing filter by ${filterType}:`, error)
-      toast.error(
-        `Failed to import ${filterType} filters: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      )
+      if (!normalized.length || !settings.value[rule.listKey].length)
+        settings.value[rule.enabledKey] = normalized.length > 0
+      settings.value[rule.listKey] = normalized
+    } catch {
+      toast.error(t('settings.filter_import_failed'))
     } finally {
       input.remove()
     }
@@ -169,23 +185,7 @@ function handleImport(filterType: 'title' | 'user') {
   input.click()
 }
 
-// Update the existing functions to use the new generic ones
-function handleExportFilterByTitle() {
-  handleExport('title')
-}
-
-function handleImportFilterByTitle() {
-  handleImport('title')
-}
-
-function handleExportFilterByUser() {
-  handleExport('user')
-}
-
-function handleImportFilterByUser() {
-  handleImport('user')
-}
-
+const ruleExpanded = reactive({ title: false, user: false })
 function resetHomeTabs() {
   settings.value.homePageTabVisibilityList = mainStore.homeTabs.map((tab) => {
     return {
@@ -212,10 +212,14 @@ function handleToggleHomeTab(tab: Settings['homePageTabVisibilityList'][number],
 
 <template>
   <div>
-    <SettingsItemGroup :title="$t('settings.group_search_page_mode')">
-      <SettingsItem :title="$t('settings.use_search_page_mode')" right-width="auto">
-        <Radio v-model="settings.useSearchPageModeOnHomePage" />
-      </SettingsItem>
+    <SettingsItemGroup
+      v-if="showSection('search-page-mode')"
+      :title="$t('settings.group_search_page_mode')"
+    >
+      <SettingsSwitch
+        :title="$t('settings.use_search_page_mode')"
+        v-model="settings.useSearchPageModeOnHomePage"
+      />
       <template v-if="settings.useSearchPageModeOnHomePage">
         <SettingsItem
           :title="$t('settings.settings_shared_with_the_search_page')"
@@ -226,24 +230,25 @@ function handleToggleHomeTab(tab: Settings['homePageTabVisibilityList'][number],
           </Button>
         </SettingsItem>
 
-        <SettingsItem :title="$t('settings.search_page_mode_wallpaper_fixed')" right-width="auto">
-          <Radio v-model="settings.searchPageModeWallpaperFixed" />
-        </SettingsItem>
+        <SettingsSwitch
+          :title="$t('settings.search_page_mode_wallpaper_fixed')"
+          v-model="settings.searchPageModeWallpaperFixed"
+        />
       </template>
     </SettingsItemGroup>
 
-    <SettingsItemGroup :title="$t('settings.group_home_tabs')">
+    <SettingsItemGroup v-if="showSection('home-tabs')" :title="$t('settings.group_home_tabs')">
       <SettingsItem
         :title="$t('settings.home_tabs_adjustment')"
         :desc="$t('settings.home_tabs_adjustment_desc')"
         right-width="auto"
       >
         <template #title>
-          <div flex="~ gap-4 items-center">
+          <div flex="~ wrap gap-x-4 gap-y-1 items-center">
             {{ $t('settings.home_tabs_adjustment') }}
             <Button size="small" type="secondary" @click="resetHomeTabs">
               <template #left>
-                <div i-mingcute:back-line />
+                <i class="bew-control-icon i-mingcute:back-line" aria-hidden="true" />
               </template>
               {{ $t('common.operation.reset') }}
             </Button>
@@ -252,6 +257,7 @@ function handleToggleHomeTab(tab: Settings['homePageTabVisibilityList'][number],
 
         <template #bottom>
           <draggable
+            :fallback-tolerance="4"
             v-model="settings.homePageTabVisibilityList"
             item-key="page"
             class="settings-draggable-tags"
@@ -261,6 +267,7 @@ function handleToggleHomeTab(tab: Settings['homePageTabVisibilityList'][number],
           >
             <template #item="{ element }">
               <SettingsToggleTag
+                sortable
                 :model-value="element.visible"
                 :label="getHomeTabLabel(element.page)"
                 @update:model-value="handleToggleHomeTab(element, $event)"
@@ -277,15 +284,20 @@ function handleToggleHomeTab(tab: Settings['homePageTabVisibilityList'][number],
           w="160px"
         />
       </SettingsItem>
-      <SettingsItem :title="$t('settings.fixed_home_tabs_on_home_page')" right-width="auto">
-        <Radio v-model="settings.fixedHomeTabsOnHomePage" />
-      </SettingsItem>
-      <SettingsItem :title="$t('settings.enable_grid_layout_switcher')" right-width="auto">
-        <Radio v-model="settings.enableGridLayoutSwitcher" />
-      </SettingsItem>
+      <SettingsSwitch
+        :title="$t('settings.fixed_home_tabs_on_home_page')"
+        v-model="settings.fixedHomeTabsOnHomePage"
+      />
+      <SettingsSwitch
+        :title="$t('settings.enable_grid_layout_switcher')"
+        v-model="settings.enableGridLayoutSwitcher"
+      />
     </SettingsItemGroup>
 
-    <SettingsItemGroup :title="$t('settings.group_recommendation_mode')">
+    <SettingsItemGroup
+      v-if="showSection('recommendation-mode')"
+      :title="$t('settings.group_recommendation_mode')"
+    >
       <SettingsItem :title="$t('settings.recommendation_mode')" right-width="auto">
         <template #desc>
           <p>{{ $t('settings.recommendation_mode_desc') }}</p>
@@ -299,13 +311,11 @@ function handleToggleHomeTab(tab: Settings['homePageTabVisibilityList'][number],
         />
       </SettingsItem>
 
-      <SettingsItem
+      <SettingsSwitch
         :title="$t('settings.show_recommendation_mode_switcher')"
         :desc="$t('settings.show_recommendation_mode_switcher_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.showRecommendationModeSwitcher" />
-      </SettingsItem>
+        v-model="settings.showRecommendationModeSwitcher"
+      />
 
       <SettingsItem
         v-if="settings.showRecommendationModeSwitcher"
@@ -314,6 +324,7 @@ function handleToggleHomeTab(tab: Settings['homePageTabVisibilityList'][number],
       >
         <template #bottom>
           <draggable
+            :fallback-tolerance="4"
             v-model="settings.recommendationModeSwitcherOptions"
             item-key="mode"
             class="settings-draggable-tags"
@@ -323,6 +334,7 @@ function handleToggleHomeTab(tab: Settings['homePageTabVisibilityList'][number],
           >
             <template #item="{ element }">
               <SettingsToggleTag
+                sortable
                 :model-value="element.visible"
                 :label="getRecommendationModeLabel(element.mode)"
                 :icon="recommendationModeOptionIcons[element.mode as RecommendationModeOption]"
@@ -333,14 +345,12 @@ function handleToggleHomeTab(tab: Settings['homePageTabVisibilityList'][number],
         </template>
       </SettingsItem>
 
-      <SettingsItem
+      <SettingsSwitch
         v-if="settings.recommendationMode === 'webNoCookie'"
         :title="$t('settings.remember_no_cookie_recommendation_state')"
         :desc="$t('settings.remember_no_cookie_recommendation_state_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.rememberNoCookieRecommendationState" />
-      </SettingsItem>
+        v-model="settings.rememberNoCookieRecommendationState"
+      />
 
       <SettingsItem
         v-if="settings.recommendationMode === 'app'"
@@ -374,273 +384,160 @@ function handleToggleHomeTab(tab: Settings['homePageTabVisibilityList'][number],
         </div>
       </SettingsItem>
 
-      <SettingsItem
+      <SettingsSwitch
         :title="$t('settings.auto_switch_recommendation_mode')"
         :desc="$t('settings.auto_switch_recommendation_mode_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.autoSwitchRecommendationMode" />
-      </SettingsItem>
+        v-model="settings.autoSwitchRecommendationMode"
+      />
 
-      <SettingsItem
+      <SettingsSwitch
         :title="$t('settings.preserve_for_you_state')"
         :desc="$t('settings.preserve_for_you_state_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.preserveForYouState" />
-      </SettingsItem>
+        v-model="settings.preserveForYouState"
+      />
 
       <AppAuthorizationDialog v-if="showQRCodeDialog" @close="handleCloseQRCodeDialog" />
     </SettingsItemGroup>
 
-    <SettingsItemGroup :title="$t('settings.group_immersive_mode')">
-      <SettingsItem
+    <SettingsItemGroup
+      v-if="showSection('immersive-mode')"
+      :title="$t('settings.group_immersive_mode')"
+    >
+      <SettingsSwitch
         :title="$t('settings.show_immersive_mode_entry')"
         :desc="$t('settings.show_immersive_mode_entry_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.showImmersiveModeEntry" />
-      </SettingsItem>
+        v-model="settings.showImmersiveModeEntry"
+      />
 
       <template v-if="settings.showImmersiveModeEntry">
-        <SettingsItem
-          :title="$t('settings.immersive_wheel_switch')"
-          :desc="$t('settings.immersive_wheel_switch_desc')"
-          right-width="auto"
-        >
-          <Radio v-model="settings.immersiveWheelSwitch" />
-        </SettingsItem>
+        <SettingsGrid :label="$t('settings.immersive_navigation')">
+          <SettingsSwitch
+            :title="$t('settings.immersive_wheel_switch')"
+            :help="$t('settings.immersive_wheel_switch_desc')"
+            v-model="settings.immersiveWheelSwitch"
+          />
 
-        <SettingsItem
-          :title="$t('settings.immersive_keyboard_switch')"
-          :desc="$t('settings.immersive_keyboard_switch_desc')"
-          right-width="auto"
-        >
-          <Radio v-model="settings.immersiveKeyboardSwitch" />
-        </SettingsItem>
+          <SettingsSwitch
+            :title="$t('settings.immersive_keyboard_switch')"
+            :help="$t('settings.immersive_keyboard_switch_desc')"
+            v-model="settings.immersiveKeyboardSwitch"
+          />
+        </SettingsGrid>
 
-        <SettingsItem
-          :title="$t('settings.immersive_auto_play')"
-          :desc="$t('settings.immersive_auto_play_desc')"
-          right-width="auto"
-        >
-          <Radio v-model="settings.immersiveAutoPlay" />
-        </SettingsItem>
+        <SettingsGrid :label="$t('settings.immersive_playback')">
+          <SettingsSwitch
+            :title="$t('settings.immersive_auto_play')"
+            :help="$t('settings.immersive_auto_play_desc')"
+            v-model="settings.immersiveAutoPlay"
+          />
 
-        <SettingsItem
-          :title="$t('settings.immersive_auto_next')"
-          :desc="$t('settings.immersive_auto_next_desc')"
-          right-width="auto"
-        >
-          <Radio v-model="settings.immersiveAutoNext" />
-        </SettingsItem>
+          <SettingsSwitch
+            :title="$t('settings.immersive_auto_next')"
+            :help="$t('settings.immersive_auto_next_desc')"
+            v-model="settings.immersiveAutoNext"
+          />
+        </SettingsGrid>
 
-        <SettingsItem
+        <SettingsSwitch
           :title="$t('settings.immersive_preload_next')"
           :desc="$t('settings.immersive_preload_next_desc')"
-          right-width="auto"
-        >
-          <Radio v-model="settings.immersivePreloadNext" />
-        </SettingsItem>
+          v-model="settings.immersivePreloadNext"
+        />
       </template>
     </SettingsItemGroup>
 
     <SettingsItemGroup
+      v-if="showSection('recommendation-filters')"
       :title="$t('settings.group_recommendation_filters')"
       :desc="$t('settings.group_recommendation_filters_desc')"
     >
-      <SettingsItem
+      <SettingsSwitch
+        v-model="settings.showRecommendationFilterEntry"
         :title="$t('settings.show_recommendation_filter_entry')"
         :desc="$t('settings.show_recommendation_filter_entry_desc')"
-        right-width="auto"
+      />
+
+      <SettingsGrid>
+        <SettingsSwitch
+          v-model="settings.disableFilterForFollowedUser"
+          :title="$t('settings.disable_filters_for_followed_users')"
+          :label="$t('settings.disable_filters_for_followed_users_label')"
+        />
+        <SettingsSwitch
+          v-model="settings.filterOutVerticalVideos"
+          :title="$t('settings.filter_out_vertical_videos')"
+          :label="$t('home.recommendation_filter.vertical_videos')"
+          :hint="$t('settings.filter_app_only')"
+        />
+        <NumericFilterCell
+          v-for="field in numericFilterFields"
+          :key="field.enabledKey"
+          :field="field"
+        />
+      </SettingsGrid>
+
+      <SettingsSwitch
+        v-for="rule in ruleFilters"
+        :key="rule.type"
+        :model-value="!!settings[rule.listKey].length && settings[rule.enabledKey]"
+        :disabled="!settings[rule.listKey].length"
+        @update:model-value="settings[rule.enabledKey] = $event"
+        @settings-locate="ruleExpanded[rule.type] = true"
+        :title="$t(rule.titleKey)"
+        :hint="
+          $t('home.recommendation_filter.rule_count', { count: settings[rule.listKey].length })
+        "
       >
-        <Radio v-model="settings.showRecommendationFilterEntry" />
-      </SettingsItem>
-      <SettingsItem
+        <template #actions>
+          <Button
+            size="small"
+            type="tertiary"
+            :aria-expanded="ruleExpanded[rule.type]"
+            @click="ruleExpanded[rule.type] = !ruleExpanded[rule.type]"
+          >
+            {{
+              ruleExpanded[rule.type]
+                ? $t('settings.filter_collapse')
+                : $t('home.recommendation_filter.manage')
+            }}
+            <template #right>
+              <i
+                class="bew-control-icon"
+                :class="ruleExpanded[rule.type] ? 'i-tabler-chevron-up' : 'i-tabler-chevron-down'"
+                aria-hidden="true"
+              />
+            </template>
+          </Button>
+        </template>
+        <template v-if="ruleExpanded[rule.type]" #bottom>
+          <div class="filter-rule-desc" v-html="$t(rule.descKey)" />
+          <FilterRuleEditor
+            :rule="rule"
+            @import="handleImport(rule)"
+            @export="handleExport(rule)"
+          />
+        </template>
+      </SettingsSwitch>
+
+      <SettingsSwitch
+        v-model="settings.showRecommendationFilterRiskWarning"
         :title="$t('settings.show_recommendation_filter_risk_warning')"
         :desc="$t('settings.show_recommendation_filter_risk_warning_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.showRecommendationFilterRiskWarning" />
-      </SettingsItem>
-      <SettingsItem :title="$t('settings.disable_filters_for_followed_users')" right-width="auto">
-        <Radio v-model="settings.disableFilterForFollowedUser" />
-      </SettingsItem>
-      <SettingsItem :title="$t('settings.filter_out_vertical_videos')" right-width="auto">
-        <Radio v-model="settings.filterOutVerticalVideos" />
-      </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.filter_by_view_count')"
-        :desc="$t('settings.filter_by_view_count_desc')"
-        right-width="auto"
-      >
-        <div
-          class="filter-control"
-          :class="{ 'filter-control--enabled': settings.enableFilterByViewCount }"
-          flex="~ justify-end"
-        >
-          <Input
-            v-if="settings.enableFilterByViewCount"
-            v-model="settings.filterByViewCount"
-            type="number"
-            :min="1"
-            :max="1000000"
-            flex-1
-          >
-            <template #suffix>
-              {{ $t('settings.filter_by_view_count_unit') }}
-            </template>
-          </Input>
-          <Radio v-model="settings.enableFilterByViewCount" />
-        </div>
-      </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.filter_by_like_count')"
-        :desc="$t('settings.filter_by_like_count_desc')"
-        right-width="auto"
-      >
-        <div
-          class="filter-control"
-          :class="{ 'filter-control--enabled': settings.enableFilterByLikeCount }"
-          flex="~ justify-end"
-        >
-          <Input
-            v-if="settings.enableFilterByLikeCount"
-            v-model="settings.filterByLikeCount"
-            type="number"
-            :min="1"
-            :max="1000000"
-            flex-1
-          >
-            <template #suffix>
-              {{ $t('settings.filter_by_like_count_unit') }}
-            </template>
-          </Input>
-          <Radio v-model="settings.enableFilterByLikeCount" />
-        </div>
-      </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.filter_by_duration')"
-        :desc="$t('settings.filter_by_duration_desc')"
-        right-width="auto"
-      >
-        <div
-          class="filter-control"
-          :class="{ 'filter-control--enabled': settings.enableFilterByDuration }"
-          flex="~ justify-end"
-        >
-          <Input
-            v-if="settings.enableFilterByDuration"
-            v-model="settings.filterByDuration"
-            type="number"
-            :min="1"
-            :max="1000000"
-            flex-1
-          >
-            <template #suffix>
-              {{ $t('settings.filter_by_duration_unit') }}
-            </template>
-          </Input>
-          <Radio v-model="settings.enableFilterByDuration" />
-        </div>
-      </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.filter_by_publish_time')"
-        :desc="$t('settings.filter_by_publish_time_desc')"
-        right-width="auto"
-      >
-        <div
-          class="filter-control"
-          :class="{ 'filter-control--enabled': settings.enableFilterByPublishTime }"
-          flex="~ justify-end"
-        >
-          <Input
-            v-if="settings.enableFilterByPublishTime"
-            v-model="settings.filterByPublishTime"
-            type="number"
-            :min="7"
-            :max="365"
-            flex-1
-          >
-            <template #suffix>
-              {{ $t('settings.filter_by_publish_time_unit') }}
-            </template>
-          </Input>
-          <Radio v-model="settings.enableFilterByPublishTime" />
-        </div>
-      </SettingsItem>
-
-      <div grid="~ lg:gap-4 lg:cols-2 cols-1" lg:border="t-1 $bew-border-color">
-        <SettingsItem
-          class="unrestricted-width-settings-item"
-          :title="$t('settings.filter_by_title')"
-          right-width="auto"
-          border="lg:none t-1 $bew-border-color"
-        >
-          <Radio v-model="settings.enableFilterByTitle" />
-          <template v-if="settings.enableFilterByTitle" #bottom>
-            <div text="$bew-text-2 sm" mb-2 v-html="$t('settings.filter_by_title_desc')" />
-            <div flex="~ gap-2" mb-2>
-              <Button type="secondary" size="small" @click="handleImportFilterByTitle">
-                <template #left>
-                  <div i-uil:import />
-                </template>
-                <input type="file" accept=".json" hidden />
-                {{ $t('common.operation.import') }}
-              </Button>
-              <Button type="secondary" size="small" @click="handleExportFilterByTitle">
-                <template #left>
-                  <div i-uil:export />
-                </template>
-                {{ $t('common.operation.export') }}
-              </Button>
-            </div>
-
-            <FilterByTitleTable />
-          </template>
-        </SettingsItem>
-        <SettingsItem
-          class="unrestricted-width-settings-item"
-          :title="$t('settings.filter_by_user')"
-          right-width="auto"
-          border="lg:none b-1 $bew-border-color"
-        >
-          <Radio v-model="settings.enableFilterByUser" />
-          <template v-if="settings.enableFilterByUser" #bottom>
-            <div text="$bew-text-2 sm" mb-2 v-html="$t('settings.filter_by_user_desc')" />
-            <div flex="~ gap-2" mb-2>
-              <Button type="secondary" size="small" @click="handleImportFilterByUser">
-                <template #left>
-                  <div i-uil:import />
-                </template>
-                <input type="file" accept=".json" hidden />
-                {{ $t('common.operation.import') }}
-              </Button>
-              <Button type="secondary" size="small" @click="handleExportFilterByUser">
-                <template #left>
-                  <div i-uil:export />
-                </template>
-                {{ $t('common.operation.export') }}
-              </Button>
-            </div>
-
-            <FilterByUserTable />
-          </template>
-        </SettingsItem>
-      </div>
+        icon="i-tabler-alert-triangle"
+        warning
+      />
     </SettingsItemGroup>
 
     <SettingsItemGroup
+      v-if="showSection('following')"
       :title="$t('settings.group_following')"
       :desc="$t('settings.group_following_desc')"
     >
-      <SettingsItem
+      <SettingsSwitch
         :title="$t('settings.use_following_new_layout')"
         :desc="$t('settings.use_following_new_layout_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.useFollowingNewLayout" />
-      </SettingsItem>
+        v-model="settings.useFollowingNewLayout"
+      />
       <SettingsItem :title="$t('settings.following_sort')" right-width="auto">
         <Select
           v-model="settings.followingUploaderSort"
@@ -649,26 +546,20 @@ function handleToggleHomeTab(tab: Settings['homePageTabVisibilityList'][number],
           w="180px"
         />
       </SettingsItem>
-      <SettingsItem
+      <SettingsSwitch
         :title="$t('settings.following_tab_show_livestreaming_videos')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.followingTabShowLivestreamingVideos" />
-      </SettingsItem>
-      <SettingsItem
+        v-model="settings.followingTabShowLivestreamingVideos"
+      />
+      <SettingsSwitch
         :title="$t('settings.following_filter_charging_videos')"
         :desc="$t('settings.following_filter_charging_videos_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.followingFilterChargingVideos" />
-      </SettingsItem>
-      <SettingsItem
+        v-model="settings.followingFilterChargingVideos"
+      />
+      <SettingsSwitch
         :title="$t('settings.following_filter_dynamic_videos')"
         :desc="$t('settings.following_filter_dynamic_videos_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.followingFilterDynamicVideos" />
-      </SettingsItem>
+        v-model="settings.followingFilterDynamicVideos"
+      />
     </SettingsItemGroup>
   </div>
 </template>
@@ -680,27 +571,13 @@ function handleToggleHomeTab(tab: Settings['homePageTabVisibilityList'][number],
   display: flex;
   flex-wrap: wrap;
   gap: var(--bew-space-2);
-
-  :deep(.settings-toggle-tag) {
-    cursor: grab;
-  }
 }
 
-.unrestricted-width-settings-item {
-  :deep(.left-content) {
-    --uno: w-full;
-  }
-
-  :deep(.right-content) {
-    --uno: w-auto;
-  }
-}
-
-.filter-control {
-  width: auto;
-}
-
-.filter-control--enabled {
-  width: 220px;
+.filter-rule-desc {
+  overflow-wrap: anywhere;
+  margin-bottom: var(--bew-space-2);
+  color: var(--bew-text-2);
+  font-size: var(--bew-font-size-control);
+  line-height: var(--bew-line-height-control);
 }
 </style>

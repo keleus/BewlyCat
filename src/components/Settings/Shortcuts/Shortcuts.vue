@@ -17,6 +17,7 @@ import {
 import SettingsItem from '../components/SettingsItem.vue'
 import SettingsItemGroup from '../components/SettingsItemGroup.vue'
 import SettingsSectionHeading from '../components/SettingsSectionHeading.vue'
+import SettingsSwitch from '../components/SettingsSwitch.vue'
 import ShortcutSection from './ShortcutSection.vue'
 
 const { t } = useI18n()
@@ -195,11 +196,17 @@ const configurableShortcutsGroups: ShortcutGroup[] = [
         description: t('settings.shortcuts.replay_desc'),
         defaultKey: 'Shift+Backspace',
       },
+    ],
+  },
+  {
+    title: t('settings.shortcuts.group.video_page'),
+    shortcuts: [
       {
         id: 'toggleFollow',
         name: t('settings.shortcuts.toggle_follow'),
         description: t('settings.shortcuts.toggle_follow_desc'),
         defaultKey: 'Shift+F',
+        playerOnly: true,
       },
       {
         id: 'quickFavorite',
@@ -449,9 +456,10 @@ function undoResetAllShortcuts() {
 
     <!-- General Keyboard Toggle -->
     <SettingsItemGroup>
-      <SettingsItem :title="t('settings.shortcuts.enable_all_shortcuts_toggle')" right-width="auto">
-        <Radio v-model="settings.keyboard" />
-      </SettingsItem>
+      <SettingsSwitch
+        :title="t('settings.shortcuts.enable_all_shortcuts_toggle')"
+        v-model="settings.keyboard"
+      />
       <SettingsItem :title="t('settings.shortcuts.reset_all_ext_shortcuts')" right-width="auto">
         <template #desc>
           <span v-if="shortcutResetSnapshot" role="status">{{
@@ -485,7 +493,7 @@ function undoResetAllShortcuts() {
                 <div
                   v-if="editingShortcutId === shortcutDef.id"
                   v-focus-shortcut-editor
-                  class="shortcut-edit-box border rounded px-3 py-1 text-center text-sm"
+                  class="shortcut-edit-box border rounded px-3 py-1 text-center"
                   tabindex="0"
                   @keydown="handleKeyDown($event, shortcutDef.id)"
                   @keyup="handleKeyUp($event, shortcutDef.id)"
@@ -497,7 +505,7 @@ function undoResetAllShortcuts() {
                       : t('settings.shortcuts.press_keys')
                   }}
                 </div>
-                <div v-else class="shortcut-key border rounded px-3 py-1 text-sm">
+                <div v-else class="shortcut-key border rounded px-3 py-1">
                   {{
                     formatShortcutKey(
                       getShortcutSetting(shortcutDef.id)?.key || shortcutDef.defaultKey,
@@ -521,14 +529,14 @@ function undoResetAllShortcuts() {
                     :title="t('settings.shortcuts.item.cancel_edit')"
                     @click="cancelEdit"
                   >
-                    <i i-mingcute:close-line />
+                    <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
                   </button>
                   <button
                     class="reset-btn p-1 rounded hover:bg-$bew-fill-2"
                     :title="t('settings.shortcuts.item.reset_default')"
                     @click="resetToDefault(shortcutDef)"
                   >
-                    <i i-mingcute:refresh-1-line />
+                    <i class="bew-control-icon i-tabler-refresh" aria-hidden="true" />
                   </button>
                 </div>
                 <Radio
@@ -565,7 +573,7 @@ function undoResetAllShortcuts() {
         :desc="shortcut.description"
         right-width="auto"
       >
-        <div class="shortcut-key-readonly border rounded px-3 py-1 text-sm">
+        <div class="shortcut-key-readonly border rounded px-3 py-1">
           {{ shortcut.key }}
         </div>
       </SettingsItem>
@@ -579,6 +587,13 @@ function undoResetAllShortcuts() {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--bew-space-2);
+}
+
+.shortcut-key-readonly,
+.shortcut-key,
+.shortcut-edit-box {
+  font-size: var(--bew-font-size-control);
+  line-height: var(--bew-line-height-control);
 }
 
 .shortcut-key-readonly,

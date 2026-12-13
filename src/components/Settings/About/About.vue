@@ -5,7 +5,6 @@ import browser from 'webextension-polyfill'
 
 import Button from '~/components/Button.vue'
 import Dialog from '~/components/Dialog.vue'
-import Radio from '~/components/Radio.vue'
 import { settings } from '~/logic'
 import type { BrowserInfo } from '~/utils/browserInfo'
 import { GET_BROWSER_INFO_MESSAGE, getBrowserInfo } from '~/utils/browserInfo'
@@ -15,6 +14,7 @@ import licenseText from '../../../../LICENSE?raw'
 import { version } from '../../../../package.json'
 import SettingsItem from '../components/SettingsItem.vue'
 import SettingsItemGroup from '../components/SettingsItemGroup.vue'
+import SettingsSwitch from '../components/SettingsSwitch.vue'
 import { useSettingsSearchNode } from '../composables/useSettingsSearchFilter'
 
 interface ThirdPartyLicense {
@@ -128,7 +128,7 @@ async function handleCopyEnvironmentInfo() {
 </script>
 
 <template>
-  <div :data-settings-title="$t('settings.menu_about')">
+  <div>
     <div class="about-content">
       <div relative w-200px m-auto>
         <img :src="`${browser.runtime.getURL('/assets/icon-512.png')}`" alt="" width="200" />
@@ -177,7 +177,7 @@ async function handleCopyEnvironmentInfo() {
               @click="handleCopyEnvironmentInfo"
             >
               <template #left>
-                <div i-tabler:copy />
+                <div class="bew-control-icon i-tabler-copy" aria-hidden="true" />
               </template>
               {{ $t('settings.copy_environment_info') }}
             </Button>
@@ -185,13 +185,11 @@ async function handleCopyEnvironmentInfo() {
         </SettingsItemGroup>
 
         <SettingsItemGroup :title="$t('settings.group_version_reminder')">
-          <SettingsItem
+          <SettingsSwitch
             :title="$t('settings.enable_version_reminder')"
             :desc="$t('settings.enable_version_reminder_desc')"
-            right-width="auto"
-          >
-            <Radio v-model="settings.enableVersionReminder" />
-          </SettingsItem>
+            v-model="settings.enableVersionReminder"
+          />
         </SettingsItemGroup>
       </section>
 

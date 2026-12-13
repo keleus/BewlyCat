@@ -4,7 +4,6 @@ import { useToast } from 'vue-toastification'
 
 import Button from '~/components/Button.vue'
 import Dialog from '~/components/Dialog.vue'
-import Radio from '~/components/Radio.vue'
 import { useSettingsCloudSyncPreference } from '~/composables/useSettingsCloudSyncPreference'
 import { sendMessage } from '~/utils/messaging'
 import type {
@@ -16,9 +15,8 @@ import {
   SETTINGS_CLOUD_SYNC_STATUS_MESSAGE,
 } from '~/utils/settingsCloudSyncProtocol'
 
-import SettingsItem from '../components/SettingsItem.vue'
 import SettingsItemGroup from '../components/SettingsItemGroup.vue'
-import SettingsSectionHeading from '../components/SettingsSectionHeading.vue'
+import SettingsSwitch from '../components/SettingsSwitch.vue'
 import Maintenance from './Maintenance.vue'
 
 const settingsCloudSyncPreference = useSettingsCloudSyncPreference()
@@ -128,25 +126,15 @@ function handleSyncDialogClose() {
 
 <template>
   <div>
-    <SettingsSectionHeading
-      :title="$t('settings.menu_data')"
-      :desc="$t('settings.category_data_desc')"
-      icon="i-mingcute:save-2-fill"
-    />
-
     <SettingsItemGroup :title="$t('settings.group_settings_sync')">
-      <SettingsItem
+      <SettingsSwitch
         :title="$t('settings.enable_settings_sync')"
         :desc="$t('settings.enable_settings_sync_desc')"
-        right-width="auto"
-      >
-        <Radio
-          :key="syncSwitchRenderTick"
-          :model-value="settingsCloudSyncPreference === true"
-          :disabled="isSyncToggling"
-          @update:model-value="handleSyncToggle"
-        />
-      </SettingsItem>
+        :key="syncSwitchRenderTick"
+        :model-value="settingsCloudSyncPreference === true"
+        :disabled="isSyncToggling"
+        @update:model-value="handleSyncToggle"
+      />
     </SettingsItemGroup>
 
     <Maintenance class="data-maintenance" />

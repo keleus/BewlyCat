@@ -162,6 +162,7 @@ function enable() {
         :aria-label="t('settings.pinned_manager.selected')"
       >
         <Draggable
+          :fallback-tolerance="4"
           ref="selectedList"
           v-model="selected"
           item-key="key"
@@ -188,7 +189,7 @@ function enable() {
                 :title="t('settings.pinned_manager.move_before', { name: t(element.nameKey) })"
                 @click="move(index, -1)"
               >
-                <i i-mingcute:up-line aria-hidden="true" />
+                <i class="bew-control-icon i-tabler-chevron-up" aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -197,7 +198,7 @@ function enable() {
                 :title="t('settings.pinned_manager.move_after', { name: t(element.nameKey) })"
                 @click="move(index, 1)"
               >
-                <i i-mingcute:down-line aria-hidden="true" />
+                <i class="bew-control-icon i-tabler-chevron-down" aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -205,7 +206,7 @@ function enable() {
                 :title="t('settings.pinned_manager.remove', { name: t(element.nameKey) })"
                 @click="remove(element.key)"
               >
-                <i i-mingcute:close-line aria-hidden="true" />
+                <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
               </button>
             </div>
           </template>
@@ -246,7 +247,7 @@ function enable() {
               :title="t('settings.pinned_manager.clear_search')"
               @click="clearSearch"
             >
-              <i i-mingcute:close-line aria-hidden="true" />
+              <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
             </button>
           </div>
           <div
@@ -277,9 +278,11 @@ function enable() {
           >
             <ChannelIcon :icon="channel.icon" :color="channel.color" />
             <span class="pinned-manager__name">{{ t(channel.nameKey) }}</span>
-            <span class="pinned-manager__check" aria-hidden="true">{{
-              validPinnedChannelKeys.includes(channel.key) ? '✓' : ''
-            }}</span>
+            <span
+              class="bew-control-icon"
+              :class="{ 'i-tabler-check': validPinnedChannelKeys.includes(channel.key) }"
+              aria-hidden="true"
+            />
           </button>
           <div v-if="!candidates.length" class="pinned-manager__empty">
             <p>{{ t('settings.pinned_manager.no_results') }}</p>
@@ -306,15 +309,12 @@ function enable() {
     min-height: var(--bew-control-height);
     padding: var(--bew-space-1) var(--bew-space-2);
   }
-  button:hover:not(:disabled) {
+  button:hover:not(:disabled, [aria-pressed='true'], .bew-segment-control__item) {
     background: var(--bew-fill-2);
   }
   button:disabled {
     opacity: 0.45;
     cursor: not-allowed;
-  }
-  button[aria-pressed='true'] {
-    background: var(--bew-theme-color-20);
   }
 }
 .pinned-manager__toolbar {
@@ -418,21 +418,14 @@ function enable() {
     padding-inline: var(--bew-space-3);
     background: var(--bew-fill-1);
     &[aria-pressed='true'] {
+      color: var(--bew-theme-color);
       background: var(--bew-theme-color-20);
-    }
-    &:hover {
-      background: var(--bew-fill-2);
     }
     display: flex;
     align-items: center;
     gap: var(--bew-space-2);
     text-align: start;
   }
-}
-.pinned-manager__check {
-  flex: none;
-  width: 1em;
-  color: var(--bew-theme-color);
 }
 .pinned-manager__empty {
   width: 100%;

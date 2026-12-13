@@ -3,16 +3,21 @@ import { useI18n } from 'vue-i18n'
 
 import bilibiliBrandLogoUrl from '~/assets/branding/bilibili-wordmark.png'
 import Button from '~/components/Button.vue'
-import Radio from '~/components/Radio.vue'
 import Select from '~/components/Select.vue'
 import { VideoPageTopBarConfig } from '~/enums/appEnums'
 import { settings } from '~/logic'
 import type { TopBarStyle } from '~/logic/storage'
 import type { NotificationBadgeSettings } from '~/utils/notificationBadge'
 
+import SettingsControlList from '../../components/SettingsControlList.vue'
+import SettingsControlRow from '../../components/SettingsControlRow.vue'
+import SettingsGrid from '../../components/SettingsGrid.vue'
 import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
+import SettingsItemSubgroup from '../../components/SettingsItemSubgroup.vue'
+import SettingsSwitch from '../../components/SettingsSwitch.vue'
 import PinnedChannelsManager from './PinnedChannelsManager.vue'
+import VideoPageTopBarControl from './VideoPageTopBarControl.vue'
 
 const { t } = useI18n()
 
@@ -41,7 +46,7 @@ interface TopBarComponent {
   supportsBadge: boolean
 }
 
-const topBarComponents = computed<TopBarComponent[]>(() => [
+const topBarComponents: TopBarComponent[] = [
   {
     key: 'moments',
     i18nKey: 'topbar.moments',
@@ -87,10 +92,10 @@ const topBarComponents = computed<TopBarComponent[]>(() => [
   {
     key: 'topBarSwitcher',
     i18nKey: 'topbar.top_bar_switcher',
-    icon: 'i-mingcute:refresh-2-line',
+    icon: 'i-tabler-refresh',
     supportsBadge: false,
   },
-])
+]
 
 const badgeOptions = computed(() => [
   { label: t('settings.top_bar_icon_badges_opt.number'), value: 'number' },
@@ -98,14 +103,10 @@ const badgeOptions = computed(() => [
   { label: t('settings.top_bar_icon_badges_opt.none'), value: 'none' },
 ])
 
-const videoPageTopBarConfigOptions = computed(() => [
+const otherPageTopBarConfigOptions = computed(() => [
   {
     label: t('settings.video_page_top_bar_config_opt.alwaysShow'),
     value: VideoPageTopBarConfig.AlwaysShow,
-  },
-  {
-    label: t('settings.video_page_top_bar_config_opt.alwaysHide'),
-    value: VideoPageTopBarConfig.AlwaysHide,
   },
   {
     label: t('settings.video_page_top_bar_config_opt.showOnMouse'),
@@ -117,12 +118,6 @@ const videoPageTopBarConfigOptions = computed(() => [
   },
 ])
 
-const otherPageTopBarConfigOptions = computed(() =>
-  videoPageTopBarConfigOptions.value.filter(
-    (option) => option.value !== VideoPageTopBarConfig.AlwaysHide,
-  ),
-)
-
 const topBarStyleOptions = computed<{ label: string; value: TopBarStyle }[]>(() => [
   { label: t('settings.top_bar_style_opt.default'), value: 'default' },
   { label: t('settings.top_bar_style_opt.frosted_glass'), value: 'frostedGlass' },
@@ -133,8 +128,8 @@ const topBarStyleOptions = computed<{ label: string; value: TopBarStyle }[]>(() 
 ])
 
 const topBarModeOptions = computed(() => [
-  { label: t('settings.top_bar_mode_opt.original'), value: true },
   { label: t('settings.top_bar_mode_opt.bewly'), value: false },
+  { label: t('settings.top_bar_mode_opt.original'), value: true },
 ])
 
 function createDefaultComponentConfig(component: TopBarComponent) {
@@ -150,7 +145,15 @@ function getComponentConfig(componentKey: string) {
 }
 
 function resetTopBarComponents() {
-  settings.value.topBarComponentsConfig = topBarComponents.value.map(createDefaultComponentConfig)
+  // 仅重置本组可编辑的图标，保留头像、常驻分区等其他入口的配置。
+  const current = settings.value.topBarComponentsConfig
+  const others = Array.isArray(current)
+    ? current.filter((item) => !topBarComponents.some((component) => component.key === item.key))
+    : []
+  settings.value.topBarComponentsConfig = [
+    ...topBarComponents.map(createDefaultComponentConfig),
+    ...others,
+  ]
 }
 
 function ensureTopBarComponentsConfig() {
@@ -160,7 +163,7 @@ function ensureTopBarComponentsConfig() {
     return
   }
 
-  const missingConfig = topBarComponents.value
+  const missingConfig = topBarComponents
     .filter((component) => !currentConfig.some((config) => config.key === component.key))
     .map(createDefaultComponentConfig)
 
@@ -179,47 +182,29 @@ function setComponentBadgeType(componentKey: string, badgeValue: BadgeType) {
 }
 
 ensureTopBarComponentsConfig()
-watch(topBarComponents, ensureTopBarComponentsConfig, { immediate: true })
 </script>
 
 <template>
   <div class="topbar-settings-groups" :data-settings-title="$t('settings.group_topbar')">
     <SettingsItemGroup
-      :title="$t('settings.topbar_style_settings')"
-      :desc="$t('settings.topbar_style_settings_desc')"
-    >
-      <SettingsItem :title="$t('settings.top_bar_style')" right-width="auto">
-        <Select v-model="settings.topBarStyle" :options="topBarStyleOptions" w="220px" />
-      </SettingsItem>
-      <SettingsItem :title="$t('settings.show_top_bar_theme_color_gradient')" right-width="auto">
-        <Radio v-model="settings.showTopBarThemeColorGradient" />
-      </SettingsItem>
-    </SettingsItemGroup>
-
-    <SettingsItemGroup
       :title="$t('settings.topbar_display_settings')"
       :desc="$t('settings.topbar_display_settings_desc')"
     >
-      <SettingsItem
-        :title="$t('settings.topbar_visibility')"
-        :desc="$t('settings.topbar_visibility_desc')"
-        right-width="auto"
-      >
-        <Radio
-          v-model="settings.enableTopBar"
-          :label="
-            settings.enableTopBar ? $t('settings.chk_box.show') : $t('settings.chk_box.hidden')
-          "
+      <SettingsItem :title="$t('settings.top_bar_mode')" right-width="auto">
+        <Select
+          v-model="settings.useOriginalBilibiliTopBar"
+          :aria-label="$t('settings.top_bar_mode')"
+          :options="topBarModeOptions"
+          :disabled="!settings.enableTopBar"
+          w="180px"
         />
       </SettingsItem>
-      <SettingsItem
-        v-if="!settings.touchScreenOptimization"
-        :title="$t('settings.open_top_bar_items_in_bewly')"
-        :desc="$t('settings.open_top_bar_items_in_bewly_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.openTopBarItemsInBewly" />
-      </SettingsItem>
+      <SettingsSwitch
+        v-model="settings.enableTopBar"
+        :title="$t('settings.topbar_visibility')"
+        :desc="$t('settings.topbar_visibility_desc')"
+        :hint="settings.enableTopBar ? $t('settings.chk_box.show') : $t('settings.chk_box.hidden')"
+      />
       <SettingsItem
         :title="$t('settings.other_page_top_bar_config')"
         :desc="$t('settings.other_page_top_bar_config_desc')"
@@ -231,33 +216,26 @@ watch(topBarComponents, ensureTopBarComponentsConfig, { immediate: true })
           w="160px"
         />
       </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.video_page_top_bar_config')"
-        :desc="$t('settings.video_page_top_bar_config_desc')"
-        right-width="auto"
-      >
-        <Select
-          v-model="settings.videoPageTopBarConfig"
-          :options="videoPageTopBarConfigOptions"
-          w="160px"
-        />
-      </SettingsItem>
-      <SettingsItem :title="$t('settings.open_notifications_page_as_drawer')" right-width="auto">
-        <Radio v-model="settings.openNotificationsPageAsDrawer" />
-      </SettingsItem>
-      <SettingsItem
-        :title="$t('settings.filter_articles_in_moments')"
-        :desc="$t('settings.filter_articles_in_moments_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.filterArticlesInMoments" />
-      </SettingsItem>
+      <VideoPageTopBarControl />
+      <SettingsSwitch
+        v-if="!settings.touchScreenOptimization"
+        :title="$t('settings.open_top_bar_items_in_bewly')"
+        :desc="$t('settings.open_top_bar_items_in_bewly_desc')"
+        v-model="settings.openTopBarItemsInBewly"
+      />
     </SettingsItemGroup>
 
     <SettingsItemGroup
-      :title="$t('settings.topbar_logo_and_channels')"
-      :desc="$t('settings.topbar_logo_and_channels_desc')"
+      :title="$t('settings.topbar_style_settings')"
+      :desc="$t('settings.topbar_style_settings_desc')"
     >
+      <SettingsItem :title="$t('settings.top_bar_style')" right-width="auto">
+        <Select v-model="settings.topBarStyle" :options="topBarStyleOptions" w="220px" />
+      </SettingsItem>
+      <SettingsSwitch
+        :title="$t('settings.show_top_bar_theme_color_gradient')"
+        v-model="settings.showTopBarThemeColorGradient"
+      />
       <SettingsItem :title="$t('settings.top_bar_logo_style')" right-width="auto">
         <div
           class="logo-style-picker bew-segment-control bew-segment-control--surface bew-segment-control--static"
@@ -298,128 +276,89 @@ watch(topBarComponents, ensureTopBarComponentsConfig, { immediate: true })
           </button>
         </div>
       </SettingsItem>
-
-      <SettingsItem
+      <SettingsSwitch
         v-if="settings.touchScreenOptimization"
         :title="$t('settings.show_home_button_in_touch_mode')"
         :desc="$t('settings.show_home_button_in_touch_mode_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.showHomeButtonInTouchMode" />
-      </SettingsItem>
-    </SettingsItemGroup>
-
-    <SettingsItemGroup :title="$t('settings.topbar_switchers')">
-      <SettingsItem
+        v-model="settings.showHomeButtonInTouchMode"
+      />
+      <SettingsSwitch
         :title="$t('settings.show_bewly_or_bili_page_switcher')"
         :desc="$t('settings.show_bewly_or_bili_page_switcher_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.showBewlyOrBiliPageSwitcher" />
-      </SettingsItem>
-      <SettingsItem
+        v-model="settings.showBewlyOrBiliPageSwitcher"
+      />
+      <SettingsSwitch
         :title="$t('settings.show_bewly_or_bili_page_switcher_on_more_pages')"
         :desc="$t('settings.show_bewly_or_bili_page_switcher_on_more_pages_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.showBewlyOrBiliPageSwitcherOnMorePages" />
-      </SettingsItem>
-    </SettingsItemGroup>
-
-    <SettingsItemGroup :title="$t('settings.group_search_bar')">
-      <SettingsItem
-        :title="$t('settings.show_hot_search_in_top_bar')"
-        :desc="$t('settings.show_hot_search_in_top_bar_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.showHotSearchInTopBar" />
-      </SettingsItem>
-    </SettingsItemGroup>
-
-    <SettingsItemGroup
-      :title="$t('settings.notification_badge_types')"
-      :desc="$t('settings.notification_badge_types_desc')"
-    >
-      <SettingsItem
-        v-for="type in notificationTypes"
-        :key="type.key"
-        :title="$t(type.title)"
-        right-width="auto"
-      >
-        <Radio v-model="settings[type.key]" />
-      </SettingsItem>
+        v-model="settings.showBewlyOrBiliPageSwitcherOnMorePages"
+      />
     </SettingsItemGroup>
 
     <SettingsItemGroup
       :title="$t('settings.topbar_actions')"
       :desc="$t('settings.topbar_actions_desc')"
     >
-      <SettingsItem
-        v-for="component in topBarComponents"
-        :key="component.key"
-        :title="$t(component.i18nKey)"
-        right-width="auto"
-      >
-        <template #title>
-          <span class="topbar-component-title">
-            <span class="topbar-component-icon" :class="component.icon" aria-hidden="true" />
-            <span>{{ $t(component.i18nKey) }}</span>
-          </span>
-        </template>
-        <div class="topbar-component-controls">
-          <div
-            v-if="component.key === 'topBarSwitcher'"
-            class="topbar-component-control topbar-component-control--mode"
-          >
-            <span class="topbar-component-control__label">{{ $t('settings.top_bar_mode') }}</span>
-            <Select
-              v-model="settings.useOriginalBilibiliTopBar"
-              :options="topBarModeOptions"
-              :disabled="!settings.enableTopBar"
-              w="160px"
-            />
-          </div>
-          <div
-            v-else-if="component.supportsBadge"
-            class="topbar-component-control topbar-component-control--badge"
-          >
-            <span class="topbar-component-control__label">{{ $t('settings.badge_type') }}</span>
-            <Select
-              :model-value="getComponentConfig(component.key)?.badgeType ?? 'number'"
-              :options="badgeOptions"
-              :disabled="!getComponentConfig(component.key)?.visible"
-              w="160px"
-              @update:model-value="setComponentBadgeType(component.key, $event as BadgeType)"
-            />
-          </div>
-          <div class="topbar-component-control topbar-component-control--visibility">
-            <Radio
-              :model-value="getComponentConfig(component.key)?.visible ?? true"
-              :label="$t('settings.visibility')"
-              @update:model-value="setComponentVisibility(component.key, $event)"
-            />
-          </div>
-        </div>
-      </SettingsItem>
-
-      <div class="topbar-section-actions">
+      <template #action>
         <Button size="small" type="secondary" @click="resetTopBarComponents">
           <template #left>
             <div i-mingcute:back-line />
           </template>
           {{ $t('common.operation.reset') }}
         </Button>
-      </div>
-    </SettingsItemGroup>
+      </template>
 
-    <SettingsItemGroup :title="$t('settings.topbar_user_menu')">
-      <SettingsItem
+      <SettingsControlList
+        :title="$t('settings.topbar_action_icon')"
+        :field-title="$t('settings.badge_type')"
+        :switch-title="$t('settings.visibility')"
+      >
+        <SettingsControlRow
+          v-for="component in topBarComponents"
+          :key="component.key"
+          :icon="component.icon"
+          :title="$t(component.i18nKey)"
+          :field-title="$t('settings.badge_type')"
+          :switch-title="$t('settings.visibility')"
+          :model-value="getComponentConfig(component.key)?.visible ?? true"
+          @update:model-value="setComponentVisibility(component.key, $event)"
+        >
+          <template v-if="component.supportsBadge" #default>
+            <Select
+              :aria-label="$t(component.i18nKey) + ' ' + $t('settings.badge_type')"
+              :model-value="getComponentConfig(component.key)?.badgeType ?? 'number'"
+              :options="badgeOptions"
+              :disabled="!getComponentConfig(component.key)?.visible"
+              @update:model-value="setComponentBadgeType(component.key, $event as BadgeType)"
+            />
+          </template>
+        </SettingsControlRow>
+      </SettingsControlList>
+
+      <SettingsItemSubgroup
+        :title="$t('settings.notification_badge_types')"
+        :desc="$t('settings.notification_badge_types_desc')"
+      >
+        <SettingsGrid>
+          <SettingsSwitch
+            v-for="type in notificationTypes"
+            :key="type.key"
+            :title="$t(type.title)"
+            v-model="settings[type.key]"
+          />
+        </SettingsGrid>
+      </SettingsItemSubgroup>
+
+      <SettingsSwitch
+        :title="$t('settings.filter_articles_in_moments')"
+        :desc="$t('settings.filter_articles_in_moments_desc')"
+        v-model="settings.filterArticlesInMoments"
+      />
+
+      <SettingsSwitch
         :title="$t('settings.show_lv6_last_login_location_in_top_bar_user_pop')"
         :desc="$t('settings.show_lv6_last_login_location_in_top_bar_user_pop_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.showTopBarUserPanelLv6LastLoginLocation" />
-      </SettingsItem>
+        v-model="settings.showTopBarUserPanelLv6LastLoginLocation"
+      />
     </SettingsItemGroup>
 
     <SettingsItemGroup
@@ -435,57 +374,6 @@ watch(topBarComponents, ensureTopBarComponentsConfig, { immediate: true })
 <style lang="scss" scoped>
 .topbar-settings-groups {
   min-width: 0;
-}
-
-.topbar-item-title-with-action {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--bew-space-3);
-}
-
-.topbar-component-title {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--bew-space-2);
-}
-
-.topbar-component-icon {
-  flex: 0 0 auto;
-  color: var(--bew-theme-color);
-  font-size: var(--bew-icon-size-md);
-}
-
-.topbar-component-controls {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: var(--bew-space-4);
-}
-
-.topbar-component-control {
-  display: flex;
-  align-items: center;
-  gap: var(--bew-space-2);
-  min-height: var(--bew-control-height);
-}
-
-.topbar-component-control--visibility {
-  margin-left: auto;
-}
-
-.topbar-component-control__label {
-  color: var(--bew-text-2);
-  font-size: var(--bew-font-size-control);
-  line-height: var(--bew-line-height-control);
-  white-space: nowrap;
-}
-
-.topbar-section-actions {
-  display: flex;
-  justify-content: flex-end;
-  padding: var(--bew-space-3) 0 var(--bew-space-4);
 }
 
 .logo-style-picker {
@@ -515,12 +403,6 @@ watch(topBarComponents, ensureTopBarComponentsConfig, { immediate: true })
     -webkit-mask-position: center;
     -webkit-mask-repeat: no-repeat;
     -webkit-mask-size: contain;
-  }
-}
-
-@media (max-width: 640px) {
-  .topbar-component-controls {
-    justify-content: flex-start;
   }
 }
 </style>

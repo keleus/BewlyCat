@@ -1,10 +1,18 @@
 <script lang="ts" setup>
-import Radio from '~/components/Radio.vue'
 import { settings } from '~/logic'
+import { shouldShowBewlyTopBar } from '~/utils/bilibiliTopBar'
 
-import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
+import SettingsSwitch from '../../components/SettingsSwitch.vue'
 import LinkOpening from '../../Navigation/LinkOpening.vue'
+
+const isBewlyTopBarEnabled = computed(() =>
+  shouldShowBewlyTopBar(
+    settings.value.enableTopBarModule,
+    settings.value.enableTopBar,
+    settings.value.useOriginalBilibiliTopBar,
+  ),
+)
 </script>
 
 <template>
@@ -12,22 +20,24 @@ import LinkOpening from '../../Navigation/LinkOpening.vue'
     <LinkOpening />
 
     <SettingsItemGroup :title="$t('settings.group_drawer_behavior')">
-      <SettingsItem
+      <SettingsSwitch
+        v-if="isBewlyTopBarEnabled"
+        :title="$t('settings.open_notifications_page_as_drawer')"
+        v-model="settings.openNotificationsPageAsDrawer"
+      />
+      <SettingsSwitch
         :title="$t('settings.close_drawer_without_pressing_esc_again')"
-        right-width="auto"
+        v-model="settings.closeDrawerWithoutPressingEscAgain"
       >
         <template #title>
-          <div v-html="$t('settings.close_drawer_without_pressing_esc_again')" />
+          <span v-html="$t('settings.close_drawer_without_pressing_esc_again')" />
         </template>
-        <Radio v-model="settings.closeDrawerWithoutPressingEscAgain" />
-      </SettingsItem>
-      <SettingsItem
+      </SettingsSwitch>
+      <SettingsSwitch
         :title="$t('settings.show_drawer_esc_hint')"
         :desc="$t('settings.show_drawer_esc_hint_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.showDrawerEscHint" />
-      </SettingsItem>
+        v-model="settings.showDrawerEscHint"
+      />
     </SettingsItemGroup>
 
     <!-- 横向滚动列表只出现在 Bewly 番剧页。 -->
@@ -35,13 +45,11 @@ import LinkOpening from '../../Navigation/LinkOpening.vue'
       v-if="!settings.useOriginalBilibiliHomepage"
       :title="$t('settings.group_list_scrolling')"
     >
-      <SettingsItem
+      <SettingsSwitch
         :title="$t('settings.enable_horizontal_scrolling')"
         :desc="$t('settings.enable_horizontal_scrolling_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.enableHorizontalScrolling" />
-      </SettingsItem>
+        v-model="settings.enableHorizontalScrolling"
+      />
     </SettingsItemGroup>
   </div>
 </template>

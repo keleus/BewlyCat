@@ -2,9 +2,8 @@
 import { useI18n } from 'vue-i18n'
 
 import HeaderFilterPopover from '~/components/HeaderFilterPopover.vue'
-import Input from '~/components/Input.vue'
-import Radio from '~/components/Radio.vue'
-import SettingsToggleTag from '~/components/Settings/components/SettingsToggleTag.vue'
+import MomentKeywordFilter from '~/components/MomentKeywordFilter.vue'
+import MomentTypeToggle from '~/components/MomentTypeToggle.vue'
 import UserSearchPicker from '~/components/Settings/components/UserSearchPicker.vue'
 import type { UserSearchCandidate } from '~/components/Settings/types'
 import { useBewlyApp } from '~/composables/useAppProvider'
@@ -12,6 +11,7 @@ import type { MomentTypeFilterSetting } from '~/constants/momentFilters'
 import { MOMENT_TYPE_FILTER_OPTIONS } from '~/constants/momentFilters'
 import { settings } from '~/logic'
 import type { MomentsBlockedUser } from '~/logic/storage'
+import { parseMomentKeywords } from '~/utils/momentKeywords'
 import { normalizeMomentsBlockedUsers } from '~/utils/momentsBlockedUsers'
 
 type MomentFilterDraft = Record<MomentTypeFilterSetting, boolean> & {
@@ -44,7 +44,7 @@ const activeCount = computed(
     [
       ...MOMENT_TYPE_FILTER_OPTIONS.map((option) => settings.value[option.setting]),
       settings.value.momentsEnableKeywordFilter &&
-        settings.value.momentsBlockedKeywords.trim() !== '',
+        parseMomentKeywords(settings.value.momentsBlockedKeywords).length > 0,
       normalizeMomentsBlockedUsers(settings.value.momentsBlockedUsers).length > 0,
     ].filter(Boolean).length,
 )
@@ -83,6 +83,9 @@ function hasBlockedUsersChanged() {
 }
 
 function handleClose() {
+  if (!draft.momentsEnableKeywordFilter && draft.momentsBlockedKeywords.trim() === '')
+    draft.momentsBlockedKeywords = ''
+
   const scalarChanged = (Object.keys(draft) as (keyof MomentFilterDraft)[]).some(
     (key) => key !== 'momentsBlockedUsers' && draft[key] !== settings.value[key],
   )
@@ -128,14 +131,11 @@ function openFilterSettings(close: () => void) {
           role="group"
           :aria-label="t('settings.moments_filtered_types')"
         >
-          <SettingsToggleTag
+          <MomentTypeToggle
             v-for="option in MOMENT_TYPE_FILTER_OPTIONS"
             :key="option.setting"
             v-model="draft[option.setting]"
-            :label="t(option.labelKey)"
-            :icon="option.icon"
-            inverted
-            :show-state-icon="false"
+            :option="option"
           />
         </div>
       </div>
@@ -143,17 +143,10 @@ function openFilterSettings(close: () => void) {
 
     <div class="header-filter-section">
       <div class="header-filter-item">
-        <Radio
-          v-model="draft.momentsEnableKeywordFilter"
-          class="header-filter-switch"
-          :label="t('settings.moments_keyword_filter')"
-        />
-        <Input
-          v-if="draft.momentsEnableKeywordFilter"
-          v-model="draft.momentsBlockedKeywords"
-          size="small"
-          :placeholder="t('settings.moments_keyword_filter_placeholder')"
-          :aria-label="t('settings.moments_keyword_filter')"
+        <span class="header-filter-caption">{{ t('settings.moments_keyword_filter') }}</span>
+        <MomentKeywordFilter
+          v-model:enabled="draft.momentsEnableKeywordFilter"
+          v-model:keywords="draft.momentsBlockedKeywords"
         />
       </div>
     </div>
@@ -178,7 +171,7 @@ function openFilterSettings(close: () => void) {
               :aria-label="t('settings.up_picker.remove_blocked', { name: user.name })"
               @click="removeBlockedUser(user.mid)"
             >
-              <span i-tabler-x aria-hidden="true" />
+              <span class="bew-control-icon i-tabler-x" aria-hidden="true" />
             </button>
           </span>
         </div>

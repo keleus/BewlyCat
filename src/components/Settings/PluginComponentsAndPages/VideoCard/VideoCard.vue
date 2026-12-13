@@ -1,16 +1,8 @@
 <script lang="ts" setup>
-import { useI18n } from 'vue-i18n'
-
 import Button from '~/components/Button.vue'
 import Input from '~/components/Input.vue'
-import Radio from '~/components/Radio.vue'
-import Select from '~/components/Select.vue'
 import { settings } from '~/logic'
-import type {
-  GridColumnsConfig,
-  VideoCardFontSizeSetting,
-  VideoCardLayoutSetting,
-} from '~/logic/storage'
+import type { GridColumnsConfig } from '~/logic/storage'
 import {
   defaultGridColumns,
   GRID_BREAKPOINTS,
@@ -22,27 +14,11 @@ import { normalizeListLayoutBreakpoint } from '~/utils/gridLayout'
 
 import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
+import SettingsSwitch from '../../components/SettingsSwitch.vue'
 import VideoCardContentEditor from './VideoCardContentEditor.vue'
 import VideoCardContextMenuEditor from './VideoCardContextMenuEditor.vue'
-
-const { t } = useI18n()
-
-const fontSizeOptionValues: VideoCardFontSizeSetting[] = ['xs', 'sm', 'base', 'lg']
-const videoCardLayoutOptionValues: VideoCardLayoutSetting[] = ['modern', 'old']
-
-const videoCardFontSizeOptions = computed(() =>
-  fontSizeOptionValues.map((value) => ({
-    label: t(`settings.font_size_option.${value}`),
-    value,
-  })),
-)
-
-const videoCardLayoutOptions = computed(() =>
-  videoCardLayoutOptionValues.map((value) => ({
-    label: t(`settings.video_card_layout_option.${value}`),
-    value,
-  })),
-)
+import VideoCardDisplayControls from './VideoCardDisplayControls.vue'
+import VideoCardFontSizes from './VideoCardFontSizes.vue'
 
 // Grid columns management - 固定断点，只修改列数
 const breakpointLabels: { key: keyof GridColumnsConfig; label: string }[] = [
@@ -104,59 +80,21 @@ function getCoverRatioProgress(value: number) {
 <template>
   <div>
     <SettingsItemGroup :title="$t('settings.group_video_card_display')">
-      <SettingsItem :title="$t('settings.video_card_layout')" right-width="auto">
-        <Select v-model="settings.videoCardLayout" :options="videoCardLayoutOptions" w="160px" />
-      </SettingsItem>
-
-      <SettingsItem :title="$t('settings.enable_video_preview')" right-width="auto">
-        <Radio v-model="settings.enableVideoPreview" />
-      </SettingsItem>
-
-      <template v-if="settings.enableVideoPreview">
-        <SettingsItem
-          :title="$t('settings.enable_video_ctrl_bar_on_video_card')"
-          right-width="auto"
-        >
-          <Radio v-model="settings.enableVideoCtrlBarOnVideoCard" />
-        </SettingsItem>
-
-        <SettingsItem
-          :title="$t('settings.video_preview_swipe_seek')"
-          :desc="$t('settings.video_preview_swipe_seek_desc')"
-          right-width="auto"
-        >
-          <Radio v-model="settings.enableVideoPreviewSwipeSeek" />
-        </SettingsItem>
-
-        <SettingsItem
-          :title="$t('settings.resume_from_video_preview')"
-          :desc="$t('settings.resume_from_video_preview_desc')"
-          right-width="auto"
-        >
-          <Radio v-model="settings.resumeFromVideoPreview" />
-        </SettingsItem>
-
-        <SettingsItem :title="$t('settings.hover_video_card_delayed')" right-width="auto">
-          <Radio v-model="settings.hoverVideoCardDelayed" />
-        </SettingsItem>
-
-        <SettingsItem :title="$t('settings.only_cover_video_preview')" right-width="auto">
-          <Radio v-model="settings.onlyCoverVideoPreview" />
-        </SettingsItem>
-      </template>
+      <VideoCardDisplayControls />
     </SettingsItemGroup>
 
     <!-- 视频卡片网格：打开设置时直接展示断点配置 -->
     <SettingsItemGroup :title="$t('settings.group_video_card_grid')">
-      <SettingsItem
+      <SettingsSwitch
         :title="$t('settings.auto_switch_list_layout')"
         :desc="$t('settings.auto_switch_list_layout_desc')"
-        right-width="auto"
+        v-model="settings.autoSwitchListLayout"
       >
-        <div class="list-layout-control">
+        <template #actions>
           <Input
             v-model="listLayoutBreakpointInput"
             type="number"
+            :aria-label="$t('settings.auto_switch_list_layout_breakpoint')"
             class="list-layout-control__input"
             @blur="confirmListLayoutBreakpoint"
           >
@@ -171,9 +109,8 @@ function getCoverRatioProgress(value: number) {
               <span class="list-layout-control__unit">px</span>
             </template>
           </Input>
-          <Radio v-model="settings.autoSwitchListLayout" />
-        </div>
-      </SettingsItem>
+        </template>
+      </SettingsSwitch>
 
       <SettingsItem
         :title="$t('settings.video_card_cover_ratio')"
@@ -242,6 +179,7 @@ function getCoverRatioProgress(value: number) {
               <Input
                 v-model="gridColumnsDraft[bp.key]"
                 type="number"
+                :aria-label="bp.label + ' ' + $t('settings.grid_columns_unit')"
                 :min="1"
                 :max="12"
                 class="grid-breakpoints__input"
@@ -264,30 +202,7 @@ function getCoverRatioProgress(value: number) {
       :desc="$t('settings.group_video_card_content_desc')"
     >
       <VideoCardContentEditor />
-
-      <SettingsItem :title="$t('settings.video_card_title_font_size')" right-width="auto">
-        <Select
-          v-model="settings.videoCardTitleFontSize"
-          :options="videoCardFontSizeOptions"
-          w="160px"
-        />
-      </SettingsItem>
-
-      <SettingsItem :title="$t('settings.video_card_author_font_size')" right-width="auto">
-        <Select
-          v-model="settings.videoCardAuthorFontSize"
-          :options="videoCardFontSizeOptions"
-          w="160px"
-        />
-      </SettingsItem>
-
-      <SettingsItem :title="$t('settings.video_card_meta_font_size')" right-width="auto">
-        <Select
-          v-model="settings.videoCardMetaFontSize"
-          :options="videoCardFontSizeOptions"
-          w="160px"
-        />
-      </SettingsItem>
+      <VideoCardFontSizes />
     </SettingsItemGroup>
 
     <SettingsItemGroup
@@ -301,6 +216,7 @@ function getCoverRatioProgress(value: number) {
 
 <style lang="scss" scoped>
 .grid-breakpoints {
+  container-type: inline-size;
   display: grid;
   width: 100%;
   gap: var(--bew-space-3);
@@ -309,22 +225,22 @@ function getCoverRatioProgress(value: number) {
   &__item {
     display: grid;
     align-items: center;
-    grid-template-columns: 5rem 5rem max-content;
+    grid-template-columns: minmax(0, 5rem) minmax(0, 5rem) max-content;
     gap: var(--bew-space-2);
     min-width: 0;
   }
 
   &__label {
-    min-width: 5rem;
+    min-width: 0;
     font-size: var(--bew-font-size-control);
     line-height: var(--bew-line-height-control);
     color: var(--bew-text-1);
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   &__input {
     width: 100%;
-    min-width: 4.5rem;
+    min-width: 0;
     border: 1px solid color-mix(in oklab, var(--bew-border-color), var(--bew-fill-2) 60%);
     background: var(--bew-fill-1);
 
@@ -355,14 +271,21 @@ function getCoverRatioProgress(value: number) {
   }
 }
 
-.list-layout-control {
-  display: flex;
-  align-items: center;
-  gap: var(--bew-space-2);
+@container (width < 216px) {
+  .grid-breakpoints__item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--bew-space-1);
+  }
+
+  .grid-breakpoints__label {
+    grid-column: 1 / -1;
+  }
 }
 
 .list-layout-control__input {
-  width: 150px;
+  width: 168px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .list-layout-control__label,
@@ -374,15 +297,18 @@ function getCoverRatioProgress(value: number) {
 }
 
 .cover-ratio-controls {
+  container-type: inline-size;
   display: grid;
-  width: min(320px, 100%);
+  width: 320px;
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--bew-space-3);
 }
 
 .cover-ratio-control {
   display: grid;
   align-items: center;
-  grid-template-columns: 64px minmax(120px, 1fr) 40px;
+  grid-template-columns: 88px minmax(0, 1fr) 40px;
   gap: var(--bew-space-2);
 }
 
@@ -391,7 +317,7 @@ function getCoverRatioProgress(value: number) {
   color: var(--bew-text-2);
   font-size: var(--bew-font-size-control);
   line-height: var(--bew-line-height-control);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .cover-ratio-control__value {
@@ -400,6 +326,9 @@ function getCoverRatioProgress(value: number) {
 }
 
 .cover-ratio-control__slider {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
   height: 4px;
   appearance: none;
   background: linear-gradient(
@@ -438,6 +367,19 @@ function getCoverRatioProgress(value: number) {
   &:focus-visible {
     outline: 2px solid var(--bew-theme-color);
     outline-offset: 4px;
+  }
+}
+
+@container (width < 272px) {
+  .cover-ratio-control {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--bew-space-3);
+    padding-bottom: var(--bew-space-2);
+  }
+
+  .cover-ratio-control__slider {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
 }
 </style>

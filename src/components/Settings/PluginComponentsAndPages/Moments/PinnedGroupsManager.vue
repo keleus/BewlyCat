@@ -117,6 +117,7 @@ onMounted(() => {
         @click="loadGroups"
       >
         <span
+          class="bew-control-icon"
           :class="loading ? 'i-svg-spinners:ring-resize' : 'i-tabler-refresh'"
           aria-hidden="true"
         />
@@ -183,7 +184,7 @@ onMounted(() => {
           :title="t('settings.group_picker.remove_pinned_title')"
           @click="removePinnedGroup(group.tagid)"
         >
-          <span i-tabler-trash aria-hidden="true" />
+          <span class="bew-control-icon i-tabler-trash" aria-hidden="true" />
         </button>
       </article>
     </div>
@@ -262,7 +263,7 @@ onMounted(() => {
     color var(--bew-duration-fast) var(--bew-ease-standard),
     opacity var(--bew-duration-fast) var(--bew-ease-standard);
 
-  &:hover:not(.is-disabled) {
+  &:hover:not(.is-disabled, .is-selected) {
     background: var(--bew-fill-2);
   }
 
@@ -270,6 +271,7 @@ onMounted(() => {
     border-color: var(--bew-theme-color);
     background: var(--bew-theme-color-10);
 
+    .pinned-groups-manager__info strong,
     .pinned-groups-manager__icon,
     .pinned-groups-manager__check {
       color: var(--bew-theme-color);
@@ -282,6 +284,8 @@ onMounted(() => {
 }
 
 .pinned-groups-manager__icon {
+  width: var(--bew-icon-size-md);
+  height: var(--bew-icon-size-md);
   flex: 0 0 auto;
   font-size: var(--bew-icon-size-md);
   color: var(--bew-text-2);
@@ -315,6 +319,8 @@ onMounted(() => {
 }
 
 .pinned-groups-manager__check {
+  width: var(--bew-icon-size-sm);
+  height: var(--bew-icon-size-sm);
   flex: 0 0 auto;
   font-size: var(--bew-icon-size-sm);
   color: var(--bew-text-3);

@@ -1,13 +1,13 @@
 <script lang="ts" setup>
 import { useI18n } from 'vue-i18n'
 
-import Radio from '~/components/Radio.vue'
 import Select from '~/components/Select.vue'
 import { settings } from '~/logic'
 
 import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
 import SettingsSectionHeading from '../../components/SettingsSectionHeading.vue'
+import SettingsSwitch from '../../components/SettingsSwitch.vue'
 import ModuleSettings from './ModuleSettings.vue'
 
 const { t, locale } = useI18n()
@@ -56,13 +56,16 @@ watch(
     </SettingsItemGroup>
 
     <SettingsItemGroup :title="$t('settings.group_interaction')">
-      <SettingsItem
+      <SettingsSwitch
         :title="$t('settings.touch_screen_optimization')"
         :desc="$t('settings.touch_screen_optimization_desc')"
-        right-width="auto"
-      >
-        <Radio v-model="settings.touchScreenOptimization" />
-      </SettingsItem>
+        v-model="settings.touchScreenOptimization"
+      />
+      <SettingsSwitch
+        :title="$t('settings.enable_quick_settings_menu')"
+        :desc="$t('settings.enable_quick_settings_menu_desc')"
+        v-model="settings.enableQuickSettingsMenu"
+      />
     </SettingsItemGroup>
 
     <ModuleSettings />
