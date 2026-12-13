@@ -1227,8 +1227,8 @@ onBeforeUnmount(() => {
   border-radius: var(--bew-radius-sm);
   background: transparent;
   color: var(--bew-text-3);
-  font-size: 13px;
-  line-height: 1;
+  font-size: var(--bew-font-size-control);
+  line-height: var(--bew-line-height-control);
   transition:
     opacity var(--bew-duration-fast) var(--bew-ease-standard),
     color var(--bew-duration-fast) var(--bew-ease-standard);

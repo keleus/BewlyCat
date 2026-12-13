@@ -136,7 +136,7 @@ useMutationObserver(nativeObserverTarget, updateNativeTarget, { childList: true,
           :aria-label="actionLabel"
           @click.stop="toggleTopBar"
         >
-          <span class="i-mingcute:refresh-2-line" aria-hidden="true" />
+          <span class="bew-control-icon i-tabler-refresh" aria-hidden="true" />
         </button>
       </Tooltip>
     </div>
@@ -152,7 +152,7 @@ useMutationObserver(nativeObserverTarget, updateNativeTarget, { childList: true,
           :aria-label="actionLabel"
           @click="toggleTopBar"
         >
-          <span class="i-mingcute:refresh-2-line" aria-hidden="true" />
+          <span class="bew-control-icon i-tabler-refresh" aria-hidden="true" />
         </button>
       </Tooltip>
     </TopBarItemEditor>

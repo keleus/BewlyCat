@@ -198,18 +198,18 @@ const itemMenuOptions = computed((): ContextMenuOption[] => {
 
   if (itemMenuTarget.value.type === 'folder') {
     return [
-      { value: 'edit', label: t('favorites.edit_folder'), icon: 'i-tabler:edit' },
+      { value: 'edit', label: t('favorites.edit_folder'), icon: 'i-tabler-pencil' },
       {
         value: 'delete',
         label: t('common.operation.delete'),
-        icon: 'i-tabler:trash',
+        icon: 'i-tabler-trash',
         danger: true,
       },
     ]
   }
 
   return [
-    { value: 'unfav', label: t('favorites.unfavorite'), icon: 'i-tabler:star-off', danger: true },
+    { value: 'unfav', label: t('favorites.unfavorite'), icon: 'i-tabler-star-off', danger: true },
   ]
 })
 
@@ -1368,7 +1368,7 @@ function transformFavoriteArticle(item: FavoriteArticle) {
                   :title="t('favorites.clear_search')"
                   @click="clearSearchKeyword"
                 >
-                  <span i-mingcute:close-line aria-hidden="true" />
+                  <span class="bew-control-icon i-tabler-x" aria-hidden="true" />
                 </button>
               </template>
             </Input>

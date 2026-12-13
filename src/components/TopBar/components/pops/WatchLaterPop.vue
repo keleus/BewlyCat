@@ -326,7 +326,7 @@ async function handleOpenVideoPageAndRemove(index: number, aid: number, bvid: st
                     :aria-label="$t('watch_later.open_video_page')"
                     @click="openVideoPage(getVideoPageUrl(item.bvid))"
                   >
-                    <i i-tabler:external-link aria-hidden="true" />
+                    <i class="bew-control-icon i-tabler-external-link" aria-hidden="true" />
                   </PopCoverIconButton>
 
                   <PopCoverIconButton
@@ -334,7 +334,7 @@ async function handleOpenVideoPageAndRemove(index: number, aid: number, bvid: st
                     :aria-label="$t('watch_later.play_video')"
                     @click="handleOpenVideoPageAndRemove(index, item.aid, item.bvid)"
                   >
-                    <i i-tabler:player-play aria-hidden="true" />
+                    <i class="bew-control-icon i-tabler-player-play" aria-hidden="true" />
                   </PopCoverIconButton>
                 </div>
               </template>
@@ -353,7 +353,7 @@ async function handleOpenVideoPageAndRemove(index: number, aid: number, bvid: st
                     :aria-label="$t('watch_later.remove_from_watch_later')"
                     @click="removeWatchLaterItem(item, index)"
                   >
-                    <i i-mingcute:close-line aria-hidden="true" />
+                    <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
                   </PopCoverIconButton>
                 </div>
               </template>

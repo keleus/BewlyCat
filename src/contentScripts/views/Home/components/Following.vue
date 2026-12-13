@@ -2540,13 +2540,13 @@ function getItemKey(item: VideoElement) {
               :title="$t('home.following_clear_video_search')"
               @click="clearVideoSearch"
             >
-              <span i-mingcute:close-line aria-hidden="true" />
+              <span class="bew-control-icon i-tabler-x" aria-hidden="true" />
             </button>
           </template>
         </Input>
         <Button type="secondary">
           <template #left>
-            <span i-mingcute:search-line aria-hidden="true" />
+            <span class="bew-control-icon i-tabler-search" aria-hidden="true" />
           </template>
           {{ $t('common.search') }}
         </Button>

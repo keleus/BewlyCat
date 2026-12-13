@@ -448,7 +448,7 @@ function handleFocusDrawer(e?: Event) {
                 @click="handleOpenInNewTab"
               >
                 <template #left>
-                  <i i-mingcute:external-link-line />
+                  <i class="bew-control-icon i-tabler-external-link" aria-hidden="true" />
                 </template>
                 {{ $t('iframe_drawer.open_in_new_tab') }}
               </Button>
@@ -463,7 +463,7 @@ function handleFocusDrawer(e?: Event) {
                 @click="handleClose"
               >
                 <template #left>
-                  <i i-mingcute:close-line />
+                  <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
                 </template>
                 {{ $t('iframe_drawer.close') }}
                 <kbd
@@ -480,7 +480,7 @@ function handleFocusDrawer(e?: Event) {
               </Button>
               <Button v-else type="error" shadow="!$bew-shadow-1" @click="handleClose">
                 <template #left>
-                  <i i-mingcute:close-line />
+                  <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
                 </template>
                 {{ $t('iframe_drawer.press_esc_again_to_close') }}
                 <kbd

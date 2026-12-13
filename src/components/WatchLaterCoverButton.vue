@@ -141,7 +141,7 @@ onBeforeUnmount(() => {
 .bew-watch-later-cover__btn--sm {
   width: 24px;
   height: 24px;
-  font-size: 16px;
+  font-size: var(--bew-icon-size-sm);
 }
 
 .bew-watch-later-cover__btn:hover,

@@ -132,7 +132,7 @@ const isEscPressed = ref<boolean>(false)
           @click="handleOpenInNewTab"
         >
           <template #left>
-            <i i-mingcute:external-link-line />
+            <i class="bew-control-icon i-tabler-external-link" aria-hidden="true" />
           </template>
           {{ $t('iframe_drawer.open_in_new_tab') }}
           <!-- <div flex="~">
@@ -150,14 +150,14 @@ const isEscPressed = ref<boolean>(false)
           @click="handleClose"
         >
           <template #left>
-            <i i-mingcute:close-line />
+            <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
           </template>
           {{ $t('iframe_drawer.close') }}
           <!-- <kbd>Esc</kbd> -->
         </Button>
         <Button v-else type="error" @click="handleClose">
           <template #left>
-            <i i-mingcute:close-line />
+            <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
           </template>
           {{ $t('iframe_drawer.press_esc_again_to_close') }}
           <!-- <kbd>Esc</kbd> -->

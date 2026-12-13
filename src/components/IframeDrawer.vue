@@ -566,7 +566,7 @@ if (!isInIframe()) {
           @click="handleOpenInNewTab"
         >
           <template #left>
-            <i i-mingcute:external-link-line />
+            <i class="bew-control-icon i-tabler-external-link" aria-hidden="true" />
           </template>
           {{ $t('iframe_drawer.open_in_new_tab') }}
           <!-- <div flex="~">
@@ -583,14 +583,14 @@ if (!isInIframe()) {
           @click="handleClose"
         >
           <template #left>
-            <i i-mingcute:close-line />
+            <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
           </template>
           {{ $t('iframe_drawer.close') }}
           <kbd v-if="settings.showDrawerEscHint">Esc</kbd>
         </Button>
         <Button v-else type="error" @click="handleClose">
           <template #left>
-            <i i-mingcute:close-line />
+            <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
           </template>
           {{ $t('iframe_drawer.press_esc_again_to_close') }}
           <kbd v-if="settings.showDrawerEscHint">Esc</kbd>
