@@ -933,13 +933,7 @@ if (isElectronEnv) {
       return
     }
 
-    // 后台新标签页中，load / pageshow 可能早于 B 站播放器和评论组件恢复。
-    // 先等设置和可见状态，默认 Bewly 宽屏则立即显示居中的 loading。
-    if (
-      !playerModeSettingsReady ||
-      nativeVideoHeaderTasksPaused ||
-      document.visibilityState !== 'visible'
-    ) {
+    if (!playerModeSettingsReady || nativeVideoHeaderTasksPaused) {
       clearPlayerModeRetry()
       return
     }
@@ -947,10 +941,12 @@ if (isElectronEnv) {
     // 播放器增强关闭时完全交给 B 站原生播放器，快捷键由 onDOMLoaded 单独接管。
     if (!settings.value.enablePlayerEnhancements) {
       clearPlayerModeRetry()
+      if (isBewlyWidescreenLoading() && !isBewlyWidescreenActive()) exitBewlyWidescreen()
       return
     }
 
     const currentNavigationKey = getVideoNavigationKey(location.href)
+    const visible = document.visibilityState === 'visible'
 
     // 此检查必须先于“已完成”去重，也不搬动已经进入宽屏的播放器。
     // SPA 的新 URL 可能仍对应旧媒体的结束面板，不能在此标记新导航完成。
@@ -958,7 +954,7 @@ if (isElectronEnv) {
       clearPlayerModeRetry()
       cancelPlayerModeApplication()
       exitBewlyWidescreen()
-      if (lastAppliedPlayerModeNavigationKey !== currentNavigationKey)
+      if (visible && lastAppliedPlayerModeNavigationKey !== currentNavigationKey)
         applyPlayerModeCompanionSettings()
       return
     }
@@ -973,6 +969,7 @@ if (isElectronEnv) {
     // 的宽屏布局，否则原生网页全屏会先退出 Bewly 宽屏并重新触发 loading。
     if (isBewlyWidescreenActive()) {
       clearPlayerModeRetry()
+      if (!visible) return
       applyPlayerModeCompanionSettings()
       lastAppliedPlayerModeNavigationKey = currentNavigationKey
       return
@@ -980,7 +977,6 @@ if (isElectronEnv) {
 
     if (playerModeApplicationPending) return
 
-    playerModeWaitStartedAt ??= Date.now()
     let targetPlayerMode = resolveNavigationPlayerMode()
     if (isFestivalPage() && targetPlayerMode === 'bewlyWidescreen') targetPlayerMode = 'widescreen'
 
@@ -993,11 +989,18 @@ if (isElectronEnv) {
     const isInWebFullscreen = webFullscreenBtn?.classList.contains('bpx-state-entered')
 
     if (targetPlayerMode === 'bewlyWidescreen' && !isInFullscreen && !isInWebFullscreen) {
-      // loading 不搬动 B 站 DOM；自定义播放器仍在等待最终顶栏稳定。
+      // 后台新标签页先盖住原生布局，切回的第一帧就不必先显示原生播放器。
       prepareBewlyWidescreenLoading()
     } else if (!isBewlyWidescreenActive()) {
       exitBewlyWidescreen()
     }
+
+    // 后台只准备遮罩，不搬动原站 DOM，也不消耗播放器就绪的等待时间。
+    if (!visible) {
+      clearPlayerModeRetry()
+      return
+    }
+    playerModeWaitStartedAt ??= Date.now()
 
     // 保留完整加载的优先时序，但慢图片等资源不能永久挡住已经就绪的播放器；
     // 默认 Bewly 宽屏在播放器数据已就绪时即可进入后续头像/顶栏稳定校验，不必空等 window.load。
@@ -2004,7 +2007,10 @@ if (isElectronEnv) {
       restoreDefaultPlayerModeAfterPageResume()
       ensureWidescreenCommentsSynced()
     } else {
+      // 加载途中切走也按后台新标签页处理。取消旧任务后只恢复遮罩，计时留到前台。
+      const preparingWidescreen = isBewlyWidescreenLoading() && !isBewlyWidescreenActive()
       pausePlayerInitialization()
+      if (preparingWidescreen) applyDefaultPlayerMode()
     }
   })
 

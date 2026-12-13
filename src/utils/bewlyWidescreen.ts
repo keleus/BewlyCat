@@ -56,7 +56,7 @@ interface BewlyWidescreenState {
   customSidebarWidth: number
   resizeObserver?: ResizeObserver
   mutationObserver?: MutationObserver
-  metadataListener?: () => void
+  aspectListenersCleanup?: () => void
   resizeSyncFrame?: number
   layoutSyncFrame?: number
   layoutReadyFallbackTimer?: ReturnType<typeof setTimeout>
@@ -1114,19 +1114,7 @@ function showWidescreenLoading() {
   loadingIndicator = indicator
 
   const handlePlaying = (event: Event) => {
-    const video = event.target
-    if (
-      video instanceof HTMLVideoElement &&
-      video === getVideoElement() &&
-      !loadingPlayingDismissTimer
-    ) {
-      // 起播后宽屏通常在短暂等待内完成接管；留出宽限避免提前撤掉遮罩暴露未稳定的原生页造成 CLS，
-      // 超过宽限仍未接管时自动解除遮罩，避免长时间听声不见画。
-      loadingPlayingDismissTimer = setTimeout(() => {
-        loadingPlayingDismissTimer = undefined
-        if (!state && loadingIndicator) dismissWidescreenLoadingForPlaying()
-      }, PLAYING_LOADING_DISMISS_DELAY)
-    }
+    if (event.target === getVideoElement()) schedulePlayingLoadingDismiss()
   }
   document.addEventListener('playing', handlePlaying, true)
   loadingPlaybackCleanup = () => {
@@ -1149,9 +1137,16 @@ function showWidescreenLoading() {
   }
 }
 
-function dismissWidescreenLoadingForPlaying() {
-  loadingSuppressedUntilExit = true
-  removeWidescreenLoading()
+function schedulePlayingLoadingDismiss() {
+  if (document.hidden || loadingPlayingDismissTimer !== undefined) return
+
+  // 起播事件和默认模式重试共用一次宽限期。接管过慢时仍要放出画面，避免只听到声音。
+  loadingPlayingDismissTimer = setTimeout(() => {
+    loadingPlayingDismissTimer = undefined
+    if (state || !loadingIndicator) return
+    loadingSuppressedUntilExit = true
+    removeWidescreenLoading()
+  }, PLAYING_LOADING_DISMISS_DELAY)
 }
 
 function removeWidescreenLoading(immediate = false) {
@@ -1311,16 +1306,17 @@ export function prepareBewlyWidescreenLoading() {
   ensureNativePlayerModeGuard()
   if (state || loadingSuppressedUntilExit) return
 
-  const video = getVideoElement()
-  if (video && !video.paused && !video.ended) {
-    loadingSuppressedUntilExit = true
-    removeWidescreenLoading(true)
-    return
-  }
-
   showWidescreenLoading()
+  if (!loadingIndicator || document.hidden) return
 
-  if (!loadingIndicator) return
+  // 后台已起播时，切回前台不一定再收到 playing。重试不能提前撤掉遮罩或重置超时。
+  const video = getVideoElement()
+  if (
+    video?.paused === false &&
+    !video.ended &&
+    video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+  )
+    schedulePlayingLoadingDismiss()
 
   if (!loadingPreparationFallbackTimer) {
     loadingPreparationFallbackTimer = setTimeout(() => {
@@ -3669,13 +3665,12 @@ function setAttrIfChanged(element: HTMLElement, name: string, value: string) {
 
 function syncAspectRatioVars(currentState: BewlyWidescreenState) {
   const video = getVideoElement()
-  const aspect =
-    video?.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9
-  const aspectValue = String(aspect)
+  // 后台恢复或换源时视频尺寸可能短暂为 0。沿用上一次有效比例，首次加载由 CSS 兜底。
+  if (!video?.videoWidth || !video.videoHeight) return
+  const aspectValue = String(video.videoWidth / video.videoHeight)
 
   setCssVarIfChanged(currentState.root, '--bewly-widescreen-aspect', aspectValue)
   setCssVarIfChanged(currentState.root, '--bewly-widescreen-layout-aspect', aspectValue)
-  return aspect
 }
 
 function updateAspectRatio() {
@@ -3895,22 +3890,30 @@ function clearPlayerResizeSync(currentState: BewlyWidescreenState) {
   currentState.resizeSyncFrame = undefined
 }
 
-function schedulePlayerResizeSync(currentState: BewlyWidescreenState) {
-  if (state !== currentState || currentState.resizeSyncFrame !== undefined) return
+function syncPlayerResize(currentState: BewlyWidescreenState) {
+  if (state !== currentState || isPlayerShowingEndingRecommendation()) return
 
-  // 多个布局来源合并为一帧，且只有播放器尺寸真正变化时才通知原站。
-  // 避免每次 ResizeObserver 回调都向整页广播五轮 resize。
+  // 切换发送栏时整列高度不变，原站需要按扣除发送栏后的画面尺寸重新布局。
+  const { width, height } = currentState.playerFrame.getBoundingClientRect()
+  if (width === currentState.lastPlayerWidth && height === currentState.lastPlayerHeight) return
+
+  currentState.lastPlayerWidth = width
+  currentState.lastPlayerHeight = height
+  window.dispatchEvent(new Event('resize'))
+}
+
+function schedulePlayerResizeSync(currentState: BewlyWidescreenState) {
+  // 首次布局由 syncWidescreenLayout 统一通知，搬运选集等操作不能先广播预估尺寸。
+  if (
+    state !== currentState ||
+    currentState.root.dataset.layoutReady !== 'true' ||
+    currentState.resizeSyncFrame !== undefined
+  )
+    return
+
   currentState.resizeSyncFrame = requestAnimationFrame(() => {
     currentState.resizeSyncFrame = undefined
-    if (state !== currentState || isPlayerShowingEndingRecommendation()) return
-
-    // 切换发送栏时整列高度不变，原站需要按扣除发送栏后的画面尺寸重新布局。
-    const { width, height } = currentState.playerFrame.getBoundingClientRect()
-    if (width === currentState.lastPlayerWidth && height === currentState.lastPlayerHeight) return
-
-    currentState.lastPlayerWidth = width
-    currentState.lastPlayerHeight = height
-    window.dispatchEvent(new Event('resize'))
+    syncPlayerResize(currentState)
   })
 }
 
@@ -3999,9 +4002,13 @@ function syncWidescreenLayout(currentState: BewlyWidescreenState, syncDesc = fal
     delete currentState.root.dataset.tabsStuck
   }
   clearSidebarScrollSyncFrame(currentState)
-  revealWidescreenLayout(currentState)
-
-  schedulePlayerResizeSync(currentState)
+  if (currentState.root.dataset.layoutReady === 'true') {
+    schedulePlayerResizeSync(currentState)
+  } else {
+    // 仅首帧在实测栏高生效后立即通知播放器，避免先展示旧尺寸、下一帧再缩放画面。
+    syncPlayerResize(currentState)
+    if (state === currentState) revealWidescreenLayout(currentState)
+  }
 }
 
 function scheduleWidescreenLayoutSync(currentState: BewlyWidescreenState, syncDesc = false) {
@@ -4024,9 +4031,19 @@ function setupAspectObservers(currentState: BewlyWidescreenState) {
     updateAspectRatio()
     scheduleSidebarRefresh()
   }
+  const onVisibilityChange = () => {
+    if (document.hidden) return
+    // 重新排好同一帧内的回调顺序，避免后台挂起的 resize 先读到旧布局。
+    clearPlayerResizeSync(currentState)
+    scheduleWidescreenLayoutSync(currentState)
+    schedulePlayerResizeSync(currentState)
+  }
   document.addEventListener('loadedmetadata', onLoadedMetadata, true)
-  currentState.metadataListener = () =>
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  currentState.aspectListenersCleanup = () => {
     document.removeEventListener('loadedmetadata', onLoadedMetadata, true)
+    document.removeEventListener('visibilitychange', onVisibilityChange)
+  }
 
   currentState.resizeObserver = new ResizeObserver((entries) => {
     const needsDescSync = entries.some(
@@ -5093,7 +5110,7 @@ function cleanupState(currentState: BewlyWidescreenState) {
   currentState.sidebarToggleAutoHideCleanup?.()
   currentState.idleProgressCleanup?.()
   currentState.sidebarResizeCleanup?.()
-  currentState.metadataListener?.()
+  currentState.aspectListenersCleanup?.()
   currentState.resizeObserver?.disconnect()
   currentState.mutationObserver?.disconnect()
   currentState.followMenuObserver?.disconnect()
