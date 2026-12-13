@@ -56,7 +56,8 @@ const { t } = useI18n()
 const forYouStore = useForYouStore()
 const tabState = useHomeTabState()
 
-const filterFunc = useFilter(
+const { filter: filterFunc, activeFilters: webFilters } = useFilter(
+  'web',
   ['is_followed'],
   [
     FilterType.duration,
@@ -78,7 +79,8 @@ const filterFunc = useFilter(
   ],
 )
 
-const appFilterFunc = useFilter(
+const { filter: appFilterFunc, activeFilters: appFilters } = useFilter(
+  'app',
   ['bottom_rcmd_reason'],
   [
     FilterType.filterOutVerticalVideos,
@@ -341,28 +343,10 @@ tabState.capture(
   () => consecutiveFullyFilteredCandidateCount,
 )
 let pendingFilteredFeedSampleWarning: { count: number; total: number } | undefined
-const hasActiveWebRecommendationFilter = computed(
-  () =>
-    settings.value.enableFilterByDuration ||
-    settings.value.enableFilterByViewCount ||
-    settings.value.enableFilterByLikeCount ||
-    settings.value.enableFilterByTitle ||
-    settings.value.enableFilterByUser ||
-    settings.value.enableFilterByPublishTime,
+const activeFilters = computed(() =>
+  isWebRecommendationMode.value ? webFilters.value : appFilters.value,
 )
-const hasActiveAppRecommendationFilter = computed(
-  () =>
-    settings.value.filterOutVerticalVideos ||
-    settings.value.enableFilterByDuration ||
-    settings.value.enableFilterByViewCount ||
-    settings.value.enableFilterByTitle ||
-    settings.value.enableFilterByUser,
-)
-const hasActiveRecommendationFilter = computed(() =>
-  isWebRecommendationMode.value
-    ? hasActiveWebRecommendationFilter.value
-    : hasActiveAppRecommendationFilter.value,
-)
+const hasActiveRecommendationFilter = computed(() => activeFilters.value.count > 0)
 const filteredFeedRetentionRate = computed(() =>
   filteredFeedCandidateCount.value > 0
     ? filteredFeedKeptCount.value / filteredFeedCandidateCount.value
@@ -375,24 +359,7 @@ const requiresManualFilteredPaging = computed(
     filteredFeedRetentionRate.value < FILTERED_FEED_MIN_RETENTION_RATE,
 )
 
-const recommendationFilterSettingsSignature = computed(() =>
-  JSON.stringify([
-    settings.value.disableFilterForFollowedUser,
-    settings.value.filterOutVerticalVideos,
-    settings.value.enableFilterByDuration,
-    settings.value.enableFilterByViewCount,
-    settings.value.enableFilterByLikeCount,
-    settings.value.enableFilterByTitle,
-    settings.value.enableFilterByUser,
-    settings.value.enableFilterByPublishTime,
-    settings.value.filterByDuration,
-    settings.value.filterByViewCount,
-    settings.value.filterByLikeCount,
-    settings.value.filterByPublishTime,
-    settings.value.filterByTitle.map((item) => item.keyword),
-    settings.value.filterByUser.map((item) => item.keyword),
-  ]),
-)
+const recommendationFilterSettingsSignature = computed(() => activeFilters.value.signature)
 
 const errorReportSource: ApiErrorReportSource = {
   scene: '个性推荐',
@@ -1869,7 +1836,7 @@ async function getRecommendVideos(
       const resData = [] as VideoItem[]
       const existingIds = webRecommendationIndex.get(videoList.value).keys
       const batchIds = new Set<string>()
-      const activeWebFilter = hasActiveWebRecommendationFilter.value ? filterFunc.value : null
+      const activeWebFilter = filterFunc.value
       let filteredBatchCandidateCount = 0
       let filteredBatchKeptCount = 0
 
@@ -2160,7 +2127,7 @@ async function getAppRecommendVideos(
       if (response.code === 0) {
         // 无论本批是否有可展示的卡片，都推进游标，下次请求下一页
         appFeedIdx.value = idx + 1
-        const activeAppFilter = hasActiveAppRecommendationFilter.value ? appFilterFunc.value : null
+        const activeAppFilter = appFilterFunc.value
 
         const existingIds = appRecommendationIndex.get(appVideoList.value).keys
         const batchItems: AppVideoElement[] = []

@@ -533,7 +533,7 @@ onMounted(() => {
 }
 
 .immersive-feed__spinner {
-  font-size: 32px;
+  font-size: var(--bew-icon-size-xl);
   animation: immersive-feed-spin 1s linear infinite;
 }
 

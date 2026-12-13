@@ -1,6 +1,7 @@
 import { watch } from 'vue'
 
 import { settings, settingsReady } from '~/logic'
+import { parseMomentKeywords } from '~/utils/momentKeywords'
 import { normalizeMomentsBlockedUsers } from '~/utils/momentsBlockedUsers'
 
 import {
@@ -15,12 +16,7 @@ const IGNORED_CARD_SUBTREE_SELECTOR =
 
 function getBlockedKeywords(): string[] {
   const config = settings.value
-  return config.momentsEnableKeywordFilter
-    ? config.momentsBlockedKeywords
-        .split(/[\n,，;；]+/)
-        .map((word) => word.trim().toLowerCase())
-        .filter(Boolean)
-    : []
+  return config.momentsEnableKeywordFilter ? parseMomentKeywords(config.momentsBlockedKeywords) : []
 }
 
 interface BlockedUsersMatcher {
