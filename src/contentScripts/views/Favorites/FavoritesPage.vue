@@ -1768,12 +1768,21 @@ function transformFavoriteArticle(item: FavoriteArticle) {
                 }"
               >
                 <button
+                  type="button"
                   class="category-nav-item category-nav-item--folder"
                   :class="{
+                    'category-nav-item--reserve-more':
+                      !isManagingFolder && item.id === defaultFolderId,
                     active: !isManagingFolder && selectedCategory?.id === item.id,
                     selected: isManagingFolder && selectedFolderIds.includes(item.id),
                     locked: isManagingFolder && item.id === defaultFolderId,
                   }"
+                  :aria-current="
+                    !isManagingFolder && selectedCategory?.id === item.id ? 'true' : undefined
+                  "
+                  :aria-disabled="
+                    isManagingFolder && item.id === defaultFolderId ? 'true' : undefined
+                  "
                   :disabled="isFullPageLoading"
                   @click="handleCategoryItemClick(item)"
                 >
@@ -1813,6 +1822,7 @@ function transformFavoriteArticle(item: FavoriteArticle) {
                 </button>
                 <button
                   v-if="!isManagingFolder && item.id !== defaultFolderId"
+                  type="button"
                   class="item-more-btn"
                   :disabled="isFullPageLoading"
                   :aria-label="t('favorites.sidebar_manage')"
@@ -1824,11 +1834,6 @@ function transformFavoriteArticle(item: FavoriteArticle) {
                 >
                   <span i-mingcute:more-2-line />
                 </button>
-                <span
-                  v-else-if="!isManagingFolder"
-                  class="item-more-placeholder"
-                  aria-hidden="true"
-                />
               </li>
             </ul>
 
@@ -1844,11 +1849,15 @@ function transformFavoriteArticle(item: FavoriteArticle) {
                 }"
               >
                 <button
+                  type="button"
                   class="category-nav-item"
                   :class="{
                     active: !isManagingSeason && selectedSeason?.id === item.id,
                     selected: isManagingSeason && selectedSeasonIds.includes(item.id),
                   }"
+                  :aria-current="
+                    !isManagingSeason && selectedSeason?.id === item.id ? 'true' : undefined
+                  "
                   :disabled="isFullPageLoading"
                   @click="handleSeasonItemClick(item)"
                 >
@@ -1865,6 +1874,7 @@ function transformFavoriteArticle(item: FavoriteArticle) {
                 </button>
                 <button
                   v-if="!isManagingSeason"
+                  type="button"
                   class="item-more-btn"
                   :disabled="isFullPageLoading"
                   :aria-label="t('favorites.sidebar_manage')"
@@ -2216,7 +2226,7 @@ function transformFavoriteArticle(item: FavoriteArticle) {
 
 .category-item {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   width: 100%;
   border-radius: var(--bew-interactive-radius);
   transition:
@@ -2241,17 +2251,14 @@ function transformFavoriteArticle(item: FavoriteArticle) {
   background: var(--favorites-sidebar-active);
 }
 
-.item-more-btn,
-.item-more-placeholder {
-  flex: 0 0 auto;
-  width: var(--bew-control-item-height);
-  height: var(--bew-control-item-height);
-  margin-right: var(--bew-space-1);
-}
-
 .item-more-btn {
   display: grid;
   place-items: center;
+  flex: 0 0 auto;
+  align-self: center;
+  width: var(--bew-control-item-height);
+  height: var(--bew-control-item-height);
+  margin-right: var(--bew-space-1);
   padding: 0;
   overflow: hidden;
   color: var(--favorites-sidebar-text-subtle);
@@ -2281,8 +2288,8 @@ function transformFavoriteArticle(item: FavoriteArticle) {
   gap: var(--bew-space-2);
   align-items: center;
   width: 100%;
-  min-height: var(--bew-control-height);
-  padding: 0 var(--bew-space-3);
+  min-height: 40px;
+  padding: var(--bew-space-2) var(--bew-space-3);
   color: var(--favorites-sidebar-text-muted);
   font-size: var(--bew-font-size-control);
   font-weight: var(--bew-font-weight-medium);
@@ -2291,6 +2298,11 @@ function transformFavoriteArticle(item: FavoriteArticle) {
   border: 0;
   border-radius: var(--bew-interactive-radius);
   background: transparent;
+}
+
+.category-nav-item--reserve-more {
+  // 默认收藏夹无更多菜单按钮，将对齐留白吸收到主按钮右侧内边距，让整行宽度均可点击。
+  padding-right: calc(var(--bew-space-3) + var(--bew-control-item-height) + var(--bew-space-1));
 }
 
 .category-nav-item {

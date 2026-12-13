@@ -65,6 +65,17 @@ export function createTsdownConfigs(): UserConfig[] {
     ...sharedConfig,
     name,
     entry,
+    ...(isSafari && name === 'background'
+      ? {
+          // Safari 在简体中文等区域设置下加载 background.scripts 时可能按 GB18030 解码，
+          // 导致非 ASCII 字符（如 `…`）吞掉后续语法字符而报错；仅对 Safari 后台入口输出纯 ASCII。
+          outputOptions: {
+            codeSplitting: false,
+            charset: 'ascii',
+            comments: false,
+          },
+        }
+      : {}),
     plugins: [createLicensePlugin(name), createReportPlugin(name)],
   }))
 }

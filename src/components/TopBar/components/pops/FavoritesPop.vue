@@ -339,35 +339,32 @@ defineExpose({
 
     <main flex="~" flex-1 min-h-0>
       <aside w="140px" h-full overflow="y-auto" flex="shrink-0" p="2">
-        <ul grid="~ cols-1">
-          <li
-            v-for="item in favoriteCategories"
-            :key="item.id"
-            :class="activatedMediaId === item.id ? 'activated-category' : ''"
-            p="y-2 x-4"
-            m="b-1 last:b-0"
-            rounded="$bew-menu-item-radius"
-            cursor="pointer"
-            hover:bg="$bew-fill-2"
-            transition="background-color duration-200, color duration-200, opacity duration-200"
-            @click="changeCategory(item)"
-          >
-            <span
-              :ref="(element) => setCategoryLabelRef(element, item.id)"
-              class="favorite-category-label"
-              :data-category-id="item.id"
-              :title="item.title"
+        <ul flex="~ col gap-1">
+          <li v-for="item in favoriteCategories" :key="item.id">
+            <button
+              type="button"
+              class="favorite-category-item"
+              :class="{ 'activated-category': activatedMediaId === item.id }"
+              :aria-current="activatedMediaId === item.id ? 'true' : undefined"
+              @click="changeCategory(item)"
             >
               <span
-                class="favorite-category-label__text"
-                :class="{
-                  'is-marquee': activatedMediaId === item.id && !!categoryMarqueeStyles[item.id],
-                }"
-                :style="categoryMarqueeStyles[item.id]"
+                :ref="(element) => setCategoryLabelRef(element, item.id)"
+                class="favorite-category-label"
+                :data-category-id="item.id"
+                :title="item.title"
               >
-                {{ item.title }}
+                <span
+                  class="favorite-category-label__text"
+                  :class="{
+                    'is-marquee': activatedMediaId === item.id && !!categoryMarqueeStyles[item.id],
+                  }"
+                  :style="categoryMarqueeStyles[item.id]"
+                >
+                  {{ item.title }}
+                </span>
               </span>
-            </span>
+            </button>
           </li>
         </ul>
       </aside>
@@ -499,6 +496,28 @@ defineExpose({
   opacity: 0.35;
 }
 
+.favorite-category-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: var(--bew-space-2) var(--bew-space-3);
+  color: inherit;
+  text-align: left;
+  border: 0;
+  border-radius: var(--bew-menu-item-radius);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color 200ms,
+    color 200ms,
+    opacity 200ms;
+
+  &:hover:not(.activated-category) {
+    background: var(--bew-fill-2);
+  }
+}
+
 .activated-category {
   --uno: 'bg-$bew-theme-color text-white';
 }
@@ -514,6 +533,7 @@ defineExpose({
 
 .favorite-category-label {
   display: block;
+  width: 100%;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;

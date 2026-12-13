@@ -603,21 +603,10 @@ function isDocumentVisible(): boolean {
   return document.visibilityState === 'visible'
 }
 
-const initTimers = new Set<number>()
 const retryTimers = new Map<number, () => void>()
 let initialDataPromise: Promise<void> | undefined
 
-function scheduleInitTask(task: () => void, delay: number) {
-  const timer = window.setTimeout(() => {
-    initTimers.delete(timer)
-    if (tabState.isCurrent()) task()
-  }, delay)
-  initTimers.add(timer)
-}
-
 function clearInitTimers() {
-  initTimers.forEach((timer) => window.clearTimeout(timer))
-  initTimers.clear()
   for (const [timer, resolve] of retryTimers) {
     window.clearTimeout(timer)
     resolve()
@@ -728,16 +717,9 @@ onMounted(() => {
       })
     }
 
-    // 延迟初始化页面交互功能，避免立即触发数据加载
-    scheduleInitTask(() => {
-      initPageAction()
-      // 在初始化页面交互功能后，再次确保按钮状态正确
-      scheduleInitTask(() => {
-        if (settings.value.preserveForYouState) {
-          undoForwardState.value = UndoForwardState.Hidden
-        }
-      }, 100)
-    }, 1000)
+    // 立即注册页面刷新与撤销交互，避免返回首页后短时间内点击刷新按钮无响应。
+    initPageAction()
+    undoForwardState.value = UndoForwardState.Hidden
   } else {
     // 首次加载或未启用状态保留时，初始化数据
     initPageAction()
@@ -1336,6 +1318,7 @@ watch(
 async function initData() {
   if (!tabState.isCurrent()) return
   requestVersion++
+  isRecursiveLoading.value = false
   // 当前组件即将持有最新列表，旧的跨卸载快照不再有保留价值。
   forYouStore.resetState()
   // 用户主动刷新必须重新获得一次完整请求机会；成功后才重置递增冷却等级。
@@ -1368,6 +1351,7 @@ async function getData(webRequestType: WebRecommendRequestType = 'refresh') {
   if (!tabState.isCurrent()) return
   const version = requestVersion
   if (isWebRecommendationMode.value && isWebRiskCooldownActive()) {
+    isLoading.value = false
     noMoreContent.value = true
     notifyWebRiskCooldown()
     return
@@ -1488,7 +1472,9 @@ function initPageAction() {
   handleReachBottom.value = undefined
 
   handlePageRefresh.value = async () => {
-    if (isLoading.value) return
+    // 仅在首屏/主动刷新且尚未产出卡片时拦截重复点击；
+    // 已有卡片展示时若仅处于后台翻页或视口补齐，允许用户主动刷新立即覆盖在途加载（#1577）。
+    if (isLoading.value && currentVideoList.value.length === 0) return
 
     // 根据当前模式保存数据
     if (isWebRecommendationMode.value) {
@@ -1992,7 +1978,7 @@ async function getRecommendVideos(
               try {
                 await getRecommendVideos(version, 'loadMore')
               } finally {
-                isRecursiveLoading.value = false
+                if (version === requestVersion) isRecursiveLoading.value = false
               }
             } else if (
               !hasActiveRecommendationFilter.value &&
@@ -2292,7 +2278,7 @@ async function getAppRecommendVideos(
       try {
         await getAppRecommendVideos(version, requestType)
       } finally {
-        isRecursiveLoading.value = false
+        if (version === requestVersion) isRecursiveLoading.value = false
       }
     } else if (
       !hasActiveRecommendationFilter.value &&

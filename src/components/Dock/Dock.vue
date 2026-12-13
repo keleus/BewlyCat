@@ -53,6 +53,7 @@ const { t } = useI18n()
 const { isDark, toggleDark } = useDark()
 const {
   reachTop,
+  scrollViewportRef,
   homeActivatedPage,
   undoForwardState,
   canRefreshHomeSubPage,
@@ -560,7 +561,9 @@ function handleBackToTopOrRefresh(action: 'backToTop' | 'refresh' | 'auto' = 'au
       pulseDockAction('refresh')
     }
   } else {
-    if ((reachTop.value || !backToTopButtonEnabled.value) && showRefreshButton.value) {
+    const currentScrollTop = scrollViewportRef.value?.scrollTop ?? window.scrollY ?? 0
+    const isAtTop = reachTop.value || currentScrollTop <= 1
+    if ((isAtTop || !backToTopButtonEnabled.value) && showRefreshButton.value) {
       emit('refresh')
       pulseDockAction('refresh')
     } else if (backToTopButtonEnabled.value) {

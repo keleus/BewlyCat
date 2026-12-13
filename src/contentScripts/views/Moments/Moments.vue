@@ -45,13 +45,12 @@ import api from '~/utils/api'
 import { numFormatter } from '~/utils/dataFormatter'
 import { subscribeDocumentScroll } from '~/utils/documentScroll'
 import type { FollowingGroupsResult } from '~/utils/followingGroups'
-import { getCSRF, getUserID, isProgrammaticScrollActive } from '~/utils/main'
+import { getCSRF, getUserID, isProgrammaticScrollActive, scrollToTop } from '~/utils/main'
 import { MasonryColumnMetrics } from '~/utils/masonryColumnMetrics'
 import emitter from '~/utils/mitt'
 import { resolveMomentAuthor } from '~/utils/momentAuthor'
 import { normalizeMomentsBlockedUsers } from '~/utils/momentsBlockedUsers'
 import {
-  clearLocalSeenMomentId,
   fetchNewerMoments,
   getLastSeenStartOffset,
   isNewerDynamicId,
@@ -429,8 +428,12 @@ const unreadMomentIds = ref<string[]>([])
 /** 本轮从上次看到的位置开始加载，已加载内容之上还有更新的动态 */
 const hasNewerMoments = ref(false)
 const isLoadingNewerMoments = ref(false)
-/** 已加载原始条目中最新的动态 ID，用作向上加载的衔接点 */
-let newestLoadedMomentId = ''
+/** 停留在最新列表时手动点击「有新动态」的加载状态与失败重试标记 */
+const isLoadingLiveNewMoments = ref(false)
+const hasSyncedHeadRead = ref(false)
+const liveNewMomentsPendingRetry = ref(false)
+/** 已加载原始条目中最新的动态 ID，用作向上加载与新动态检测的衔接点 */
+const newestLoadedMomentId = ref('')
 /** 本轮从中段开始加载，列表不是 feed 头部 */
 let isLastSeenSession = false
 /** “回到最新”后的下一次重置跳过定位，直接从顶部加载 */
@@ -554,7 +557,7 @@ function handleUserScrollKeydown(event: KeyboardEvent) {
 let virtualRaf = 0
 let isMomentsDisposed = false
 let feedRequestToken = 0
-let feedAccountId: number | undefined
+const feedAccountId = ref<number | undefined>()
 let portalRequestToken = 0
 let suppressBottomRebalanceUntil = 0
 const detailImageViewerDragging = ref(false)
@@ -2097,6 +2100,152 @@ const canJumpToLastSeen = computed(
 /** 滚回已回收区域附近时提示较早的动态已释放 */
 const showTrimmedHeadNotice = computed(() => hasTrimmedHead.value && isNearTrimmedHead.value)
 
+/** 停留在默认最新列表时，复用顶栏动态更新信号判断是否有严格更新于当前顶部 ID 的新动态 */
+const showLiveNewMomentsNotice = computed(() => {
+  if (
+    isInitialLoading.value ||
+    hasNewerMoments.value ||
+    showTrimmedHeadNotice.value ||
+    moments.value.length === 0 ||
+    !newestLoadedMomentId.value ||
+    !canLocateLastSeen(activeMomentFilter.value, selectedHostMid.value, selectedGroupId.value)
+  ) {
+    return false
+  }
+  const currentAccountId = feedAccountId.value
+  if (
+    currentAccountId === undefined ||
+    !topBarStore.isLogin ||
+    topBarStore.userInfo.mid !== currentAccountId
+  ) {
+    return false
+  }
+  if (liveNewMomentsPendingRetry.value) return true
+
+  const latestUnreadId = topBarStore.latestUnreadMomentId
+  if (latestUnreadId) return isNewerDynamicId(latestUnreadId, newestLoadedMomentId.value)
+
+  // dynamic/entrance 的 dyn_basic_infos 仅列视频动态；在「全部」视图且本轮已同步过顶栏已读后，
+  // 顶栏未读数再次大于 0 说明关注账号发布了非视频新动态。
+  return (
+    activeMomentFilter.value === 'all' && hasSyncedHeadRead.value && topBarStore.newMomentsCount > 0
+  )
+})
+
+async function loadLiveNewMoments() {
+  if (
+    isLoadingLiveNewMoments.value ||
+    isLoadingNewerMoments.value ||
+    isInitialLoading.value ||
+    !newestLoadedMomentId.value
+  ) {
+    return
+  }
+
+  // 顶部卡片已回收时无法在列首衔接，直接走回到最新全量重置。
+  if (hasTrimmedHead.value) {
+    liveNewMomentsPendingRetry.value = false
+    jumpToLatestMoments()
+    return
+  }
+
+  const requestToken = feedRequestToken
+  const requestAccountId = feedAccountId.value
+  if (requestAccountId === undefined || requestAccountId !== getCurrentMomentsAccountId()) return
+  const requestType = activeMomentFilter.value
+  const requestHostMid = selectedHostMid.value
+  const requestGroupId = selectedGroupId.value
+  const topId = newestLoadedMomentId.value
+  const isCurrent = () =>
+    isFeedRequestCurrent(requestToken, requestType, requestHostMid, requestGroupId) &&
+    requestAccountId === getCurrentMomentsAccountId()
+
+  isLoadingLiveNewMoments.value = true
+  try {
+    let pageOffset = ''
+    const fetchedRaw: DataItem[] = []
+    let reachedExistingTop = false
+
+    for (let page = 0; page < 5; page++) {
+      const response = (await api.moment.getMoments({
+        type: requestType,
+        offset: pageOffset || undefined,
+        features: MOMENT_FEED_FEATURES,
+      })) as MomentResult
+      if (!isCurrent()) return
+      if (response.code !== 0) {
+        liveNewMomentsPendingRetry.value = true
+        toast.error(response.message || t('common.load_failed'))
+        return
+      }
+
+      const pageItems = response.data?.items || []
+      for (const item of pageItems) {
+        if (isNewerDynamicId(item.id_str, topId)) fetchedRaw.push(item)
+        else reachedExistingTop = true
+      }
+
+      const nextPageOffset = response.data?.offset || ''
+      if (
+        reachedExistingTop ||
+        !response.data?.has_more ||
+        !nextPageOffset ||
+        nextPageOffset === pageOffset
+      ) {
+        break
+      }
+      pageOffset = nextPageOffset
+    }
+
+    if (!isCurrent()) return
+
+    if (
+      fetchedRaw[0]?.id_str &&
+      isNewerDynamicId(fetchedRaw[0].id_str, newestLoadedMomentId.value)
+    ) {
+      newestLoadedMomentId.value = fetchedRaw[0].id_str
+    }
+    liveNewMomentsPendingRetry.value = false
+    hasSyncedHeadRead.value = true
+    topBarStore.markMomentsHeadRead(requestAccountId)
+
+    if (fetchedRaw.length === 0) return
+
+    const normalizedItems = fetchedRaw.map(mapMoment)
+    void recordUploaderLatestVideoTimes(
+      [
+        ...collectVideoPublicationTimes(fetchedRaw),
+        ...normalizedItems
+          .filter((moment) => moment.isVideo && !moment.isForward && Boolean(moment.author.mid))
+          .map((moment) => ({
+            mid: moment.author.mid,
+            time: moment.publishedAt * 1000,
+          })),
+      ],
+      'moments-page',
+    )
+    const items = normalizedItems
+      .filter((moment) => passesMomentSettings(moment, requestHostMid))
+      .sort((a, b) => b.publishedAt - a.publishedAt)
+    filterScanRawCount.value += normalizedItems.length
+    filterScanKeptCount.value += items.length
+
+    if (items.length > 0) {
+      prependMoments(items)
+      const viewport = scrollViewportRef.value
+      if (viewport) scrollToTop(viewport, 0)
+    }
+  } catch (error) {
+    console.error('加载新动态失败:', error)
+    if (isCurrent()) {
+      liveNewMomentsPendingRetry.value = true
+      toast.error(t('common.load_failed'))
+    }
+  } finally {
+    if (requestToken === feedRequestToken) isLoadingLiveNewMoments.value = false
+  }
+}
+
 function jumpToLastSeenMoments() {
   pendingLastSeenIds = [...unreadMomentIds.value]
   skipLastSeenOnce = false
@@ -2350,10 +2499,10 @@ function maybeLoadNewerNearTop(knownScrollTop?: number) {
 }
 
 async function loadNewerMoments(options: { allowReachTop?: boolean } = {}) {
-  if (!hasNewerMoments.value || isLoadingNewerMoments.value || !newestLoadedMomentId) return
+  if (!hasNewerMoments.value || isLoadingNewerMoments.value || !newestLoadedMomentId.value) return
 
   const requestToken = feedRequestToken
-  const requestAccountId = feedAccountId
+  const requestAccountId = feedAccountId.value
   if (requestAccountId !== getCurrentMomentsAccountId()) return
   const requestType = activeMomentFilter.value
   const requestHostMid = selectedHostMid.value
@@ -2381,18 +2530,19 @@ async function loadNewerMoments(options: { allowReachTop?: boolean } = {}) {
           }
         },
         unreadMomentIds.value,
-        newestLoadedMomentId,
+        newestLoadedMomentId.value,
         MOMENTS_LAST_SEEN_STEP,
         5,
         { allowReachTop: options.allowReachTop },
       )
       if (!result || !isCurrent()) return
 
-      if (result.items[0]?.id_str) newestLoadedMomentId = result.items[0].id_str
+      if (result.items[0]?.id_str) newestLoadedMomentId.value = result.items[0].id_str
       if (result.reachedTop) {
         hasNewerMoments.value = false
+        hasSyncedHeadRead.value = true
         if (requestAccountId && requestAccountId === getCurrentMomentsAccountId()) {
-          void clearLocalSeenMomentId(requestAccountId)
+          topBarStore.markMomentsHeadRead(requestAccountId)
         }
       }
       if (result.items.length === 0) break
@@ -3751,9 +3901,9 @@ async function syncPinnedGroupNames() {
 
 async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = false) {
   const requestAccountId = getCurrentMomentsAccountId()
-  if (feedAccountId !== requestAccountId) {
+  if (feedAccountId.value !== requestAccountId) {
     reset = true
-    feedAccountId = requestAccountId
+    feedAccountId.value = requestAccountId
     pendingLastSeenIds = null
     skipLastSeenOnce = false
     selectedHostMid.value = ''
@@ -3810,7 +3960,10 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     unreadMomentIds.value = []
     hasNewerMoments.value = false
     isLoadingNewerMoments.value = false
-    newestLoadedMomentId = ''
+    isLoadingLiveNewMoments.value = false
+    hasSyncedHeadRead.value = false
+    liveNewMomentsPendingRetry.value = false
+    newestLoadedMomentId.value = ''
     isLastSeenSession = false
     prependedCardIds.clear()
     cancelHeadTrim()
@@ -4055,7 +4208,7 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
       }
 
       const normalizedItems = rawItems.map(mapMoment)
-      if (reset && rawItems[0]?.id_str) newestLoadedMomentId = rawItems[0].id_str
+      if (reset && rawItems[0]?.id_str) newestLoadedMomentId.value = rawItems[0].id_str
       void recordUploaderLatestVideoTimes(
         [
           ...collectVideoPublicationTimes(rawItems),
@@ -4129,7 +4282,8 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
       requestAccountId &&
       requestAccountId === getCurrentMomentsAccountId()
     ) {
-      void clearLocalSeenMomentId(requestAccountId)
+      hasSyncedHeadRead.value = true
+      topBarStore.markMomentsHeadRead(requestAccountId)
     }
   }
 
@@ -4496,7 +4650,7 @@ watch(sidebarLiveAccount, (account, prevAccount) => {
   pinnedGroupsSyncToken++
   isPortalLoading.value = false
   clearMomentsPortalState()
-  if (feedAccountId !== getCurrentMomentsAccountId()) {
+  if (feedAccountId.value !== getCurrentMomentsAccountId()) {
     closeMomentDetail()
     resetMomentsScroll()
     void loadMoments(true)
@@ -5117,7 +5271,11 @@ watch(
           <!-- 零高度容器内的悬浮按钮，不参与布局，避免影响向上插入时的滚动补偿 -->
           <div
             v-if="
-              !isInitialLoading && (showTrimmedHeadNotice || hasNewerMoments || canJumpToLastSeen)
+              !isInitialLoading &&
+              (showTrimmedHeadNotice ||
+                hasNewerMoments ||
+                showLiveNewMomentsNotice ||
+                canJumpToLastSeen)
             "
             class="moments-newer-bar"
           >
@@ -5140,6 +5298,22 @@ watch(
                 :class="isLoadingNewerMoments ? 'i-svg-spinners:ring-resize' : 'i-tabler-arrow-up'"
               />
               {{ t('moments.newer_above') }} · {{ t('moments.jump_to_latest') }}
+            </button>
+            <button
+              v-else-if="showLiveNewMomentsNotice"
+              type="button"
+              class="moments-newer-bar__button moments-newer-bar__button--live"
+              :disabled="isLoadingLiveNewMoments"
+              @click="loadLiveNewMoments"
+            >
+              <span
+                :class="
+                  isLoadingLiveNewMoments
+                    ? 'i-svg-spinners:ring-resize'
+                    : 'i-tabler-refresh moments-newer-bar__live-icon'
+                "
+              />
+              {{ t('moments.new_moments_available') }}
             </button>
             <button
               v-else
@@ -5612,6 +5786,7 @@ watch(
   align-items: center;
   gap: var(--bew-space-1);
   height: fit-content;
+  max-width: calc(100% - var(--bew-space-4));
   padding: var(--bew-space-1) var(--bew-space-3);
   border: 1px solid var(--bew-border-color);
   border-radius: var(--bew-badge-radius);
@@ -5624,8 +5799,18 @@ watch(
   pointer-events: auto;
   transition: background-color var(--bew-duration-fast, 150ms) var(--bew-ease-standard, ease);
 }
-.moments-newer-bar__button:hover {
+.moments-newer-bar__button:hover:not(:disabled) {
   background-color: var(--bew-fill-2);
+}
+.moments-newer-bar__button:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+.moments-newer-bar__button--live {
+  border-color: var(--bew-theme-color-40);
+}
+.moments-newer-bar__live-icon {
+  color: var(--bew-theme-color);
 }
 .moments-up-list {
   display: flex;
