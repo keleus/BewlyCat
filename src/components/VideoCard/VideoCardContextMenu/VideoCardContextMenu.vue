@@ -50,10 +50,30 @@ const getVideoType = inject<() => string>('getVideoType')!
 const { t } = useI18n()
 const toast = useToast()
 const userRelationStore = useUserRelationStore()
-useUserRelationScope(() => {
-  const mid = getAuthorMid()
-  return mid ? [mid] : []
-})
+useUserRelationScope(
+  () => {
+    const mid = getAuthorMid()
+    return mid ? [mid] : []
+  },
+  () => {
+    const mid = getAuthorMid()
+    const accountMid = userRelationStore.accountMid
+    if (
+      !mid ||
+      !accountMid ||
+      mid === accountMid ||
+      props.isFollowingPage ||
+      typeof getProvidedAuthorFollowed() === 'boolean' ||
+      getVideoType() === 'bangumi' ||
+      isBangumiVideo(props.video)
+    ) {
+      return []
+    }
+    const needsRelationship =
+      isOptionVisible('followUser') || (!props.hideBlockUser && isOptionVisible('blockUser'))
+    return needsRelationship ? [mid] : []
+  },
+)
 // B 站 Web 首页的上报原因独立于菜单序号。
 const webVideoOptions = computed(() =>
   [
@@ -260,9 +280,7 @@ const commonOptions = computed((): OptionItem[][] => {
 
   // 优先采用共享的查询/操作结果，未查询时沿用卡片数据与关注页语义。
   const authorMid = getAuthorMid()
-  const providedFollowed = Array.isArray(props.video.author)
-    ? props.video.author[0]?.followed
-    : props.video.author?.followed
+  const providedFollowed = getProvidedAuthorFollowed()
   const authorFollowed = userRelationStore.getFollowing(authorMid) ?? providedFollowed
   const canFollowAuthor =
     authorMid && userRelationStore.accountMid && authorMid !== userRelationStore.accountMid
@@ -292,11 +310,10 @@ const commonOptions = computed((): OptionItem[][] => {
     }
   }
 
-  // 已关注的 UP 主、正在关注页、动态及缺少作者 mid 的卡片隐藏拉黑选项。
+  // 仅在确认未关注且非本人、非关注页、非动态时显示拉黑选项，避免关系未确定时对已关注作者短暂闪现。
   if (
-    authorMid &&
-    authorMid !== userRelationStore.accountMid &&
-    authorFollowed !== true &&
+    canFollowAuthor &&
+    authorFollowed === false &&
     !props.isFollowingPage &&
     !props.hideBlockUser
   ) {
@@ -372,6 +389,12 @@ function getAuthorMid() {
   if (!props.video.author) return undefined
 
   return Array.isArray(props.video.author) ? props.video.author[0]?.mid : props.video.author.mid
+}
+
+function getProvidedAuthorFollowed() {
+  return Array.isArray(props.video.author)
+    ? props.video.author[0]?.followed
+    : props.video.author?.followed
 }
 
 async function submitWebDislike(reasonId: number) {

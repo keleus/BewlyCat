@@ -29,6 +29,7 @@ import type { QuickSettingsMenuItem } from '~/components/QuickSettingsMenu.vue'
 import QuickSettingsMenu from '~/components/QuickSettingsMenu.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
+import { useUserRelationScope } from '~/composables/useUserRelationScope'
 import {
   BEWLY_DRAWER_CLOSE_REQUEST,
   DRAWER_VIDEO_ENTER_PAGE_FULL,
@@ -45,6 +46,7 @@ import { recordUploaderLatestVideoTimes } from '~/logic/uploaderLatestVideoTimes
 import { ensureWatchLaterState } from '~/logic/watchLaterState'
 import type { DataItem, MomentResult } from '~/models/moment/moment'
 import { useTopBarStore } from '~/stores/topBarStore'
+import { useUserRelationStore } from '~/stores/userRelationStore'
 import api from '~/utils/api'
 import { numFormatter } from '~/utils/dataFormatter'
 import { subscribeDocumentScroll } from '~/utils/documentScroll'
@@ -404,6 +406,66 @@ interface VirtualColumn {
   items: DisplayMoment[]
 }
 const virtualColumns = shallowRef<VirtualColumn[]>([])
+const userRelationStore = useUserRelationStore()
+// 滚动期间延迟同步关系范围，避免连续跨行时在滚动帧内遍历卡片并频繁触发查询。
+const settledVirtualColumns = shallowRef<VirtualColumn[]>([])
+let relationRangeSyncTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearRelationRangeSyncTimer() {
+  if (relationRangeSyncTimer !== null) {
+    clearTimeout(relationRangeSyncTimer)
+    relationRangeSyncTimer = null
+  }
+}
+
+watch(virtualColumns, (nextColumns) => {
+  clearRelationRangeSyncTimer()
+  const nextEmpty = nextColumns.every((column) => column.items.length === 0)
+  const prevEmpty = settledVirtualColumns.value.every((column) => column.items.length === 0)
+  // 首屏初始化或清空列表时立即同步；滚动切换窗口则等待 200ms 停稳后再批量同步。
+  if (nextEmpty || prevEmpty) {
+    settledVirtualColumns.value = nextColumns
+    return
+  }
+  relationRangeSyncTimer = setTimeout(() => {
+    relationRangeSyncTimer = null
+    settledVirtualColumns.value = nextColumns
+  }, 200)
+})
+
+onActivated(() => {
+  clearRelationRangeSyncTimer()
+  settledVirtualColumns.value = virtualColumns.value
+})
+onDeactivated(clearRelationRangeSyncTimer)
+onBeforeUnmount(clearRelationRangeSyncTimer)
+
+const relationScopeMids = computed(() => {
+  const accountMid = userRelationStore.accountMid
+  if (!accountMid) return { retain: [] as number[], query: [] as number[] }
+
+  const shouldQuery =
+    settings.value.videoCardContextMenuConfig.find((item) => item.key === 'followUser')?.visible ??
+    true
+
+  const retainSet = new Set<number>()
+  const querySet = new Set<number>()
+  for (const column of settledVirtualColumns.value) {
+    for (const moment of column.items) {
+      const mid = Number(moment.author.mid)
+      if (!Number.isSafeInteger(mid) || mid <= 0) continue
+
+      retainSet.add(mid)
+      if (shouldQuery && mid !== accountMid) querySet.add(mid)
+    }
+  }
+  return { retain: [...retainSet], query: [...querySet] }
+})
+
+useUserRelationScope(
+  () => relationScopeMids.value.retain,
+  () => relationScopeMids.value.query,
+)
 let columnMetrics: MasonryColumnMetrics[] = []
 let mountedColumnWindows: { start: number; end: number; topPad: number }[] = []
 let pendingVirtualSettle = false
