@@ -116,7 +116,7 @@ html.bewly-video-glass.bewly-design {
     --bew-comment-tree-node-bg: var(--bew-bg);
     // 页面流内的评论编辑框、工具按钮、勾选框与投票卡使用轻量半透明填充（无独立毛玻璃卡片感），
     // 与弹幕输入框、标签按钮一同直接融入底层全局毛玻璃背景。
-    --bew-comment-box-bg: var(--bew-fill-1);
+    --bew-comment-box-bg: var(--bew-bili-comment-bg, var(--bew-fill-1));
     --bew-comment-box-bg-hover: var(--bew-fill-2);
     --bew-comment-box-bg-active: color-mix(in oklab, var(--bew-bg) 32%, var(--bew-fill-2));
     --bew-comment-box-border: var(--bew-border-color);
@@ -139,7 +139,7 @@ html.bewly-video-glass.bewly-design {
     --bew-comment-checkbox-border-hover: var(--bew-theme-color);
     --bew-comment-checkbox-radius: var(--bew-radius-sm);
     --bew-comment-pub-btn-radius: var(--bew-radius-half);
-    --bew-comment-vote-card-bg: var(--bew-fill-1);
+    --bew-comment-vote-card-bg: var(--bew-bili-comment-bg, var(--bew-fill-1));
     --bew-comment-vote-card-bg-hover: var(--bew-fill-2);
     --bew-comment-vote-card-border: var(--bew-border-color);
     --bew-comment-vote-card-border-hover: var(--bew-border-color);
@@ -172,7 +172,7 @@ html.bewly-video-glass.bewly-design {
       inset 0 0 0 1px var(--bew-border-color), var(--bew-shadow-edge-glow-1);
     --bew-comment-sticky-footer-padding-x: var(--bew-space-2);
     --bew-comment-tag-color: var(--bew-text-2);
-    --bew-comment-tag-bg: var(--bew-fill-1);
+    --bew-comment-tag-bg: var(--bew-bili-comment-bg, var(--bew-fill-1));
     --bew-ip-tag-bg: var(--bew-fill-1);
 
     background-color: transparent !important;

@@ -4,49 +4,52 @@
 
 ## 1. 区分工程文件和主题包
 
-| 文件                 | 用途                 | 保存内容                                                                                                             |
-| -------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `.bewlyproject.json` | 设计器之间继续创作   | `projectVersion: 1`、完整 `theme` 对象、可选的曲线控制点与编辑器视图状态。预览图片、图片引用、路径和撤销历史均不导出 |
-| `.bewlytheme`        | 交给插件或其他使用者 | 一个标准 ZIP，根目录只有三个 UTF-8 JSON 文件。没有源代码、编辑器状态、账户、站点或设备信息                           |
+| 文件                 | 用途                 | 保存内容                                                                                                              |
+| -------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `.bewlyproject.json` | 设计器之间继续创作   | `projectVersion: 1`、完整 `theme` 对象、可选的曲线控制点与编辑器视图状态。预览图片、图片引用、路径和撤销历史均不导出  |
+| `.bewlytheme`        | 交给插件或其他使用者 | 一个标准 ZIP，根目录包含三个必需 UTF-8 JSON 文件及可选的 `bilibili.css`。没有源代码、编辑器状态、账户、站点或设备信息 |
 
 工程文件可恢复原始控制点。主题包也能导回设计器，曲线以 16 个采样点进入编辑状态，不承诺复原原始贝塞尔手柄。没有修改的采样点原样保留，避免反复打开后曲线漂移。导出比较解析后的 JSON 值，不比较 ZIP 时间戳和压缩字节。
 
 ## 2. 容器与数据结构
 
-| ZIP 根目录文件                                | 解码后键名 | 内容                                 |
-| --------------------------------------------- | ---------- | ------------------------------------ |
-| [manifest.json](examples/frost/manifest.json) | `manifest` | 版本、主题标识、名称、作者和基础风格 |
-| [light.json](examples/frost/light.json)       | `light`    | 完整浅色方案                         |
-| [dark.json](examples/frost/dark.json)         | `dark`     | 完整深色方案                         |
+| ZIP 根目录文件                                | 解码后键名    | 内容                                                  |
+| --------------------------------------------- | ------------- | ----------------------------------------------------- |
+| [manifest.json](examples/frost/manifest.json) | `manifest`    | 版本、主题标识、名称、作者和基础风格                  |
+| [light.json](examples/frost/light.json)       | `light`       | 完整浅色方案                                          |
+| [dark.json](examples/frost/dark.json)         | `dark`        | 完整深色方案                                          |
+| `bilibili.css`（可选）                        | `bilibiliCss` | 针对 B 站原站页面的可选自定义样式表（受安全边界校验） |
 
-核心库在内存里组装 `{manifest, light, dark}`，统一校验。对外公开的字段采用语义名称，包内不得填写 CSS 变量名。v1 要求明暗版本分别包含所有必填项，允许各自省略可选的 wallpaperOverlay，拒绝额外字段，未来要改变语义或结构时另设协议版本。壁纸资源由插件独立管理。主题只传递图片上的效果参数，不包含选图信息。
+核心库在内存里组装 `{manifest, light, dark, bilibiliCss?}`，统一校验。JSON 内的内置字段采用语义名称；针对 B 站原站元素的样式，支持在 `light.json` / `dark.json` 中声明 `bilibili` 结构化配置与 `--theme-*` 自定义变量，或附带 `bilibili.css`。v1 要求明暗版本分别包含所有必填项，允许各自省略可选的 `wallpaperOverlay`、`bilibili` 与 `customVars`，拒绝额外字段，未来要改变语义或结构时另设协议版本。壁纸资源由插件独立管理。主题只传递图片上的效果参数，不包含选图信息。
 
 - `schemaVersion` 固定为整数 1，先判断兼容性。遇到更高版本给出升级提示，禁止当成旧版强行读取。
 - `id` 采用小写点分标识，如 `example.frost`。每段以英文字母开头，总长最多 64。它不证明作者身份。插件内置标识使用独立命名空间，外部包不能替换内置。
 - `name`、`author` 各 1 至 48 个字符。去首尾空白后不能为空，拒绝控制字符和双向文本控制符，按纯文本展示。
 - `version` 为作者的三段数字版本，按数值比较。`baseStyle` 为 `classic` 或 `flat`，决定组件的基础形态。基础模板的默认值应在导出前展开，导入时不依赖用户本机的原始偏好。
-- `controls`（可选）允许主题包声明最多 8 项受约束的外观可调设置（如数值滑杆、预设选择、开关或颜色），详见第 3.1 节。
+- `controls`（可选）允许主题包声明最多 24 项仅作用于本主题文件内样式参数（含 `bilibili` 与 `--theme-*` 自定义变量）的可调设置，详见第 3.1 节。
 - 同 ID、版本和内容相同则提示已安装。内容不同则提示并排安装或确认更新，显示作者变化，不自动覆盖。同 ID 降级需要明确确认。编辑他人主题建议默认另存为新 ID。
 
 ## 3. 参数语义与插件映射
 
 颜色只接收 `#RRGGBB`，透明度为 0 至 100 的整数。下表的「色层」指 `{color, opacityPct}`。长度单位为 CSS 像素。字段在 light 和 dark 下同构。
 
-| 字段                            | 约束与用途                         | 接入位置或建议                                                                                     |
-| ------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `palette.accent`                | 强调色                             | `--bew-theme-color`，同步现有操作动画滤镜。仅在用户有明确覆盖时替换                                |
-| `palette.canvas`                | 页面底色                           | `--bew-bg`，深色下同时作为派生颜色的基准输入，避免既有深色公式再次压暗最终底色                     |
-| `palette.text / secondary`      | 主、次文字                         | `--bew-text-1 / --bew-text-2`。危险、成功、警告等状态色由插件保留                                  |
-| `palette.surface / border`      | 色层                               | 内容面板、弹层、边线。同步处理实色和透明变体，避免只改一处                                         |
-| `glass.blurPx / saturationPct`  | 0 至 20，100 至 200                | `--bew-filter-glass-1`、弹层滤镜和 `--bew-glass-saturate`。0 表示无滤镜，不能被旧滑杆最小值改成 1  |
-| `radii.cardPx / controlPx`      | 0 至 24，0 至 16                   | `--bew-card-radius / --bew-interactive-radius`                                                     |
-| `radii.segmentPx / selectionPx` | 各 0 至 16                         | `--bew-segment-radius / --bew-control-item-radius`，滑块同步使用选中圆角。选中圆角不得超过外框圆角 |
-| `shadow`                        | `off / soft / normal`              | 核心库维护固定阴影表，建议分别采用无投影、现扁平、现经典。保留焦点环和非投影描边                   |
-| `wallpaperOverlay`              | 可选，纯色或线性渐变与图片模糊     | 仅对插件已加载的壁纸生效，见下文                                                                   |
-| `topBar`                        | 底色、前景色、模糊、底边和滚动曲线 | 见第 4 节。基础风格不强制覆盖主题指定的顶栏                                                        |
-| `segment.track / selection`     | 两个色层                           | `--bew-segment-surface-background`、内嵌轨道、`--bew-segment-item-active-bg` 和液态指示器          |
-| `segment.text / selectedText`   | 两种文字色                         | `--bew-segment-item-color / --bew-segment-item-active-color`。文字和图标共用，字重保持一致         |
-| `dock.track / selection`        | 两个色层                           | 由插件增加专用轨道与选中底色变量，对接 Dock 容器及激活项。不得改变功能顺序或点击区域               |
+| 字段                            | 约束与用途                         | 接入位置或建议                                                                                                                  |
+| ------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `palette.accent`                | 强调色                             | `--bew-theme-color`，同步现有操作动画滤镜。仅在用户有明确覆盖时替换                                                             |
+| `palette.canvas`                | 页面底色                           | `--bew-bg`，深色下同时作为派生颜色的基准输入，避免既有深色公式再次压暗最终底色                                                  |
+| `palette.text / secondary`      | 主、次文字                         | `--bew-text-1 / --bew-text-2`。危险、成功、警告等状态色由插件保留                                                               |
+| `palette.surface / border`      | 色层                               | 内容面板、弹层、边线。同步处理实色和透明变体，避免只改一处                                                                      |
+| `glass.blurPx / saturationPct`  | 0 至 20，100 至 200                | `--bew-filter-glass-1`、弹层滤镜和 `--bew-glass-saturate`。0 表示无滤镜，不能被旧滑杆最小值改成 1                               |
+| `radii.cardPx / controlPx`      | 0 至 24，0 至 16                   | `--bew-card-radius / --bew-interactive-radius`                                                                                  |
+| `radii.segmentPx / selectionPx` | 各 0 至 16                         | `--bew-segment-radius / --bew-control-item-radius`，滑块同步使用选中圆角。选中圆角不得超过外框圆角                              |
+| `shadow`                        | `off / soft / normal`              | 核心库维护固定阴影表，建议分别采用无投影、现扁平、现经典。保留焦点环和非投影描边                                                |
+| `wallpaperOverlay`              | 可选，纯色或线性渐变与图片模糊     | 仅对插件已加载的壁纸生效，见下文                                                                                                |
+| `topBar`                        | 底色、前景色、模糊、底边和滚动曲线 | 见第 4 节。基础风格不强制覆盖主题指定的顶栏                                                                                     |
+| `segment.track / selection`     | 两个色层                           | `--bew-segment-surface-background`、内嵌轨道、`--bew-segment-item-active-bg` 和液态指示器                                       |
+| `segment.text / selectedText`   | 两种文字色                         | `--bew-segment-item-color / --bew-segment-item-active-color`。文字和图标共用，字重保持一致                                      |
+| `dock.track / selection`        | 两个色层                           | 由插件增加专用轨道与选中底色变量，对接 Dock 容器及激活项。不得改变功能顺序或点击区域                                            |
+| `bilibili`（可选）              | B 站原站页面结构化样式             | 含原站背景/卡片/悬浮层/文字/分割线/品牌色、播放器强调色与圆角、圆角播放器、视频页表面形态/卡片透明度与评论区底色，详见第 3.2 节 |
+| `customVars`（可选）            | `--theme-*` 键值对（最多 32 项）   | 供本主题 `bilibili.css` 读取的自声明 CSS 自定义变量，切换主题时自动清理                                                         |
 
 所有输出只写到明确允许的变量和渲染参数。缺少映射时在联调清单中标明，不能静默宣称已支持。建议把派生规则固化在核心库，比如普通面板模糊为指定值，弹层模糊在非零时加 10，最大 30。普通模糊为 0 时弹层也为 0。选中颜色与尺寸在静态、液态两条路径同时更新。避免父级变量已经计算、子级覆盖后派生变量不跟随的问题。
 
@@ -86,18 +89,29 @@
 
 页面控件需要一个遮罩量时，单色取其不透明度，多色取按位置加权的平均不透明度。相邻两点对结果的贡献为 `(右位置 - 左位置) / 100 × (左不透明度 + 右不透明度) / 2`。上例为 25%。这个数只传给依赖遮罩强度的控件，不再绘制第二层遮罩。
 
-### 3.1 主题包可调设置 `manifest.controls`（受约束扩展）
+### 3.1 主题包可调设置 `manifest.controls`（仅限本主题样式参数）
 
-主题包可在 `manifest.json` 中可选声明 `controls` 数组，让使用者在插件内微调该主题的视觉参数（例如经典主题的顶栏预设、模糊强度、深色底色或 Apple Flat 的面板不透明度），而不污染全局设置页。为防止滥用和越权，协议施加以下硬性边界：
+主题包可在 `manifest.json` 中可选声明 `controls` 数组，让使用者在插件内微调该主题 `light.json` / `dark.json` 自身的样式参数（例如经典主题的顶栏预设、模糊强度、面板透明度、深色底色或 Apple Flat 的顶栏不透明度），而不污染全局设置页。约束原则是**仅限制作用域在本主题自身的样式字段内，不对不透明度等样式取值加人为下限**：
 
-1. **纯声明、零代码**：禁止表达式、脚本、任意 CSS 字符串、选择器或外部链接，仅允许纯 JSON 控件定义。
-2. **数量预算**：单个主题包最多声明 `8` 项控件；`select` 最多 `6` 个选项；`color` 最多 `12` 个预设色块；`id` 在包内唯一（小写字母/数字/连字符，最多 32 字符）。
-3. **封闭白名单与硬上限**：
-   - `number`（滑杆）：仅可绑定 `glass.blurPx`（0–20）、`glass.saturationPct`（100–200）、`palette.surface.opacityPct`（40–100，禁止透明到不可见）、`palette.border.opacityPct`（0–60）、`radii.cardPx`（0–24）、`radii.controlPx`（0–16）、`radii.segmentPx`（0–16，自动约束 `selectionPx <= segmentPx`）、`topBar.blurPx`（0–20）、`topBar.opacityPct`（20–100）、`topBar.scrollDistancePx`（1–320）、`wallpaperOverlay.blurPx`（0–20）、`wallpaperOverlay.opacityPct`（0–90）。`min`/`max` 必须落在该目标的硬上限内。
-   - `color`（取色）：仅可绑定 `palette.accent`、`palette.canvas`（可带 `syncSurfaces: true` 联动派生明暗表面）、`topBar.tint`、`segment.selection.color`、`dock.selection.color`。
-   - `select` / `boolean`：只能通过受白名单约束的 `ThemeVariantPatch`（`shadow / glass / palette / topBar / segment / dock` 子集）覆写当前明暗变体，禁止修改 `baseStyle`、元信息、壁纸来源、字体、布局或功能开关。
+1. **纯声明、零脚本**：禁止表达式、脚本或外部链接，仅允许纯 JSON 控件定义。
+2. **仅作用于本主题文件内的样式字段**：
+   - `number`（滑杆）：可绑定本主题 `light.json` / `dark.json` 中的任意合法数值样式字段（含 `bilibili.playerRadiusPx`、`bilibili.videoPanelOpacityPct`、`bilibili.videoControlOpacityPct`、`bilibili.line.opacityPct`、`bilibili.commentSurface.opacityPct`；所有不透明度均为完整的 `0–100%`），或绑定本主题自声明的 `cssVar:--theme-<name>` 自定义数值变量供 `bilibili.css` 使用。
+   - `color`（取色）：可绑定本主题 `palette` / `topBar` / `segment` / `dock` / `bilibili` 中的任意颜色字段（`palette.canvas` 支持可选 `syncSurfaces: true` 联动派生明暗表面），或绑定 `cssVar:--theme-<name>`。
+   - `select` / `boolean`：只能通过本主题的 `ThemeVariantPatch`（`shadow / glass / radii / palette / topBar / segment / dock / wallpaperOverlay / bilibili / customVars`）覆写当前明暗变体，禁止修改 `manifest` 元信息、壁纸图片来源、字体、功能/布局开关或插件任何非样式设置。
+3. **基本规模上限**：单个主题包最多声明 `24` 项控件；`select` 最多 `8` 个选项；`color` 最多 `12` 个预设色块；`id` 在包内唯一。
 4. **不可绕过的优先级**：解析顺序固定为「主题基础值 → 本主题 `controls` 用户值 → 用户个人强调色覆盖 → 用户壁纸叠层开关 → 用户显示与性能限制（减少透明效果、关闭阴影、减少动态效果）」。主题包控件绝不能强开模糊、阴影或动画。
 5. **按主题隔离存储**：控件取值保存在本地对应主题记录的覆盖项中，不写入全局设置或云同步，切回默认或卸载时完全隔离。
+
+### 3.2 B 站原站页面样式与 `bilibili.css`
+
+主题包可通过以下两种方式协同定制 B 站原生页面（视频页、动态页、空间页、搜索页、评论区等）：
+
+1. **结构化配置 `bilibili`（位于 `light.json` / `dark.json`）**：覆盖插件已有的 B 站页面适配能力，包括 `pageBg / cardBg / floatBg / text / secondaryText / line`（映射原站 `--bg1..3 / --bg1_float / --text1..2 / --line_*`，明暗模式均支持）、`brandAccent`（`--brand_pink / --brand_blue / --text_link`）、`playerAccent / playerRadiusPx / roundedPlayer`（播放器强调色与圆角）、`videoPageSurface / videoPanelOpacityPct / videoControlOpacityPct`（视频页沉浸式表面与分组卡片透明度）、`commentSurface`（评论区表面色层）。未声明字段自动回退到插件默认适配或用户现有设置。
+2. **可选样式表 `bilibili.css`（ZIP 根目录）+ `customVars`（`--theme-*`）**：主题作者可像本地自定义 CSS 一样编写 B 站元素样式，并通过 `manifest.controls` 中的 `cssVar:--theme-*` 或 `customVars` 提供可调参数。
+3. **安全与生效边界**：
+   - 仅当全局「适应其他页面样式」开启，且当前主题的「应用此主题的 B 站页面样式」开关开启时生效（节日页、直播站、独立设置页与局部预览不注入）。
+   - `bilibili.css` 仅注入到 B 站宿主文档（`<style data-bewly-theme-bilibili>`），排在插件内置适配样式之后、用户个人「自定义 CSS」之前；**绝不注入到 BewlyCat 的 Shadow DOM 或独立设置页**，确保异常样式不会遮挡或破坏设置入口，用户随时可单独关闭该主题的 B 站样式或切换主题。
+   - 校验器对 `bilibili.css` 及 `customVars` 限制单项不超过 64 KiB，并强制拦截 `</style`、`@import`、`expression()`、`behavior`、`-moz-binding`、`javascript:`/`vbscript:` 以及任何指向外部网络或站内路径的 `url()` / `src()` / `image-set()`（仅允许 `#id` 本地 SVG 片段与不含脚本/外链的纯图像 `data:image/*`）。
 
 ## 4. 顶栏的曲线编辑和播放
 
@@ -145,9 +159,9 @@ const opacityPct = topBar.atTopPct.map((a, i) => a + (topBar.scrolledPct[i] - a)
 
 以下限制是 v1 提议的产品预算。设计器与插件应共用同一份定义。
 
-- 文件先限 256 KiB，仅接收标准 ZIP 的 STORE 或 DEFLATE。解压前检查目录，限定恰好三个根文件，拒绝重名、大小写伪装、路径分隔、目录、链接、加密、多卷和嵌套压缩。解压时限制单项 64 KiB，总计 128 KiB，以真实输出累计。校验完整性，禁止解压到文件系统。
-- 先检查文件名与字节，再解析 UTF-8 和 JSON，接着校验协议版本、Schema 和跨字段约束。对未知键、错误类型和非有限数值直接拒绝。只构造白名单对象。名称、作者、错误详情全部按文本展示。
-- 主题不含自定义 CSS、HTML、JS、SVG、外部 URL、选择器或任意 style 字符串。禁止加载包内代码、联网取资源或把全部设置导出。设计器和插件中的校验器应能在扩展 CSP 下运行，可在构建期生成校验函数。
+- 文件先限 256 KiB，仅接收标准 ZIP 的 STORE 或 DEFLATE。解压前检查目录，限定根目录仅包含 `manifest.json`、`light.json`、`dark.json` 与可选 `bilibili.css`，拒绝重名、大小写伪装、路径分隔、目录、链接、加密、多卷和嵌套压缩。解压时限制单项 64 KiB，总计 192 KiB，以真实输出累计。校验完整性，禁止解压到文件系统。
+- 先检查文件名与字节，再解析 UTF-8 和 JSON（`bilibili.css` 按样式安全规则校验），接着校验协议版本、Schema 和跨字段约束。对未知键、错误类型和非有限数值直接拒绝。只构造白名单对象。名称、作者、错误详情全部按文本展示。
+- 主题不含 HTML、JS、外部 URL、网络资源加载（`@import` / 外链 `url()`）或插件功能脚本。禁止加载包内代码、联网取资源或把全部设置导出。设计器和插件中的校验器应能在扩展 CSP 下运行，可在构建期生成校验函数。
 - 编辑器在明暗场景中分别检查主文字、次文字、顶栏和选中项。建议以文字 4.5∶1、关键图标 3∶1 为预警线。半透明色先与底色合成，加入纯黑、纯白和明暗壁纸预览，报告最差位置并提供提高不透明度的操作。这些样本不能保证任意壁纸下都可读。
 - 结构错误阻止导出和应用。可读性预警允许作者调整或明确确认。建议错误码涵盖 `BAD_ARCHIVE`、`SIZE_LIMIT`、`UNSUPPORTED_SCHEMA`、`INVALID_FIELD`、`INVALID_GEOMETRY`、`INSTALL_CONFLICT`、`STORAGE_FAILED`。例如 `dark.topBar.scrolledPct[5]` 应给出「需为 0 至 100 的整数」。
 - 首批反例至少包含缺少 dark、协议版本 2、无效颜色、注入额外字段、字符串数值、曲线 15 项、透明度 101、零滚动距离、选中圆角超过外框、叠层夹带图片 URL、色标位置重复、同名 ZIP 条目和超限解压。对每个反例断言当前激活主题和持久化存储均未改变。

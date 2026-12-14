@@ -24,6 +24,9 @@ html:has(.pswp.pswp--open) {
 .bewly-design {
   // 普通加载与「展开全部」共用评论区背景，浅色和深色主题均需传入 Shadow DOM。
   --bew-comment-replies-mask-bg: color-mix(in oklab, var(--bew-bg), transparent 15%);
+  --bew-comment-box-bg: var(--bew-bili-comment-bg);
+  --bew-comment-tag-bg: var(--bew-bili-comment-bg);
+  --bew-comment-vote-card-bg: var(--bew-bili-comment-bg);
 
   // 评论图片预览打开时隐藏页面滚动条，避免其显示在遮罩右侧。
   // 仅滚动条规则受该设置控制，其余评论适配需始终生效。
@@ -99,9 +102,9 @@ html:has(.pswp.pswp--open) {
   &.dark {
     // 将个性化配色变量传入 Bilibili 评论组件的 Shadow DOM。
     --bew-comment-tag-color: var(--bew-text-2);
-    --bew-comment-tag-bg: var(--bew-fill-1);
+    --bew-comment-tag-bg: var(--bew-bili-comment-bg, var(--bew-fill-1));
     --bew-comment-box-border: var(--bew-border-color);
-    --bew-comment-vote-card-bg: var(--bew-fill-1);
+    --bew-comment-vote-card-bg: var(--bew-bili-comment-bg, var(--bew-fill-1));
     --bew-comment-vote-card-bg-hover: var(--bew-fill-2);
     --bew-comment-vote-card-border: var(--bew-border-color);
     --bew-comment-vote-card-border-hover: var(--bew-border-color);

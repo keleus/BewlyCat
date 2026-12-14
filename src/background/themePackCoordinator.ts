@@ -109,6 +109,8 @@ function normalizeOverridesMap(raw: Record<string, unknown>): Record<string, The
         : undefined
     const useThemeWallpaperOverlay =
       typeof obj.useThemeWallpaperOverlay === 'boolean' ? obj.useThemeWallpaperOverlay : true
+    const useThemeBilibiliStyles =
+      typeof obj.useThemeBilibiliStyles === 'boolean' ? obj.useThemeBilibiliStyles : true
     const controlValues =
       typeof obj.controlValues === 'object' &&
       obj.controlValues !== null &&
@@ -118,6 +120,7 @@ function normalizeOverridesMap(raw: Record<string, unknown>): Record<string, The
     normalized[recordId] = {
       ...(accentOverride ? { accentOverride } : {}),
       useThemeWallpaperOverlay,
+      useThemeBilibiliStyles,
       controlValues,
     }
   }
@@ -712,6 +715,10 @@ async function handleUpdateOverrides(
 
     if (typeof request.useThemeWallpaperOverlay === 'boolean') {
       next.useThemeWallpaperOverlay = request.useThemeWallpaperOverlay
+    }
+
+    if (typeof request.useThemeBilibiliStyles === 'boolean') {
+      next.useThemeBilibiliStyles = request.useThemeBilibiliStyles
     }
 
     if (request.controlValues) {

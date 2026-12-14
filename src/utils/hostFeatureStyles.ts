@@ -10,6 +10,7 @@ export type HostFeatureStyleKey =
 const FEATURE_STYLE_ATTR = 'data-bewly-feature-style'
 const HOST_STYLE_SELECTOR = ':scope > style[data-bewly-host-styles]'
 const PAGE_STYLE_SELECTOR = ':scope > style[data-bewly-page-style]'
+const THEME_BILIBILI_CSS_SELECTOR = ':scope > style[data-bewly-theme-bilibili]'
 const CUSTOM_CSS_SELECTOR = ':scope > style[data-bewly-customizeCSS]'
 
 const FEATURE_STYLE_ORDER: readonly HostFeatureStyleKey[] = [
@@ -85,9 +86,10 @@ function placeFeatureStyleElement(
     return
   }
 
-  const customCss = root.querySelector(CUSTOM_CSS_SELECTOR)
-  if (customCss) {
-    if (styleEl.nextElementSibling !== customCss) customCss.before(styleEl)
+  const tailCss =
+    root.querySelector(THEME_BILIBILI_CSS_SELECTOR) ?? root.querySelector(CUSTOM_CSS_SELECTOR)
+  if (tailCss) {
+    if (styleEl.nextElementSibling !== tailCss) tailCss.before(styleEl)
   } else if (!styleEl.isConnected) {
     root.append(styleEl)
   }

@@ -6,7 +6,13 @@ import Button from '~/components/Button.vue'
 import { useDark } from '~/composables/useDark'
 import { BUILTIN_APPLE_FLAT_THEME_ID, BUILTIN_CLASSIC_THEME_ID } from '~/theme/builtin'
 import type { ThemeV1 } from '~/theme/core'
-import { buildTopBarBackgroundCss, hexToCssRgba, resolveTheme } from '~/theme/core'
+import {
+  buildTopBarBackgroundCss,
+  hexToCssRgba,
+  resolveTheme,
+  themeHasBilibiliCss,
+  themeHasBilibiliStyles,
+} from '~/theme/core'
 import type { ThemeRecordOverrides } from '~/theme/protocol'
 
 const props = defineProps<{
@@ -84,6 +90,9 @@ const swatches = computed(() => [
   props.theme.dark.palette.canvas,
   props.theme.dark.palette.accent,
 ])
+
+const hasBilibiliCss = computed(() => themeHasBilibiliCss(props.theme))
+const hasBilibiliStyles = computed(() => themeHasBilibiliStyles(props.theme))
 </script>
 
 <template>
@@ -246,6 +255,13 @@ const swatches = computed(() => [
         </span>
         <span v-if="theme.manifest.controls?.length" class="theme-pack-card__tag">
           {{ $t('settings.theme_pack.controls_count', { count: theme.manifest.controls.length }) }}
+        </span>
+        <span v-if="hasBilibiliStyles" class="theme-pack-card__tag">
+          {{
+            hasBilibiliCss
+              ? $t('settings.theme_pack.badge_has_bilibili_css')
+              : $t('settings.theme_pack.badge_has_bilibili_styles')
+          }}
         </span>
       </div>
     </div>

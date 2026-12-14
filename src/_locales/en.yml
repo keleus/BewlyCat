@@ -651,6 +651,8 @@ settings:
     badge_active: Active
     badge_previewing: Previewing
     badge_builtin: Built-in
+    badge_has_bilibili_styles: Bilibili styles
+    badge_has_bilibili_css: Bilibili CSS
     swatches_title: Light and dark palette preview
     controls_count: '{count} options'
     controls_heading: Theme Options
@@ -672,6 +674,9 @@ settings:
     reduce_transparency_desc: When enabled, disables all glass blur and renders translucent surfaces and the top bar as solid colors, overriding theme settings.
     use_theme_wallpaper_overlay: Use theme wallpaper overlay
     use_theme_wallpaper_overlay_desc: When enabled, uses the active theme's wallpaper tint and blur. When disabled, restores your personal wallpaper mask and blur settings.
+    use_bilibili_styles: Apply theme styles to Bilibili pages
+    use_bilibili_styles_desc: Follows "Adapt to other page styles" to apply this theme's Bilibili palette, video page options, and custom Bilibili stylesheet. Turn off to style only BewlyCat UI.
+    use_bilibili_styles_need_adapt: '"Adapt to other page styles" is currently disabled. Enable it in General settings for Bilibili page styles to take effect, or turn this off to disable Bilibili styling for this theme.'
     conflict_title: Theme ID already installed
     conflict_desc: Theme "{name}" ({id}) is already installed (installed v{oldVersion}, incoming v{newVersion}). Choose whether to update it or install side by side.
     conflict_downgrade_warn: The incoming version is older than the installed version. Updating will downgrade it.

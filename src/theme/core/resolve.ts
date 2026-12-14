@@ -2,6 +2,7 @@ import {
   compositeHexOver,
   contrastRatio,
   hexToCssRgba,
+  hexToRgb,
   isHexColor,
   mixHex,
   normalizeHexColor,
@@ -11,10 +12,12 @@ import {
 import type {
   DisplayContext,
   ReadabilityWarning,
+  ResolvedBilibiliTheme,
   ResolvedTheme,
   ResolvedTopBar,
   ResolvedWallpaperOverlay,
   ShadowLevel,
+  ThemeBilibiliStyle,
   ThemeControlDefinition,
   ThemeControlValues,
   ThemeV1,
@@ -22,7 +25,7 @@ import type {
   ThemeVariantPatch,
   WallpaperOverlay,
 } from './types'
-import { sanitizeControlValues } from './validate'
+import { extractCustomCssVarFromTarget, sanitizeControlValues } from './validate'
 
 const SHADOW_TABLE: Record<
   'light' | 'dark',
@@ -75,6 +78,7 @@ export const MANAGED_THEME_CSS_VARS = [
   '--bew-theme-color',
   '--bew-dark-base-color',
   '--bew-bg',
+  '--bew-bg-rgb',
   '--bew-homepage-bg',
   '--bew-homepage-bg-mask',
   '--bew-text-1',
@@ -136,6 +140,60 @@ export const MANAGED_THEME_CSS_VARS = [
   '--bew-top-bar-flat-border',
 ] as const
 
+/** B 站原站页面适配受管变量白名单（仅在启用主题 B 站样式时写入宿主根节点）。 */
+export const MANAGED_BILIBILI_CSS_VARS = [
+  '--bew-bili-brand',
+  '--bew-bili-player-accent',
+  '--bew-bili-player-radius',
+  '--bew-bili-bg1',
+  '--bew-bili-bg1-rgb',
+  '--bew-bili-bg2',
+  '--bew-bili-bg3',
+  '--bew-bili-float',
+  '--bew-bili-text1',
+  '--bew-bili-text2',
+  '--bew-bili-line-light',
+  '--bew-bili-line-regular',
+  '--bew-bili-line-bold',
+  '--bew-bili-comment-bg',
+  '--bew-bili-video-panel-alpha',
+  '--bew-bili-video-control-alpha',
+  '--bew-bili-video-control-hover-alpha',
+] as const
+
+function cloneBilibiliStyle(bili: ThemeBilibiliStyle): ThemeBilibiliStyle {
+  return {
+    ...(bili.pageBg !== undefined ? { pageBg: bili.pageBg } : {}),
+    ...(bili.cardBg !== undefined ? { cardBg: bili.cardBg } : {}),
+    ...(bili.floatBg !== undefined ? { floatBg: bili.floatBg } : {}),
+    ...(bili.text !== undefined ? { text: bili.text } : {}),
+    ...(bili.secondaryText !== undefined ? { secondaryText: bili.secondaryText } : {}),
+    ...(bili.line ? { line: { ...bili.line } } : {}),
+    ...(bili.brandAccent !== undefined ? { brandAccent: bili.brandAccent } : {}),
+    ...(bili.playerAccent !== undefined ? { playerAccent: bili.playerAccent } : {}),
+    ...(bili.playerRadiusPx !== undefined ? { playerRadiusPx: bili.playerRadiusPx } : {}),
+    ...(bili.roundedPlayer !== undefined ? { roundedPlayer: bili.roundedPlayer } : {}),
+    ...(bili.videoPageSurface !== undefined ? { videoPageSurface: bili.videoPageSurface } : {}),
+    ...(bili.videoPanelOpacityPct !== undefined
+      ? { videoPanelOpacityPct: bili.videoPanelOpacityPct }
+      : {}),
+    ...(bili.videoControlOpacityPct !== undefined
+      ? { videoControlOpacityPct: bili.videoControlOpacityPct }
+      : {}),
+    ...(bili.commentSurface ? { commentSurface: { ...bili.commentSurface } } : {}),
+  }
+}
+
+function ensureBilibiliStyle(variant: ThemeVariant): ThemeBilibiliStyle {
+  variant.bilibili ??= {}
+  return variant.bilibili
+}
+
+function ensureCustomVars(variant: ThemeVariant): Record<string, string> {
+  variant.customVars ??= {}
+  return variant.customVars
+}
+
 function cloneVariant(variant: ThemeVariant): ThemeVariant {
   return {
     palette: {
@@ -177,6 +235,8 @@ function cloneVariant(variant: ThemeVariant): ThemeVariant {
           },
         }
       : {}),
+    ...(variant.bilibili ? { bilibili: cloneBilibiliStyle(variant.bilibili) } : {}),
+    ...(variant.customVars ? { customVars: { ...variant.customVars } } : {}),
   }
 }
 
@@ -191,8 +251,20 @@ function applyVariantPatch(target: ThemeVariant, patch: ThemeVariantPatch | unde
       target.glass.saturationPct = patch.glass.saturationPct
   }
 
+  if (patch.radii) {
+    if (patch.radii.cardPx !== undefined) target.radii.cardPx = patch.radii.cardPx
+    if (patch.radii.controlPx !== undefined) target.radii.controlPx = patch.radii.controlPx
+    if (patch.radii.segmentPx !== undefined) target.radii.segmentPx = patch.radii.segmentPx
+    if (patch.radii.selectionPx !== undefined) target.radii.selectionPx = patch.radii.selectionPx
+    if (target.radii.selectionPx > target.radii.segmentPx)
+      target.radii.selectionPx = target.radii.segmentPx
+  }
+
   if (patch.palette) {
+    if (patch.palette.accent !== undefined) target.palette.accent = patch.palette.accent
     if (patch.palette.canvas !== undefined) target.palette.canvas = patch.palette.canvas
+    if (patch.palette.text !== undefined) target.palette.text = patch.palette.text
+    if (patch.palette.secondary !== undefined) target.palette.secondary = patch.palette.secondary
     if (patch.palette.surface) {
       if (patch.palette.surface.color !== undefined)
         target.palette.surface.color = patch.palette.surface.color
@@ -253,6 +325,61 @@ function applyVariantPatch(target: ThemeVariant, patch: ThemeVariantPatch | unde
         target.dock.selection.opacityPct = patch.dock.selection.opacityPct
     }
   }
+
+  if (patch.wallpaperOverlay) {
+    target.wallpaperOverlay = {
+      blurPx: patch.wallpaperOverlay.blurPx,
+      angleDeg: patch.wallpaperOverlay.angleDeg,
+      stops: patch.wallpaperOverlay.stops.map((stop) => ({ ...stop })),
+    }
+  }
+
+  if (patch.bilibili) {
+    const bili = ensureBilibiliStyle(target)
+    if (patch.bilibili.pageBg !== undefined) bili.pageBg = patch.bilibili.pageBg
+    if (patch.bilibili.cardBg !== undefined) bili.cardBg = patch.bilibili.cardBg
+    if (patch.bilibili.floatBg !== undefined) bili.floatBg = patch.bilibili.floatBg
+    if (patch.bilibili.text !== undefined) bili.text = patch.bilibili.text
+    if (patch.bilibili.secondaryText !== undefined)
+      bili.secondaryText = patch.bilibili.secondaryText
+    if (patch.bilibili.line) {
+      bili.line = {
+        color: patch.bilibili.line.color ?? bili.line?.color ?? target.palette.border.color,
+        opacityPct:
+          patch.bilibili.line.opacityPct ??
+          bili.line?.opacityPct ??
+          target.palette.border.opacityPct,
+      }
+    }
+    if (patch.bilibili.brandAccent !== undefined) bili.brandAccent = patch.bilibili.brandAccent
+    if (patch.bilibili.playerAccent !== undefined) bili.playerAccent = patch.bilibili.playerAccent
+    if (patch.bilibili.playerRadiusPx !== undefined)
+      bili.playerRadiusPx = patch.bilibili.playerRadiusPx
+    if (patch.bilibili.roundedPlayer !== undefined)
+      bili.roundedPlayer = patch.bilibili.roundedPlayer
+    if (patch.bilibili.videoPageSurface !== undefined)
+      bili.videoPageSurface = patch.bilibili.videoPageSurface
+    if (patch.bilibili.videoPanelOpacityPct !== undefined)
+      bili.videoPanelOpacityPct = patch.bilibili.videoPanelOpacityPct
+    if (patch.bilibili.videoControlOpacityPct !== undefined)
+      bili.videoControlOpacityPct = patch.bilibili.videoControlOpacityPct
+    if (patch.bilibili.commentSurface) {
+      bili.commentSurface = {
+        color:
+          patch.bilibili.commentSurface.color ??
+          bili.commentSurface?.color ??
+          target.palette.surface.color,
+        opacityPct:
+          patch.bilibili.commentSurface.opacityPct ??
+          bili.commentSurface?.opacityPct ??
+          target.palette.surface.opacityPct,
+      }
+    }
+  }
+
+  if (patch.customVars) {
+    Object.assign(ensureCustomVars(target), patch.customVars)
+  }
 }
 
 function clampPct(value: number): number {
@@ -273,14 +400,26 @@ export function applyThemeControls(
   isDark: boolean,
 ): ThemeVariant {
   const variant = cloneVariant(baseVariant)
-  if (!controls?.length || !rawValues) return variant
+  if (!controls?.length) return variant
 
   const values = sanitizeControlValues(controls, rawValues)
 
   for (const control of controls) {
     if (!appliesToScheme(control, isDark)) continue
-    const value = values[control.id]
-    if (value === undefined) continue
+    let value = values[control.id]
+    if (value === undefined) {
+      // 对于主题作者自声明的 cssVar:--theme-* 控件，若变体未预设同名 customVars，自动落入控件默认值。
+      if (control.type === 'number' || control.type === 'color') {
+        const customVar = extractCustomCssVarFromTarget(control.target)
+        if (customVar && variant.customVars?.[customVar] === undefined) {
+          value = control.defaultValue
+        } else {
+          continue
+        }
+      } else {
+        continue
+      }
+    }
 
     if (control.type === 'number' && typeof value === 'number') {
       switch (control.target) {
@@ -306,21 +445,27 @@ export function applyThemeControls(
           variant.radii.segmentPx = value
           if (variant.radii.selectionPx > value) variant.radii.selectionPx = value
           break
+        case 'radii.selectionPx':
+          variant.radii.selectionPx = Math.min(value, variant.radii.segmentPx)
+          break
         case 'topBar.blurPx':
           variant.topBar.blurPx = value
           break
+        case 'topBar.edge.opacityPct':
+          variant.topBar.edge.opacityPct = value
+          break
         case 'topBar.opacityPct': {
-          const basePeak = Math.max(...variant.topBar.atTopPct)
+          const prevAtTop = variant.topBar.atTopPct
+          const prevScrolled = variant.topBar.scrolledPct
+          const basePeak = Math.max(...prevAtTop)
           if (basePeak <= 0) {
-            variant.topBar.atTopPct = variant.topBar.atTopPct.map(() => value)
-            variant.topBar.scrolledPct = variant.topBar.scrolledPct.map(() =>
-              clampPct(Math.min(100, value + 10)),
-            )
+            variant.topBar.atTopPct = prevAtTop.map(() => value)
+            variant.topBar.scrolledPct = prevScrolled.map(() => clampPct(Math.min(100, value + 10)))
           } else {
             const ratio = value / basePeak
-            variant.topBar.atTopPct = variant.topBar.atTopPct.map((p) => clampPct(p * ratio))
-            variant.topBar.scrolledPct = variant.topBar.scrolledPct.map((p, idx) => {
-              const delta = baseVariant.topBar.scrolledPct[idx] - baseVariant.topBar.atTopPct[idx]
+            variant.topBar.atTopPct = prevAtTop.map((p) => clampPct(p * ratio))
+            variant.topBar.scrolledPct = prevScrolled.map((_p, idx) => {
+              const delta = prevScrolled[idx] - prevAtTop[idx]
               return clampPct(variant.topBar.atTopPct[idx] + delta)
             })
           }
@@ -329,8 +474,23 @@ export function applyThemeControls(
         case 'topBar.scrollDistancePx':
           variant.topBar.scrollDistancePx = value
           break
+        case 'segment.track.opacityPct':
+          variant.segment.track.opacityPct = value
+          break
+        case 'segment.selection.opacityPct':
+          variant.segment.selection.opacityPct = value
+          break
+        case 'dock.track.opacityPct':
+          variant.dock.track.opacityPct = value
+          break
+        case 'dock.selection.opacityPct':
+          variant.dock.selection.opacityPct = value
+          break
         case 'wallpaperOverlay.blurPx':
           if (variant.wallpaperOverlay) variant.wallpaperOverlay.blurPx = value
+          break
+        case 'wallpaperOverlay.angleDeg':
+          if (variant.wallpaperOverlay) variant.wallpaperOverlay.angleDeg = value
           break
         case 'wallpaperOverlay.opacityPct':
           if (variant.wallpaperOverlay && variant.wallpaperOverlay.stops.length > 0) {
@@ -344,6 +504,38 @@ export function applyThemeControls(
             }))
           }
           break
+        case 'bilibili.line.opacityPct': {
+          const bili = ensureBilibiliStyle(variant)
+          bili.line = {
+            color: bili.line?.color ?? variant.palette.border.color,
+            opacityPct: value,
+          }
+          break
+        }
+        case 'bilibili.playerRadiusPx':
+          ensureBilibiliStyle(variant).playerRadiusPx = value
+          break
+        case 'bilibili.commentSurface.opacityPct': {
+          const bili = ensureBilibiliStyle(variant)
+          bili.commentSurface = {
+            color: bili.commentSurface?.color ?? variant.palette.surface.color,
+            opacityPct: value,
+          }
+          break
+        }
+        case 'bilibili.videoPanelOpacityPct':
+          ensureBilibiliStyle(variant).videoPanelOpacityPct = value
+          break
+        case 'bilibili.videoControlOpacityPct':
+          ensureBilibiliStyle(variant).videoControlOpacityPct = value
+          break
+        default: {
+          const customVar = extractCustomCssVarFromTarget(control.target)
+          if (customVar) {
+            ensureCustomVars(variant)[customVar] = `${value}${control.unit ?? ''}`
+          }
+          break
+        }
       }
     } else if (control.type === 'color' && typeof value === 'string') {
       switch (control.target) {
@@ -380,15 +572,89 @@ export function applyThemeControls(
           }
           break
         }
+        case 'palette.text':
+          variant.palette.text = value
+          break
+        case 'palette.secondary':
+          variant.palette.secondary = value
+          break
+        case 'palette.surface.color':
+          variant.palette.surface.color = value
+          break
+        case 'palette.border.color':
+          variant.palette.border.color = value
+          break
         case 'topBar.tint':
           variant.topBar.tint = value
+          break
+        case 'topBar.foreground':
+          variant.topBar.foreground = value
+          break
+        case 'topBar.edge.color':
+          variant.topBar.edge.color = value
+          break
+        case 'segment.track.color':
+          variant.segment.track.color = value
           break
         case 'segment.selection.color':
           variant.segment.selection.color = value
           break
+        case 'segment.text':
+          variant.segment.text = value
+          break
+        case 'segment.selectedText':
+          variant.segment.selectedText = value
+          break
+        case 'dock.track.color':
+          variant.dock.track.color = value
+          break
         case 'dock.selection.color':
           variant.dock.selection.color = value
           break
+        case 'bilibili.pageBg':
+          ensureBilibiliStyle(variant).pageBg = value
+          break
+        case 'bilibili.cardBg':
+          ensureBilibiliStyle(variant).cardBg = value
+          break
+        case 'bilibili.floatBg':
+          ensureBilibiliStyle(variant).floatBg = value
+          break
+        case 'bilibili.text':
+          ensureBilibiliStyle(variant).text = value
+          break
+        case 'bilibili.secondaryText':
+          ensureBilibiliStyle(variant).secondaryText = value
+          break
+        case 'bilibili.line.color': {
+          const bili = ensureBilibiliStyle(variant)
+          bili.line = {
+            color: value,
+            opacityPct: bili.line?.opacityPct ?? variant.palette.border.opacityPct,
+          }
+          break
+        }
+        case 'bilibili.brandAccent':
+          ensureBilibiliStyle(variant).brandAccent = value
+          break
+        case 'bilibili.playerAccent':
+          ensureBilibiliStyle(variant).playerAccent = value
+          break
+        case 'bilibili.commentSurface.color': {
+          const bili = ensureBilibiliStyle(variant)
+          bili.commentSurface = {
+            color: value,
+            opacityPct: bili.commentSurface?.opacityPct ?? variant.palette.surface.opacityPct,
+          }
+          break
+        }
+        default: {
+          const customVar = extractCustomCssVarFromTarget(control.target)
+          if (customVar) {
+            ensureCustomVars(variant)[customVar] = value
+          }
+          break
+        }
       }
     } else if (control.type === 'select' && typeof value === 'string') {
       const option = control.options.find((item) => item.value === value)
@@ -500,6 +766,176 @@ function resolveWallpaperOverlay(
   }
 }
 
+function formatRgbTriplet(hex: string): string {
+  const { r, g, b } = hexToRgb(hex)
+  return `${r}, ${g}, ${b}`
+}
+
+function resolveBilibiliTheme(
+  variant: ThemeVariant,
+  isDark: boolean,
+  reduceTransparency: boolean,
+  bilibiliCss: string | undefined,
+): ResolvedBilibiliTheme {
+  const bili = variant.bilibili
+  const cssVariables: Record<string, string> = {}
+  const lightModeDecls: string[] = []
+  let hasPageBg = false
+
+  if (bili) {
+    if (bili.brandAccent) {
+      cssVariables['--bew-bili-brand'] = bili.brandAccent
+    }
+    if (bili.playerAccent) {
+      cssVariables['--bew-bili-player-accent'] = bili.playerAccent
+    }
+    if (bili.playerRadiusPx !== undefined) {
+      cssVariables['--bew-bili-player-radius'] = `${bili.playerRadiusPx}px`
+    }
+    if (bili.pageBg) {
+      const rgb = formatRgbTriplet(bili.pageBg)
+      cssVariables['--bew-bili-bg1'] = bili.pageBg
+      cssVariables['--bew-bili-bg1-rgb'] = rgb
+      lightModeDecls.push(`--bg1: ${bili.pageBg};`, `--bg1_rgb: ${rgb};`)
+      hasPageBg = true
+    }
+    if (bili.cardBg) {
+      const bg3 = mixHex(bili.cardBg, bili.pageBg ?? variant.palette.canvas, isDark ? 0.14 : 0.28)
+      cssVariables['--bew-bili-bg2'] = bili.cardBg
+      cssVariables['--bew-bili-bg3'] = bg3
+      lightModeDecls.push(
+        `--bg2: ${bili.cardBg};`,
+        `--bg3: ${bg3};`,
+        `--graph_bg_regular: ${bili.cardBg};`,
+      )
+    }
+    if (bili.floatBg) {
+      cssVariables['--bew-bili-float'] = bili.floatBg
+      lightModeDecls.push(`--bg1_float: ${bili.floatBg};`, `--bg2_float: ${bili.floatBg};`)
+    }
+    if (bili.text) {
+      cssVariables['--bew-bili-text1'] = bili.text
+      lightModeDecls.push(`--text1: ${bili.text};`)
+    }
+    if (bili.secondaryText) {
+      cssVariables['--bew-bili-text2'] = bili.secondaryText
+      lightModeDecls.push(`--text2: ${bili.secondaryText};`)
+    }
+    if (bili.line) {
+      const lightLine = hexToCssRgba(
+        bili.line.color,
+        Math.max(0, Math.round(bili.line.opacityPct * 0.65)),
+      )
+      const regularLine = hexToCssRgba(bili.line.color, bili.line.opacityPct)
+      const boldLine = hexToCssRgba(
+        bili.line.color,
+        Math.min(100, Math.round(bili.line.opacityPct * 1.45)),
+      )
+      cssVariables['--bew-bili-line-light'] = lightLine
+      cssVariables['--bew-bili-line-regular'] = regularLine
+      cssVariables['--bew-bili-line-bold'] = boldLine
+      lightModeDecls.push(
+        `--line_light: ${lightLine};`,
+        `--line_regular: ${regularLine};`,
+        `--line_bold: ${boldLine};`,
+      )
+    }
+    if (bili.commentSurface) {
+      const opacity = reduceTransparency ? 100 : bili.commentSurface.opacityPct
+      cssVariables['--bew-bili-comment-bg'] = hexToCssRgba(bili.commentSurface.color, opacity)
+    }
+    if (bili.videoPanelOpacityPct !== undefined) {
+      cssVariables['--bew-bili-video-panel-alpha'] = `${bili.videoPanelOpacityPct}%`
+    }
+    if (bili.videoControlOpacityPct !== undefined) {
+      cssVariables['--bew-bili-video-control-alpha'] = `${bili.videoControlOpacityPct}%`
+      cssVariables['--bew-bili-video-control-hover-alpha'] =
+        `${Math.min(100, bili.videoControlOpacityPct + 12)}%`
+    }
+  }
+
+  const styleSheetParts: string[] = []
+  if (!isDark && lightModeDecls.length > 0) {
+    styleSheetParts.push(
+      `:root.bewly-design:where(:not(.dark)):where(:not(.forceDark)),\n:root.bewly-design:where(:not(.dark)):where(:not(.forceDark)) * {\n  ${lightModeDecls.join('\n  ')}\n}`,
+    )
+    if (hasPageBg) {
+      styleSheetParts.push(
+        `:root.bewly-design:where(:not(.dark)):where(:not(.forceDark)) body {\n  background-color: var(--bew-bili-bg1);\n}`,
+      )
+    }
+  }
+  const trimmedCss = bilibiliCss?.trim() ?? ''
+  if (trimmedCss) {
+    styleSheetParts.push(trimmedCss)
+  }
+
+  const hasOverrides =
+    Object.keys(cssVariables).length > 0 ||
+    styleSheetParts.length > 0 ||
+    bili?.roundedPlayer !== undefined ||
+    bili?.videoPageSurface !== undefined
+
+  return {
+    hasOverrides,
+    cssVariables,
+    styleSheetCss: styleSheetParts.join('\n\n'),
+    ...(bili?.roundedPlayer !== undefined ? { roundedPlayer: bili.roundedPlayer } : {}),
+    ...(bili?.videoPageSurface !== undefined ? { videoPageSurface: bili.videoPageSurface } : {}),
+  }
+}
+
+function patchTouchesBilibili(patch: ThemeVariantPatch | undefined): boolean {
+  if (!patch) return false
+  return Boolean(patch.bilibili || patch.customVars)
+}
+
+export function themeHasBilibiliCss(theme: ThemeV1): boolean {
+  return Boolean(theme.bilibiliCss && theme.bilibiliCss.trim().length > 0)
+}
+
+/** 判断主题包是否声明了 B 站页面样式（含 bilibili.css、bilibili 结构化字段或自定义样式变量）。 */
+export function themeHasBilibiliStyles(theme: ThemeV1): boolean {
+  if (themeHasBilibiliCss(theme)) return true
+  if (theme.light.bilibili || theme.dark.bilibili) return true
+  if (
+    (theme.light.customVars && Object.keys(theme.light.customVars).length > 0) ||
+    (theme.dark.customVars && Object.keys(theme.dark.customVars).length > 0)
+  ) {
+    return true
+  }
+  for (const control of theme.manifest.controls ?? []) {
+    if (control.type === 'number' || control.type === 'color') {
+      if (control.target.startsWith('bilibili.') || control.target.startsWith('cssVar:')) {
+        return true
+      }
+    } else if (control.type === 'select') {
+      if (
+        control.options.some(
+          (opt) =>
+            patchTouchesBilibili(opt.patch) ||
+            patchTouchesBilibili(opt.lightPatch) ||
+            patchTouchesBilibili(opt.darkPatch),
+        )
+      ) {
+        return true
+      }
+    } else if (control.type === 'boolean') {
+      if (
+        patchTouchesBilibili(control.whenTrue) ||
+        patchTouchesBilibili(control.whenFalse) ||
+        patchTouchesBilibili(control.whenTrueLight) ||
+        patchTouchesBilibili(control.whenTrueDark) ||
+        patchTouchesBilibili(control.whenFalseLight) ||
+        patchTouchesBilibili(control.whenFalseDark)
+      ) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 export function resolveTheme(theme: ThemeV1, context: DisplayContext): ResolvedTheme {
   const baseVariant = context.isDark ? theme.dark : theme.light
   const variant = applyThemeControls(
@@ -552,7 +988,9 @@ export function resolveTheme(theme: ThemeV1, context: DisplayContext): ResolvedT
   const surfaceOpacityPct = context.reduceTransparency ? 100 : variant.palette.surface.opacityPct
   const elevatedOpacityPct = context.reduceTransparency
     ? 100
-    : Math.min(100, surfaceOpacityPct + (isFlat ? 6 : 0))
+    : surfaceOpacityPct === 0
+      ? 0
+      : Math.min(100, surfaceOpacityPct + (isFlat ? 6 : 0))
   const hoverOpacityPct = context.reduceTransparency
     ? 100
     : Math.min(100, surfaceOpacityPct + (isFlat ? 6 : 0))
@@ -565,7 +1003,7 @@ export function resolveTheme(theme: ThemeV1, context: DisplayContext): ResolvedT
   const elevatedHoverCss = hexToCssRgba(surfaceHoverSolid, Math.min(100, elevatedOpacityPct + 4))
   const popoverWallpaperBg = context.reduceTransparency
     ? surfaceSolid
-    : hexToCssRgba(surfaceSolid, Math.max(40, surfaceOpacityPct - 16))
+    : hexToCssRgba(surfaceSolid, Math.max(0, surfaceOpacityPct - 16))
 
   const borderCss = hexToCssRgba(variant.palette.border.color, variant.palette.border.opacityPct)
   const popoverBorderCss = hexToCssRgba(
@@ -635,16 +1073,24 @@ export function resolveTheme(theme: ThemeV1, context: DisplayContext): ResolvedT
   }
 
   const wallpaperOverlay = resolveWallpaperOverlay(variant.wallpaperOverlay, context)
+  const bilibili = resolveBilibiliTheme(
+    variant,
+    context.isDark,
+    context.reduceTransparency,
+    theme.bilibiliCss,
+  )
 
   // 回退个人遮罩色：与当前主题 canvas 同步，避免旧固定蓝灰色错位。
   const canvasHex = variant.palette.canvas
   const canvasRgb = hexToCssRgba(canvasHex, 100)
   const canvasInner = canvasRgb.slice(4, -1) // "r g b"
+  const canvasCommaRgb = formatRgbTriplet(canvasHex)
 
   const cssVariables: Record<string, string> = {
     '--bew-theme-color': accentColor,
     '--bew-dark-base-color': context.isDark ? variant.palette.canvas : theme.dark.palette.canvas,
     '--bew-bg': variant.palette.canvas,
+    '--bew-bg-rgb': canvasCommaRgb,
     '--bew-homepage-bg': variant.palette.canvas,
     '--bew-homepage-bg-mask': `rgb(${canvasInner} / var(--bew-homepage-bg-mask-opacity))`,
     '--bew-text-1': variant.palette.text,
@@ -713,6 +1159,7 @@ export function resolveTheme(theme: ThemeV1, context: DisplayContext): ResolvedT
     accentColor,
     darkBaseColor: context.isDark ? variant.palette.canvas : theme.dark.palette.canvas,
     cssVariables,
+    customCssVariables: { ...variant.customVars },
     classes: {
       flat: isFlat,
       disableFrostedGlass: context.reduceTransparency,
@@ -720,6 +1167,7 @@ export function resolveTheme(theme: ThemeV1, context: DisplayContext): ResolvedT
     },
     topBar: resolvedTopBar,
     wallpaperOverlay,
+    bilibili,
     effects: {
       blurEnabled,
       shadowEnabled,

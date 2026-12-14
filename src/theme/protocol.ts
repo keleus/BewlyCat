@@ -10,6 +10,8 @@ export function getThemePackRecordStorageKey(recordId: string): string {
 export interface ThemeRecordOverrides {
   accentOverride?: string
   useThemeWallpaperOverlay: boolean
+  /** 是否允许当前主题覆盖 B 站原生页面样式（含 bilibili 结构化参数与 bilibili.css） */
+  useThemeBilibiliStyles: boolean
   controlValues: ThemeControlValues
 }
 
@@ -100,6 +102,7 @@ export interface ThemeUpdateOverridesRequest {
   recordId: string
   accentOverride?: string | null
   useThemeWallpaperOverlay?: boolean
+  useThemeBilibiliStyles?: boolean
   controlValues?: ThemeControlValues
 }
 
@@ -111,6 +114,7 @@ export interface ThemeClearOverridesRequest {
 export function createDefaultThemeOverrides(): ThemeRecordOverrides {
   return {
     useThemeWallpaperOverlay: true,
+    useThemeBilibiliStyles: true,
     controlValues: {},
   }
 }

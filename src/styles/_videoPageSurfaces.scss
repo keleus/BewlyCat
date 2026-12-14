@@ -258,9 +258,9 @@
   &[data-bewly-video-surface='card'] {
     --bew-video-card-base: var(--bew-content-solid);
     --bew-video-card-base-hover: var(--bew-content-solid-hover);
-    --bew-video-panel-alpha: 44%;
-    --bew-video-control-alpha: 48%;
-    --bew-video-control-hover-alpha: 62%;
+    --bew-video-panel-alpha: var(--bew-bili-video-panel-alpha, 44%);
+    --bew-video-control-alpha: var(--bew-bili-video-control-alpha, 48%);
+    --bew-video-control-hover-alpha: var(--bew-bili-video-control-hover-alpha, 62%);
 
     --bew-video-panel-bg: color-mix(
       in oklab,
@@ -284,21 +284,21 @@
     --bew-video-control-filter: var(--bew-filter-glass-2);
 
     &.dark {
-      --bew-video-panel-alpha: 38%;
-      --bew-video-control-alpha: 42%;
-      --bew-video-control-hover-alpha: 56%;
+      --bew-video-panel-alpha: var(--bew-bili-video-panel-alpha, 38%);
+      --bew-video-control-alpha: var(--bew-bili-video-control-alpha, 42%);
+      --bew-video-control-hover-alpha: var(--bew-bili-video-control-hover-alpha, 56%);
     }
 
     // 扁平雾面下视频页分组卡片使用稍厚的均衡雾面（环境光仍优先走下方高不透明度兜底）。
     &.frosted-glass-flat:not([data-bewly-ambilight]):not(.disable-frosted-glass) {
-      --bew-video-panel-alpha: 58%;
-      --bew-video-control-alpha: 64%;
-      --bew-video-control-hover-alpha: 76%;
+      --bew-video-panel-alpha: var(--bew-bili-video-panel-alpha, 58%);
+      --bew-video-control-alpha: var(--bew-bili-video-control-alpha, 64%);
+      --bew-video-control-hover-alpha: var(--bew-bili-video-control-hover-alpha, 76%);
 
       &.dark {
-        --bew-video-panel-alpha: 54%;
-        --bew-video-control-alpha: 60%;
-        --bew-video-control-hover-alpha: 72%;
+        --bew-video-panel-alpha: var(--bew-bili-video-panel-alpha, 54%);
+        --bew-video-control-alpha: var(--bew-bili-video-control-alpha, 60%);
+        --bew-video-control-hover-alpha: var(--bew-bili-video-control-hover-alpha, 72%);
       }
     }
 

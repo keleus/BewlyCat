@@ -1,4 +1,5 @@
 import { settings } from '~/logic'
+import { activeThemeOverrides, resolveActiveTheme } from '~/logic/appearance'
 import { stripBilibiliLocaleUrl } from '~/utils/bilibiliLocale'
 import { syncHostFeatureStyle } from '~/utils/hostFeatureStyles'
 import {
@@ -52,10 +53,25 @@ export function isVideoPageImmersiveSurfaceSupported(
   )
 }
 
+function getActiveThemeBilibiliOverrides(doc: Document, url: string) {
+  if (
+    isFestivalPageUrl(url) ||
+    !settings.value.adaptToOtherPageStyles ||
+    !activeThemeOverrides.value.useThemeBilibiliStyles
+  ) {
+    return null
+  }
+  return resolveActiveTheme(isDocumentDarkTheme(doc), false).bilibili
+}
+
 export function syncVideoPageSurface(doc: Document = document, url: string = location.href) {
   const root = doc.documentElement
   if (isVideoPageImmersiveSurfaceSupported(url, doc)) {
-    root.setAttribute('data-bewly-video-surface', settings.value.videoPageSurfaceStyle)
+    const themeBili = getActiveThemeBilibiliOverrides(doc, url)
+    root.setAttribute(
+      'data-bewly-video-surface',
+      themeBili?.videoPageSurface ?? settings.value.videoPageSurfaceStyle,
+    )
   } else {
     root.removeAttribute('data-bewly-video-surface')
   }
@@ -78,7 +94,9 @@ export function applyBewlyDesignClasses(
     !settings.value.adaptToOtherPageStyles && isVideoPageDesignEnabled(url)
   const glassEnabled = isVideoPageGlassStyleEnabled(url)
   const glassOverlayEnabled = glassEnabled && settings.value.videoPageGlassStyleOverlay
-  const roundedPlayerEnabled = settings.value.roundedVideoPlayer && !festivalPage
+  const themeBili = getActiveThemeBilibiliOverrides(doc, url)
+  const roundedPlayerEnabled =
+    (themeBili?.roundedPlayer ?? settings.value.roundedVideoPlayer) && !festivalPage
   const hideDanmakuBar =
     settings.value.enablePlayerEnhancements &&
     settings.value.hideDanmakuBar &&

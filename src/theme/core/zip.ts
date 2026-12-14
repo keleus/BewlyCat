@@ -4,10 +4,11 @@ import { validateTheme } from './validate'
 
 export const MAX_ARCHIVE_BYTES = 256 * 1024 // 256 KiB
 export const MAX_ENTRY_UNCOMPRESSED_BYTES = 64 * 1024 // 64 KiB
-export const MAX_TOTAL_UNCOMPRESSED_BYTES = 128 * 1024 // 128 KiB
+export const MAX_TOTAL_UNCOMPRESSED_BYTES = 192 * 1024 // 192 KiB（含可选 64 KiB bilibili.css）
 
 const REQUIRED_ENTRIES = ['manifest.json', 'light.json', 'dark.json'] as const
-const REQUIRED_ENTRY_SET = new Set<string>(REQUIRED_ENTRIES)
+const OPTIONAL_BILIBILI_CSS_ENTRY = 'bilibili.css'
+const ALLOWED_ENTRY_SET = new Set<string>([...REQUIRED_ENTRIES, OPTIONAL_BILIBILI_CSS_ENTRY])
 
 const EOCD_SIGNATURE = 0x06054b50
 const CENTRAL_DIR_SIGNATURE = 0x02014b50
@@ -190,11 +191,11 @@ export async function readPackage(
   if (cdOffset + cdSize > eocdOffset) {
     return fail('BAD_ARCHIVE', '', 'ZIP 中央目录边界损坏')
   }
-  if (totalEntries !== REQUIRED_ENTRIES.length) {
+  if (totalEntries < REQUIRED_ENTRIES.length || totalEntries > ALLOWED_ENTRY_SET.size) {
     return fail(
       'BAD_ARCHIVE',
       '',
-      '主题包根目录必须恰好包含 manifest.json、light.json 与 dark.json 三个文件',
+      '主题包根目录必须包含 manifest.json、light.json 与 dark.json（可选附带 bilibili.css）',
     )
   }
 
@@ -267,7 +268,7 @@ export async function readPackage(
     if (seenNames.has(name) || seenLowerNames.has(lowerName)) {
       return fail('BAD_ARCHIVE', name, '主题包内存在重复条目')
     }
-    if (!REQUIRED_ENTRY_SET.has(name)) {
+    if (!ALLOWED_ENTRY_SET.has(name)) {
       return fail('BAD_ARCHIVE', name, `包含未允许的文件 "${name}"`)
     }
     if (uncompressedSize > MAX_ENTRY_UNCOMPRESSED_BYTES) {
@@ -275,7 +276,7 @@ export async function readPackage(
     }
     declaredTotalUncompressed += uncompressedSize
     if (declaredTotalUncompressed > MAX_TOTAL_UNCOMPRESSED_BYTES) {
-      return fail('SIZE_LIMIT', '', '主题包解压总体积超出 128 KiB 上限')
+      return fail('SIZE_LIMIT', '', '主题包解压总体积超出 192 KiB 上限')
     }
 
     seenNames.add(name)
@@ -363,7 +364,7 @@ export async function readPackage(
     }
     actualTotalUncompressed += rawBytes.byteLength
     if (actualTotalUncompressed > MAX_TOTAL_UNCOMPRESSED_BYTES) {
-      return fail('SIZE_LIMIT', '', '主题包实际解压总体积超出 128 KiB 上限')
+      return fail('SIZE_LIMIT', '', '主题包实际解压总体积超出 192 KiB 上限')
     }
     if (crc32(rawBytes) !== entry.crc32) {
       return fail('BAD_ARCHIVE', entry.name, `文件 "${entry.name}" CRC-32 校验失败`)
@@ -374,6 +375,11 @@ export async function readPackage(
       text = utf8Decoder.decode(rawBytes)
     } catch {
       return fail('BAD_ARCHIVE', entry.name, `文件 "${entry.name}" 不是有效的 UTF-8 文本`)
+    }
+
+    if (entry.name === OPTIONAL_BILIBILI_CSS_ENTRY) {
+      parsedEntries.bilibiliCss = text
+      continue
     }
 
     let json: unknown
@@ -413,6 +419,14 @@ export async function writePackage(
       name: 'dark.json',
       raw: utf8Encoder.encode(`${JSON.stringify(canonical.dark, null, 2)}\n`),
     },
+    ...(canonical.bilibiliCss
+      ? [
+          {
+            name: OPTIONAL_BILIBILI_CSS_ENTRY,
+            raw: utf8Encoder.encode(canonical.bilibiliCss),
+          },
+        ]
+      : []),
   ]
 
   const localParts: Uint8Array[] = []

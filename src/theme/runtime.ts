@@ -9,7 +9,12 @@ import {
   isBuiltinThemeId,
 } from '~/theme/builtin'
 import type { DisplayContext, ResolvedTheme, ThemeControlValues, ThemeV1 } from '~/theme/core'
-import { MANAGED_THEME_CSS_VARS, resolveTheme, validateTheme } from '~/theme/core'
+import {
+  MANAGED_BILIBILI_CSS_VARS,
+  MANAGED_THEME_CSS_VARS,
+  resolveTheme,
+  validateTheme,
+} from '~/theme/core'
 import type {
   InstalledThemeSummary,
   ThemeActivateRequest,
@@ -232,14 +237,21 @@ export const activeTheme = computed<ThemeV1>(() => {
 })
 
 export const activeThemeOverrides = computed<ThemeRecordOverrides>(() => {
-  return (
-    themePackState.value.overrides[themePackState.value.activeRecordId] ??
-    createDefaultThemeOverrides()
-  )
+  const raw = themePackState.value.overrides[themePackState.value.activeRecordId]
+  if (!raw) return createDefaultThemeOverrides()
+  return {
+    ...createDefaultThemeOverrides(),
+    ...raw,
+  }
 })
 
 export function getOverridesForRecord(recordId: string): ThemeRecordOverrides {
-  return themePackState.value.overrides[recordId] ?? createDefaultThemeOverrides()
+  const raw = themePackState.value.overrides[recordId]
+  if (!raw) return createDefaultThemeOverrides()
+  return {
+    ...createDefaultThemeOverrides(),
+    ...raw,
+  }
 }
 
 export function getThemeForRecord(recordId: string): ThemeV1 | undefined {
@@ -267,14 +279,53 @@ export function clearThemePreview(): void {
   themePreviewSession.value = null
 }
 
-/** 将已解析主题安全地应用到目标根元素，同时清理旧主题写入的受管变量。 */
+const appliedCustomCssVarsByElement = new WeakMap<HTMLElement, Set<string>>()
+
+const THEME_BILIBILI_STYLE_ATTR = 'data-bewly-theme-bilibili'
+const THEME_BILIBILI_STYLE_SELECTOR = `:scope > style[${THEME_BILIBILI_STYLE_ATTR}]`
+const CUSTOM_CSS_SELECTOR = ':scope > style[data-bewly-customizeCSS]'
+const HOST_STYLE_ANCHOR_SELECTORS = [
+  ':scope > style[data-bewly-feature-style]',
+  ':scope > style[data-bewly-page-style]',
+  ':scope > style[data-bewly-host-styles]',
+  ':scope > body',
+  ':scope > head',
+] as const
+
+function syncCustomCssVarsOnElement(
+  element: HTMLElement,
+  vars: Record<string, string> | null,
+): void {
+  const prev = appliedCustomCssVarsByElement.get(element)
+  const nextKeys = vars ? new Set(Object.keys(vars)) : new Set<string>()
+  if (prev) {
+    for (const key of prev) {
+      if (!nextKeys.has(key)) {
+        element.style.removeProperty(key)
+      }
+    }
+  }
+  if (vars) {
+    for (const [key, value] of Object.entries(vars)) {
+      element.style.setProperty(key, value)
+    }
+  }
+  if (nextKeys.size > 0) {
+    appliedCustomCssVarsByElement.set(element, nextKeys)
+  } else {
+    appliedCustomCssVarsByElement.delete(element)
+  }
+}
+
+/** 将已解析主题安全地应用到目标根元素，同时清理旧主题写入的受管变量与自定义变量。 */
 export function applyResolvedThemeToElement(
   element: HTMLElement | null,
   resolved: ResolvedTheme,
-  options: { applyFullPalette?: boolean } = {},
+  options: { applyFullPalette?: boolean; applyBilibiliStyles?: boolean } = {},
 ): void {
   if (!element) return
   const applyFullPalette = options.applyFullPalette ?? true
+  const applyBilibiliStyles = options.applyBilibiliStyles ?? false
 
   element.classList.toggle('frosted-glass-flat', resolved.classes.flat)
   element.classList.toggle('disable-frosted-glass', resolved.classes.disableFrostedGlass)
@@ -309,6 +360,72 @@ export function applyResolvedThemeToElement(
       }
     }
   }
+
+  for (const biliVar of MANAGED_BILIBILI_CSS_VARS) {
+    const value = applyBilibiliStyles ? resolved.bilibili.cssVariables[biliVar] : undefined
+    if (value !== undefined) {
+      element.style.setProperty(biliVar, value)
+    } else {
+      element.style.removeProperty(biliVar)
+    }
+  }
+
+  syncCustomCssVarsOnElement(
+    element,
+    applyFullPalette || applyBilibiliStyles ? resolved.customCssVariables : null,
+  )
+}
+
+/**
+ * 同步当前主题包生成的 B 站宿主样式表（含结构化浅色原站变量覆写与校验通过的 bilibili.css）。
+ * 始终挂载于宿主内置/页面/功能样式之后、用户自定义 CSS（data-bewly-customizeCSS）之前；
+ * 绝不注入到 Shadow DOM 或扩展独立设置页。
+ */
+export function syncThemeBilibiliStyleSheet(doc: Document, cssText: string): void {
+  const root = doc.documentElement
+  if (!root) return
+
+  const existing = Array.from(
+    root.querySelectorAll<HTMLStyleElement>(THEME_BILIBILI_STYLE_SELECTOR),
+  )
+  const trimmed = cssText.trim()
+  if (!trimmed) {
+    for (const el of existing) el.remove()
+    return
+  }
+
+  let styleEl = existing[0]
+  for (let i = 1; i < existing.length; i++) existing[i].remove()
+
+  if (!styleEl) {
+    styleEl = doc.createElement('style')
+    styleEl.setAttribute(THEME_BILIBILI_STYLE_ATTR, '')
+  }
+  if (styleEl.textContent !== trimmed) {
+    styleEl.textContent = trimmed
+  }
+
+  // 确保位于用户个人自定义 CSS 之前，让用户手写 CSS 始终拥有最高优先级。
+  const customCssEl = root.querySelector(CUSTOM_CSS_SELECTOR)
+  if (customCssEl) {
+    if (styleEl.nextElementSibling !== customCssEl) customCssEl.before(styleEl)
+    return
+  }
+
+  let anchor: Element | null = null
+  for (const selector of HOST_STYLE_ANCHOR_SELECTORS) {
+    const matches = root.querySelectorAll(selector)
+    if (matches.length > 0) {
+      anchor = matches[matches.length - 1]
+      break
+    }
+  }
+
+  if (anchor) {
+    if (anchor.nextElementSibling !== styleEl) anchor.after(styleEl)
+  } else if (!styleEl.isConnected) {
+    root.append(styleEl)
+  }
 }
 
 export function clearResolvedThemeFromElement(element: HTMLElement | null): void {
@@ -317,6 +434,10 @@ export function clearResolvedThemeFromElement(element: HTMLElement | null): void
   for (const cssVar of MANAGED_THEME_CSS_VARS) {
     element.style.removeProperty(cssVar)
   }
+  for (const biliVar of MANAGED_BILIBILI_CSS_VARS) {
+    element.style.removeProperty(biliVar)
+  }
+  syncCustomCssVarsOnElement(element, null)
 }
 
 export function resolveThemeRecord(

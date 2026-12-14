@@ -101,7 +101,7 @@ const emitColorThrottled = useThrottleFn(
     emit('update', controlId, color.toUpperCase())
   },
   80,
-  false,
+  true,
 )
 
 const emitNumberThrottled = useThrottleFn(
@@ -109,8 +109,13 @@ const emitNumberThrottled = useThrottleFn(
     emit('update', controlId, value)
   },
   50,
-  false,
+  true,
 )
+
+function formatNumberUnit(unit: ThemeNumberControl['unit']): string {
+  if (unit === 'deg') return '°'
+  return unit ?? ''
+}
 </script>
 
 <template>
@@ -148,7 +153,7 @@ const emitNumberThrottled = useThrottleFn(
             :min="control.min"
             :max="control.max"
             :step="control.step"
-            :label="`${getNumberValue(control)}${control.unit ?? ''}`"
+            :label="`${getNumberValue(control)}${formatNumberUnit(control.unit)}`"
             @update:model-value="(val) => emitNumberThrottled(control.id, Number(val))"
           />
         </div>

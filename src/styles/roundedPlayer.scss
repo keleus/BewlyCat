@@ -7,6 +7,9 @@ $normal-screen-player: '#bilibili-player .bpx-player-container:not(:fullscreen):
 $normal-screen-wrap: ':is(.player-wrap, #playerWrap, #bilibili-player-wrap:not(:is(.player-wrap, #playerWrap) *)):has(#bilibili-player):not(:has([data-screen="full"], [data-screen="web"], [data-screen="mini"], .squirtle-video-pagefullscreen.bpx-state-entered, .squirtle-video-fullscreen.bpx-state-entered))';
 
 html.rounded-video-player {
+  --bew-player-radius: var(--bew-bili-player-radius, var(--bew-media-radius));
+  --bew-player-continuous-radius: var(--bew-bili-player-radius, var(--bew-media-continuous-radius));
+
   body:not(.bewly-widescreen-active) {
     #{$normal-screen-player} {
       // 外层容器保持 overflow: visible，避免弹幕联想等浮层被裁剪；外发光统一交由外层 wrap 承担
@@ -15,13 +18,13 @@ html.rounded-video-player {
       box-shadow: none;
 
       .bpx-player-video-area {
-        border-radius: var(--bew-media-radius) var(--bew-media-radius) 0 0;
+        border-radius: var(--bew-player-radius) var(--bew-player-radius) 0 0;
         overflow: hidden;
         // 合成视频图层的圆角裁剪需要独立渲染层抗锯齿
         transform: translateZ(0);
 
         @supports (corner-shape: superellipse(1.5)) {
-          border-radius: var(--bew-media-continuous-radius) var(--bew-media-continuous-radius) 0 0;
+          border-radius: var(--bew-player-continuous-radius) var(--bew-player-continuous-radius) 0 0;
           corner-shape: var(--bew-media-corner-shape);
         }
       }
@@ -29,19 +32,19 @@ html.rounded-video-player {
       // 无发送栏时视频画面四角完整圆角
       &:not(:has(.bpx-player-sending-bar)) .bpx-player-video-area,
       &:where(.bewly-hide-danmaku-bar *) .bpx-player-video-area {
-        border-radius: var(--bew-media-radius);
+        border-radius: var(--bew-player-radius);
 
         @supports (corner-shape: superellipse(1.5)) {
-          border-radius: var(--bew-media-continuous-radius);
+          border-radius: var(--bew-player-continuous-radius);
           corner-shape: var(--bew-media-corner-shape);
         }
       }
 
       .bpx-player-sending-bar {
-        border-radius: 0 0 var(--bew-media-radius) var(--bew-media-radius);
+        border-radius: 0 0 var(--bew-player-radius) var(--bew-player-radius);
 
         @supports (corner-shape: superellipse(1.5)) {
-          border-radius: 0 0 var(--bew-media-continuous-radius) var(--bew-media-continuous-radius);
+          border-radius: 0 0 var(--bew-player-continuous-radius) var(--bew-player-continuous-radius);
           corner-shape: var(--bew-media-corner-shape);
         }
       }
@@ -53,10 +56,10 @@ html.rounded-video-player {
         [data-screen='mini']
       )
       .bpx-player-video-area {
-      border-radius: var(--bew-media-radius);
+      border-radius: var(--bew-player-radius);
 
       @supports (corner-shape: superellipse(1.5)) {
-        border-radius: var(--bew-media-continuous-radius);
+        border-radius: var(--bew-player-continuous-radius);
         corner-shape: var(--bew-media-corner-shape);
       }
     }
@@ -64,11 +67,11 @@ html.rounded-video-player {
     // 普通视频页（.player-wrap）与番剧播放页（#bilibili-player-wrap）外框圆角；
     // 不加 overflow: hidden 或 transform，避免困住网页全屏/小窗 fixed 定位或裁掉浮层。
     #{$normal-screen-wrap} {
-      border-radius: var(--bew-media-radius);
+      border-radius: var(--bew-player-radius);
       overflow: visible;
 
       @supports (corner-shape: superellipse(1.5)) {
-        border-radius: var(--bew-media-continuous-radius);
+        border-radius: var(--bew-player-continuous-radius);
         corner-shape: var(--bew-media-corner-shape);
       }
     }
@@ -106,10 +109,10 @@ html.rounded-video-player {
   &:is(.bewly-video-glass, [data-bewly-ambilight]):not([data-bewly-video-surface='card'])
     body:not(.bewly-widescreen-active) {
     #{$normal-screen-player} .bpx-player-video-area {
-      border-radius: var(--bew-media-radius);
+      border-radius: var(--bew-player-radius);
 
       @supports (corner-shape: superellipse(1.5)) {
-        border-radius: var(--bew-media-continuous-radius);
+        border-radius: var(--bew-player-continuous-radius);
         corner-shape: var(--bew-media-corner-shape);
       }
     }

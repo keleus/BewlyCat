@@ -33,7 +33,7 @@ const rawAppleFlatTheme: ThemeV1 = {
         label: '面板不透明度',
         description: '控制卡片与浮层雾面的透底程度',
         target: 'palette.surface.opacityPct',
-        min: 55,
+        min: 0,
         max: 100,
         step: 1,
         unit: '%',
@@ -45,9 +45,9 @@ const rawAppleFlatTheme: ThemeV1 = {
         label: '顶栏基础不透明度',
         description: '控制扁平磨砂顶栏在页面顶部时的浓度',
         target: 'topBar.opacityPct',
-        min: 50,
+        min: 0,
         max: 100,
-        step: 2,
+        step: 1,
         unit: '%',
         defaultValue: 74,
       },
@@ -146,6 +146,10 @@ const rawAppleFlatTheme: ThemeV1 = {
         },
       ],
     },
+    bilibili: {
+      videoPanelOpacityPct: 58,
+      videoControlOpacityPct: 64,
+    },
   },
   dark: {
     palette: {
@@ -217,6 +221,10 @@ const rawAppleFlatTheme: ThemeV1 = {
           opacityPct: 36,
         },
       ],
+    },
+    bilibili: {
+      videoPanelOpacityPct: 54,
+      videoControlOpacityPct: 60,
     },
   },
 }

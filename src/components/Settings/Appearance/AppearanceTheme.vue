@@ -16,7 +16,7 @@ import {
   toExportableTheme,
 } from '~/theme/builtin'
 import type { ReadabilityWarning, ThemeControlValue, ThemeError, ThemeV1 } from '~/theme/core'
-import { writePackage } from '~/theme/core'
+import { themeHasBilibiliCss, themeHasBilibiliStyles, writePackage } from '~/theme/core'
 import type { ThemeImportConflictInfo } from '~/theme/protocol'
 import {
   activateThemeRecord,
@@ -106,6 +106,8 @@ const activeSwatches = computed(() => [
 
 const hasAccentOverride = computed(() => Boolean(activeThemeOverrides.value.accentOverride))
 const effectiveAccentColor = computed(() => resolvedTheme.value.accentColor)
+const activeThemeHasBilibiliStyles = computed(() => themeHasBilibiliStyles(activeTheme.value))
+const activeThemeHasBilibiliCss = computed(() => themeHasBilibiliCss(activeTheme.value))
 
 // 「减少透明效果」为面向用户的直观性能/可读性降级开关，底层仍与 enableFrostedGlass 保持双向兼容。
 const reduceTransparency = computed<boolean>({
@@ -222,6 +224,14 @@ async function handleThemeControlsReset() {
   const res = await clearThemeOverrides(activeThemeRecordId.value, 'controls')
   if (res.ok) toast.success(t('settings.theme_pack.toast_controls_reset'))
   else toast.error(formatErrorMessage(res.errors))
+}
+
+async function handleToggleBilibiliStyles(enabled: boolean) {
+  const res = await updateThemeOverrides({
+    recordId: activeThemeRecordId.value,
+    useThemeBilibiliStyles: enabled,
+  })
+  if (!res.ok) toast.error(formatErrorMessage(res.errors))
 }
 
 function handleCardPreview(recordId: string) {
@@ -442,6 +452,13 @@ async function resolveImportConflict(mode: 'update' | 'side-by-side') {
                   : $t('settings.theme_pack.base_style_classic')
               }}
             </span>
+            <span v-if="activeThemeHasBilibiliStyles" class="current-theme-summary__pill">
+              {{
+                activeThemeHasBilibiliCss
+                  ? $t('settings.theme_pack.badge_has_bilibili_css')
+                  : $t('settings.theme_pack.badge_has_bilibili_styles')
+              }}
+            </span>
           </div>
           <div class="current-theme-summary__meta">
             <span>{{ activeTheme.manifest.author }}</span>
@@ -478,6 +495,19 @@ async function resolveImportConflict(mode: 'update' | 'side-by-side') {
         :disabled="isBusy"
         @update="handleThemeControlUpdate"
         @reset="handleThemeControlsReset"
+      />
+
+      <!-- 按主题独立开关 B 站原生页面样式覆写（跟随「适应其他页面样式」） -->
+      <SettingsSwitch
+        v-if="activeThemeHasBilibiliStyles"
+        :title="$t('settings.theme_pack.use_bilibili_styles')"
+        :desc="
+          settings.adaptToOtherPageStyles
+            ? $t('settings.theme_pack.use_bilibili_styles_desc')
+            : $t('settings.theme_pack.use_bilibili_styles_need_adapt')
+        "
+        :model-value="activeThemeOverrides.useThemeBilibiliStyles"
+        @update:model-value="handleToggleBilibiliStyles"
       />
 
       <!-- 强调色可选覆盖（仅对当前主题生效） -->

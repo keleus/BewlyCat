@@ -668,6 +668,8 @@ settings:
     badge_active: 使用中
     badge_previewing: 預覽中
     badge_builtin: 內置
+    badge_has_bilibili_styles: 含 B 站樣式
+    badge_has_bilibili_css: 含 B 站 CSS
     swatches_title: 深淺配色預覽
     controls_count: '{count} 項可調參數'
     controls_heading: 呢個主題嘅外觀微調
@@ -689,6 +691,9 @@ settings:
     reduce_transparency_desc: 啟用後，閂晒所有毛玻璃模糊，並將半透明面板同頂欄轉做實色，優先級高過主題包設定。
     use_theme_wallpaper_overlay: 用主題背景疊層
     use_theme_wallpaper_overlay_desc: 啟用後，用目前主題包自帶嘅背景疊層同模糊效果；關閉後還原個人背景遮罩同模糊參數。
+    use_bilibili_styles: 套用呢個主題嘅 B 站版面樣式
+    use_bilibili_styles_desc: 跟隨「適應其他版面風格」，將呢個主題嘅 B 站原站配色、影片頁參數同自訂樣式表套用到 B 站版面；熄咗就只保留插件介面主題。
+    use_bilibili_styles_need_adapt: 而家熄咗「適應其他版面風格」，請先喺「一般設定」開返先會對 B 站原生版面生效；熄呢個掣可以單獨停用呢個主題嘅 B 站樣式。
     conflict_title: 發現同 ID 主題包
     conflict_desc: 主題「{name}」（{id}）喺本機已經裝咗（目前 v{oldVersion}，新匯入 v{newVersion}）。請揀覆蓋更新定並排安裝。
     conflict_downgrade_warn: 新匯入嘅版本低過而家裝緊嗰個，確認更新會降級。

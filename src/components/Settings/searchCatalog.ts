@@ -378,6 +378,7 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     targetTitleKey: 'settings.theme_pack.group_library',
     keywordKeys: [
       'settings.theme_pack.group_current',
+      'settings.theme_pack.use_bilibili_styles',
       'settings.theme_pack.group_library',
       'settings.theme_pack.builtin_classic_name',
       'settings.theme_pack.builtin_apple_flat_name',
@@ -388,6 +389,7 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     [
       'settings.menu_appearance',
       'settings.theme_pack.group_current',
+      'settings.theme_pack.use_bilibili_styles',
       'settings.theme_pack.group_library',
       'settings.theme_pack.group_display_performance',
       'settings.theme_pack.reduce_transparency',
@@ -407,6 +409,10 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     ],
     {
       keywordKeysByTitleKey: {
+        'settings.theme_pack.use_bilibili_styles': [
+          'settings.theme_pack.use_bilibili_styles_desc',
+          'settings.adapt_to_other_page_styles',
+        ],
         'settings.theme_pack.reduce_transparency': [
           'settings.enable_frosted_glass',
           'settings.theme_pack.reduce_transparency_desc',

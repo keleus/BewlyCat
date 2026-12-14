@@ -12,6 +12,10 @@
     },
     "dark": {
       "$ref": "#/definitions/variant"
+    },
+    "bilibiliCss": {
+      "type": "string",
+      "maxLength": 65536
     }
   },
   "required": ["manifest", "light", "dark"],
@@ -51,7 +55,7 @@
         },
         "controls": {
           "type": "array",
-          "maxItems": 8,
+          "maxItems": 24,
           "items": {
             "$ref": "#/definitions/themeControl"
           }
@@ -381,6 +385,21 @@
         },
         "wallpaperOverlay": {
           "$ref": "#/definitions/wallpaperOverlay"
+        },
+        "bilibili": {
+          "$ref": "#/definitions/bilibiliStyle"
+        },
+        "customVars": {
+          "type": "object",
+          "maxProperties": 32,
+          "patternProperties": {
+            "^--theme-[a-z][a-z0-9-]{0,47}$": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "additionalProperties": false
         }
       },
       "required": ["palette", "glass", "radii", "shadow", "topBar", "segment", "dock"],
@@ -426,6 +445,94 @@
         }
       },
       "required": ["blurPx", "angleDeg", "stops"],
+      "additionalProperties": false
+    },
+    "bilibiliStyle": {
+      "type": "object",
+      "properties": {
+        "pageBg": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "cardBg": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "floatBg": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "text": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "secondaryText": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "line": {
+          "type": "object",
+          "properties": {
+            "color": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "opacityPct": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "required": ["color", "opacityPct"],
+          "additionalProperties": false
+        },
+        "brandAccent": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "playerAccent": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "playerRadiusPx": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24
+        },
+        "roundedPlayer": {
+          "type": "boolean"
+        },
+        "videoPageSurface": {
+          "type": "string",
+          "enum": ["seamless", "card"]
+        },
+        "videoPanelOpacityPct": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "videoControlOpacityPct": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "commentSurface": {
+          "type": "object",
+          "properties": {
+            "color": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "opacityPct": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "required": ["color", "opacityPct"],
+          "additionalProperties": false
+        }
+      },
       "additionalProperties": false
     }
   }

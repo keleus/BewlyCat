@@ -1,15 +1,18 @@
-import { watch } from 'vue'
+import { onScopeDispose, watch } from 'vue'
 
 import { useResolvedTheme } from '~/composables/useResolvedTheme'
 import { LanguageType } from '~/enums/appEnums'
 import { settings } from '~/logic'
-import { resolveActiveTheme } from '~/logic/appearance'
+import { activeThemeOverrides, resolveActiveTheme } from '~/logic/appearance'
 import type { ResolvedTheme } from '~/theme/core'
-import { applyResolvedThemeToElement } from '~/theme/runtime'
+import { applyResolvedThemeToElement, syncThemeBilibiliStyleSheet } from '~/theme/runtime'
 import { syncActionAnimationFilter } from '~/utils/actionAnimationTheme'
+import { isInBilibiliLiveContext } from '~/utils/bilibiliLive'
 import { setActiveLocale } from '~/utils/i18n'
-import { injectCSS, isHomePage, isInIframe } from '~/utils/main'
+import { injectCSS, isElectron, isHomePage, isInIframe } from '~/utils/main'
 import {
+  applyBewlyDesignClasses,
+  isFestivalPageUrl,
   isVideoPageGlassStyleEnabled,
   resolveVideoPageThemeOverride,
 } from '~/utils/videoPageDesign'
@@ -32,16 +35,31 @@ function shouldApplyFullPaletteToDocumentRoot(): boolean {
   )
 }
 
+function shouldApplyThemeBilibiliStyles(): boolean {
+  if (isExtensionOwnPage()) return false
+  if (typeof location === 'undefined') return false
+  if (isElectron() || isInBilibiliLiveContext()) return false
+  if (isFestivalPageUrl(location.href)) return false
+  if (!settings.value.adaptToOtherPageStyles) return false
+  return activeThemeOverrides.value.useThemeBilibiliStyles
+}
+
 function applyThemeToTargets(resolved: ResolvedTheme) {
   lastAppliedTheme = resolved
   const bewlyElement = document.querySelector('#bewly') as HTMLElement | null
   const applyFullRoot = shouldApplyFullPaletteToDocumentRoot()
+  const applyBilibiliStyles = shouldApplyThemeBilibiliStyles()
 
   applyResolvedThemeToElement(document.documentElement, resolved, {
     applyFullPalette: applyFullRoot,
+    applyBilibiliStyles,
   })
+  syncThemeBilibiliStyleSheet(document, applyBilibiliStyles ? resolved.bilibili.styleSheetCss : '')
   if (bewlyElement) {
     applyResolvedThemeToElement(bewlyElement, resolved, { applyFullPalette: true })
+  }
+  if (!isExtensionOwnPage()) {
+    applyBewlyDesignClasses()
   }
   syncActionAnimationFilter(resolved.accentColor)
 }
@@ -152,10 +170,11 @@ export function useAppearanceSettings() {
     { immediate: true },
   )
 
-  // 统一主题应用路径：合并主题包、明暗、主题内可调控件、个人强调色覆盖与性能降级限制。
+  // 统一主题应用路径：合并主题包、明暗、主题内可调控件、个人强调色覆盖、B 站原站样式与性能降级限制。
   watch(
     [
       resolvedTheme,
+      () => activeThemeOverrides.value.useThemeBilibiliStyles,
       () => settings.value.adaptToOtherPageStyles,
       () => settings.value.useOriginalBilibiliHomepage,
       () => settings.value.videoPageGlassStyle,
@@ -165,4 +184,29 @@ export function useAppearanceSettings() {
     },
     { immediate: true },
   )
+
+  if (!isExtensionOwnPage() && typeof window !== 'undefined') {
+    let lastHref = location.href
+    let queued = false
+    const scheduleRouteThemeSync = () => {
+      if (queued) return
+      queued = true
+      queueMicrotask(() => {
+        queued = false
+        if (location.href === lastHref) return
+        lastHref = location.href
+        applyThemeToTargets(resolvedTheme.value)
+      })
+    }
+    window.addEventListener('pushstate', scheduleRouteThemeSync)
+    window.addEventListener('replacestate', scheduleRouteThemeSync)
+    window.addEventListener('popstate', scheduleRouteThemeSync)
+    window.addEventListener('hashchange', scheduleRouteThemeSync)
+    onScopeDispose(() => {
+      window.removeEventListener('pushstate', scheduleRouteThemeSync)
+      window.removeEventListener('replacestate', scheduleRouteThemeSync)
+      window.removeEventListener('popstate', scheduleRouteThemeSync)
+      window.removeEventListener('hashchange', scheduleRouteThemeSync)
+    })
+  }
 }
