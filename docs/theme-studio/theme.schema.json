@@ -1,0 +1,352 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "BewlyCat Theme v1 (proposal)",
+  "description": "Validate the parsed contents of the three package entries as a single object.",
+  "type": "object",
+  "properties": {
+    "manifest": {
+      "$ref": "#/definitions/manifest"
+    },
+    "light": {
+      "$ref": "#/definitions/variant"
+    },
+    "dark": {
+      "$ref": "#/definitions/variant"
+    }
+  },
+  "required": ["manifest", "light", "dark"],
+  "additionalProperties": false,
+  "definitions": {
+    "manifest": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9-]*(?:[.][a-z][a-z0-9-]*)+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "pattern": "^(0|[1-9][0-9]{0,5})[.](0|[1-9][0-9]{0,5})[.](0|[1-9][0-9]{0,5})$"
+        },
+        "baseStyle": {
+          "type": "string",
+          "enum": ["classic", "flat"]
+        }
+      },
+      "required": ["schemaVersion", "id", "name", "author", "version", "baseStyle"],
+      "additionalProperties": false
+    },
+    "variant": {
+      "type": "object",
+      "properties": {
+        "palette": {
+          "type": "object",
+          "properties": {
+            "accent": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 7,
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "canvas": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 7,
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 7,
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "secondary": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 7,
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "surface": {
+              "type": "object",
+              "properties": {
+                "color": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 7,
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "opacityPct": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                }
+              },
+              "required": ["color", "opacityPct"],
+              "additionalProperties": false
+            },
+            "border": {
+              "type": "object",
+              "properties": {
+                "color": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 7,
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "opacityPct": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                }
+              },
+              "required": ["color", "opacityPct"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["accent", "canvas", "text", "secondary", "surface", "border"],
+          "additionalProperties": false
+        },
+        "glass": {
+          "type": "object",
+          "properties": {
+            "blurPx": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20
+            },
+            "saturationPct": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 200
+            }
+          },
+          "required": ["blurPx", "saturationPct"],
+          "additionalProperties": false
+        },
+        "radii": {
+          "type": "object",
+          "properties": {
+            "cardPx": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 24
+            },
+            "controlPx": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16
+            },
+            "segmentPx": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16
+            },
+            "selectionPx": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16
+            }
+          },
+          "required": ["cardPx", "controlPx", "segmentPx", "selectionPx"],
+          "additionalProperties": false
+        },
+        "shadow": {
+          "type": "string",
+          "enum": ["off", "soft", "normal"]
+        },
+        "topBar": {
+          "type": "object",
+          "properties": {
+            "tint": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 7,
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "foreground": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 7,
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "blurPx": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20
+            },
+            "edge": {
+              "type": "object",
+              "properties": {
+                "color": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 7,
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "opacityPct": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                }
+              },
+              "required": ["color", "opacityPct"],
+              "additionalProperties": false
+            },
+            "atTopPct": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "minItems": 16,
+              "maxItems": 16
+            },
+            "scrolledPct": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "minItems": 16,
+              "maxItems": 16
+            },
+            "scrollDistancePx": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 320
+            }
+          },
+          "required": [
+            "tint",
+            "foreground",
+            "blurPx",
+            "edge",
+            "atTopPct",
+            "scrolledPct",
+            "scrollDistancePx"
+          ],
+          "additionalProperties": false
+        },
+        "segment": {
+          "type": "object",
+          "properties": {
+            "track": {
+              "type": "object",
+              "properties": {
+                "color": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 7,
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "opacityPct": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                }
+              },
+              "required": ["color", "opacityPct"],
+              "additionalProperties": false
+            },
+            "selection": {
+              "type": "object",
+              "properties": {
+                "color": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 7,
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "opacityPct": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                }
+              },
+              "required": ["color", "opacityPct"],
+              "additionalProperties": false
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 7,
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "selectedText": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 7,
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            }
+          },
+          "required": ["track", "selection", "text", "selectedText"],
+          "additionalProperties": false
+        },
+        "dock": {
+          "type": "object",
+          "properties": {
+            "track": {
+              "type": "object",
+              "properties": {
+                "color": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 7,
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "opacityPct": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                }
+              },
+              "required": ["color", "opacityPct"],
+              "additionalProperties": false
+            },
+            "selection": {
+              "type": "object",
+              "properties": {
+                "color": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 7,
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "opacityPct": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                }
+              },
+              "required": ["color", "opacityPct"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["track", "selection"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["palette", "glass", "radii", "shadow", "topBar", "segment", "dock"],
+      "additionalProperties": false
+    }
+  }
+}

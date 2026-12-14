@@ -1,0 +1,61 @@
+{
+  "palette": {
+    "accent": "#7040BF",
+    "canvas": "#F6F3FA",
+    "text": "#191C24",
+    "secondary": "#434B58",
+    "surface": {
+      "color": "#FAF7FF",
+      "opacityPct": 84
+    },
+    "border": {
+      "color": "#191C24",
+      "opacityPct": 12
+    }
+  },
+  "glass": {
+    "blurPx": 16,
+    "saturationPct": 175
+  },
+  "radii": {
+    "cardPx": 14,
+    "controlPx": 8,
+    "segmentPx": 12,
+    "selectionPx": 8
+  },
+  "shadow": "soft",
+  "topBar": {
+    "tint": "#FAF7FF",
+    "foreground": "#191C24",
+    "blurPx": 16,
+    "edge": {
+      "color": "#191C24",
+      "opacityPct": 0
+    },
+    "atTopPct": [96, 96, 95, 93, 91, 89, 86, 83, 81, 78, 75, 73, 71, 69, 68, 68],
+    "scrolledPct": [98, 98, 97, 96, 95, 94, 92, 91, 89, 88, 86, 85, 84, 83, 82, 82],
+    "scrollDistancePx": 120
+  },
+  "segment": {
+    "track": {
+      "color": "#DDE1E9",
+      "opacityPct": 81
+    },
+    "selection": {
+      "color": "#FFFFFF",
+      "opacityPct": 94
+    },
+    "text": "#434B58",
+    "selectedText": "#191C24"
+  },
+  "dock": {
+    "track": {
+      "color": "#FAF7FF",
+      "opacityPct": 82
+    },
+    "selection": {
+      "color": "#7040BF",
+      "opacityPct": 18
+    }
+  }
+}

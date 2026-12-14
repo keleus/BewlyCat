@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "example.frost",
+  "name": "晴雾",
+  "author": "BewlyCat Demo",
+  "version": "1.0.0",
+  "baseStyle": "flat"
+}
