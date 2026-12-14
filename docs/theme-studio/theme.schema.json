@@ -343,9 +343,54 @@
           },
           "required": ["track", "selection"],
           "additionalProperties": false
+        },
+        "wallpaperOverlay": {
+          "$ref": "#/definitions/wallpaperOverlay"
         }
       },
       "required": ["palette", "glass", "radii", "shadow", "topBar", "segment", "dock"],
+      "additionalProperties": false
+    },
+    "wallpaperOverlay": {
+      "type": "object",
+      "properties": {
+        "blurPx": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20
+        },
+        "angleDeg": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 359
+        },
+        "stops": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "properties": {
+              "atPct": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "color": {
+                "$ref": "#/definitions/variant/properties/palette/properties/accent"
+              },
+              "opacityPct": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            },
+            "required": ["atPct", "color", "opacityPct"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["blurPx", "angleDeg", "stops"],
       "additionalProperties": false
     }
   }

@@ -57,5 +57,21 @@
       "color": "#CCAEFF",
       "opacityPct": 18
     }
+  },
+  "wallpaperOverlay": {
+    "blurPx": 4,
+    "angleDeg": 180,
+    "stops": [
+      {
+        "atPct": 0,
+        "color": "#211832",
+        "opacityPct": 50
+      },
+      {
+        "atPct": 100,
+        "color": "#130F24",
+        "opacityPct": 28
+      }
+    ]
   }
 }
