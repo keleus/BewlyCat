@@ -39,7 +39,6 @@ import {
 } from '~/constants/globalEvents'
 import { getVideoPreviewDelay } from '~/constants/videoPreview'
 import { settings } from '~/logic'
-import { visualSettings } from '~/logic/appearance'
 import { parseDedeUserID } from '~/logic/loginStatus'
 import type { MomentsGridColumns } from '~/logic/storage'
 import { MAX_MOMENTS_PINNED_GROUPS, momentsPinnedGroups, momentsPinnedUsers } from '~/logic/storage'
@@ -5131,14 +5130,14 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
           data-layout-settings-page="moments"
           data-layout-settings-title-key="settings.moments_tabs_position"
           :class="{
-            'bew-segment-control--static': !visualSettings.enableLiquidSegmentIndicator,
+            'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
             'bew-segment-control--solid': !settings.enableFrostedGlass,
           }"
         >
           <div class="moments-filter-scroll">
             <div class="moments-filter-inside">
               <LiquidSegmentIndicator
-                v-if="visualSettings.enableLiquidSegmentIndicator"
+                v-if="settings.enableLiquidSegmentIndicator"
                 :active-key="activeMomentFilter"
               />
               <button

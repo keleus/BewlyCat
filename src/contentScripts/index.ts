@@ -3,6 +3,7 @@ import 'uno.css'
 import { createApp } from 'vue'
 
 import components from '~/components'
+import { syncThemeHostAppearance } from '~/composables/useAppearanceSettings'
 import { startIframeThemeListener, syncDarkHostAppearance, useDark } from '~/composables/useDark'
 import {
   CONTENT_SCRIPT_COMMIT,
@@ -25,7 +26,7 @@ import {
   settingsReady,
   waitForInlineWallpaperMigration,
 } from '~/logic'
-import { visualSettings } from '~/logic/appearance'
+import { activeDarkBaseColor } from '~/logic/appearance'
 import { setupApp } from '~/logic/common-setup'
 import { useTopBarStore } from '~/stores/topBarStore'
 import api from '~/utils/api'
@@ -2225,11 +2226,12 @@ if (isElectronEnv) {
     container.setAttribute('data-version', version)
     if (CONTENT_SCRIPT_COMMIT) container.dataset.commit = CONTENT_SCRIPT_COMMIT
 
-    // 立即设置Shadow DOM容器的基准颜色与深色类，确保先于宿主初始化的 useDark() 单例状态同步到 #bewly
-    if (visualSettings.darkModeBaseColor) {
-      container.style.setProperty('--bew-dark-base-color', visualSettings.darkModeBaseColor)
+    // 立即设置Shadow DOM容器的基准颜色、深色类与主题包变量，确保首屏无闪烁。
+    if (activeDarkBaseColor.value) {
+      container.style.setProperty('--bew-dark-base-color', activeDarkBaseColor.value)
     }
     syncDarkHostAppearance(container)
+    syncThemeHostAppearance(container, container.classList.contains('dark'))
 
     const root = document.createElement('div')
     const useViewportLayout =

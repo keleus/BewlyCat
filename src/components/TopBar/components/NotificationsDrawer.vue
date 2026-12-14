@@ -3,7 +3,7 @@ import { DrawerType, useBewlyApp } from '~/composables/useAppProvider'
 import { useDark } from '~/composables/useDark'
 import { BEWLY_DRAWER_CLOSE_REQUEST, IFRAME_DARK_MODE_CHANGE } from '~/constants/globalEvents'
 import { settings } from '~/logic'
-import { visualSettings } from '~/logic/appearance'
+import { activeDarkBaseColor } from '~/logic/appearance'
 import { lockPageScroll, unlockPageScroll } from '~/utils/pageScrollLock'
 
 // TODO: support shortcuts like `Ctrl+Alt+T` to open in new tab, `Esc` to close
@@ -71,7 +71,7 @@ function syncIframeDarkModeState() {
         {
           type: IFRAME_DARK_MODE_CHANGE,
           isDark: isDark.value,
-          darkModeBaseColor: visualSettings.darkModeBaseColor,
+          darkModeBaseColor: activeDarkBaseColor.value,
         },
         '*',
       )
@@ -122,7 +122,7 @@ watch(
 
 // 监听深色模式基准颜色变化
 watch(
-  () => visualSettings.darkModeBaseColor,
+  () => activeDarkBaseColor.value,
   () => {
     syncIframeDarkModeState()
   },

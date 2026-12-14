@@ -27,6 +27,7 @@ import { setupTabMsgListeners } from './messageListeners/tabs'
 import { setupSettingsCloudSync } from './settingsCloudSync'
 import { setupSettingsPage } from './settingsPage'
 import { setupSettingsStorageCoordinator } from './settingsStorageCoordinator'
+import { setupThemePackCoordinator } from './themePackCoordinator'
 import { setupTopBarStateBroker } from './topBarStateBroker'
 import { setupVideoScreenshotDownload } from './videoScreenshotDownload'
 import { setupWatchLaterStateBroker } from './watchLaterStateBroker'
@@ -294,6 +295,7 @@ runBackgroundSetup('browserInfo', () => {
 })
 runBackgroundSetup('settingsPage', setupSettingsPage)
 runBackgroundSetup('settingsStorageCoordinator', setupSettingsStorageCoordinator)
+runBackgroundSetup('themePackCoordinator', setupThemePackCoordinator)
 runBackgroundSetup('settingsCloudSync', setupSettingsCloudSync)
 runBackgroundSetup('apiMsgListeners', setupApiMsgListeners)
 runBackgroundSetup('commentAiFilter', setupCommentAiFilter)

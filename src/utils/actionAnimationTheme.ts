@@ -1,4 +1,4 @@
-import { originalSettings } from '~/logic'
+const DEFAULT_ACTION_THEME_COLOR = '#00a1d6'
 
 /**
  * B 站的点赞、长按三连等动效由 Canvas 绘制，颜色固化在 SVGA 资源里，无法通过 CSS 变量直接改色。
@@ -137,17 +137,16 @@ function isSameRgbColor(a: RgbColor, b: RgbColor): boolean {
 
 /** 生成让 B 站动效画布跟随主题色的 CSS 滤镜；主题色为插件默认主题色时返回 `none`。 */
 export function createActionAnimationFilter(themeColor: string): string {
-  const rawThemeColor = (themeColor || originalSettings.themeColor).trim()
+  const rawThemeColor = (themeColor || DEFAULT_ACTION_THEME_COLOR).trim()
   if (!rawThemeColor) return 'none'
 
   // 默认主题色 #00a1d6 与 SVGA 资源的 #00aeec 色相只差约 1°，但明度更低，按差值计算会让原生动效整体变暗，这里保持原样
-  if (rawThemeColor.toLowerCase() === originalSettings.themeColor.trim().toLowerCase())
-    return 'none'
+  if (rawThemeColor.toLowerCase() === DEFAULT_ACTION_THEME_COLOR) return 'none'
 
   const rgb = resolveCssColor(rawThemeColor)
   if (!rgb) return 'none'
 
-  const defaultRgb = resolveCssColor(originalSettings.themeColor)
+  const defaultRgb = resolveCssColor(DEFAULT_ACTION_THEME_COLOR)
   if (defaultRgb && isSameRgbColor(rgb, defaultRgb)) return 'none'
 
   const { hue, saturation, lightness } = rgbToHsl(rgb)

@@ -24,6 +24,8 @@ import { DrawerType, UndoForwardState } from '~/composables/useAppProvider'
 import { useConfirmDialogHost } from '~/composables/useConfirmDialog'
 import { useDark } from '~/composables/useDark'
 import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
+import { useResolvedTheme } from '~/composables/useResolvedTheme'
+import { useWallpaperOverlay } from '~/composables/useWallpaperOverlay'
 import {
   BEWLY_IFRAME_DRAWER_HOST_CLASS,
   BEWLY_MOUNTED,
@@ -45,7 +47,6 @@ import {
 import { HomeSubPage } from '~/contentScripts/views/Home/types'
 import { AppPage } from '~/enums/appEnums'
 import { settings, settingsReady } from '~/logic'
-import { visualSettings } from '~/logic/appearance'
 import type { DockItem } from '~/stores/mainStore'
 import { useMainStore } from '~/stores/mainStore'
 import { useSettingsStore } from '~/stores/settingsStore'
@@ -217,13 +218,12 @@ onUnmounted(() => {
 const { isDark } = useDark()
 const searchFocusOverlayActive = ref(false)
 const pageWallpaperReady = ref(false)
+const { resolvedTheme } = useResolvedTheme(pageWallpaperReady)
 const useBlendedPageControls = computed(
   () =>
-    settings.value.enableFrostedGlass &&
-    visualSettings.frostedGlassBlurIntensity > 0 &&
+    resolvedTheme.value.effects.blurEnabled &&
     settings.value.enableBackground &&
-    (pageWallpaperReady.value ||
-      (settings.value.useLinearGradientThemeColorBackground && isDark.value)),
+    pageWallpaperReady.value,
 )
 
 // Registered before the layout-edit Escape handler: an open dialog consumes Escape first.
@@ -317,18 +317,13 @@ const isCurrentPageUsingOriginalBiliPage = computed((): boolean => {
 
   return currentDockItemConfig.useOriginalBiliPage
 })
-const pageControlWallpaperMask = computed(() => {
-  if (!pageWallpaperReady.value) return '0%'
-  const separateSearchWallpaper =
-    activatedPage.value === AppPage.Search && settings.value.individuallySetSearchPageWallpaper
-  const enabled = separateSearchWallpaper
-    ? settings.value.searchPageEnableWallpaperMasking
-    : settings.value.enableWallpaperMasking
-  const opacity = separateSearchWallpaper
-    ? settings.value.searchPageWallpaperMaskOpacity
-    : settings.value.wallpaperMaskOpacity
-  return `${enabled && Number.isFinite(opacity) ? Math.min(100, Math.max(0, opacity)) : 0}%`
-})
+const isSearchWallpaperActive = computed(
+  () => activatedPage.value === AppPage.Search && settings.value.individuallySetSearchPageWallpaper,
+)
+const activePageWallpaperOverlay = useWallpaperOverlay(pageWallpaperReady, isSearchWallpaperActive)
+const pageControlWallpaperMask = computed(
+  () => `${activePageWallpaperOverlay.value.maskOpacityPct}%`,
+)
 
 // 清理搜索相关的URL参数（仅在首页生效）
 function clearSearchParamsFromUrl() {

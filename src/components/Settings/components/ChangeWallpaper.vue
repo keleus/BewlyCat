@@ -3,6 +3,7 @@ import { useI18n } from 'vue-i18n'
 
 import Select from '~/components/Select.vue'
 import { useDark } from '~/composables/useDark'
+import { useResolvedTheme } from '~/composables/useResolvedTheme'
 import { WALLPAPERS } from '~/constants/imgs'
 import {
   localSettings,
@@ -11,6 +12,7 @@ import {
   settingsReady,
   waitForInlineWallpaperMigration,
 } from '~/logic'
+import { activeThemeRecordId, updateThemeOverrides } from '~/theme/runtime'
 import {
   extractWallpaperId,
   hasLocalWallpaper,
@@ -51,6 +53,19 @@ type WallpaperCacheMode = 'off' | 'permanent' | 'custom'
 
 const { t } = useI18n()
 const { isDark } = useDark()
+const { hasThemeWallpaperOverlay, activeThemeOverrides } = useResolvedTheme()
+const useThemeWallpaperOverlay = computed<boolean>({
+  get: () => activeThemeOverrides.value.useThemeWallpaperOverlay,
+  set: (enabled) => {
+    void updateThemeOverrides({
+      recordId: activeThemeRecordId.value,
+      useThemeWallpaperOverlay: enabled,
+    })
+  },
+})
+const showPersonalWallpaperMaskControls = computed(
+  () => !hasThemeWallpaperOverlay.value || !useThemeWallpaperOverlay.value,
+)
 const uploadWallpaperRef = ref<HTMLInputElement | null>(null)
 const editingTheme = ref<EditingTheme>(isDark.value ? 'dark' : 'light')
 
@@ -859,29 +874,40 @@ onMounted(() => {
       </SettingsItem>
 
       <SettingsSwitch
-        :title="$t('settings.enable_wallpaper_masking')"
-        v-model="settings[isGlobal ? 'enableWallpaperMasking' : 'searchPageEnableWallpaperMasking']"
-        performance-impact
+        v-if="hasThemeWallpaperOverlay"
+        :title="$t('settings.theme_pack.use_theme_wallpaper_overlay')"
+        :desc="$t('settings.theme_pack.use_theme_wallpaper_overlay_desc')"
+        v-model="useThemeWallpaperOverlay"
       />
-      <SettingsGrid
-        v-if="
-          isGlobal ? settings.enableWallpaperMasking : settings.searchPageEnableWallpaperMasking
-        "
-      >
-        <SettingsSliderRow
-          v-model="settings[isGlobal ? 'wallpaperMaskOpacity' : 'searchPageWallpaperMaskOpacity']"
-          :title="$t('settings.wallpaper_mask_opacity')"
-          unit="%"
-        />
-        <SettingsSliderRow
+
+      <template v-if="showPersonalWallpaperMaskControls">
+        <SettingsSwitch
+          :title="$t('settings.enable_wallpaper_masking')"
           v-model="
-            settings[isGlobal ? 'wallpaperBlurIntensity' : 'searchPageWallpaperBlurIntensity']
+            settings[isGlobal ? 'enableWallpaperMasking' : 'searchPageEnableWallpaperMasking']
           "
-          :title="$t('settings.wallpaper_blur_intensity')"
-          :max="60"
-          unit="px"
+          performance-impact
         />
-      </SettingsGrid>
+        <SettingsGrid
+          v-if="
+            isGlobal ? settings.enableWallpaperMasking : settings.searchPageEnableWallpaperMasking
+          "
+        >
+          <SettingsSliderRow
+            v-model="settings[isGlobal ? 'wallpaperMaskOpacity' : 'searchPageWallpaperMaskOpacity']"
+            :title="$t('settings.wallpaper_mask_opacity')"
+            unit="%"
+          />
+          <SettingsSliderRow
+            v-model="
+              settings[isGlobal ? 'wallpaperBlurIntensity' : 'searchPageWallpaperBlurIntensity']
+            "
+            :title="$t('settings.wallpaper_blur_intensity')"
+            :max="60"
+            unit="px"
+          />
+        </SettingsGrid>
+      </template>
     </template>
   </SettingsItemGroup>
 </template>

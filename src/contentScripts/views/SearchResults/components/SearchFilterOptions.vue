@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T extends string | number">
-import { isFlatFrostedGlass } from '~/logic/appearance'
+import { isFlatThemeStyle } from '~/logic/appearance'
 
 defineProps<{
   options: ReadonlyArray<{ value: T; label: string }>
@@ -13,7 +13,7 @@ defineEmits<{ select: [value: T] }>()
 <template>
   <div
     :class="
-      isFlatFrostedGlass
+      isFlatThemeStyle
         ? 'bew-segment-control bew-segment-control--surface bew-segment-control--static bew-segment-control--wrap'
         : 'classic-options'
     "
@@ -23,7 +23,7 @@ defineEmits<{ select: [value: T] }>()
       :key="option.value"
       type="button"
       :class="
-        isFlatFrostedGlass
+        isFlatThemeStyle
           ? 'bew-segment-control__item'
           : [live ? 'sub-category-tab' : 'filter-btn', { active: selected === option.value }]
       "

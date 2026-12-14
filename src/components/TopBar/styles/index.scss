@@ -153,7 +153,8 @@ $top-bar-retract: calc(-1 * (var(--bew-top-bar-height) + var(--bew-space-4)));
   }
 
   .right-side-item {
-    --uno: 'relative text-$bew-text-1 flex items-center';
+    --uno: 'relative flex items-center';
+    color: var(--bew-top-bar-fg, var(--bew-text-1));
 
     &:not(.avatar) a,
     & .notifications {

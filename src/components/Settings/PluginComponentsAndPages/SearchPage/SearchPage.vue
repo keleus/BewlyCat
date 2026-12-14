@@ -1,10 +1,6 @@
 <script lang="ts" setup>
-import { useI18n } from 'vue-i18n'
-
-import Select from '~/components/Select.vue'
 import { resolveSearchBarCharacterUrl, SEARCH_BAR_CHARACTERS } from '~/constants/imgs'
 import { settings } from '~/logic'
-import { visualSettings } from '~/logic/appearance'
 import { shouldShowBewlyTopBar } from '~/utils/bilibiliTopBar'
 
 import ChangeWallpaper from '../../components/ChangeWallpaper.vue'
@@ -13,8 +9,6 @@ import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
 import SettingsSwitch from '../../components/SettingsSwitch.vue'
 import SearchResultControls from './SearchResultControls.vue'
-
-const { t } = useI18n()
 
 type SearchPageSettingsSection = 'logo' | 'search-bar' | 'search-results' | 'wallpaper'
 
@@ -42,11 +36,6 @@ const showSharedSearchBar = computed(
 const showSearchBarSection = computed(
   () => showSection('search-bar') && (showSharedSearchBar.value || isBewlyPagesEnabled.value),
 )
-
-const logoColorOptions = computed(() => [
-  { label: t('settings.logo_color_opt.theme_color'), value: 'themeColor' as const },
-  { label: t('settings.logo_color_opt.white'), value: 'white' as const },
-])
 
 function changeSearchBarFocusCharacter(url: string) {
   settings.value.searchPageSearchBarFocusCharacter = url
@@ -155,20 +144,6 @@ function changeSearchBarFocusCharacter(url: string) {
       v-if="isBewlyPagesEnabled && showSection('logo')"
       :title="$t('settings.group_logo')"
     >
-      <SettingsItem :title="$t('settings.logo_color')" right-width="auto">
-        <Select
-          v-model="visualSettings.searchPageLogoColor"
-          :aria-label="$t('settings.logo_color')"
-          :options="logoColorOptions"
-          w="160px"
-        />
-      </SettingsItem>
-
-      <SettingsSwitch
-        :title="$t('settings.enable_logo_glowing_effect')"
-        v-model="visualSettings.searchPageLogoGlow"
-      />
-
       <SettingsSwitch
         :title="$t('settings.logo_visibility')"
         v-model="settings.searchPageShowLogo"

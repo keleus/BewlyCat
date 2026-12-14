@@ -1,17 +1,13 @@
 <script setup lang="ts">
 import { useMediaQuery, useMutationObserver } from '@vueuse/core'
+import type { CSSProperties } from 'vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
+import { useResolvedTheme } from '~/composables/useResolvedTheme'
 import { AppPage } from '~/enums/appEnums'
-import { settings } from '~/logic'
-import { isFlatFrostedGlass, visualSettings } from '~/logic/appearance'
-import {
-  experimentalTopBarStyles,
-  FROSTED_GLASS_BLUR_MAX_PX,
-  FROSTED_GLASS_BLUR_MIN_PX,
-} from '~/logic/storage'
+import { buildTopBarBackgroundCss } from '~/theme/core'
 
 import { useTopBarInteraction } from '../composables/useTopBarInteraction'
 import TopBarItemEditor from './TopBarItemEditor.vue'
@@ -19,12 +15,13 @@ import TopBarLogo from './TopBarLogo.vue'
 import TopBarRight from './TopBarRight.vue'
 import TopBarSearch from './TopBarSearch.vue'
 
-const props = defineProps<{
+defineProps<{
   reachTop: boolean
   isDark: boolean
 }>()
 
-const { forceWhiteIcon, hasPageBackdrop, handleNotificationsItemClick } = useTopBarInteraction()
+const { forceWhiteIcon, handleNotificationsItemClick } = useTopBarInteraction()
+const { resolvedTheme, isFlatThemeStyle } = useResolvedTheme()
 const { isLayoutEditing } = useLayoutEditMode()
 const { activatedPage, scrollTop } = useBewlyApp()
 const isNarrowLayout = useMediaQuery('(max-width: 767px)')
@@ -36,148 +33,50 @@ const showTopBarSearchEditor = computed(
 )
 
 const FADE_STOP_COUNT = 16
-
-function fadeStops(peak: number): [number, number][] {
-  return Array.from({ length: FADE_STOP_COUNT }, (_, index) => {
+const SOFT_BLUR_MASK = `linear-gradient(to bottom, rgb(0 0 0 / 100%) 0%, ${Array.from(
+  { length: FADE_STOP_COUNT },
+  (_, index) => {
     const t = index / (FADE_STOP_COUNT - 1)
     const decay = (1 + Math.cos(Math.PI * t)) / 2
-    return [+(t * 100).toFixed(1), peak * decay]
-  })
-}
+    const pct = +(decay * 100).toFixed(2)
+    return `rgb(0 0 0 / ${pct}%) calc(var(--overlay-mask-plateau-frosted) + ${+t.toFixed(4)} * (100% - var(--overlay-mask-plateau-frosted)))`
+  },
+).join(', ')})`
 
-// 分段线性拐点会被读成一条亮暗带（Mach band）；余弦让收尾斜率渐近于 0。
-function smoothFade(color: (alphaPercent: number) => string, peak: number) {
-  const stops = fadeStops(peak).map(
-    ([position, alpha]) => `${color(+alpha.toFixed(2))} ${position}%`,
-  )
-  return `linear-gradient(to bottom, ${stops.join(', ')})`
-}
+const effectiveTopBar = computed(() => resolvedTheme.value.topBar)
 
-function overlayMask(plateauVar: string) {
-  return `linear-gradient(to bottom, rgb(0 0 0 / 100%) 0%, ${fadeStops(100)
-    .map(([position, alpha]) => {
-      const t = +(position / 100).toFixed(4)
-      return `rgb(0 0 0 / ${+alpha.toFixed(2)}%) calc(var(${plateauVar}) + ${t} * (100% - var(${plateauVar})))`
-    })
-    .join(', ')})`
-}
-
-// 毛玻璃：满强度到主控件下沿（约 55px），收尾落在 64px 顶栏内。
-const FROSTED_OVERLAY_MASK = overlayMask('--overlay-mask-plateau-frosted')
-// 滚动遮罩：平台覆盖顶栏主体，收尾向下延伸 16px，让加深效果平滑融入页面。
-const SCROLLED_OVERLAY_MASK = overlayMask('--overlay-mask-plateau-scrolled')
-
-const GLASS_TINT_ALPHA = 0.1
-const SCROLLED_SHADE_ALPHA_GLASS = 0.2
-const SCROLLED_SHADE_ALPHA_SOLID = 0.24
-
-// 遮罩随滚动渐进加深的距离：约两个顶栏高度（64px），在整条顶栏滚出视口前完成渐入
-const MASK_RAMP_SCROLL_PX = 120
-
-// 平滑步进：两端斜率为 0，和余弦渐变一样避免拐点被读成一条亮暗带
-function smoothstep(t: number) {
-  const clamped = Math.min(1, Math.max(0, t))
-  return clamped * clamped * (3 - 2 * clamped)
-}
-
-// 用连续滚动进度替代 scrollTop===0 的布尔翻转：靠近顶部时遮罩逐级减淡
-const maskProgress = computed(() => smoothstep(scrollTop.value / MASK_RAMP_SCROLL_PX))
-
-const isShadowStyle = computed(
-  () =>
-    settings.value.topBarStyle === 'transparent' || settings.value.topBarStyle === 'expTransparent',
+// 达到 scrollDistancePx 后钳制，避免继续向下滚动时重复重算渐变色标。
+const clampedScrollY = computed(() =>
+  Math.min(effectiveTopBar.value.scrollDistancePx, Math.max(0, scrollTop.value)),
 )
 
-// 雾配方只认「页面自带横幅」：那种底图的亮暗不受主题控制，只能恒用黑雾托住白图标。
-// 不能改认 forceWhiteIcon —— 它在「暗色 + 壁纸」也为真，会让暗色下有无壁纸变成两种配方（#1095）。
-const fadeGradient = computed(() =>
-  hasPageBackdrop.value
-    ? smoothFade((alpha) => `rgb(0 0 0 / ${alpha}%)`, 60)
-    : smoothFade(
-        (alpha) => `color-mix(in oklab, var(--bew-bg), transparent ${+(100 - alpha).toFixed(2)}%)`,
-        80,
-      ),
-)
-
-// 页面横幅不受主题控制，恒用暗玻璃；其余跟随亮暗。
-const useDarkGlass = computed(() => forceWhiteIcon.value || props.isDark)
-
-function glassColor(alpha: number) {
-  return useDarkGlass.value ? `rgb(0 0 0 / ${alpha})` : `rgb(255 255 255 / ${alpha})`
-}
-
-const glassTintColor = computed(() => glassColor(GLASS_TINT_ALPHA))
-
-// 毛玻璃档恒用薄色，不按有无底图分档：分离前景靠的是模糊本身，
-// 再按底图加深会让「有壁纸」和「无壁纸」变成两个浓度（#1095）。
-const frostedOverlayStyle = computed(() => ({
-  backgroundColor: glassTintColor.value,
-  backdropFilter: 'var(--bew-filter-glass-1)',
-  WebkitBackdropFilter: 'var(--bew-filter-glass-1)',
-  maskImage: FROSTED_OVERLAY_MASK,
-  WebkitMaskImage: FROSTED_OVERLAY_MASK,
+const topBarHeaderVars = computed<CSSProperties>(() => ({
+  '--bew-top-bar-fg': effectiveTopBar.value.foreground,
+  '--bew-top-bar-ink': effectiveTopBar.value.foreground,
 }))
 
-// 常驻雾层：静态背景与随滚动变化的透明度拆分，避免 0~120px 滚动时每帧重写 16-stop 渐变
-const fadeGradientBaseStyle = computed(() => ({
-  background: fadeGradient.value,
-  height: settings.value.enableFrostedGlass
-    ? 'var(--bew-top-bar-height)'
-    : 'calc(var(--bew-top-bar-height) + var(--bew-space-4))',
-}))
-const fadeGradientOpacity = computed(() => 0.8 + 0.2 * maskProgress.value)
-
-// 暗色下用独立黑色层表达滚动加深，避免提高与页面同色的 --bew-bg 雾层时缺少可见变化。
-const scrolledShadeBaseStyle = {
-  maskImage: SCROLLED_OVERLAY_MASK,
-  WebkitMaskImage: SCROLLED_OVERLAY_MASK,
-}
-const scrolledShadeOpacity = computed(
-  () =>
-    (settings.value.enableFrostedGlass ? SCROLLED_SHADE_ALPHA_GLASS : SCROLLED_SHADE_ALPHA_SOLID) *
-    maskProgress.value,
-)
-
-// 实验三档走余弦渐变管线；其余档位沿用 v1.5.x 的遮罩表现。
-const useLegacyRendering = computed(
-  () => !experimentalTopBarStyles.includes(settings.value.topBarStyle),
-)
-
-// v1.5.x 的三停轻雾：顶部八成、中部六成（黑雾六/四成），随滚动由 0.8 收紧到 1。
-const legacyFadeGradientBaseStyle = computed(() => ({
-  background: `linear-gradient(to bottom, ${
-    forceWhiteIcon.value
-      ? 'rgb(0 0 0 / 60%), rgb(0 0 0 / 40%) calc(var(--bew-top-bar-height) / 2)'
-      : 'color-mix(in oklab, var(--bew-bg), transparent 20%), color-mix(in oklab, var(--bew-bg), transparent 40%) calc(var(--bew-top-bar-height) / 2)'
-  }, transparent)`,
-  height: 'var(--bew-top-bar-height)',
-}))
-
-// 旧版白雾保持 v1.5.x 的纯 blur 配方，半径跟随全局毛玻璃浓度滑块。
-const legacyGlassFilter = computed(() => {
-  const intensity = Math.min(
-    FROSTED_GLASS_BLUR_MAX_PX,
-    Math.max(FROSTED_GLASS_BLUR_MIN_PX, visualSettings.frostedGlassBlurIntensity),
-  )
-  return `blur(${intensity}px)`
+const topBarBlurStyle = computed<CSSProperties>(() => {
+  const topBar = effectiveTopBar.value
+  const filter = `blur(${topBar.blurPx}px) saturate(var(--bew-glass-saturate, 180%))`
+  return {
+    backdropFilter: filter,
+    WebkitBackdropFilter: filter,
+    ...(topBar.softBlurEdge
+      ? {
+          maskImage: SOFT_BLUR_MASK,
+          WebkitMaskImage: SOFT_BLUR_MASK,
+        }
+      : {}),
+  }
 })
 
-// 只在毛玻璃开启时保留滚动渐入的模糊层；关闭毛玻璃后不再叠加实色遮罩。
-// 阴影档的常驻黑雾已能托住白色前景，毛玻璃开启时也不再叠加滚动层。
-const legacyMaskBaseStyle = computed(() => ({
-  ...(settings.value.enableFrostedGlass ? { backdropFilter: legacyGlassFilter.value } : {}),
-  backgroundColor: 'transparent',
-}))
-const legacyMaskOpacity = computed(() =>
-  settings.value.enableFrostedGlass && !isShadowStyle.value ? maskProgress.value : 0,
-)
-
-const themeGradientColor = computed(() =>
-  // 实验档在毛玻璃下用加深的主题色；旧版三档保持 v1.5.x 的强度。
-  !useLegacyRendering.value && settings.value.enableFrostedGlass
-    ? 'var(--bew-theme-color-20)'
-    : 'var(--bew-theme-color-10)',
-)
+const topBarColorStyle = computed<CSSProperties>(() => {
+  const topBar = effectiveTopBar.value
+  return {
+    background: buildTopBarBackgroundCss(topBar, clampedScrollY.value),
+    borderBottom: topBar.edgeVisible ? `1px solid ${topBar.edgeCss}` : 'none',
+  }
+})
 
 const leftSection = ref<HTMLElement | null>(null)
 const rightSection = ref<HTMLElement | null>(null)
@@ -218,7 +117,6 @@ function setupResizeObserver() {
   if (searchSection.value) resizeObserver.observe(searchSection.value)
 }
 
-// 监听 searchContent 变化
 watch(searchContent, (newEl, oldEl) => {
   if (resizeObserver) {
     if (oldEl) resizeObserver.unobserve(oldEl)
@@ -286,64 +184,22 @@ function refreshSearchContent() {
     class="top-bar-header"
     :class="{
       'top-bar-header--editing': isLayoutEditing,
-      'top-bar-header--flat': isFlatFrostedGlass,
+      'top-bar-header--flat': isFlatThemeStyle,
     }"
+    :style="topBarHeaderVars"
     max-w="$bew-page-max-width"
     grid="~ cols-[auto_1fr_auto] items-center gap-4"
     p="x-12"
     m-auto
     h="$bew-top-bar-height"
   >
-    <!-- 扁平雾面：整条平直的苹果风半透明磨砂栏 + 底部 1px 发丝线 -->
-    <div v-if="isFlatFrostedGlass" class="top-bar-header__flat-bar" />
-
-    <!-- 旧版三档：常驻雾层沿用 v1.5.x 结构，滚动层只在毛玻璃开启时生效 -->
-    <template v-else-if="useLegacyRendering">
-      <div
-        class="top-bar-header__legacy-mask"
-        :class="{ 'top-bar-header__legacy-mask--glass': settings.enableFrostedGlass }"
-        :style="[legacyMaskBaseStyle, { opacity: legacyMaskOpacity }]"
-      />
-
-      <div
-        class="top-bar-header__fog"
-        :style="[legacyFadeGradientBaseStyle, { opacity: fadeGradientOpacity }]"
-      />
-    </template>
-
-    <!-- 渐变：余弦渐变遮罩管线 -->
-    <template v-else>
-      <div
-        v-if="settings.enableFrostedGlass"
-        class="top-bar-header__glass-overlay"
-        :style="frostedOverlayStyle"
-      />
-
-      <div
-        class="top-bar-header__fog"
-        :style="[fadeGradientBaseStyle, { opacity: fadeGradientOpacity }]"
-      />
-    </template>
-
+    <!-- 统一主题包顶栏背景：独立模糊层 + 16 点平滑曲线底色层与 1px 底边线 -->
     <div
-      v-if="isDark && !isFlatFrostedGlass"
-      class="top-bar-header__scrolled-shade"
-      :style="[scrolledShadeBaseStyle, { opacity: scrolledShadeOpacity }]"
+      v-if="effectiveTopBar.blurPx > 0"
+      class="top-bar-header__theme-blur"
+      :style="topBarBlurStyle"
     />
-
-    <!-- Top bar theme color gradient：只在暗色渲染，黑雾与底色雾同为深色，
-         叠淡主题渐变不影响白图标对比度，故不再按 forceWhiteIcon 关闭——
-         否则阴影与「自动＋壁纸」恒为白图标，开关会失效 -->
-    <Transition name="fade">
-      <div
-        v-if="!isFlatFrostedGlass && settings.showTopBarThemeColorGradient && reachTop && isDark"
-        pos="absolute top-0 left-0"
-        w-full
-        h="$bew-top-bar-height"
-        pointer-events-none
-        :style="{ background: `linear-gradient(to bottom, ${themeGradientColor}, transparent)` }"
-      />
-    </Transition>
+    <div class="top-bar-header__theme-bar" :style="topBarColorStyle" />
 
     <div ref="leftSection" class="top-bar-header__side top-bar-header__side--left">
       <TopBarLogo :force-white-icon="forceWhiteIcon" />
@@ -396,25 +252,7 @@ function refreshSearchContent() {
   --bew-segment-surface-filter: none;
 }
 
-.top-bar-header__flat-bar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  box-sizing: border-box;
-  width: 100%;
-  height: var(--bew-top-bar-height);
-  background-color: var(--bew-top-bar-flat-bg);
-  -webkit-backdrop-filter: var(--bew-filter-glass-1);
-  backdrop-filter: var(--bew-filter-glass-1);
-  border-bottom: 1px solid var(--bew-top-bar-flat-border);
-  pointer-events: none;
-  transition:
-    background-color var(--bew-duration-moderate) var(--bew-ease-standard),
-    border-color var(--bew-duration-moderate) var(--bew-ease-standard),
-    backdrop-filter var(--bew-duration-moderate) var(--bew-ease-standard);
-}
-
-.top-bar-header__glass-overlay {
+.top-bar-header__theme-blur {
   --overlay-mask-plateau-frosted: calc(
     (var(--bew-top-bar-height) + var(--bew-top-bar-primary-control-height)) / 2
   );
@@ -424,64 +262,18 @@ function refreshSearchContent() {
   width: 100%;
   height: var(--bew-top-bar-height);
   pointer-events: none;
-  // 遮罩透明度已随滚动逐帧连续，短线性过渡只抹平离散步进；颜色与滤镜仍走常规时长
-  transition:
-    opacity var(--bew-duration-fast) linear,
-    background-color var(--bew-duration-moderate) var(--bew-ease-standard),
-    backdrop-filter var(--bew-duration-moderate) var(--bew-ease-standard);
+  transition: backdrop-filter var(--bew-duration-moderate) var(--bew-ease-standard);
 }
 
-// 常驻雾层：位置固定，只有透明度跟随滚动进度逐帧更新
-.top-bar-header__fog {
+.top-bar-header__theme-bar {
   position: absolute;
   top: 0;
   left: 0;
-  width: 100%;
-  pointer-events: none;
-  transition: opacity var(--bew-duration-fast) linear;
-}
-
-.top-bar-header__scrolled-shade {
-  --overlay-mask-plateau-scrolled: calc(var(--bew-top-bar-height) - var(--bew-space-4));
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: calc(var(--bew-top-bar-height) + var(--bew-space-4));
-  pointer-events: none;
-  background-color: rgb(0 0 0);
-  transition: opacity var(--bew-duration-fast) linear;
-}
-
-// 旧版的滚动层：只在毛玻璃开启时为自动与白雾渐入模糊，
-// 关闭毛玻璃或使用阴影档时均保持透明（透明度与半径由 legacyMaskStyle 注入）。
-.top-bar-header__legacy-mask {
-  position: absolute;
-  top: 0;
-  left: 0;
+  box-sizing: border-box;
   width: 100%;
   height: var(--bew-top-bar-height);
   pointer-events: none;
-  background-color: var(--bew-bg);
-  transition: opacity var(--bew-duration-fast) linear;
-  mask-image: linear-gradient(
-    to bottom,
-    rgb(0 0 0 / 100%),
-    rgb(0 0 0 / 100%) 24px,
-    rgb(0 0 0 / 90%) 44px,
-    transparent
-  );
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    rgb(0 0 0 / 100%),
-    rgb(0 0 0 / 100%) 24px,
-    rgb(0 0 0 / 90%) 44px,
-    transparent
-  );
-}
-
-.top-bar-header__legacy-mask--glass {
-  background-color: transparent;
+  transition: border-color var(--bew-duration-moderate) var(--bew-ease-standard);
 }
 
 .top-bar-header__side {

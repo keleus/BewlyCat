@@ -249,6 +249,9 @@
     0 0 0 2px var(--bew-theme-color), 0 6px 16px var(--bew-theme-color-40),
     inset 0 0 6px var(--bew-theme-color-30);
   --bew-input-focus-ring: 0 0 0 2px var(--bew-theme-color);
+  --bew-dock-track-bg: var(--bew-content-alt);
+  --bew-dock-active-bg: var(--bew-theme-color);
+  --bew-dock-active-color: white;
   --bew-dock-item-bg: var(--bew-fill-alt);
   --bew-dock-item-hover-bg: var(--bew-fill-2);
   --bew-dock-item-shadow: var(--bew-shadow-edge-glow-1), var(--bew-shadow-1);
@@ -256,6 +259,7 @@
     var(--bew-shadow-edge-glow-1), 0 0 0 2px var(--bew-fill-2), var(--bew-shadow-2);
   --bew-dock-item-active-shadow: 0 4px 30px var(--bew-theme-color-60);
   --bew-dock-item-active-press-shadow: 0 4px 20px var(--bew-theme-color-80);
+  --bew-top-bar-fg: var(--bew-text-1);
   --bew-top-bar-flat-bg: var(--bew-elevated);
   --bew-top-bar-flat-border: var(--bew-border-color);
   --bew-top-bar-icon-filter: drop-shadow(0 0 4px var(--bew-bg));
@@ -467,6 +471,9 @@
   --bew-shadow-edge-glow-2:
     inset 1px 1px 1px -0.5px rgba(255, 255, 255, 0.06),
     inset -1px -1px 1px -0.5px rgba(255, 255, 255, 0.03), inset 0 0 14px rgba(255, 255, 255, 0.03);
+  --bew-dock-track-bg: var(--bew-elevated);
+  --bew-dock-active-bg: white;
+  --bew-dock-active-color: black;
   --bew-dock-item-bg: var(--bew-fill-1);
   --bew-dock-item-hover-bg: var(--bew-fill-4);
   --bew-dock-item-active-shadow: 0 4px 18px 0 rgba(255, 255, 255, 0.35);

@@ -9,7 +9,7 @@ import {
 } from '~/constants/globalEvents'
 import { AppPage } from '~/enums/appEnums'
 import { settings } from '~/logic'
-import { isFlatFrostedGlass, visualSettings } from '~/logic/appearance'
+import { isFlatThemeStyle } from '~/logic/appearance'
 import { useMainStore } from '~/stores/mainStore'
 import { getNativeBiliAppPage } from '~/utils/bilibiliNativePages'
 import { isHomePage, isInIframe } from '~/utils/main'
@@ -154,16 +154,16 @@ function switchPage(nextUseOriginalBiliPage: boolean) {
       <div
         class="bewly-bili-switcher bew-segment-control bew-segment-control--surface"
         :class="{
-          'bewly-bili-switcher--flat': isFlatFrostedGlass,
+          'bewly-bili-switcher--flat': isFlatThemeStyle,
           'bewly-bili-switcher--white': props.forceWhiteIcon,
           'bew-segment-control--solid': !settings.enableFrostedGlass,
-          'bew-segment-control--static': !visualSettings.enableLiquidSegmentIndicator,
+          'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
         }"
         role="group"
         aria-label="Homepage mode"
       >
         <LiquidSegmentIndicator
-          v-if="visualSettings.enableLiquidSegmentIndicator"
+          v-if="settings.enableLiquidSegmentIndicator"
           ref="liquidIndicatorRef"
           :active-key="isOriginalBiliPageActive"
           :white="props.forceWhiteIcon && settings.enableFrostedGlass"

@@ -2,7 +2,6 @@
 import type { Component } from 'vue'
 
 import { settings } from '~/logic'
-import { isFlatFrostedGlass } from '~/logic/appearance'
 import { shouldShowBewlyTopBar } from '~/utils/bilibiliTopBar'
 
 import {
@@ -121,12 +120,7 @@ export function createSettingsMenus(components: SettingsMenuComponents): Setting
               titleKey: 'settings.appearance_pages.wallpaper',
               target: to('Appearance', 'wallpaper', 'settings.group_fonts'),
             },
-            isFlatFrostedGlass.value
-              ? topBar
-              : {
-                  titleKey: 'settings.top_bar_style',
-                  target: to('BewlyComponents', 'topbar', 'settings.top_bar_style'),
-                },
+            topBar,
             {
               titleKey: 'settings.bilibili_features.ambilight',
               target: to('Playback', 'ambilight', 'settings.ambilight.title'),

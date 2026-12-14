@@ -10,9 +10,10 @@ import { useBewlyApp } from '~/composables/useAppProvider'
 import { useDark } from '~/composables/useDark'
 import { provideHomeTabCache } from '~/composables/useHomeTabState'
 import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
+import { useWallpaperOverlay } from '~/composables/useWallpaperOverlay'
 import { VideoPageTopBarConfig } from '~/enums/appEnums'
 import { gridLayout, settings } from '~/logic'
-import { visualSettings } from '~/logic/appearance'
+import { isFlatThemeStyle } from '~/logic/appearance'
 import { parseDedeUserID } from '~/logic/loginStatus'
 import type { ForYouState } from '~/stores/forYouStore'
 import { useForYouStore } from '~/stores/forYouStore'
@@ -470,6 +471,26 @@ function openImmersiveMode() {
 }
 
 const resolvedSearchPageModeWallpaper = ref('')
+const isSearchPageModeWallpaperReady = computed(() =>
+  Boolean(resolvedSearchPageModeWallpaper.value),
+)
+const searchPageModeWallpaperOverlay = useWallpaperOverlay(
+  isSearchPageModeWallpaperReady,
+  computed(() => true),
+)
+const searchPageModeWallpaperImageStyle = computed(() => {
+  const blur = searchPageModeWallpaperOverlay.value.blurPx
+  const bleed = blur > 0 ? Math.ceil(blur * 3) : 0
+  return {
+    inset: bleed > 0 ? `-${bleed}px` : '0px',
+    backgroundImage: resolvedSearchPageModeWallpaper.value
+      ? `url(${JSON.stringify(resolvedSearchPageModeWallpaper.value)})`
+      : 'none',
+    backgroundAttachment: settings.value.searchPageModeWallpaperFixed ? 'fixed' : 'unset',
+    filter: blur > 0 ? `blur(${blur}px)` : 'none',
+    transform: blur > 0 ? 'translateZ(0)' : undefined,
+  }
+})
 const searchPageModeWallpaperSource = computed(() => {
   if (
     !settings.value.useSearchPageModeOnHomePage ||
@@ -531,6 +552,7 @@ function toggleTabContentLoading(loading: boolean) {
         pos="absolute"
         w-screen
         h-580px
+        overflow-hidden
         z-0
         :style="{
           left: '50%',
@@ -539,46 +561,21 @@ function toggleTabContentLoading(loading: boolean) {
         }"
       >
         <div
-          pos="absolute left-0 top-0"
-          w-full
-          h-inherit
+          pos="absolute"
           bg="cover center"
           z-1
           pointer-events-none
-          :style="{
-            backgroundImage: resolvedSearchPageModeWallpaper
-              ? `url('${resolvedSearchPageModeWallpaper}')`
-              : 'none',
-            backgroundAttachment: settings.searchPageModeWallpaperFixed ? 'fixed' : 'unset',
-          }"
+          :style="searchPageModeWallpaperImageStyle"
         />
-        <!-- background mask -->
+        <!-- 单层壁纸叠层：与 AppBackground 共用同一叠层决策 -->
         <Transition name="fade">
           <div
-            v-if="
-              resolvedSearchPageModeWallpaper &&
-              ((!settings.individuallySetSearchPageWallpaper && settings.enableWallpaperMasking) ||
-                settings.searchPageEnableWallpaperMasking)
-            "
-            pos="relative left-0 top-0"
-            w-full
-            h-inherit
+            v-if="searchPageModeWallpaperOverlay.showOverlay"
+            pos="absolute inset-0"
             pointer-events-none
             z-1
-            :style="{
-              backdropFilter: `blur(${settings.individuallySetSearchPageWallpaper ? settings.searchPageWallpaperBlurIntensity : settings.wallpaperBlurIntensity}px)`,
-            }"
-          >
-            <div
-              bg="$bew-homepage-bg"
-              pos="absolute top-0 left-0"
-              w-full
-              h-full
-              :style="{
-                opacity: `${settings.searchPageWallpaperMaskOpacity}%`,
-              }"
-            />
-          </div>
+            :style="{ background: searchPageModeWallpaperOverlay.overlayBackground }"
+          />
         </Transition>
       </div>
     </Transition>
@@ -601,10 +598,8 @@ function toggleTabContentLoading(loading: boolean) {
           <Logo
             v-if="settings.searchPageShowLogo"
             :size="180"
-            :color="
-              visualSettings.searchPageLogoColor === 'white' ? 'white' : 'var(--bew-theme-color)'
-            "
-            :glow="visualSettings.searchPageLogoGlow"
+            color="var(--bew-theme-color)"
+            :glow="settings.enableShadow && !isFlatThemeStyle"
             m="t--70px b-12"
             z-1
           />
@@ -637,14 +632,14 @@ function toggleTabContentLoading(loading: boolean) {
           data-layout-settings-page="home"
           data-layout-settings-title-key="settings.group_home_tabs"
           :class="{
-            'bew-segment-control--static': !visualSettings.enableLiquidSegmentIndicator,
+            'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
             'bew-segment-control--solid': !settings.enableFrostedGlass,
           }"
         >
           <div class="home-tabs-scroll" h-full of-x-auto of-y-hidden>
             <div class="home-tabs-inside" flex="~ items-center" h-inherit w-max box-border>
               <LiquidSegmentIndicator
-                v-if="visualSettings.enableLiquidSegmentIndicator"
+                v-if="settings.enableLiquidSegmentIndicator"
                 ref="tabsIndicatorRef"
                 :active-key="activatedPage"
               />
@@ -672,7 +667,7 @@ function toggleTabContentLoading(loading: boolean) {
             :class="{
               'home-header-item--edit-hidden':
                 isLayoutEditing && !settings.showRecommendationModeSwitcher,
-              'bew-segment-control--static': !visualSettings.enableLiquidSegmentIndicator,
+              'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
               'bew-segment-control--solid': !settings.enableFrostedGlass,
             }"
             data-layout-edit-target="recommendation-mode-switcher"
@@ -683,7 +678,7 @@ function toggleTabContentLoading(loading: boolean) {
             data-layout-settings-title-key="settings.show_recommendation_mode_switcher"
           >
             <LiquidSegmentIndicator
-              v-if="visualSettings.enableLiquidSegmentIndicator"
+              v-if="settings.enableLiquidSegmentIndicator"
               ref="recommendationModeIndicatorRef"
               :active-key="activeRecommendationModeOption"
             />
@@ -718,14 +713,14 @@ function toggleTabContentLoading(loading: boolean) {
             :class="{
               'home-header-item--edit-hidden':
                 isLayoutEditing && !settings.enableGridLayoutSwitcher,
-              'bew-segment-control--static': !visualSettings.enableLiquidSegmentIndicator,
+              'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
               'bew-segment-control--solid': !settings.enableFrostedGlass,
             }"
             flex="~ shrink-0 items-center"
             box-border
           >
             <LiquidSegmentIndicator
-              v-if="visualSettings.enableLiquidSegmentIndicator"
+              v-if="settings.enableLiquidSegmentIndicator"
               ref="gridIndicatorRef"
               :active-key="gridLayout.home"
             />

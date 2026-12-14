@@ -5,7 +5,6 @@ import Button from '~/components/Button.vue'
 import LiquidSegmentIndicator from '~/components/LiquidSegmentIndicator.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { settings } from '~/logic'
-import { visualSettings } from '~/logic/appearance'
 import { useMainStore } from '~/stores/mainStore'
 
 import SettingsItemGroup from './components/SettingsItemGroup.vue'
@@ -144,14 +143,14 @@ function openGeneralModules() {
         <div
           class="bew-segment-control bew-segment-control--surface current-page-tabs"
           :class="{
-            'bew-segment-control--static': !visualSettings.enableLiquidSegmentIndicator,
+            'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
             'bew-segment-control--solid': !settings.enableFrostedGlass,
           }"
           role="tablist"
           :aria-label="$t('settings.category_navigation')"
         >
           <LiquidSegmentIndicator
-            v-if="visualSettings.enableLiquidSegmentIndicator"
+            v-if="settings.enableLiquidSegmentIndicator"
             ref="tabIndicatorRef"
             :active-key="activeTab?.id"
           />

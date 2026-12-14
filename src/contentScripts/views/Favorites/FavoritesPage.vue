@@ -13,7 +13,7 @@ import VideoCardGrid from '~/components/VideoCardGrid.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { useConfirmDialog } from '~/composables/useConfirmDialog'
 import { settings } from '~/logic'
-import { isFlatFrostedGlass, visualSettings } from '~/logic/appearance'
+import { isFlatThemeStyle } from '~/logic/appearance'
 import type { FavoriteArticle, FavoriteArticlesResult } from '~/models/article/favorite'
 import type { FavoritesResult, Media as FavoriteItem } from '~/models/video/favorite'
 import type { FavoritesCategoryResult, List as CategoryItem } from '~/models/video/favoriteCategory'
@@ -1608,12 +1608,12 @@ function transformFavoriteArticle(item: FavoriteArticle) {
       <div
         class="favorites-sidebar-panel"
         :class="{
-          'favorites-sidebar-panel--cover': visualSettings.enableSidebarCoverBlur,
-          'bew-page-sidebar': !visualSettings.enableSidebarCoverBlur,
+          'favorites-sidebar-panel--cover': settings.enableSidebarCoverBlur,
+          'bew-page-sidebar': !settings.enableSidebarCoverBlur,
         }"
       >
         <div
-          v-if="visualSettings.enableSidebarCoverBlur"
+          v-if="settings.enableSidebarCoverBlur"
           class="favorites-sidebar-background"
           aria-hidden="true"
         >
@@ -1655,17 +1655,17 @@ function transformFavoriteArticle(item: FavoriteArticle) {
             <div
               class="favorite-view-control bew-segment-control bew-segment-control--surface"
               :class="{
-                'favorite-view-control--classic': !isFlatFrostedGlass,
-                'bew-segment-control--static': !visualSettings.enableLiquidSegmentIndicator,
+                'favorite-view-control--classic': !isFlatThemeStyle,
+                'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
                 'bew-segment-control--solid': !settings.enableFrostedGlass,
               }"
               role="group"
               :aria-label="t('favorites.view_type')"
             >
               <LiquidSegmentIndicator
-                v-if="visualSettings.enableLiquidSegmentIndicator"
+                v-if="settings.enableLiquidSegmentIndicator"
                 :active-key="favoriteView"
-                :white="visualSettings.enableSidebarCoverBlur"
+                :white="settings.enableSidebarCoverBlur"
               />
               <button
                 v-for="option in favoriteViewOptions"
@@ -1744,9 +1744,9 @@ function transformFavoriteArticle(item: FavoriteArticle) {
           <Button
             v-else-if="favoriteView !== 'article'"
             type="secondary"
-            :color="visualSettings.enableSidebarCoverBlur ? 'rgba(255,255,255,.35)' : undefined"
+            :color="settings.enableSidebarCoverBlur ? 'rgba(255,255,255,.35)' : undefined"
             block
-            :text-color="visualSettings.enableSidebarCoverBlur ? 'white' : undefined"
+            :text-color="settings.enableSidebarCoverBlur ? 'white' : undefined"
             strong
             :disabled="searchScope === 'all' || isResolvingSeasonPlayAll"
             @click="handlePlayAll"

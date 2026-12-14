@@ -3,6 +3,10 @@ import browser from 'webextension-polyfill'
 import type { ContentScriptIdentity } from '~/constants/contentScript'
 import { CONTENT_SCRIPT_COMMIT, REFRESH_ALL_CONTENT_SCRIPT_TABS } from '~/constants/contentScript'
 import { LanguageType } from '~/enums/appEnums'
+import { getBuiltinTheme } from '~/theme/builtin'
+import { resolveTheme, validateTheme } from '~/theme/core'
+import type { ThemePackState } from '~/theme/protocol'
+import { getThemePackRecordStorageKey, THEME_PACK_STATE_STORAGE_KEY } from '~/theme/protocol'
 import type { RunningPageScriptIdentity } from '~/utils/pageScriptIdentity'
 
 import { version as extensionVersion } from '../../package.json'
@@ -482,8 +486,13 @@ function getStoredLanguage(storedSettings?: Record<string, unknown>): string | u
 
 function getStoredAppearance(
   storedSettings?: Record<string, unknown>,
+  themeAppearance?: {
+    baseStyle: 'classic' | 'flat'
+    accentColor: string
+    darkBaseColor: string
+  },
 ): RefreshPromptAppearance | undefined {
-  if (!storedSettings) return undefined
+  if (!storedSettings && !themeAppearance) return undefined
 
   const appearance: RefreshPromptAppearance = {}
   const {
@@ -496,18 +505,11 @@ function getStoredAppearance(
     videoPageTheme,
     videoPageGlassStyle,
     enableFrostedGlass,
-    frostedGlassStyle,
-  } = storedSettings
-  const flat = enableFrostedGlass === true && frostedGlassStyle === 'flat'
-  const themeColor = flat
-    ? (storedSettings.flatThemeColor ?? storedSettings.themeColor)
-    : storedSettings.themeColor
-  const darkModeBaseColor = flat
-    ? (storedSettings.flatDarkModeBaseColor ?? storedSettings.darkModeBaseColor)
-    : storedSettings.darkModeBaseColor
-  const enableShadow = flat
-    ? (storedSettings.flatEnableShadow ?? storedSettings.enableShadow)
-    : storedSettings.enableShadow
+    enableShadow,
+  } = storedSettings ?? {}
+  const themeColor = themeAppearance?.accentColor ?? storedSettings?.themeColor
+  const darkModeBaseColor = themeAppearance?.darkBaseColor ?? storedSettings?.darkModeBaseColor
+  const baseStyle = themeAppearance?.baseStyle
 
   if (theme === 'light' || theme === 'dark' || theme === 'auto' || theme === 'scheduled')
     appearance.theme = theme
@@ -528,11 +530,51 @@ function getStoredAppearance(
   if (typeof darkModeBaseColor === 'string' && darkModeBaseColor.trim())
     appearance.darkModeBaseColor = darkModeBaseColor.trim()
   if (typeof enableFrostedGlass === 'boolean') appearance.enableFrostedGlass = enableFrostedGlass
-  if (frostedGlassStyle === 'classic' || frostedGlassStyle === 'flat')
-    appearance.frostedGlassStyle = frostedGlassStyle
+  if (baseStyle === 'classic' || baseStyle === 'flat') appearance.frostedGlassStyle = baseStyle
   if (typeof enableShadow === 'boolean') appearance.enableShadow = enableShadow
 
   return Object.keys(appearance).length > 0 ? appearance : undefined
+}
+
+async function getStoredThemeAppearance(
+  storedSettings: Record<string, unknown> | undefined,
+  rawState: unknown,
+): Promise<
+  { baseStyle: 'classic' | 'flat'; accentColor: string; darkBaseColor: string } | undefined
+> {
+  if (typeof rawState !== 'object' || rawState === null) return undefined
+  const state = rawState as Partial<ThemePackState>
+  if (state.version !== 1 || typeof state.activeRecordId !== 'string') return undefined
+
+  let theme = getBuiltinTheme(state.activeRecordId)
+  if (!theme) {
+    try {
+      const key = getThemePackRecordStorageKey(state.activeRecordId)
+      const recordData = await browser.storage.local.get(key)
+      const validated = validateTheme(recordData[key], { allowBuiltinNamespace: false })
+      if (validated.ok) theme = validated.value
+    } catch {
+      // ignore
+    }
+  }
+  if (!theme) return undefined
+
+  const overrides = state.overrides?.[state.activeRecordId]
+  const resolved = resolveTheme(theme, {
+    isDark: true,
+    wallpaperReady: false,
+    useThemeWallpaperOverlay: overrides?.useThemeWallpaperOverlay ?? true,
+    accentOverride: overrides?.accentOverride,
+    controlValues: overrides?.controlValues,
+    reduceTransparency: storedSettings?.enableFrostedGlass === false,
+    disableShadow: storedSettings?.enableShadow === false,
+    reduceMotion: storedSettings?.enableLiquidSegmentIndicator === false,
+  })
+  return {
+    baseStyle: resolved.baseStyle,
+    accentColor: resolved.accentColor,
+    darkBaseColor: resolved.darkBaseColor,
+  }
 }
 
 export async function getRefreshPromptSettings(): Promise<{
@@ -540,14 +582,21 @@ export async function getRefreshPromptSettings(): Promise<{
   appearance?: RefreshPromptAppearance
 }> {
   let storedSettings: Record<string, unknown> | undefined
+  let themeAppearance:
+    | { baseStyle: 'classic' | 'flat'; accentColor: string; darkBaseColor: string }
+    | undefined
   try {
-    const stored = await browser.storage.local.get('settings')
+    const stored = await browser.storage.local.get(['settings', THEME_PACK_STATE_STORAGE_KEY])
     storedSettings = parseStoredSettings(stored.settings)
+    themeAppearance = await getStoredThemeAppearance(
+      storedSettings,
+      stored[THEME_PACK_STATE_STORAGE_KEY],
+    )
   } catch {
     // storage may be unavailable after the extension context is invalidated
   }
 
-  const appearance = getStoredAppearance(storedSettings)
+  const appearance = getStoredAppearance(storedSettings, themeAppearance)
   const storedLanguage = getStoredLanguage(storedSettings)
   if (storedLanguage) return { locale: storedLanguage, appearance }
 

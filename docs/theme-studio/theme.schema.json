@@ -48,10 +48,45 @@
         "baseStyle": {
           "type": "string",
           "enum": ["classic", "flat"]
+        },
+        "controls": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/definitions/themeControl"
+          }
         }
       },
       "required": ["schemaVersion", "id", "name", "author", "version", "baseStyle"],
       "additionalProperties": false
+    },
+    "themeControl": {
+      "type": "object",
+      "required": ["id", "type", "label", "defaultValue"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,31}$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["number", "color", "select", "boolean"]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["both", "light", "dark"]
+        }
+      }
     },
     "variant": {
       "type": "object",

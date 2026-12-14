@@ -2,9 +2,10 @@
 import { useEventListener } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 
+import { useLocalThemePreview } from '~/composables/useLocalThemePreview'
 import type { SettingsOverlayTarget } from '~/contentScripts/features/settingsOverlay'
 import { settings } from '~/logic'
-import { isFlatFrostedGlass } from '~/logic/appearance'
+import { clearThemePreview, themePreviewSession } from '~/theme/runtime'
 import { openSettingsPage } from '~/utils/settingsPage'
 import { createTransformer } from '~/utils/transformer'
 
@@ -107,6 +108,7 @@ const { searchResultSections } = useSettingsSearchResults({
 })
 
 const settingsWindow = ref<HTMLDivElement>()
+const { effectiveIsFlatStyle } = useLocalThemePreview(settingsWindow)
 const searchInputRef = ref<HTMLInputElement>()
 const scrollViewportRef = ref<HTMLElement>()
 const menuListRef = ref<HTMLElement>()
@@ -204,6 +206,7 @@ watch(
 )
 
 function handleClose() {
+  clearThemePreview()
   emit('close')
 }
 
@@ -223,9 +226,15 @@ function handleSecondaryPageChange(page: string) {
   setActiveSecondaryPage(activatedMenuItem.value, page)
 }
 
-// KeepAlive 关闭后组件仍保持挂载，仅在浮层激活时响应 ESC。
+// KeepAlive 关闭后组件仍保持挂载，仅在浮层激活时响应 ESC；正在预览主题时先取消预览。
 useEventListener(window, 'keydown', (e: KeyboardEvent) => {
-  if (overlayActive.value && e.key === 'Escape') handleClose()
+  if (!overlayActive.value || e.key !== 'Escape') return
+  if (themePreviewSession.value) {
+    e.preventDefault()
+    clearThemePreview()
+    return
+  }
+  handleClose()
 })
 
 function changeMenuItem(menuItem: MenuType | 'current-page') {
@@ -312,7 +321,7 @@ onBeforeUnmount(() => {
 
       <div
         class="settings-content"
-        :class="{ 'settings-content--flat': isFlatFrostedGlass }"
+        :class="{ 'settings-content--flat': effectiveIsFlatStyle }"
         :style="{
           '--un-shadow': 'var(--bew-shadow-4), var(--bew-shadow-edge-glow-2)',
           // 毛玻璃使面板成为 fixed 拖拽预览的定位容器。SortableJS 只识别 transform，
@@ -332,7 +341,7 @@ onBeforeUnmount(() => {
       >
         <header
           class="settings-header"
-          :class="{ 'settings-header--flat': isFlatFrostedGlass }"
+          :class="{ 'settings-header--flat': effectiveIsFlatStyle }"
           flex
           justify-between
           items-center
@@ -348,7 +357,7 @@ onBeforeUnmount(() => {
         >
           <!-- Mask (classic frosted & non-frosted modes only; flat mode uses flex header without nested blur) -->
           <div
-            v-if="!isFlatFrostedGlass"
+            v-if="!effectiveIsFlatStyle"
             pos="absolute top-0 left-0"
             w-inherit
             h-inherit
@@ -386,10 +395,10 @@ onBeforeUnmount(() => {
             class="settings-search"
             :class="{
               'has-query': Boolean(searchQuery),
-              'settings-search--flat': isFlatFrostedGlass,
+              'settings-search--flat': effectiveIsFlatStyle,
             }"
             :style="
-              isFlatFrostedGlass
+              effectiveIsFlatStyle
                 ? undefined
                 : {
                     backgroundColor: settings.enableFrostedGlass
@@ -414,13 +423,13 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="settings-header-action settings-open-in-new-tab"
-              :class="{ 'settings-header-action--flat': isFlatFrostedGlass }"
+              :class="{ 'settings-header-action--flat': effectiveIsFlatStyle }"
               :aria-label="$t('settings.open_in_new_tab')"
               :title="$t('settings.open_in_new_tab')"
               style="box-shadow: var(--bew-modal-action-shadow)"
               :style="{
                 backdropFilter:
-                  settings.enableFrostedGlass && !isFlatFrostedGlass
+                  settings.enableFrostedGlass && !effectiveIsFlatStyle
                     ? 'var(--bew-filter-glass-1)'
                     : 'none',
               }"
@@ -443,13 +452,13 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="settings-header-action"
-              :class="{ 'settings-header-action--flat': isFlatFrostedGlass }"
+              :class="{ 'settings-header-action--flat': effectiveIsFlatStyle }"
               :aria-label="$t('common.operation.close')"
               :title="$t('common.operation.close')"
               style="box-shadow: var(--bew-modal-action-shadow)"
               :style="{
                 backdropFilter:
-                  settings.enableFrostedGlass && !isFlatFrostedGlass
+                  settings.enableFrostedGlass && !effectiveIsFlatStyle
                     ? 'var(--bew-filter-glass-1)'
                     : 'none',
               }"
@@ -474,19 +483,19 @@ onBeforeUnmount(() => {
         <div
           ref="scrollViewportRef"
           class="settings-viewport-container"
-          :class="{ 'settings-viewport-container--flat': isFlatFrostedGlass }"
+          :class="{ 'settings-viewport-container--flat': effectiveIsFlatStyle }"
           :style="{
-            maskImage: isFlatFrostedGlass
+            maskImage: effectiveIsFlatStyle
               ? 'none'
               : settings.enableFrostedGlass
                 ? 'linear-gradient(to bottom, transparent 0%, black 92px 30%)'
                 : 'linear-gradient(to bottom, transparent 0%, black 55px, black 100%)',
-            WebkitMaskImage: isFlatFrostedGlass
+            WebkitMaskImage: effectiveIsFlatStyle
               ? 'none'
               : settings.enableFrostedGlass
                 ? 'linear-gradient(to bottom, transparent 0%, black 92px 30%)'
                 : 'linear-gradient(to bottom, transparent 0%, black 55px, black 100%)',
-            paddingTop: isFlatFrostedGlass ? '0px' : '92px',
+            paddingTop: effectiveIsFlatStyle ? '0px' : '92px',
             scrollbarGutter: 'stable',
             overflowAnchor: 'none',
             overscrollBehavior: 'contain',
@@ -501,7 +510,7 @@ onBeforeUnmount(() => {
         >
           <main
             class="settings-main"
-            :class="{ 'settings-main--flat': isFlatFrostedGlass }"
+            :class="{ 'settings-main--flat': effectiveIsFlatStyle }"
             w-full
             min-h="[calc(100%-92px)]"
             p="x-12 b-10"

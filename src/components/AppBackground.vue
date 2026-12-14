@@ -2,15 +2,14 @@
 import type { ComputedRef, CSSProperties } from 'vue'
 
 import { useDark } from '~/composables/useDark'
+import { useWallpaperOverlay } from '~/composables/useWallpaperOverlay'
 import { AppPage } from '~/enums/appEnums'
 import { settings } from '~/logic'
-import { visualSettings } from '~/logic/appearance'
 import {
   extractWallpaperId,
   hasLocalWallpaper,
   localWallpapersIndexLoaded,
 } from '~/utils/localWallpaper'
-import { hexToHSL } from '~/utils/main'
 import { acquireWallpaperSource } from '~/utils/wallpaper'
 import { cleanupExpiredCache } from '~/utils/wallpaperCache'
 
@@ -303,38 +302,16 @@ const currentWallpaperUrl = computed(() =>
   isUsingDarkWallpaperSlot.value ? resolvedDarkWallpaper.value : resolvedLightWallpaper.value,
 )
 
+const isWallpaperReady = computed(() => Boolean(currentWallpaperUrl.value))
+const wallpaperOverlay = useWallpaperOverlay(isWallpaperReady, isSearchWallpaperActive)
+
 // 控件只在实际壁纸解码成功后使用融合底色，加载失败时仍保持普通页面的可读性。
-watch(currentWallpaperUrl, (url) => emit('wallpaperReady', Boolean(url)), { immediate: true })
+watch(isWallpaperReady, (ready) => emit('wallpaperReady', ready), { immediate: true })
 onBeforeUnmount(() => emit('wallpaperReady', false))
-
-const isSearchWallpaperMaskEnabled = computed(
-  () =>
-    (!settings.value.individuallySetSearchPageWallpaper && settings.value.enableWallpaperMasking) ||
-    settings.value.searchPageEnableWallpaperMasking,
-)
-
-const isCurrentWallpaperMaskEnabled = computed(() =>
-  props.activatedPage === AppPage.Search
-    ? isSearchWallpaperMaskEnabled.value
-    : settings.value.enableWallpaperMasking,
-)
-
-const currentWallpaperBlurIntensity = computed(() => {
-  if (props.activatedPage === AppPage.Search && settings.value.individuallySetSearchPageWallpaper)
-    return settings.value.searchPageWallpaperBlurIntensity
-
-  return settings.value.wallpaperBlurIntensity
-})
-
-const effectiveWallpaperBlurIntensity = computed(() => {
-  if (!currentWallpaperUrl.value || !isCurrentWallpaperMaskEnabled.value) return 0
-  const intensity = currentWallpaperBlurIntensity.value
-  return Number.isFinite(intensity) && intensity > 0 ? intensity : 0
-})
 
 const wallpaperImageStyle = computed((): CSSProperties => {
   const url = currentWallpaperUrl.value
-  const blurIntensity = effectiveWallpaperBlurIntensity.value
+  const blurIntensity = wallpaperOverlay.value.blurPx
   // 将模糊直接施加在静态壁纸层而非全屏 backdrop-filter，避免每帧滚动触发全屏背景回读合成；
   // 按 3σ（3 倍模糊半径，覆盖 >99.8% 高斯核权重）向外扩展并由外层 overflow: hidden 裁切，防止四周边缘漏底色。
   const bleed = blurIntensity > 0 ? Math.ceil(blurIntensity * 3) : 0
@@ -348,28 +325,9 @@ const wallpaperImageStyle = computed((): CSSProperties => {
 })
 
 const wallpaperMaskStyle = computed((): CSSProperties => ({
-  visibility: currentWallpaperUrl.value ? 'visible' : 'hidden',
+  background: wallpaperOverlay.value.overlayBackground,
+  visibility: wallpaperOverlay.value.showOverlay ? 'visible' : 'hidden',
 }))
-
-const themeColorHsl = computed(() => {
-  return hexToHSL(visualSettings.themeColor).replace('hsl(', '').replace(')', '')
-})
-const themeColorHue = computed((): number => {
-  return Number(themeColorHsl.value.split(',')[0]) || 0
-})
-const themeColorSaturation = computed((): number => {
-  return Number(themeColorHsl.value.split(',')[1].replace('%', '')) || 0
-})
-const themeColorLightness = computed((): number => {
-  return Number(themeColorHsl.value.split(',')[2].replace('%', '')) || 0
-})
-const themeColorLinearGradientBackground = computed((): string => {
-  return `linear-gradient(180deg, 
-    transparent 0% 44%,
-    hsla(${themeColorHue.value}, ${themeColorSaturation.value + 20}%, ${themeColorLightness.value}%, 0.4) 62%, 
-    hsl(${themeColorHue.value}, ${themeColorSaturation.value}%, ${themeColorLightness.value}%) 80%,
-    hsl(${themeColorHue.value}, ${themeColorSaturation.value}%, 100%) 100%)`
-})
 
 watch(
   () => settings.value.wallpaperMaskOpacity,
@@ -429,25 +387,9 @@ setAppWallpaperMaskingOpacity()
 
 <template>
   <div class="app-background">
-    <!-- linear gradient background -->
     <Transition name="fade">
       <div
-        v-if="settings.useLinearGradientThemeColorBackground && isDark"
-        :style="{
-          opacity: activatedPage === AppPage.Search ? 1 : 0.4,
-          background: themeColorLinearGradientBackground,
-        }"
-        pos="absolute top-0 left-0"
-        w-full
-        h-full
-        z-0
-        pointer-events-none
-      />
-    </Transition>
-
-    <Transition name="fade">
-      <div
-        v-if="activatedPage === AppPage.Search"
+        :key="activatedPage === AppPage.Search ? 'search-bg' : 'global-bg'"
         class="app-background-layer"
         bg="$bew-homepage-bg"
       >
@@ -457,30 +399,11 @@ setAppWallpaperMaskingOpacity()
           bg="cover center $bew-homepage-bg"
           :style="wallpaperImageStyle"
         />
-        <!-- background mask -->
+        <!-- 单层壁纸叠层：主题包叠层与个人遮罩二选一，避免重复变暗 -->
         <Transition name="fade">
           <div
-            v-if="isSearchWallpaperMaskEnabled"
+            v-if="wallpaperOverlay.showOverlay"
             class="app-background-mask"
-            bg="$bew-homepage-bg-mask"
-            :style="wallpaperMaskStyle"
-          />
-        </Transition>
-      </div>
-      <div v-else class="app-background-layer" bg="$bew-homepage-bg">
-        <!-- background -->
-        <div
-          class="app-background-wallpaper"
-          bg="cover center $bew-homepage-bg"
-          :style="wallpaperImageStyle"
-        />
-
-        <!-- background mask -->
-        <Transition name="fade">
-          <div
-            v-if="settings.enableWallpaperMasking"
-            class="app-background-mask"
-            bg="$bew-homepage-bg-mask"
             :style="wallpaperMaskStyle"
           />
         </Transition>

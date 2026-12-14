@@ -1,27 +1,16 @@
-import { useEventListener } from '@vueuse/core'
 import { computed, reactive, ref, watch } from 'vue'
 
-import {
-  ACCOUNT_URL,
-  CHANNEL_PAGE_URL,
-  SEARCH_PAGE_URL,
-  SPACE_URL,
-  TOPIC_DETAIL_URL,
-  VIDEO_PAGE_URL,
-} from '~/components/TopBar/constants/urls'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { useDark } from '~/composables/useDark'
 import { useDelayedHover } from '~/composables/useDelayedHover'
+import { useResolvedTheme } from '~/composables/useResolvedTheme'
 import { AppPage } from '~/enums/appEnums'
 import { settings } from '~/logic'
-import { isFlatFrostedGlass } from '~/logic/appearance'
-import { experimentalTopBarStyles } from '~/logic/storage'
 import { useTopBarStore } from '~/stores/topBarStore'
 import { isActualHomepage, isHomePage } from '~/utils/main'
 import { shouldUsePluginSearchResultsPage } from '~/utils/searchNavigation'
 import { openLinkInBackground } from '~/utils/tabs'
 import { createTransformer } from '~/utils/transformer'
-import { getEffectiveGlobalWallpaper, getEffectiveSearchPageWallpaper } from '~/utils/wallpaper'
 
 const bewlyPageByTopBarItem: Partial<Record<string, AppPage>> = {
   channels: AppPage.Home,
@@ -79,108 +68,13 @@ export function useTopBarInteraction() {
   // 获取 App Provider
   const { activatedPage, reachTop, openBewlyPage } = useBewlyApp()
   const { isDark } = useDark()
+  const { resolvedTheme } = useResolvedTheme()
 
-  // 监听 URL 变化，使其响应式
-  const currentLocationHref = ref(window.location.href)
-
-  function updateCurrentLocationHref() {
-    currentLocationHref.value = window.location.href
-  }
-
-  useEventListener(window, 'pushstate', updateCurrentLocationHref)
-  useEventListener(window, 'popstate', updateCurrentLocationHref)
-
-  // 原生搜索页与话题详情页的顶部都不用黑色阴影托底；
-  // 自动档在这两类页面固定选择白雾分支。
-  const preferWhiteFogInAuto = computed(
-    () =>
-      SEARCH_PAGE_URL.test(currentLocationHref.value) ||
-      TOPIC_DETAIL_URL.test(currentLocationHref.value),
+  // 顶栏前景色完全由生效主题包的 topBar.foreground 决定，不再因壁纸或页面横幅自动压黑。
+  // 仅当浅色页面下主题显式指定亮色顶栏前景（如经典「暗色阴影」顶栏）时启用亮色交互高亮。
+  const forceWhiteIcon = computed(
+    (): boolean => resolvedTheme.value.topBar.isLightForeground && !isDark.value,
   )
-
-  // 页面自己在顶栏底下铺了大图（原生首页、频道页、空间页、账号页）。
-  // 这类底图的亮暗不受主题控制，只能恒用深色阴影压住，白图标才读得出来。
-  const hasPageBanner = computed((): boolean => {
-    if (!settings.value) return false
-
-    return (
-      (isHomePage() && settings.value.useOriginalBilibiliHomepage) ||
-      (CHANNEL_PAGE_URL.test(location.href) && !VIDEO_PAGE_URL.test(location.href)) ||
-      SPACE_URL.test(location.href) ||
-      ACCOUNT_URL.test(location.href)
-    )
-  })
-
-  // Bewly 自己的壁纸铺在顶栏底下。
-  const hasWallpaper = computed((): boolean => {
-    if (!settings.value) return false
-
-    if (!isHomePage() || !activatedPage?.value) return false
-
-    const globalWallpaper = getEffectiveGlobalWallpaper(settings.value, isDark.value)
-    const searchPageWallpaper = getEffectiveSearchPageWallpaper(settings.value, isDark.value)
-
-    if (activatedPage.value === AppPage.Search) {
-      if (settings.value.individuallySetSearchPageWallpaper) return !!searchPageWallpaper
-      return !!globalWallpaper
-    }
-
-    if (activatedPage.value === AppPage.SearchResults) return !!globalWallpaper
-
-    if (globalWallpaper) return true
-
-    return (
-      settings.value.useSearchPageModeOnHomePage &&
-      settings.value.individuallySetSearchPageWallpaper &&
-      !!searchPageWallpaper
-    )
-  })
-
-  // 实验三档使用余弦渐变管线与其配套色调判定。
-  const isExperimentalStyle = computed((): boolean => {
-    const style = settings.value?.topBarStyle
-    return !!style && experimentalTopBarStyles.includes(style)
-  })
-
-  // 实验档色调：页面底图恒压黑；白雾全页同一套外观不切换；
-  // 自动与壁纸档按页面横幅切换，壁纸跟随亮/暗模式决定雾色。
-  const hasPageBackdrop = computed((): boolean => {
-    if (!settings.value || !isExperimentalStyle.value) return false
-
-    // 阴影：始终压住页面背景。
-    if (settings.value.topBarStyle === 'expTransparent') return true
-
-    // 白雾不按页面切阴影。
-    if (settings.value.topBarStyle === 'expFrostedGlass') return false
-
-    return preferWhiteFogInAuto.value ? false : hasPageBanner.value
-  })
-
-  const hasWallpaperBackdrop = computed(
-    (): boolean =>
-      !!settings.value &&
-      isExperimentalStyle.value &&
-      settings.value.topBarStyle === 'expDefault' &&
-      hasWallpaper.value,
-  )
-
-  // 遮罩是深色时图标才需要强制转白。
-  const forceWhiteIcon = computed((): boolean => {
-    // 扁平顶栏始终使用主题底色和前景色，壁纸、页面横幅和旧版样式不参与判定。
-    if (isFlatFrostedGlass.value) return false
-
-    const style = settings.value?.topBarStyle
-
-    // 旧版三档保持 v1.5.x 的判定：阴影恒白图标；白雾全页一套外观；
-    // 自动按横幅或壁纸存在与否压黑，不区分亮暗。
-    if (style === 'transparent') return true
-    if (style === 'frostedGlass') return false
-    if (style === 'default')
-      return !preferWhiteFogInAuto.value && (hasPageBanner.value || hasWallpaper.value)
-
-    // 实验三档：底图恒用阴影，壁纸只在暗色模式下才是黑雾。
-    return hasPageBackdrop.value || (hasWallpaperBackdrop.value && isDark.value)
-  })
 
   const showSearchBar = computed((): boolean => {
     if (isHomePage()) {
@@ -380,7 +274,6 @@ export function useTopBarInteraction() {
     handleNotificationsItemClick,
     getTopBarItemHref,
     forceWhiteIcon,
-    hasPageBackdrop,
     showSearchBar,
   }
 }

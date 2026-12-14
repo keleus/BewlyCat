@@ -14,7 +14,7 @@ import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
 import { HomeSubPage } from '~/contentScripts/views/Home/types'
 import { AppPage } from '~/enums/appEnums'
 import { settings } from '~/logic'
-import { isFlatFrostedGlass, visualSettings } from '~/logic/appearance'
+import { isFlatThemeStyle } from '~/logic/appearance'
 import type { Settings } from '~/logic/storage'
 import type { DockItem } from '~/stores/mainStore'
 import { useMainStore } from '~/stores/mainStore'
@@ -1037,7 +1037,7 @@ onUnmounted(() => {
                 {
                   active: isDockItemActivated(dockItem),
                   inactive: hoveringDockItem.themeMode && isDark,
-                  'disable-glowing-effect': !visualSettings.enableDockGlowingEffect,
+                  'disable-glowing-effect': !settings.enableShadow,
                   'dock-icon-click-rebound': clickReboundTarget === dockItem.page,
                   'dock-icon-click-suppressed': clickSuppressedTarget === dockItem.page,
                 },
@@ -1218,7 +1218,7 @@ onUnmounted(() => {
           >
             <!-- moon -->
             <div
-              v-if="isDark && !isFlatFrostedGlass"
+              v-if="isDark && !isFlatThemeStyle"
               pos="absolute top-0 left-0 group-hover:top-2px group-hover:left--4px"
               w-full
               h-full
@@ -1227,7 +1227,7 @@ onUnmounted(() => {
               z--2
               pointer-events-none
               :shadow="
-                !visualSettings.enableDockGlowingEffect
+                !settings.enableShadow
                   ? 'none'
                   : 'group-hover:[-4px_2px_28px_4px_hsla(226deg,85%,77%,0.55),-4px_2px_14px_2px_hsla(226deg,85%,77%,0.45),-2px_1px_6px_0_hsla(226deg,85%,77%,0.65)]'
               "
@@ -1239,13 +1239,13 @@ onUnmounted(() => {
             <button
               class="dock-item"
               :class="{
-                '!dark-hover:bg-$bew-bg': !isFlatFrostedGlass,
+                '!dark-hover:bg-$bew-bg': !isFlatThemeStyle,
                 'dock-icon-click-rebound': clickReboundTarget === THEME_MODE_TARGET,
                 'dock-icon-click-suppressed': clickSuppressedTarget === THEME_MODE_TARGET,
               }"
               transform="!dark-hover:scale-100"
               :shadow="
-                isFlatFrostedGlass || !visualSettings.enableDockGlowingEffect
+                isFlatThemeStyle || !settings.enableShadow
                   ? 'none'
                   : '!dark-hover:[inset_4px_-2px_8px_hsla(226deg,85%,77%,1)]'
               "
@@ -1318,8 +1318,7 @@ onUnmounted(() => {
             data-layout-edit-control
             :class="{
               active: isLayoutEditing,
-              'disable-glowing-effect':
-                isFlatFrostedGlass && !visualSettings.enableDockGlowingEffect,
+              'disable-glowing-effect': isFlatThemeStyle && !settings.enableShadow,
               'dock-icon-click-rebound': clickReboundTarget === EDIT_DOCK_TARGET,
               'dock-icon-click-suppressed': clickSuppressedTarget === EDIT_DOCK_TARGET,
             }"
@@ -1619,9 +1618,10 @@ onUnmounted(() => {
 
   .dock-content-inner {
     --uno: 'duration-300 ease-in-out';
-    --uno: 'p-2 m-2 bg-$bew-content-alt dark:bg-$bew-elevated';
+    --uno: 'p-2 m-2';
     --uno: 'flex flex-col gap-2 shrink-0';
     --uno: 'rounded-full border-1 border-$bew-border-color';
+    background: var(--bew-dock-track-bg, var(--bew-content-alt));
     box-shadow: var(--bew-shadow-edge-glow-1), var(--bew-shadow-2);
     backdrop-filter: var(--bew-filter-glass-1);
     transition:
@@ -1736,7 +1736,8 @@ onUnmounted(() => {
   }
 
   &.active {
-    --uno: 'important-bg-$bew-theme-color text-white !dark:bg-white !dark:text-black';
+    background: var(--bew-dock-active-bg, var(--bew-theme-color)) !important;
+    color: var(--bew-dock-active-color, white) !important;
     box-shadow: var(--bew-dock-item-active-shadow);
 
     &:active {

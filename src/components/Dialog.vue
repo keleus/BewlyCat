@@ -4,7 +4,7 @@ import { onKeyStroke } from '@vueuse/core'
 import Button from '~/components/Button.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { settings } from '~/logic'
-import { isFlatFrostedGlass } from '~/logic/appearance'
+import { isFlatThemeStyle } from '~/logic/appearance'
 
 const props = withDefaults(
   defineProps<{
@@ -105,7 +105,7 @@ const dialogContentMaxHeight = computed(() => {
 const frostedGlassEnabled = computed(
   () => settings.value.enableFrostedGlass && props.frostedGlass !== false,
 )
-const useFlatPanel = computed(() => isFlatFrostedGlass.value && props.frostedGlass !== false)
+const useFlatPanel = computed(() => isFlatThemeStyle.value && props.frostedGlass !== false)
 const dialogPanelStyle = computed(() => {
   const topAligned = dialogTopOffset.value !== undefined
   return {

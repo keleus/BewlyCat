@@ -626,6 +626,89 @@ settings:
     classic: 經典
     flat: 扁平霧面
   frosted_glass_blur_intensity: 毛玻璃模糊強度
+  theme_pack:
+    group_current: 目前主題
+    group_library: 主題庫
+    group_library_desc: 選擇內建主題或匯入外部 .bewlytheme 主題包。點擊卡片先在設定內局部預覽，點擊「套用」後全域生效。
+    group_display_performance: 顯示與效能
+    group_display_performance_desc: 使用者的明暗、降級與效能限制始終優先，主題包不能強行開啟模糊、陰影或動畫。
+    builtin_classic_name: 經典
+    builtin_apple_flat_name: Apple Flat
+    base_style_classic: 經典風格
+    base_style_flat: 扁平霧面
+    badge_active: 使用中
+    badge_previewing: 預覽中
+    badge_builtin: 內建
+    swatches_title: 明暗配色預覽
+    controls_count: '{count} 項可調參數'
+    controls_heading: 本主題外觀調整
+    btn_reset_controls: 還原主題預設參數
+    btn_undo: 復原切換
+    btn_restore_default: 還原預設
+    btn_import: 匯入主題包
+    btn_apply: 套用
+    btn_cancel_preview: 取消預覽
+    btn_export_copy: 匯出副本
+    btn_remove: 移除
+    remove_active_disabled: 使用中的主題需先切換至其他主題後再移除
+    btn_clear_accent_override: 還原主題強調色
+    accent_override_desc: 預設跟隨目前主題包，修改後僅對目前主題生效。
+    preview_banner: 正在設定內局部預覽「{name}」，不會影響目前頁面，按 Esc 可退出預覽。
+    drop_hint: 支援直接拖入 .bewlytheme 檔案匯入，匯入後不會自動啟用。
+    import_failed_title: 主題包驗證未通過，目前主題維持不變
+    reduce_transparency: 減少透明效果
+    reduce_transparency_desc: 啟用後，關閉所有毛玻璃模糊並將半透明面板與頂部列轉為實色，優先權高於主題包設定。
+    use_theme_wallpaper_overlay: 使用主題桌布疊層
+    use_theme_wallpaper_overlay_desc: 啟用後，使用目前主題包內建的桌布疊層與模糊效果；關閉後還原個人桌布遮罩與模糊參數。
+    conflict_title: 偵測到相同 ID 主題包
+    conflict_desc: 主題「{name}」（{id}）已存在本機記錄（目前 v{oldVersion}，待匯入 v{newVersion}）。請選擇覆蓋更新或並排安裝。
+    conflict_downgrade_warn: 待匯入版本低於目前已安裝版本，確認更新將執行降級。
+    conflict_author_changed: 作者資訊已變更（原：{oldAuthor}，新：{newAuthor}），請確認來源可信。
+    conflict_readability_warn: 偵測到 {count} 處明暗對比度偏低提示，建議先局部預覽確認可讀性。
+    btn_conflict_update: 更新現有主題
+    btn_conflict_side_by_side: 並排安裝副本
+    toast_applied: 已套用所選主題
+    toast_undone: 已復原至上一個主題
+    toast_restored_default: 已還原預設經典主題
+    toast_exported: 已匯出 .bewlytheme 主題包副本
+    toast_removed: 已移除該主題包
+    toast_already_installed: 完全相同的主題版本已安裝，無須重複匯入
+    toast_imported_preview: 已匯入「{name}」並開啟局部預覽，點擊「套用」即可啟用
+    toast_updated: 已更新「{name}」並開啟局部預覽
+    toast_controls_reset: 已還原本主題預設參數
+    error_unknown: 主題包操作失敗，請檢查檔案後重試
+    error_export_failed: 匯出主題包失敗
+    builtin_controls:
+      builtin_classic:
+        top_bar_style:
+          label: 頂部列風格
+          desc: 在柔和漸隱霧面、均勻磨砂列與經典暗色陰影之間切換。
+          options:
+            softFog: 柔和霧面
+            frostedBar: 均勻磨砂
+            darkShadow: 暗色陰影
+        blur_intensity:
+          label: 毛玻璃模糊強度
+          desc: 調整經典面板與彈層的背景模糊半徑。
+        surface_opacity:
+          label: 面板不透明度
+          desc: 控制卡片與懸浮面板的透底程度。
+        dark_base_color:
+          label: 深色模式底色
+          desc: 調整深色模式下的頁面與面板基準色調。
+      builtin_apple_flat:
+        blur_intensity:
+          label: 霧面模糊強度
+          desc: 調整扁平霧面材質的背景模糊半徑。
+        surface_opacity:
+          label: 面板不透明度
+          desc: 控制卡片與浮層霧面的透底程度。
+        top_bar_opacity:
+          label: 頂部列基礎不透明度
+          desc: 控制扁平磨砂頂部列在頁面頂部時的濃度。
+        top_bar_hairline:
+          label: 頂部列底部分隔線
+          desc: 啟用後，在磨砂頂部列下沿顯示 1px 細緻髮絲邊框。
   enable_liquid_segment_indicator: 啟用液態分段指示器
   enable_liquid_segment_indicator_desc: 在首頁標籤、版面切換等分段控件上使用滑動液態指示器。低效能裝置建議保持關閉。
   enable_shadow: 啟用陰影

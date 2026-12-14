@@ -628,6 +628,89 @@ settings:
     classic: 经典
     flat: 扁平雾面
   frosted_glass_blur_intensity: 毛玻璃模糊强度
+  theme_pack:
+    group_current: 当前主题
+    group_library: 主题库
+    group_library_desc: 选择内置主题或导入外部 .bewlytheme 主题包。点击卡片先在设置内局部预览，点击「应用」后全局生效。
+    group_display_performance: 显示与性能
+    group_display_performance_desc: 用户的明暗、降级与性能限制始终优先，主题包不能强行开启模糊、阴影或动画。
+    builtin_classic_name: 经典
+    builtin_apple_flat_name: Apple Flat
+    base_style_classic: 经典风格
+    base_style_flat: 扁平雾面
+    badge_active: 当前使用
+    badge_previewing: 预览中
+    badge_builtin: 内置
+    swatches_title: 明暗配色预览
+    controls_count: '{count} 项可调参数'
+    controls_heading: 本主题外观调整
+    btn_reset_controls: 恢复主题默认参数
+    btn_undo: 撤销切换
+    btn_restore_default: 恢复默认
+    btn_import: 导入主题包
+    btn_apply: 应用
+    btn_cancel_preview: 取消预览
+    btn_export_copy: 导出副本
+    btn_remove: 移除
+    remove_active_disabled: 使用中的主题需先切回其他主题后再移除
+    btn_clear_accent_override: 恢复主题强调色
+    accent_override_desc: 默认跟随当前主题包，修改后仅对当前主题生效。
+    preview_banner: 正在设置内局部预览「{name}」，不会影响当前页面，按 Esc 可退出预览。
+    drop_hint: 支持直接拖入 .bewlytheme 文件导入，导入后不会自动启用。
+    import_failed_title: 主题包校验未通过，当前主题保持不变
+    reduce_transparency: 减少透明效果
+    reduce_transparency_desc: 启用后，关闭所有毛玻璃模糊并将半透明面板和顶栏转为实色，优先级高于主题包设置。
+    use_theme_wallpaper_overlay: 使用主题壁纸叠层
+    use_theme_wallpaper_overlay_desc: 启用后，使用当前主题包自带的壁纸叠层与模糊效果；关闭后恢复个人壁纸遮罩与模糊参数。
+    conflict_title: 检测到同 ID 主题包
+    conflict_desc: 主题「{name}」（{id}）已存在本地记录（当前 v{oldVersion}，待导入 v{newVersion}）。请选择覆盖更新或并排安装。
+    conflict_downgrade_warn: 待导入版本低于当前已安装版本，确认更新将执行降级。
+    conflict_author_changed: 作者信息发生变化（原：{oldAuthor}，新：{newAuthor}），请确认来源可信。
+    conflict_readability_warn: 检测到 {count} 处明暗对比度偏低提示，建议先局部预览确认可读性。
+    btn_conflict_update: 更新现有主题
+    btn_conflict_side_by_side: 并排安装副本
+    toast_applied: 已应用所选主题
+    toast_undone: 已撤销至上一个主题
+    toast_restored_default: 已恢复默认经典主题
+    toast_exported: 已导出 .bewlytheme 主题包副本
+    toast_removed: 已移除该主题包
+    toast_already_installed: 完全相同的主题版本已安装，无需重复导入
+    toast_imported_preview: 已导入「{name}」并开启局部预览，点击「应用」即可启用
+    toast_updated: 已更新「{name}」并开启局部预览
+    toast_controls_reset: 已恢复本主题默认参数
+    error_unknown: 主题包操作失败，请检查文件后重试
+    error_export_failed: 导出主题包失败
+    builtin_controls:
+      builtin_classic:
+        top_bar_style:
+          label: 顶栏风格
+          desc: 在柔和渐隐雾面、均匀磨砂栏与经典暗色阴影之间切换。
+          options:
+            softFog: 柔和雾面
+            frostedBar: 均匀磨砂
+            darkShadow: 暗色阴影
+        blur_intensity:
+          label: 毛玻璃模糊强度
+          desc: 调节经典面板与弹层的背景模糊半径。
+        surface_opacity:
+          label: 面板不透明度
+          desc: 控制卡片与悬浮面板的透底程度。
+        dark_base_color:
+          label: 深色模式底色
+          desc: 调整深色模式下的页面与面板基准色调。
+      builtin_apple_flat:
+        blur_intensity:
+          label: 雾面模糊强度
+          desc: 调节扁平雾面材质的背景模糊半径。
+        surface_opacity:
+          label: 面板不透明度
+          desc: 控制卡片与浮层雾面的透底程度。
+        top_bar_opacity:
+          label: 顶栏基础不透明度
+          desc: 控制扁平磨砂顶栏在页面顶部时的浓度。
+        top_bar_hairline:
+          label: 顶栏底部分割线
+          desc: 启用后，在磨砂顶栏下沿显示 1px 细腻发丝边框。
   enable_liquid_segment_indicator: 启用液态分段指示器
   enable_liquid_segment_indicator_desc: 在首页标签、布局切换等分段控件上使用滑动液态指示器。低性能设备建议保持关闭。
   enable_shadow: 启用阴影

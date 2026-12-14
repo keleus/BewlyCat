@@ -13,7 +13,7 @@ import {
   IFRAME_PHOTO_VIEWER_STATE,
 } from '~/constants/globalEvents'
 import { settings } from '~/logic'
-import { visualSettings } from '~/logic/appearance'
+import { activeDarkBaseColor } from '~/logic/appearance'
 import { releaseIframeMedia } from '~/utils/iframe'
 import { isHomePage, isInIframe } from '~/utils/main'
 import { lockPageScroll, unlockPageScroll } from '~/utils/pageScrollLock'
@@ -116,7 +116,7 @@ watch(
 
 // 监听深色模式基准颜色变化
 watch(
-  () => visualSettings.darkModeBaseColor,
+  () => activeDarkBaseColor.value,
   (newColor) => {
     if (iframeRef.value?.contentWindow && isDark.value) {
       try {
@@ -152,7 +152,7 @@ watch(
             {
               type: IFRAME_DARK_MODE_CHANGE,
               isDark: isDark.value,
-              darkModeBaseColor: visualSettings.darkModeBaseColor,
+              darkModeBaseColor: activeDarkBaseColor.value,
             },
             '*',
           )

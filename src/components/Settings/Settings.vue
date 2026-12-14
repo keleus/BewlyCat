@@ -4,7 +4,9 @@ import { useI18n } from 'vue-i18n'
 
 import type { SettingsMenu, SettingsNavigationTarget } from '~/composables/useAppProvider'
 import { useBewlyApp } from '~/composables/useAppProvider'
+import { useLocalThemePreview } from '~/composables/useLocalThemePreview'
 import { settings } from '~/logic'
+import { clearThemePreview, themePreviewSession } from '~/theme/runtime'
 import { buildSettingsPageHash } from '~/utils/settingsPage'
 
 import SettingsRelatedLinks from './components/SettingsRelatedLinks.vue'
@@ -194,11 +196,21 @@ watchEffect(() => {
     : `${titleDetail.value ?? title.value} - BewlyCat`
 })
 
+const settingsPageRef = ref<HTMLElement>()
+useLocalThemePreview(settingsPageRef)
+
+useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+  if (event.key === 'Escape' && themePreviewSession.value) {
+    event.preventDefault()
+    clearThemePreview()
+  }
+})
+
 const brandIconUrl = browser.runtime.getURL('/assets/icon-512.png')
 </script>
 
 <template>
-  <div class="settings-page">
+  <div ref="settingsPageRef" class="settings-page">
     <aside class="settings-sidebar">
       <div class="settings-sidebar__brand">
         <img :src="brandIconUrl" alt="" width="32" height="32" />

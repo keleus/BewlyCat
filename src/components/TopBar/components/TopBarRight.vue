@@ -6,7 +6,7 @@ import browser from 'webextension-polyfill'
 import ALink from '~/components/ALink.vue'
 import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
 import { settings } from '~/logic'
-import { isFlatFrostedGlass } from '~/logic/appearance'
+import { isFlatThemeStyle } from '~/logic/appearance'
 import { useTopBarStore } from '~/stores/topBarStore'
 import { buildNativeFavlistUrl } from '~/utils/favoriteFolderUrl'
 import { getUserID, isInIframe, removeHttpFromUrl } from '~/utils/main'
@@ -286,7 +286,7 @@ const shouldShowDivider = computed(() => {
 <template>
   <div
     class="right-side"
-    :class="{ 'right-side--flat': isFlatFrostedGlass }"
+    :class="{ 'right-side--flat': isFlatThemeStyle }"
     flex="inline xl:1 justify-end items-center"
   >
     <div
@@ -380,7 +380,7 @@ const shouldShowDivider = computed(() => {
                 "
                 @click="(event: MouseEvent) => handleTopBarItemClick(event, 'favorites')"
               >
-                <div :class="isFlatFrostedGlass ? 'i-tabler:star' : 'i-mingcute:star-line'" />
+                <div :class="isFlatThemeStyle ? 'i-tabler:star' : 'i-mingcute:star-line'" />
               </ALink>
 
               <Transition name="slide-in">
@@ -421,7 +421,7 @@ const shouldShowDivider = computed(() => {
                 "
                 @click="(event: MouseEvent) => handleTopBarItemClick(event, 'history')"
               >
-                <div :class="isFlatFrostedGlass ? 'i-tabler:clock' : 'i-mingcute:time-line'" />
+                <div :class="isFlatThemeStyle ? 'i-tabler:clock' : 'i-mingcute:time-line'" />
               </ALink>
 
               <Transition name="slide-in">
@@ -467,7 +467,7 @@ const shouldShowDivider = computed(() => {
                 @click="(event: MouseEvent) => handleTopBarItemClick(event, 'watchLater')"
               >
                 <div
-                  :class="isFlatFrostedGlass ? 'i-tabler:clock-play' : 'i-mingcute:carplay-line'"
+                  :class="isFlatThemeStyle ? 'i-tabler:clock-play' : 'i-mingcute:carplay-line'"
                 />
               </ALink>
 
@@ -500,7 +500,7 @@ const shouldShowDivider = computed(() => {
                 :title="$t('topbar.creative_center')"
                 @click="(event: MouseEvent) => handleTopBarItemClick(event, 'creatorCenter')"
               >
-                <div :class="isFlatFrostedGlass ? 'i-tabler:bulb' : 'i-mingcute:bulb-line'" />
+                <div :class="isFlatThemeStyle ? 'i-tabler:bulb' : 'i-mingcute:bulb-line'" />
               </a>
             </TopBarItemEditor>
           </div>
@@ -518,7 +518,7 @@ const shouldShowDivider = computed(() => {
           @click="(event: MouseEvent) => handleClickTopBarItem(event, 'more')"
         >
           <a :class="{ 'white-icon': forceWhiteIcon }" title="More">
-            <div :class="isFlatFrostedGlass ? 'i-tabler:menu-2' : 'i-mingcute:menu-line'" />
+            <div :class="isFlatThemeStyle ? 'i-tabler:menu-2' : 'i-mingcute:menu-line'" />
           </a>
 
           <Transition name="slide-in">
@@ -561,14 +561,14 @@ const shouldShowDivider = computed(() => {
           >
             <TopBarItemEditor component-key="upload" :title="$t('topbar.upload')">
               <a
-                :class="{ upload: !isFlatFrostedGlass, 'white-icon': forceWhiteIcon }"
+                :class="{ upload: !isFlatThemeStyle, 'white-icon': forceWhiteIcon }"
                 href="https://member.bilibili.com/platform/upload/video/frame"
                 target="_blank"
                 :title="$t('topbar.upload')"
                 @click="(event: MouseEvent) => handleTopBarItemClick(event, 'upload')"
               >
                 <div
-                  :class="isFlatFrostedGlass ? 'i-tabler:upload' : 'i-mingcute:upload-line'"
+                  :class="isFlatThemeStyle ? 'i-tabler:upload' : 'i-mingcute:upload-line'"
                   flex-shrink-0
                 />
               </a>

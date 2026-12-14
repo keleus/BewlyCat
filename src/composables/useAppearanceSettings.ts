@@ -1,76 +1,65 @@
+import { watch } from 'vue'
+
+import { useResolvedTheme } from '~/composables/useResolvedTheme'
 import { LanguageType } from '~/enums/appEnums'
-import {
-  FROSTED_GLASS_BLUR_MAX_PX,
-  FROSTED_GLASS_BLUR_MIN_PX,
-  originalSettings,
-  settings,
-} from '~/logic'
-import { isFlatFrostedGlass, visualSettings } from '~/logic/appearance'
+import { settings } from '~/logic'
+import { resolveActiveTheme } from '~/logic/appearance'
+import type { ResolvedTheme } from '~/theme/core'
+import { applyResolvedThemeToElement } from '~/theme/runtime'
 import { syncActionAnimationFilter } from '~/utils/actionAnimationTheme'
 import { setActiveLocale } from '~/utils/i18n'
-import { injectCSS } from '~/utils/main'
+import { injectCSS, isHomePage, isInIframe } from '~/utils/main'
+import {
+  isVideoPageGlassStyleEnabled,
+  resolveVideoPageThemeOverride,
+} from '~/utils/videoPageDesign'
+
+let lastAppliedTheme: ResolvedTheme | null = null
+
+function isExtensionOwnPage(): boolean {
+  return typeof location !== 'undefined' && !/^https?:\/\//.test(location.href)
+}
+
+function shouldApplyFullPaletteToDocumentRoot(): boolean {
+  if (isExtensionOwnPage()) return true
+  if (typeof location === 'undefined') return false
+  const url = location.href
+  return (
+    settings.value.adaptToOtherPageStyles ||
+    (!isInIframe() && !settings.value.useOriginalBilibiliHomepage && isHomePage(url)) ||
+    resolveVideoPageThemeOverride(url) !== null ||
+    isVideoPageGlassStyleEnabled(url)
+  )
+}
+
+function applyThemeToTargets(resolved: ResolvedTheme) {
+  lastAppliedTheme = resolved
+  const bewlyElement = document.querySelector('#bewly') as HTMLElement | null
+  const applyFullRoot = shouldApplyFullPaletteToDocumentRoot()
+
+  applyResolvedThemeToElement(document.documentElement, resolved, {
+    applyFullPalette: applyFullRoot,
+  })
+  if (bewlyElement) {
+    applyResolvedThemeToElement(bewlyElement, resolved, { applyFullPalette: true })
+  }
+  syncActionAnimationFilter(resolved.accentColor)
+}
+
+/**
+ * 若内容脚本在 `#bewly` 挂载瞬间需要立即同步已解析主题变量，直接复用唯一应用路径。
+ */
+export function syncThemeHostAppearance(host?: HTMLElement | null, isDark = false) {
+  const target = host ?? (document.querySelector('#bewly') as HTMLElement | null)
+  if (!target) return
+  const resolved = lastAppliedTheme ?? resolveActiveTheme(isDark, false)
+  applyResolvedThemeToElement(target, resolved, { applyFullPalette: true })
+}
 
 /** 同步插件界面本身的语言与外观；页面内 App 和独立设置页共用，不改写 B 站页面行为。 */
 export function useAppearanceSettings() {
   let languageSyncToken = 0
-
-  const DEFAULT_FROSTED_GLASS_BLUR_PX = originalSettings.frostedGlassBlurIntensity
-  const FROSTED_GLASS_DIALOG_OFFSET_PX = 10
-
-  const clampFrostedGlassBlur = (value: number) => {
-    if (!Number.isFinite(value)) return DEFAULT_FROSTED_GLASS_BLUR_PX
-
-    return Math.min(FROSTED_GLASS_BLUR_MAX_PX, Math.max(FROSTED_GLASS_BLUR_MIN_PX, value))
-  }
-
-  const applyFrostedGlassBlur = (rawValue: number) => {
-    const clampedValue = clampFrostedGlassBlur(rawValue)
-    const bewlyElement = document.querySelector('#bewly') as HTMLElement | null
-    const targets: HTMLElement[] = [document.documentElement]
-
-    if (bewlyElement) targets.push(bewlyElement)
-
-    if (!settings.value.enableFrostedGlass) {
-      targets.forEach((element) => {
-        element.style.removeProperty('--bew-filter-glass-1')
-        element.style.removeProperty('--bew-filter-glass-2')
-        element.style.removeProperty('--bew-filter-glass-blur-1')
-        element.style.removeProperty('--bew-filter-glass-blur-2')
-      })
-      return
-    }
-
-    const blurOnly1Value = `blur(${clampedValue}px)`
-    const blur1Value = `${blurOnly1Value} saturate(var(--bew-glass-saturate, 180%))`
-    const dialogBlur = clampedValue === 0 ? 0 : clampedValue + FROSTED_GLASS_DIALOG_OFFSET_PX
-    const blurOnly2Value = `blur(${dialogBlur}px)`
-    const blur2Value = `${blurOnly2Value} saturate(var(--bew-glass-saturate, 180%))`
-
-    targets.forEach((element) => {
-      if (Math.abs(clampedValue - DEFAULT_FROSTED_GLASS_BLUR_PX) < 0.01) {
-        element.style.removeProperty('--bew-filter-glass-1')
-        element.style.removeProperty('--bew-filter-glass-2')
-        element.style.removeProperty('--bew-filter-glass-blur-1')
-        element.style.removeProperty('--bew-filter-glass-blur-2')
-      } else {
-        element.style.setProperty('--bew-filter-glass-1', blur1Value)
-        element.style.setProperty('--bew-filter-glass-2', blur2Value)
-        element.style.setProperty('--bew-filter-glass-blur-1', blurOnly1Value)
-        element.style.setProperty('--bew-filter-glass-blur-2', blurOnly2Value)
-      }
-    })
-  }
-
-  const applyFrostedGlassState = () => {
-    const bewlyElement = document.querySelector('#bewly') as HTMLElement | null
-    const shouldDisable = !settings.value.enableFrostedGlass
-
-    bewlyElement?.classList.toggle('disable-frosted-glass', shouldDisable)
-    document.documentElement.classList.toggle('disable-frosted-glass', shouldDisable)
-    bewlyElement?.classList.toggle('frosted-glass-flat', isFlatFrostedGlass.value)
-    document.documentElement.classList.toggle('frosted-glass-flat', isFlatFrostedGlass.value)
-    applyFrostedGlassBlur(visualSettings.frostedGlassBlurIntensity)
-  }
+  const { resolvedTheme } = useResolvedTheme()
 
   watch(
     () => settings.value.language,
@@ -163,54 +152,16 @@ export function useAppearanceSettings() {
     { immediate: true },
   )
 
+  // 统一主题应用路径：合并主题包、明暗、主题内可调控件、个人强调色覆盖与性能降级限制。
   watch(
-    [() => settings.value.enableFrostedGlass, () => settings.value.frostedGlassStyle],
-    applyFrostedGlassState,
-    { immediate: true },
-  )
-
-  watch(
-    () => visualSettings.frostedGlassBlurIntensity,
-    (value) => {
-      const clamped = clampFrostedGlassBlur(value)
-
-      if (clamped !== value) {
-        visualSettings.frostedGlassBlurIntensity = clamped
-        return
-      }
-
-      applyFrostedGlassBlur(clamped)
-    },
-    { immediate: true },
-  )
-
-  watch(
-    () => visualSettings.enableShadow,
-    (newValue) => {
-      const bewlyElement = document.querySelector('#bewly') as HTMLElement
-      if (!newValue) {
-        if (bewlyElement) bewlyElement.classList.add('disable-shadow')
-
-        document.documentElement.classList.add('disable-shadow')
-      } else {
-        if (bewlyElement) bewlyElement.classList.remove('disable-shadow')
-
-        document.documentElement.classList.remove('disable-shadow')
-      }
-    },
-    { immediate: true },
-  )
-
-  watch(
-    () => visualSettings.themeColor,
-    () => {
-      const bewlyElement = document.querySelector('#bewly') as HTMLElement
-      if (bewlyElement) {
-        bewlyElement.style.setProperty('--bew-theme-color', visualSettings.themeColor)
-      }
-
-      document.documentElement.style.setProperty('--bew-theme-color', visualSettings.themeColor)
-      syncActionAnimationFilter(visualSettings.themeColor)
+    [
+      resolvedTheme,
+      () => settings.value.adaptToOtherPageStyles,
+      () => settings.value.useOriginalBilibiliHomepage,
+      () => settings.value.videoPageGlassStyle,
+    ],
+    ([resolved]) => {
+      applyThemeToTargets(resolved)
     },
     { immediate: true },
   )

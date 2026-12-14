@@ -3,7 +3,7 @@ import Button from '~/components/Button.vue'
 import Radio from '~/components/Radio.vue'
 import type { ConfirmDialogRequest } from '~/composables/useConfirmDialog'
 import { settings } from '~/logic'
-import { isFlatFrostedGlass } from '~/logic/appearance'
+import { isFlatThemeStyle } from '~/logic/appearance'
 
 defineProps<{
   request: ConfirmDialogRequest
@@ -33,7 +33,7 @@ const panelStyle = computed(() => {
     <div class="bew-confirm-dialog__backdrop" @click="emit('finish', false)" />
     <div
       class="bew-confirm-dialog__panel"
-      :class="{ 'bew-confirm-dialog__panel--flat': isFlatFrostedGlass }"
+      :class="{ 'bew-confirm-dialog__panel--flat': isFlatThemeStyle }"
       :style="panelStyle"
     >
       <header class="bew-confirm-dialog__header">

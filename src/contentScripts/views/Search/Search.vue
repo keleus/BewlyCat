@@ -7,7 +7,7 @@ import { useToast } from 'vue-toastification'
 import type { QuickSettingsMenuItem } from '~/components/QuickSettingsMenu.vue'
 import QuickSettingsMenu from '~/components/QuickSettingsMenu.vue'
 import { settings } from '~/logic'
-import { visualSettings } from '~/logic/appearance'
+import { isFlatThemeStyle } from '~/logic/appearance'
 import { useTopBarStore } from '~/stores/topBarStore'
 import {
   navigateToPluginSearchResults,
@@ -33,34 +33,11 @@ function handleSearch(keyword: string) {
   navigateToPluginSearchResults(normalized)
 }
 
-// Logo 右键快捷菜单与设置页共用当前风格的偏好；隐藏 Logo 后入口随之消失，可在设置中恢复。
+// Logo 配色和发光由当前主题包决定；右键快捷菜单保留隐藏入口。
 const { t } = useI18n()
 const toast = useToast()
 const quickSettingsMenuRef = ref<InstanceType<typeof QuickSettingsMenu> | null>(null)
 const logoQuickSettingsItems = computed((): QuickSettingsMenuItem[] => [
-  ...(['white', 'themeColor'] as const).map((color, index) => ({
-    key: `logo-color-${color}`,
-    label: t(
-      color === 'white' ? 'settings.logo_color_opt.white' : 'settings.logo_color_opt.theme_color',
-    ),
-    icon: 'i-tabler-palette',
-    type: 'radio' as const,
-    checked: visualSettings.searchPageLogoColor === color,
-    group: index === 0 ? t('settings.logo_color') : undefined,
-    select: () => {
-      visualSettings.searchPageLogoColor = color
-    },
-  })),
-  {
-    key: 'logo-glow',
-    label: t('settings.enable_logo_glowing_effect'),
-    icon: 'i-tabler-sparkles',
-    checked: visualSettings.searchPageLogoGlow,
-    divider: true,
-    select: () => {
-      visualSettings.searchPageLogoGlow = !visualSettings.searchPageLogoGlow
-    },
-  },
   {
     key: 'hide-logo',
     label: t('quick_settings.hide_logo'),
@@ -80,8 +57,8 @@ const logoQuickSettingsItems = computed((): QuickSettingsMenuItem[] => [
     <Logo
       v-if="settings.searchPageShowLogo"
       :size="180"
-      :color="visualSettings.searchPageLogoColor === 'white' ? 'white' : 'var(--bew-theme-color)'"
-      :glow="visualSettings.searchPageLogoGlow"
+      color="var(--bew-theme-color)"
+      :glow="settings.enableShadow && !isFlatThemeStyle"
       mb-12
       z-1
       @contextmenu="quickSettingsMenuRef?.open($event)"

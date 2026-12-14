@@ -1163,7 +1163,12 @@ function handleClearKeyword() {
     --b-search-bar-focus-color: var(--bew-top-bar-search-focus);
     --b-search-bar-normal-icon-color: var(--bew-top-bar-ink);
     --b-search-bar-hover-icon-color: var(--bew-top-bar-ink);
-    --b-search-bar-normal-placeholder-color: var(--bew-text-2);
+    --b-search-bar-normal-text-color: var(--bew-top-bar-ink);
+    --b-search-bar-normal-placeholder-color: color-mix(
+      in oklab,
+      var(--bew-top-bar-ink, var(--bew-text-2)),
+      transparent 35%
+    );
     --b-search-bar-hover-placeholder-color: var(--bew-text-2);
     --b-search-bar-focus-placeholder-color: var(--bew-text-2);
     --b-search-popup-gap: var(--bew-space-2);

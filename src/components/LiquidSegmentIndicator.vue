@@ -2,7 +2,7 @@
 import { onMounted, ref, watch } from 'vue'
 
 import { useLiquidSegmentIndicator } from '~/composables/useLiquidSegmentIndicator'
-import { isFlatFrostedGlass } from '~/logic/appearance'
+import { activeThemeRecordId, isFlatThemeStyle } from '~/logic/appearance'
 
 const props = withDefaults(
   defineProps<{
@@ -29,8 +29,8 @@ const { indicatorStyle, isMoving, updateIndicator, setPreview, clearPreview, mov
     activeKey: () => props.activeKey,
   })
 
-// 风格切换会改变标签字宽，固定宽度的容器未必触发 ResizeObserver。
-watch(isFlatFrostedGlass, () => updateIndicator(true))
+// 主题或基础风格切换可能改变圆角、字宽或间距，固定宽度容器未必触发 ResizeObserver。
+watch([isFlatThemeStyle, activeThemeRecordId], () => updateIndicator(true))
 
 defineExpose({
   updateIndicator,

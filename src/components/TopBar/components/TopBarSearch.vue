@@ -3,7 +3,7 @@ import { storeToRefs } from 'pinia'
 import { computed } from 'vue'
 
 import { settings } from '~/logic'
-import { isFlatFrostedGlass } from '~/logic/appearance'
+import { isFlatThemeStyle } from '~/logic/appearance'
 import { useTopBarStore } from '~/stores/topBarStore'
 
 import { useTopBarInteraction } from '../composables/useTopBarInteraction'
@@ -24,9 +24,13 @@ const topBarStore = useTopBarStore()
 const { searchKeyword } = storeToRefs(topBarStore)
 
 const useLightText = computed(() => forceWhiteIcon.value && settings.value.enableFrostedGlass)
-const normalSearchTextColor = computed(() => (useLightText.value ? 'white' : 'var(--bew-text-1)'))
+const normalSearchTextColor = computed(() =>
+  useLightText.value ? 'white' : 'var(--bew-top-bar-fg, var(--bew-text-1))',
+)
 const normalSearchPlaceholderColor = computed(() =>
-  useLightText.value ? 'color-mix(in oklab, white, transparent 45%)' : 'var(--bew-text-3)',
+  useLightText.value
+    ? 'color-mix(in oklab, white, transparent 45%)'
+    : 'color-mix(in oklab, var(--bew-top-bar-fg, var(--bew-text-1)), transparent 42%)',
 )
 
 // 顶栏覆盖在图片上且使用毛玻璃时，切换为高对比度亮色文字
@@ -67,8 +71,8 @@ function handleSearch(keyword: string) {
         v-if="showSearchBar || props.forceVisible"
         v-model="searchKeyword"
         class="search-bar"
-        :class="{ 'search-wrap--flat-top-bar': isFlatFrostedGlass }"
-        :style="isFlatFrostedGlass ? undefined : searchBarStyles"
+        :class="{ 'search-wrap--flat-top-bar': isFlatThemeStyle }"
+        :style="isFlatThemeStyle ? undefined : searchBarStyles"
         :show-hot-search="settings.showHotSearchInTopBar"
         :search-behavior="props.editMode ? 'stay' : searchBehavior"
         :top-bar-mode="true"

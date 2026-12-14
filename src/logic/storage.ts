@@ -44,7 +44,6 @@ export type { AppAuthTokens } from './appAuthStorage'
 export { appAuthTokens, defaultAppAuthTokens, resetAppAuthTokens } from './appAuthStorage'
 
 export type VideoPageSurfaceStyle = 'seamless' | 'card'
-export type FrostedGlassStyle = 'classic' | 'flat'
 
 export interface NoCookieForYouRecommendationState {
   showlistGroups: string[]
@@ -90,9 +89,6 @@ export const momentsPinnedGroups = useStorageLocal<MomentsPinnedGroup[]>(
 export const momentCommentSort = useStorageLocal<0 | 1>('momentCommentSort', 1, {
   writeDefaults: false,
 })
-
-export const FROSTED_GLASS_BLUR_MIN_PX = 1
-export const FROSTED_GLASS_BLUR_MAX_PX = 20
 
 // 展开的回复树在固定高度容器内滚动，避免整层评论把页面撑得过长
 export const COMMENT_REPLY_TREE_CONTAINER_MIN_HEIGHT = 240
@@ -187,22 +183,6 @@ export const OTHER_PAGE_TOP_BAR_CONFIGS: OtherPageTopBarConfig[] = [
   VideoPageTopBarConfig.AlwaysShow,
   VideoPageTopBarConfig.ShowOnMouse,
   VideoPageTopBarConfig.ShowOnScroll,
-]
-// 旧版三档（default/transparent/frostedGlass）沿用 v1.5.x 的遮罩结构与色调判定；
-// 实验三档（exp 前缀）走余弦渐变遮罩管线。
-export type TopBarStyle =
-  | 'default'
-  | 'transparent'
-  | 'frostedGlass'
-  | 'expDefault'
-  | 'expTransparent'
-  | 'expFrostedGlass'
-
-/** 实验性顶栏样式集合：渲染走余弦渐变管线 */
-export const experimentalTopBarStyles: TopBarStyle[] = [
-  'expDefault',
-  'expTransparent',
-  'expFrostedGlass',
 ]
 export type AutoPlayMode = 'default' | 'autoPlay' | 'autoPlayWithRecommend' | 'pauseAtEnd' | 'loop'
 export type RandomPlayOrder = 'sequential' | 'reverse' | 'random'
@@ -412,36 +392,10 @@ export interface FavoriteOrganizerFolder {
 
 export type AmbilightPreset = 'soft' | 'cinema' | 'vivid'
 
-// 经典风格沿用原字段。扁平风格也按顶层字段存储，方便跨页面逐项同步。
-interface VisualSettings {
-  themeColor: string
-  darkModeBaseColor: string // 深色模式基准颜色
-  frostedGlassBlurIntensity: number
+export interface Settings {
   enableShadow: boolean
   enableLiquidSegmentIndicator: boolean
   enableSidebarCoverBlur: boolean // 页面侧栏封面高斯渐变背景
-  enableDockGlowingEffect: boolean
-  searchPageLogoColor: 'white' | 'themeColor'
-  searchPageLogoGlow: boolean
-}
-
-export const flatVisualKeys = {
-  themeColor: 'flatThemeColor',
-  darkModeBaseColor: 'flatDarkModeBaseColor',
-  frostedGlassBlurIntensity: 'flatFrostedGlassBlurIntensity',
-  enableShadow: 'flatEnableShadow',
-  enableLiquidSegmentIndicator: 'flatEnableLiquidSegmentIndicator',
-  enableSidebarCoverBlur: 'flatEnableSidebarCoverBlur',
-  enableDockGlowingEffect: 'flatEnableDockGlowingEffect',
-  searchPageLogoColor: 'flatSearchPageLogoColor',
-  searchPageLogoGlow: 'flatSearchPageLogoGlow',
-} as const satisfies Record<keyof VisualSettings, string>
-
-type FlatVisualSettings = {
-  [K in keyof VisualSettings as (typeof flatVisualKeys)[K]]: VisualSettings[K]
-}
-
-export interface Settings extends VisualSettings, FlatVisualSettings {
   ambilightEnabled: boolean
   ambilightDarkModeOnly: boolean
   ambilightScope: AmbilightScope
@@ -519,7 +473,6 @@ export interface Settings extends VisualSettings, FlatVisualSettings {
   enableCjkLatinAutospace: boolean
 
   enableFrostedGlass: boolean
-  frostedGlassStyle: FrostedGlassStyle
 
   enableVideoPreview: boolean
 
@@ -577,8 +530,6 @@ export interface Settings extends VisualSettings, FlatVisualSettings {
   /** 在 Dock、侧边栏、首页/动态/搜索结果页标签栏与搜索页 Logo 上右键打开快捷设置菜单；关闭后恢复浏览器默认菜单 */
   enableQuickSettingsMenu: boolean
   videoPageTopBarConfig: VideoPageTopBarConfig
-  topBarStyle: TopBarStyle
-  showTopBarThemeColorGradient: boolean
   showBewlyOrBiliPageSwitcher: boolean
   showBewlyOrBiliPageSwitcherOnMorePages: boolean
   topBarLogoStyle: TopBarLogoStyle
@@ -683,7 +634,6 @@ export interface Settings extends VisualSettings, FlatVisualSettings {
   videoPageGlassStyleOverlay: boolean
   videoPageSurfaceStyle: VideoPageSurfaceStyle
   roundedVideoPlayer: boolean
-  useLinearGradientThemeColorBackground: boolean
   enableBackground: boolean
   individuallySetDarkModeWallpaper: boolean
   wallpaperMode: 'buildIn' | 'byUrl'
@@ -878,29 +828,10 @@ export const originalLocalSettings: LocalSettings = {
   bewlyWidescreenSidebarWidth: 0,
 }
 
-const defaultVisualSettings: VisualSettings = {
-  themeColor: '#00a1d6',
-  darkModeBaseColor: '#2a2d32', // 默认深色模式基准颜色
-  frostedGlassBlurIntensity: 20,
+export const originalSettings: Settings = {
   enableShadow: true,
   enableLiquidSegmentIndicator: false,
   enableSidebarCoverBlur: true, // 默认启用页面侧栏封面高斯渐变背景
-  enableDockGlowingEffect: true,
-  searchPageLogoColor: 'themeColor',
-  searchPageLogoGlow: true,
-}
-
-export const originalSettings: Settings = {
-  ...defaultVisualSettings,
-  flatThemeColor: defaultVisualSettings.themeColor,
-  flatDarkModeBaseColor: defaultVisualSettings.darkModeBaseColor,
-  flatFrostedGlassBlurIntensity: defaultVisualSettings.frostedGlassBlurIntensity,
-  flatEnableShadow: defaultVisualSettings.enableShadow,
-  flatEnableLiquidSegmentIndicator: defaultVisualSettings.enableLiquidSegmentIndicator,
-  flatEnableSidebarCoverBlur: defaultVisualSettings.enableSidebarCoverBlur,
-  flatEnableDockGlowingEffect: defaultVisualSettings.enableDockGlowingEffect,
-  flatSearchPageLogoColor: defaultVisualSettings.searchPageLogoColor,
-  flatSearchPageLogoGlow: defaultVisualSettings.searchPageLogoGlow,
   ambilightEnabled: false,
   ambilightDarkModeOnly: false,
   ambilightScope: 'page',
@@ -970,8 +901,7 @@ export const originalSettings: Settings = {
   removeTheIndentFromChinesePunctuation: false,
   enableCjkLatinAutospace: true,
 
-  enableFrostedGlass: false,
-  frostedGlassStyle: 'classic',
+  enableFrostedGlass: true,
 
   // Link Opening Behavior
   videoCardLinkOpenMode: 'newTab',
@@ -1015,8 +945,6 @@ export const originalSettings: Settings = {
   showLayoutEditButton: true,
   enableQuickSettingsMenu: true,
   videoPageTopBarConfig: VideoPageTopBarConfig.ShowOnScroll,
-  topBarStyle: 'default',
-  showTopBarThemeColorGradient: true,
   showBewlyOrBiliPageSwitcher: true,
   showBewlyOrBiliPageSwitcherOnMorePages: false,
   topBarLogoStyle: 'icon',
@@ -1111,7 +1039,6 @@ export const originalSettings: Settings = {
   videoPageGlassStyleOverlay: true,
   videoPageSurfaceStyle: 'seamless',
   roundedVideoPlayer: false,
-  useLinearGradientThemeColorBackground: false,
   enableBackground: true,
   individuallySetDarkModeWallpaper: false,
   wallpaperMode: 'buildIn',
@@ -1552,7 +1479,6 @@ const LEGACY_INVERTED_BOOLEAN_SETTINGS = [
   ['disableShadow', 'enableShadow'],
   ['hideDrawerEscHint', 'showDrawerEscHint'],
   ['hideTopBarUserPanelLv6LastLoginLocation', 'showTopBarUserPanelLv6LastLoginLocation'],
-  ['disableDockGlowingEffect', 'enableDockGlowingEffect'],
   ['disableDockIconAnimation', 'enableDockIconAnimation'],
   ['disableLightDarkModeSwitcherOnDock', 'enableLightDarkModeSwitcherOnDock'],
   ['disableBackToTopButtonOnDock', 'enableBackToTopButtonOnDock'],
@@ -1587,14 +1513,6 @@ export function migrateLegacyInvertedBooleanSettings(
   }
 }
 
-// 范围输入和旧云端快照可能使用数字字符串。
-function normalizeGlassBlur(value: unknown) {
-  const px = typeof value === 'string' ? Number(value) : value
-  if (typeof px !== 'number' || !Number.isFinite(px))
-    return originalSettings.frostedGlassBlurIntensity
-  return Math.max(FROSTED_GLASS_BLUR_MIN_PX, Math.min(FROSTED_GLASS_BLUR_MAX_PX, px))
-}
-
 let resolveSettingsReady: (value: Settings) => void = () => {}
 export const settingsReady = new Promise<Settings>((resolve) => {
   resolveSettingsReady = resolve
@@ -1602,7 +1520,6 @@ export const settingsReady = new Promise<Settings>((resolve) => {
 
 export const settings = useSettingsStorage(originalSettings, {
   onReady: (value) => resolveSettingsReady(value),
-  migratedKeys: Object.values(flatVisualKeys),
   debouncedKeys: new Set<keyof Settings>([
     'localLoudnessTarget',
     'localLoudnessStrength',
@@ -1614,8 +1531,6 @@ export const settings = useSettingsStorage(originalSettings, {
     'ambilightDiffusionDecay',
     'ambilightDiffusionIterations',
     'ambilightDiffusionFeather',
-    'frostedGlassBlurIntensity',
-    'flatFrostedGlassBlurIntensity',
     'wallpaperMaskOpacity',
     'wallpaperBlurIntensity',
     'searchPageWallpaperMaskOpacity',
@@ -1861,30 +1776,12 @@ export const settings = useSettingsStorage(originalSettings, {
     if (!validTopBarLogoStyles.includes(record.topBarLogoStyle))
       record.topBarLogoStyle = originalSettings.topBarLogoStyle
 
-    const validTopBarStyles: TopBarStyle[] = [
-      'default',
-      'transparent',
-      'frostedGlass',
-      ...experimentalTopBarStyles,
-    ]
-    const hasLegacyTopBarStyle =
-      'alwaysUseTransparentTopBar' in record ||
-      'alwaysUseFrostedGlassTopBar' in record ||
-      'enableTopBarGradient' in record
-    if (hasLegacyTopBarStyle) {
-      record.topBarStyle =
-        record.alwaysUseTransparentTopBar === true
-          ? 'transparent'
-          : record.alwaysUseFrostedGlassTopBar === true
-            ? 'frostedGlass'
-            : originalSettings.topBarStyle
-    }
-    if (!validTopBarStyles.includes(record.topBarStyle))
-      record.topBarStyle = originalSettings.topBarStyle
     Reflect.deleteProperty(record, 'alwaysUseTransparentTopBar')
     Reflect.deleteProperty(record, 'alwaysUseFrostedGlassTopBar')
     Reflect.deleteProperty(record, 'enableTopBarGradient')
     Reflect.deleteProperty(record, 'independentTopBarVisibility')
+    Reflect.deleteProperty(record, 'disableDockGlowingEffect')
+    Reflect.deleteProperty(record, 'reduceFrostedGlassBlur')
     if (typeof record.enableTopBar !== 'boolean')
       record.enableTopBar = originalSettings.enableTopBar
 
@@ -1902,20 +1799,6 @@ export const settings = useSettingsStorage(originalSettings, {
       record.videoPageSurfaceStyle = originalSettings.videoPageSurfaceStyle
     if (typeof record.roundedVideoPlayer !== 'boolean')
       record.roundedVideoPlayer = originalSettings.roundedVideoPlayer
-
-    if (record.frostedGlassStyle !== 'classic' && record.frostedGlassStyle !== 'flat')
-      record.frostedGlassStyle = originalSettings.frostedGlassStyle
-
-    record.frostedGlassBlurIntensity = normalizeGlassBlur(record.frostedGlassBlurIntensity)
-    if ('reduceFrostedGlassBlur' in record) {
-      if (
-        record.reduceFrostedGlassBlur === true &&
-        record.frostedGlassBlurIntensity === originalSettings.frostedGlassBlurIntensity
-      )
-        record.frostedGlassBlurIntensity = 10
-
-      Reflect.deleteProperty(record, 'reduceFrostedGlassBlur')
-    }
 
     // Normalize the user-configurable two-column list breakpoint. Older
     // versions used a fixed 640px threshold and do not have this field.
@@ -2249,14 +2132,6 @@ export const settings = useSettingsStorage(originalSettings, {
     migrateLegacyInvertedBooleanSettings(record)
     for (const [, nextKey] of LEGACY_INVERTED_BOOLEAN_SETTINGS) {
       if (typeof record[nextKey] !== 'boolean') record[nextKey] = originalSettings[nextKey]
-    }
-
-    // 在旧开关和模糊强度迁移后，只为尚未保存的扁平选项继承一次当前偏好。
-    for (const key of Object.keys(flatVisualKeys) as (keyof VisualSettings)[]) {
-      const flatKey = flatVisualKeys[key]
-      if (flatKey === 'flatFrostedGlassBlurIntensity' && record[flatKey] != null)
-        record[flatKey] = normalizeGlassBlur(record[flatKey])
-      if (typeof record[flatKey] !== typeof originalSettings[key]) record[flatKey] = record[key]
     }
 
     if (

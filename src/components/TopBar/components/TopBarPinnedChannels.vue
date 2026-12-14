@@ -7,7 +7,7 @@ import ALink from '~/components/ALink.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
 import { settings } from '~/logic'
-import { isFlatFrostedGlass } from '~/logic/appearance'
+import { isFlatThemeStyle } from '~/logic/appearance'
 import { useTopBarStore } from '~/stores/topBarStore'
 import { isComponentVisible } from '~/utils/topBarBadge'
 
@@ -259,7 +259,7 @@ onBeforeUnmount(() => {
       <div
         class="pinned-channels bew-segment-control bew-segment-control--surface"
         :class="{
-          'pinned-channels--flat': isFlatFrostedGlass,
+          'pinned-channels--flat': isFlatThemeStyle,
           'white-theme': forceWhiteIcon && settings.enableFrostedGlass,
           'bew-segment-control--solid': !settings.enableFrostedGlass,
           'pinned-channels--collapsed': channels.length > 0 && !visible.length && !compact,
@@ -348,7 +348,7 @@ onBeforeUnmount(() => {
   min-width: var(--bew-control-height);
 }
 .pinned-channels {
-  --bew-segment-item-color: var(--bew-text-1);
+  --bew-segment-item-color: var(--bew-top-bar-fg, var(--bew-text-1));
   &--collapsed {
     justify-content: center;
   }

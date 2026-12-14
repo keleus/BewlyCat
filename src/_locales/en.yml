@@ -638,6 +638,89 @@ settings:
     classic: Classic
     flat: Flat frosted
   frosted_glass_blur_intensity: Frosted glass blur intensity
+  theme_pack:
+    group_current: Current Theme
+    group_library: Theme Library
+    group_library_desc: Choose a built-in theme or import an external .bewlytheme package. Click a card to preview locally inside settings, then click Apply to update globally.
+    group_display_performance: Display & Performance
+    group_display_performance_desc: User light/dark, accessibility, and performance limits always take precedence. Themes cannot force blur, shadows, or motion.
+    builtin_classic_name: Classic
+    builtin_apple_flat_name: Apple Flat
+    base_style_classic: Classic style
+    base_style_flat: Flat frosted
+    badge_active: Active
+    badge_previewing: Previewing
+    badge_builtin: Built-in
+    swatches_title: Light and dark palette preview
+    controls_count: '{count} options'
+    controls_heading: Theme Options
+    btn_reset_controls: Reset theme defaults
+    btn_undo: Undo switch
+    btn_restore_default: Restore default
+    btn_import: Import theme pack
+    btn_apply: Apply
+    btn_cancel_preview: Cancel preview
+    btn_export_copy: Export copy
+    btn_remove: Remove
+    remove_active_disabled: Switch to another theme before removing the active one
+    btn_clear_accent_override: Reset theme accent
+    accent_override_desc: Follows the active theme by default. Overrides apply only to the current theme.
+    preview_banner: Previewing "{name}" locally inside settings. Press Esc to discard.
+    drop_hint: Drop a .bewlytheme file here to import. Imported themes are not applied automatically.
+    import_failed_title: Theme validation failed; the current theme remains unchanged
+    reduce_transparency: Reduce transparency
+    reduce_transparency_desc: When enabled, disables all glass blur and renders translucent surfaces and the top bar as solid colors, overriding theme settings.
+    use_theme_wallpaper_overlay: Use theme wallpaper overlay
+    use_theme_wallpaper_overlay_desc: When enabled, uses the active theme's wallpaper tint and blur. When disabled, restores your personal wallpaper mask and blur settings.
+    conflict_title: Theme ID already installed
+    conflict_desc: Theme "{name}" ({id}) is already installed (installed v{oldVersion}, incoming v{newVersion}). Choose whether to update it or install side by side.
+    conflict_downgrade_warn: The incoming version is older than the installed version. Updating will downgrade it.
+    conflict_author_changed: Author metadata changed (was "{oldAuthor}", now "{newAuthor}"). Verify the source before updating.
+    conflict_readability_warn: Detected {count} low-contrast warning(s). Preview locally to confirm readability.
+    btn_conflict_update: Update existing
+    btn_conflict_side_by_side: Install side by side
+    toast_applied: Theme applied
+    toast_undone: Reverted to the previous theme
+    toast_restored_default: Restored the default Classic theme
+    toast_exported: Exported .bewlytheme copy
+    toast_removed: Theme pack removed
+    toast_already_installed: This exact theme version is already installed
+    toast_imported_preview: Imported "{name}" in local preview. Click Apply to activate it.
+    toast_updated: Updated "{name}" in local preview
+    toast_controls_reset: Theme options restored to defaults
+    error_unknown: Theme pack operation failed. Check the file and try again.
+    error_export_failed: Failed to export theme pack
+    builtin_controls:
+      builtin_classic:
+        top_bar_style:
+          label: Top bar style
+          desc: Switch between soft fade fog, uniform frosted bar, and classic dark shadow.
+          options:
+            softFog: Soft fog
+            frostedBar: Uniform frost
+            darkShadow: Dark shadow
+        blur_intensity:
+          label: Frosted glass blur
+          desc: Adjust backdrop blur radius for classic panels and dialogs.
+        surface_opacity:
+          label: Surface opacity
+          desc: Control panel translucency across cards and popovers.
+        dark_base_color:
+          label: Dark base color
+          desc: Adjust the dark mode canvas and derived surface tint.
+      builtin_apple_flat:
+        blur_intensity:
+          label: Frosted blur radius
+          desc: Adjust backdrop blur radius for flat frosted materials.
+        surface_opacity:
+          label: Surface opacity
+          desc: Control translucency for flat cards and floating surfaces.
+        top_bar_opacity:
+          label: Top bar base opacity
+          desc: Control the flat frosted top bar opacity at the top of the page.
+        top_bar_hairline:
+          label: Top bar bottom hairline
+          desc: When enabled, renders a crisp 1px bottom divider below the frosted top bar.
   enable_liquid_segment_indicator: Enable liquid segment indicator
   enable_liquid_segment_indicator_desc: Use a sliding liquid indicator on segmented controls such as home tabs and the layout switcher. Keep it off on weaker devices.
   enable_shadow: Enable shadow

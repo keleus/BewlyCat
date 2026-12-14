@@ -47,6 +47,7 @@ const nonSettingTitleKeyPatterns = [
   /^settings\.bilibili_features\./,
   /^settings\.shortcuts\.group\./,
   /^settings\.maintenance\.(title|backup_title|reset_title)$/,
+  /^settings\.theme_pack\.group_/,
   /^settings\.topbar_(display_settings|style_settings|logo_and_channels|switchers|actions|user_menu)$/,
 ]
 
@@ -238,6 +239,7 @@ const wallpaperTitleKeys = [
   'settings.wallpaper_cache_time',
   'settings.choose_ur_wallpaper',
   'settings.image_url',
+  'settings.theme_pack.use_theme_wallpaper_overlay',
   'settings.enable_wallpaper_masking',
   'settings.wallpaper_mask_opacity',
   'settings.wallpaper_blur_intensity',
@@ -287,7 +289,6 @@ export const bewlyPagesOnlyTitleKeys = new Set([
   ...wallpaperTitleKeys,
   'settings.enable_background',
   'settings.sidebar_cover_blur',
-  'settings.gradient_theme_color_background',
   'settings.always_use_dock',
   'settings.dock_item_use_original_bili_web_page',
   'settings.enable_undo_refresh_button',
@@ -297,10 +298,7 @@ export const bewlyPagesOnlyTitleKeys = new Set([
 ])
 
 /** 视频页玻璃风格同样使用这些外观设置；开启后不随 Bewly 页面一起隐藏。 */
-export const videoPageBackgroundTitleKeys = new Set([
-  ...wallpaperTitleKeys,
-  'settings.gradient_theme_color_background',
-])
+export const videoPageBackgroundTitleKeys = new Set(wallpaperTitleKeys)
 
 /** 只在 Bewly 顶栏中生效；关闭 Bewly 顶栏后从搜索结果中隐藏。 */
 export const bewlyTopBarOnlyTitleKeys = new Set([
@@ -376,23 +374,30 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     'settings.module_shortcuts',
   ]),
 
+  ...createEntries(appearanceThemeRoute, ['settings.theme_pack.btn_import'], {
+    targetTitleKey: 'settings.theme_pack.group_library',
+    keywordKeys: [
+      'settings.theme_pack.group_current',
+      'settings.theme_pack.group_library',
+      'settings.theme_pack.builtin_classic_name',
+      'settings.theme_pack.builtin_apple_flat_name',
+    ],
+  }),
   ...createEntries(
     appearanceThemeRoute,
     [
       'settings.menu_appearance',
-      'settings.group_visual_effects',
-      'settings.enable_frosted_glass',
-      'settings.frosted_glass_blur_intensity',
+      'settings.theme_pack.group_current',
+      'settings.theme_pack.group_library',
+      'settings.theme_pack.group_display_performance',
+      'settings.theme_pack.reduce_transparency',
       'settings.enable_liquid_segment_indicator',
       'settings.enable_shadow',
       'settings.sidebar_cover_blur',
-      'settings.group_color',
       'settings.theme',
       'settings.theme_schedule',
       'settings.video_page_theme',
       'settings.theme_color',
-      'settings.dark_mode_base_color',
-      'settings.gradient_theme_color_background',
       'settings.follow_bilibili_evolved_color',
       'settings.group_page_style',
       'settings.video_page_glass_style',
@@ -402,11 +407,9 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     ],
     {
       keywordKeysByTitleKey: {
-        'settings.enable_frosted_glass': [
-          'settings.frosted_glass_style_desc',
-          'settings.frosted_glass_style_opt.off',
-          'settings.frosted_glass_style_opt.classic',
-          'settings.frosted_glass_style_opt.flat',
+        'settings.theme_pack.reduce_transparency': [
+          'settings.enable_frosted_glass',
+          'settings.theme_pack.reduce_transparency_desc',
         ],
         // 合并为三选一后保留旧标题，老用户仍可按原名称搜到。
         'settings.video_page_theme': [
@@ -600,8 +603,6 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     [
       'settings.plugin.search',
       'settings.group_logo',
-      'settings.logo_color',
-      'settings.enable_logo_glowing_effect',
       'settings.logo_visibility',
       'settings.group_search_bar',
       'settings.bg_darkens_when_the_search_bar_is_focused',
@@ -685,13 +686,6 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
   ),
 
   ...createEntries(topBarRoute, ['settings.plugin.topbar', ...topBarGlobalTitleKeys]),
-  ...createEntries(
-    topBarRoute,
-    ['settings.top_bar_style', 'settings.show_top_bar_theme_color_gradient'],
-    {
-      available: (current) => !current.enableFrostedGlass || current.frostedGlassStyle !== 'flat',
-    },
-  ),
   ...createEntries(topBarRoute, ['settings.top_bar_mode'], {
     keywordKeys: ['settings.top_bar_mode_opt', 'settings.use_original_bilibili_topbar'],
   }),
@@ -789,14 +783,6 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
       },
     },
   ),
-  ...createEntries(dockRoute, ['settings.enable_dock_glowing_effect'], {
-    available: (current) => !current.enableFrostedGlass || current.frostedGlassStyle !== 'flat',
-    keywordKeys: ['settings.group_visual_effects'],
-  }),
-  ...createEntries(dockRoute, ['settings.dock_active_shadow'], {
-    available: (current) => current.enableFrostedGlass && current.frostedGlassStyle === 'flat',
-    keywordKeys: ['settings.group_visual_effects', 'settings.enable_dock_glowing_effect'],
-  }),
   ...createEntries(dockRoute, ['settings.sidebar_position'], {
     keywordKeys: ['common.position.left', 'common.position.right'],
   }),
@@ -1297,8 +1283,6 @@ const fallbackTargetKeysByTitleKey: Record<string, string> = {
   'settings.enable_wallpaper_masking': 'settings.individually_set_search_page_wallpaper',
   'settings.individually_set_dark_mode_wallpaper':
     'settings.individually_set_search_page_wallpaper',
-  'settings.frosted_glass_blur_intensity': 'settings.enable_frosted_glass',
-  'settings.gradient_theme_color_background': 'settings.theme_color',
   'settings.immersive_auto_next': 'settings.show_immersive_mode_entry',
   'settings.immersive_auto_play': 'settings.show_immersive_mode_entry',
   'settings.immersive_keyboard_switch': 'settings.show_immersive_mode_entry',

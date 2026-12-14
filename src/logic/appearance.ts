@@ -1,32 +1,48 @@
-import { computed, reactive } from 'vue'
+import { computed } from 'vue'
 
-import type { Settings } from './storage'
-import { flatVisualKeys, settings } from './storage'
+import type { ResolvedTheme } from '~/theme/core'
+import {
+  activeTheme,
+  activeThemeOverrides,
+  activeThemeRecordId,
+  initThemeRuntime,
+  resolveThemeRecord,
+} from '~/theme/runtime'
 
-export const isFlatFrostedGlass = computed(
-  () => settings.value.enableFrostedGlass && settings.value.frostedGlassStyle === 'flat',
-)
+import { settings } from './storage'
 
-function visualSetting<K extends keyof typeof flatVisualKeys>(key: K) {
-  type ActiveKey = K | (typeof flatVisualKeys)[K]
-  const activeKey = (): ActiveKey => (isFlatFrostedGlass.value ? flatVisualKeys[key] : key)
-  return computed({
-    get: () => settings.value[activeKey()],
-    set: (value: Settings[ActiveKey]) => {
-      settings.value[activeKey()] = value
-    },
+// 模块首次被任意页面加载时即启动本地主题状态水合与跨标签监听。
+initThemeRuntime()
+
+/** 当前生效主题的基础组件形态是否为扁平雾面（与是否关闭透明/模糊解耦）。 */
+export const isFlatThemeStyle = computed(() => activeTheme.value.manifest.baseStyle === 'flat')
+
+export function prefersReducedMotionNow(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+/** 根据实际明暗状态和壁纸就绪状态解析当前激活主题（单向只读，不回写设置）。 */
+export function resolveActiveTheme(
+  isDark: boolean,
+  wallpaperReady = false,
+  reduceMotion = !settings.value.enableLiquidSegmentIndicator || prefersReducedMotionNow(),
+): ResolvedTheme {
+  return resolveThemeRecord(activeTheme.value, activeThemeOverrides.value, {
+    isDark,
+    wallpaperReady,
+    reduceTransparency: !settings.value.enableFrostedGlass,
+    disableShadow: !settings.value.enableShadow,
+    reduceMotion,
   })
 }
 
-// 所有入口都直接绑定当前风格，无需在切换时交换或回写整套设置。
-export const visualSettings = reactive({
-  themeColor: visualSetting('themeColor'),
-  darkModeBaseColor: visualSetting('darkModeBaseColor'),
-  frostedGlassBlurIntensity: visualSetting('frostedGlassBlurIntensity'),
-  enableShadow: visualSetting('enableShadow'),
-  enableLiquidSegmentIndicator: visualSetting('enableLiquidSegmentIndicator'),
-  enableSidebarCoverBlur: visualSetting('enableSidebarCoverBlur'),
-  enableDockGlowingEffect: visualSetting('enableDockGlowingEffect'),
-  searchPageLogoColor: visualSetting('searchPageLogoColor'),
-  searchPageLogoGlow: visualSetting('searchPageLogoGlow'),
-})
+/** 深色模式下当前主题的最终底色，供 useDark、iframe 同步和内容脚本首屏同步使用。 */
+export const activeDarkBaseColor = computed(() => resolveActiveTheme(true, false).darkBaseColor)
+
+export function activeThemeHasWallpaperOverlay(isDark: boolean): boolean {
+  const variant = isDark ? activeTheme.value.dark : activeTheme.value.light
+  return Boolean(variant.wallpaperOverlay)
+}
+
+export { activeTheme, activeThemeOverrides, activeThemeRecordId }

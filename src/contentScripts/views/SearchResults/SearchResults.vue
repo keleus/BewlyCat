@@ -9,7 +9,6 @@ import type { QuickSettingsMenuItem } from '~/components/QuickSettingsMenu.vue'
 import QuickSettingsMenu from '~/components/QuickSettingsMenu.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { settings } from '~/logic'
-import { visualSettings } from '~/logic/appearance'
 import { useTopBarStore } from '~/stores/topBarStore'
 
 import SearchCategoryTabs from './components/SearchCategoryTabs.vue'
@@ -474,7 +473,7 @@ onMounted(() => {
         <div
           class="bew-segment-control bew-segment-control--surface"
           :class="{
-            'bew-segment-control--static': !visualSettings.enableLiquidSegmentIndicator,
+            'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
             'bew-segment-control--solid': !settings.enableFrostedGlass,
           }"
           role="group"
@@ -484,7 +483,7 @@ onMounted(() => {
           data-layout-settings-title-key="settings.show_search_identity_switcher"
         >
           <LiquidSegmentIndicator
-            v-if="visualSettings.enableLiquidSegmentIndicator"
+            v-if="settings.enableLiquidSegmentIndicator"
             :active-key="settings.depersonalizeSearchResults"
           />
           <button

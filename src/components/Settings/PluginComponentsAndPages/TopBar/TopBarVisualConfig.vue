@@ -6,8 +6,7 @@ import Button from '~/components/Button.vue'
 import Select from '~/components/Select.vue'
 import { VideoPageTopBarConfig } from '~/enums/appEnums'
 import { settings } from '~/logic'
-import { isFlatFrostedGlass } from '~/logic/appearance'
-import type { TopBarStyle } from '~/logic/storage'
+import { isFlatThemeStyle } from '~/logic/appearance'
 import type { NotificationBadgeSettings } from '~/utils/notificationBadge'
 
 import SettingsControlList from '../../components/SettingsControlList.vue'
@@ -119,15 +118,6 @@ const otherPageTopBarConfigOptions = computed(() => [
   },
 ])
 
-const topBarStyleOptions = computed<{ label: string; value: TopBarStyle }[]>(() => [
-  { label: t('settings.top_bar_style_opt.default'), value: 'default' },
-  { label: t('settings.top_bar_style_opt.frosted_glass'), value: 'frostedGlass' },
-  { label: t('settings.top_bar_style_opt.transparent'), value: 'transparent' },
-  { label: t('settings.top_bar_style_opt.exp_default'), value: 'expDefault' },
-  { label: t('settings.top_bar_style_opt.exp_frosted_glass'), value: 'expFrostedGlass' },
-  { label: t('settings.top_bar_style_opt.exp_transparent'), value: 'expTransparent' },
-])
-
 const topBarModeOptions = computed(() => [
   { label: t('settings.top_bar_mode_opt.bewly'), value: false },
   { label: t('settings.top_bar_mode_opt.original'), value: true },
@@ -228,34 +218,11 @@ ensureTopBarComponentsConfig()
 
     <SettingsItemGroup
       :title="$t('settings.topbar_style_settings')"
-      :desc="
-        $t(
-          isFlatFrostedGlass
-            ? 'settings.topbar_flat_style_desc'
-            : 'settings.topbar_style_settings_desc',
-        )
-      "
+      :desc="$t('settings.topbar_style_settings_desc')"
     >
-      <SettingsItem
-        v-if="!isFlatFrostedGlass"
-        :title="$t('settings.top_bar_style')"
-        right-width="auto"
-      >
-        <Select
-          v-model="settings.topBarStyle"
-          :aria-label="$t('settings.top_bar_style')"
-          :options="topBarStyleOptions"
-          w="220px"
-        />
-      </SettingsItem>
-      <SettingsSwitch
-        v-if="!isFlatFrostedGlass"
-        :title="$t('settings.show_top_bar_theme_color_gradient')"
-        v-model="settings.showTopBarThemeColorGradient"
-      />
       <SettingsItem :title="$t('settings.top_bar_logo_style')" right-width="auto">
         <div
-          :class="{ 'logo-style-picker--classic': !isFlatFrostedGlass }"
+          :class="{ 'logo-style-picker--classic': !isFlatThemeStyle }"
           class="logo-style-picker bew-segment-control bew-segment-control--surface bew-segment-control--static"
           role="radiogroup"
           :aria-label="$t('settings.top_bar_logo_style')"
