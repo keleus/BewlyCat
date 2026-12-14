@@ -55,7 +55,7 @@
     flex: 0 0 var(--bew-icon-size-md);
     margin: var(--bew-space-0-5) 0 0;
     color: var(--bew-toast-accent);
-    filter: drop-shadow(0 2px 5px var(--bew-toast-accent-soft));
+    filter: var(--bew-toast-icon-filter, drop-shadow(0 2px 5px var(--bew-toast-accent-soft)));
   }
 
   .Vue-Toastification__toast-body,

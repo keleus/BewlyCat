@@ -3,6 +3,7 @@ import Button from '~/components/Button.vue'
 import Radio from '~/components/Radio.vue'
 import type { ConfirmDialogRequest } from '~/composables/useConfirmDialog'
 import { settings } from '~/logic'
+import { isFlatFrostedGlass } from '~/logic/appearance'
 
 defineProps<{
   request: ConfirmDialogRequest
@@ -30,7 +31,11 @@ const panelStyle = computed(() => {
     :aria-label="$t('common.operation.confirm')"
   >
     <div class="bew-confirm-dialog__backdrop" @click="emit('finish', false)" />
-    <div class="bew-confirm-dialog__panel" :style="panelStyle">
+    <div
+      class="bew-confirm-dialog__panel"
+      :class="{ 'bew-confirm-dialog__panel--flat': isFlatFrostedGlass }"
+      :style="panelStyle"
+    >
       <header class="bew-confirm-dialog__header">
         <p class="bew-confirm-dialog__title">
           {{ request.title || $t('common.operation.confirm') }}
@@ -76,6 +81,8 @@ const panelStyle = computed(() => {
 </template>
 
 <style lang="scss" scoped>
+@use '../styles/flatModal';
+
 .bew-confirm-dialog {
   position: fixed;
   inset: 0;
@@ -113,6 +120,20 @@ const panelStyle = computed(() => {
   padding: 0 var(--bew-space-8);
 }
 
+.bew-confirm-dialog__panel--flat {
+  .bew-confirm-dialog__header {
+    @include flatModal.header;
+  }
+
+  .bew-confirm-dialog__close {
+    @include flatModal.action;
+  }
+
+  .bew-confirm-dialog__body {
+    padding-top: var(--bew-space-4);
+  }
+}
+
 .bew-confirm-dialog__title {
   margin: 0;
   font-size: var(--bew-font-size-title);
@@ -134,7 +155,7 @@ const panelStyle = computed(() => {
   background: var(--bew-elevated);
   border: 1px solid var(--bew-border-color);
   border-radius: var(--bew-interactive-radius);
-  box-shadow: var(--bew-shadow-edge-glow-1), var(--bew-shadow-2);
+  box-shadow: var(--bew-modal-action-shadow);
 
   &:hover {
     color: var(--bew-theme-color);

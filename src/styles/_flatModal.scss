@@ -1,0 +1,23 @@
+// 普通弹窗和二次确认弹窗共用扁平雾面的标题栏与操作反馈。
+@mixin header {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  height: auto;
+  min-height: 64px;
+  padding-block: var(--bew-space-3);
+  background: var(--bew-modal-header-flat-bg);
+  border-bottom: 1px solid var(--bew-border-color);
+}
+
+@mixin action {
+  background-color: var(--bew-flat-control-bg);
+
+  &:hover:not(:disabled) {
+    background-color: var(--bew-flat-control-hover-bg);
+    color: var(--bew-theme-color);
+  }
+
+  &:active:not(:disabled) {
+    background-color: var(--bew-fill-2);
+  }
+}

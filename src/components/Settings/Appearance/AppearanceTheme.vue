@@ -6,6 +6,8 @@ import Button from '~/components/Button.vue'
 import Select from '~/components/Select.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { FROSTED_GLASS_BLUR_MAX_PX, FROSTED_GLASS_BLUR_MIN_PX, settings } from '~/logic'
+import { visualSettings } from '~/logic/appearance'
+import type { FrostedGlassStyle } from '~/logic/storage'
 import { requestBilibiliTab } from '~/utils/settingsPage'
 
 import SettingsItem from '../components/SettingsItem.vue'
@@ -16,6 +18,29 @@ import VideoPageThemeControl from './VideoPageThemeControl.vue'
 
 const { t } = useI18n()
 const { openSettings } = useBewlyApp()
+
+type FrostedGlassMode = 'off' | FrostedGlassStyle
+
+const frostedGlassMode = computed<FrostedGlassMode>({
+  get: () => {
+    if (!settings.value.enableFrostedGlass) return 'off'
+    return settings.value.frostedGlassStyle === 'flat' ? 'flat' : 'classic'
+  },
+  set: (mode) => {
+    if (mode === 'off') {
+      settings.value.enableFrostedGlass = false
+      return
+    }
+    settings.value.enableFrostedGlass = true
+    settings.value.frostedGlassStyle = mode
+  },
+})
+
+const frostedGlassModeOptions = computed<Array<{ value: FrostedGlassMode; label: string }>>(() => [
+  { value: 'off', label: t('settings.frosted_glass_style_opt.off') },
+  { value: 'classic', label: t('settings.frosted_glass_style_opt.classic') },
+  { value: 'flat', label: t('settings.frosted_glass_style_opt.flat') },
+])
 
 function openAmbilightSettings() {
   openSettings({
@@ -84,11 +109,11 @@ const darkModeBaseColorOptions = computed<Array<string>>(() => {
 })
 
 const isCustomColor = computed<boolean>(() => {
-  return !themeColorOptions.value.includes(settings.value.themeColor)
+  return !themeColorOptions.value.includes(visualSettings.themeColor)
 })
 
 const isCustomDarkModeBaseColor = computed<boolean>(() => {
-  return !darkModeBaseColorOptions.value.includes(settings.value.darkModeBaseColor)
+  return !darkModeBaseColorOptions.value.includes(visualSettings.darkModeBaseColor)
 })
 
 // Bilibili Evolved 的主题色只存在于 B 站页面，没有打开的页面时使用默认色。
@@ -129,16 +154,21 @@ const showGlobalBackgroundSettings = computed(() => {
 })
 
 function changeThemeColor(color: string) {
-  settings.value.themeColor = color
+  visualSettings.themeColor = color
 }
-const changeThemeColorThrottle = useThrottleFn((color: string) => changeThemeColor(color), 100)
+const changeThemeColorThrottle = useThrottleFn(
+  (color: string) => changeThemeColor(color),
+  100,
+  false,
+)
 
 function changeDarkModeBaseColor(color: string) {
-  settings.value.darkModeBaseColor = color
+  visualSettings.darkModeBaseColor = color
 }
 const changeDarkModeBaseColorThrottle = useThrottleFn(
   (color: string) => changeDarkModeBaseColor(color),
   100,
+  false,
 )
 </script>
 
@@ -176,10 +206,11 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
             box-border
             :style="{
               background: color,
-              transform: color === settings.themeColor ? 'scale(1.3)' : 'scale(1)',
-              border: color === settings.themeColor ? '2px solid white' : '2px solid transparent',
+              transform: color === visualSettings.themeColor ? 'scale(1.3)' : 'scale(1)',
+              border:
+                color === visualSettings.themeColor ? '2px solid white' : '2px solid transparent',
               boxShadow:
-                color === settings.themeColor
+                color === visualSettings.themeColor
                   ? '0 0 0 1px var(--bew-border-color), var(--bew-shadow-1)'
                   : 'none',
             }"
@@ -197,7 +228,7 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
             flex="~ items-center justify-center"
             :style="{
               transform: isCustomColor ? 'scale(1.3)' : 'scale(1)',
-              border: isCustomColor ? '2px solid white' : `2px solid ${settings.themeColor}`,
+              border: isCustomColor ? '2px solid white' : `2px solid ${visualSettings.themeColor}`,
               boxShadow: isCustomColor
                 ? '0 0 0 1px var(--bew-border-color), var(--bew-shadow-1)'
                 : 'none',
@@ -212,7 +243,7 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
               pointer-events-none
             />
             <input
-              :value="settings.themeColor"
+              :value="visualSettings.themeColor"
               type="color"
               w-30px
               h-30px
@@ -223,6 +254,7 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
               rounded-8
               border-none
               cursor-pointer
+              @change="(e) => changeThemeColor((e.target as HTMLInputElement).value)"
               @input="(e) => changeThemeColorThrottle((e.target as HTMLInputElement)?.value)"
             />
           </div>
@@ -244,11 +276,13 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
             box-border
             :style="{
               background: color,
-              transform: color === settings.darkModeBaseColor ? 'scale(1.3)' : 'scale(1)',
+              transform: color === visualSettings.darkModeBaseColor ? 'scale(1.3)' : 'scale(1)',
               border:
-                color === settings.darkModeBaseColor ? '2px solid white' : '2px solid transparent',
+                color === visualSettings.darkModeBaseColor
+                  ? '2px solid white'
+                  : '2px solid transparent',
               boxShadow:
-                color === settings.darkModeBaseColor
+                color === visualSettings.darkModeBaseColor
                   ? '0 0 0 1px var(--bew-border-color), var(--bew-shadow-1)'
                   : 'none',
             }"
@@ -268,7 +302,7 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
               transform: isCustomDarkModeBaseColor ? 'scale(1.3)' : 'scale(1)',
               border: isCustomDarkModeBaseColor
                 ? '2px solid white'
-                : `2px solid ${settings.darkModeBaseColor}`,
+                : `2px solid ${visualSettings.darkModeBaseColor}`,
               boxShadow: isCustomDarkModeBaseColor
                 ? '0 0 0 1px var(--bew-border-color), var(--bew-shadow-1)'
                 : 'none',
@@ -283,7 +317,7 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
               pointer-events-none
             />
             <input
-              :value="settings.darkModeBaseColor"
+              :value="visualSettings.darkModeBaseColor"
               type="color"
               w-30px
               h-30px
@@ -294,6 +328,7 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
               rounded-8
               border-none
               cursor-pointer
+              @change="(e) => changeDarkModeBaseColor((e.target as HTMLInputElement).value)"
               @input="(e) => changeDarkModeBaseColorThrottle((e.target as HTMLInputElement)?.value)"
             />
           </div>
@@ -322,13 +357,13 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
           :style="{
             background: bilibiliEvolvedThemeColor,
             transform:
-              bilibiliEvolvedThemeColor === settings.themeColor ? 'scale(1.3)' : 'scale(1)',
+              bilibiliEvolvedThemeColor === visualSettings.themeColor ? 'scale(1.3)' : 'scale(1)',
             border:
-              bilibiliEvolvedThemeColor === settings.themeColor
+              bilibiliEvolvedThemeColor === visualSettings.themeColor
                 ? '2px solid white'
                 : '2px solid transparent',
             boxShadow:
-              bilibiliEvolvedThemeColor === settings.themeColor
+              bilibiliEvolvedThemeColor === visualSettings.themeColor
                 ? '0 0 0 1px var(--bew-border-color), var(--bew-shadow-1)'
                 : 'none',
           }"
@@ -338,11 +373,33 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
     </SettingsItemGroup>
 
     <SettingsItemGroup :title="$t('settings.group_visual_effects')">
-      <SettingsSwitch
+      <SettingsItem
         :title="$t('settings.enable_frosted_glass')"
-        v-model="settings.enableFrostedGlass"
-        performance-impact
-      />
+        :desc="$t('settings.frosted_glass_style_desc')"
+        :badge="$t('settings.badge_performance_impact')"
+        :badge-title="$t('common.performance_impact_warn')"
+        right-width="auto"
+      >
+        <div
+          class="bew-segment-control bew-segment-control--surface bew-segment-control--static"
+          role="radiogroup"
+          :aria-label="$t('settings.enable_frosted_glass')"
+        >
+          <button
+            v-for="option in frostedGlassModeOptions"
+            :key="option.value"
+            type="button"
+            class="bew-segment-control__item"
+            data-segment-item
+            :data-active="frostedGlassMode === option.value"
+            role="radio"
+            :aria-checked="frostedGlassMode === option.value"
+            @click="frostedGlassMode = option.value"
+          >
+            <span>{{ option.label }}</span>
+          </button>
+        </div>
+      </SettingsItem>
       <SettingsItem
         v-if="settings.enableFrostedGlass"
         :title="$t('settings.frosted_glass_blur_intensity')"
@@ -350,25 +407,25 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
       >
         <div class="slider-control">
           <Slider
-            v-model="settings.frostedGlassBlurIntensity"
+            v-model="visualSettings.frostedGlassBlurIntensity"
             :min="FROSTED_GLASS_BLUR_MIN_PX"
             :max="FROSTED_GLASS_BLUR_MAX_PX"
-            :label="`${settings.frostedGlassBlurIntensity}`"
+            :label="`${visualSettings.frostedGlassBlurIntensity}`"
           />
         </div>
       </SettingsItem>
       <SettingsSwitch
         :title="$t('settings.enable_liquid_segment_indicator')"
-        v-model="settings.enableLiquidSegmentIndicator"
+        v-model="visualSettings.enableLiquidSegmentIndicator"
         :desc="$t('settings.enable_liquid_segment_indicator_desc')"
         performance-impact
       />
-      <SettingsSwitch :title="$t('settings.enable_shadow')" v-model="settings.enableShadow" />
+      <SettingsSwitch :title="$t('settings.enable_shadow')" v-model="visualSettings.enableShadow" />
       <SettingsSwitch
         v-if="!settings.useOriginalBilibiliHomepage"
         :title="$t('settings.sidebar_cover_blur')"
         :desc="$t('settings.sidebar_cover_blur_desc')"
-        v-model="settings.enableSidebarCoverBlur"
+        v-model="visualSettings.enableSidebarCoverBlur"
       />
     </SettingsItemGroup>
 

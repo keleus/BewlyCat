@@ -9,6 +9,7 @@ import {
 } from '~/constants/globalEvents'
 import { AppPage } from '~/enums/appEnums'
 import { settings } from '~/logic'
+import { isFlatFrostedGlass, visualSettings } from '~/logic/appearance'
 import { useMainStore } from '~/stores/mainStore'
 import { getNativeBiliAppPage } from '~/utils/bilibiliNativePages'
 import { isHomePage, isInIframe } from '~/utils/main'
@@ -153,15 +154,16 @@ function switchPage(nextUseOriginalBiliPage: boolean) {
       <div
         class="bewly-bili-switcher bew-segment-control bew-segment-control--surface"
         :class="{
+          'bewly-bili-switcher--flat': isFlatFrostedGlass,
           'bewly-bili-switcher--white': props.forceWhiteIcon,
           'bew-segment-control--solid': !settings.enableFrostedGlass,
-          'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
+          'bew-segment-control--static': !visualSettings.enableLiquidSegmentIndicator,
         }"
         role="group"
         aria-label="Homepage mode"
       >
         <LiquidSegmentIndicator
-          v-if="settings.enableLiquidSegmentIndicator"
+          v-if="visualSettings.enableLiquidSegmentIndicator"
           ref="liquidIndicatorRef"
           :active-key="isOriginalBiliPageActive"
           :white="props.forceWhiteIcon && settings.enableFrostedGlass"
@@ -198,9 +200,16 @@ function switchPage(nextUseOriginalBiliPage: boolean) {
 .bewly-bili-switcher {
   --bew-segment-item-active-bg-white: rgba(255, 255, 255, 0.3);
   --bew-segment-item-active-shadow-white: none;
-  --bew-control-label-weight: var(--bew-control-brand-label-weight);
 
   flex: none;
+
+  &:not(.bewly-bili-switcher--flat) {
+    --bew-control-label-weight: var(--bew-control-brand-label-weight);
+  }
+
+  &--flat {
+    --bew-segment-item-color: var(--bew-top-bar-ink);
+  }
 
   &.bew-segment-control--solid {
     --bew-segment-surface-background: var(--bew-elevated-solid);

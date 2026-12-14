@@ -289,6 +289,19 @@
       --bew-video-control-hover-alpha: 56%;
     }
 
+    // 扁平雾面下视频页分组卡片使用稍厚的均衡雾面（环境光仍优先走下方高不透明度兜底）。
+    &.frosted-glass-flat:not([data-bewly-ambilight]):not(.disable-frosted-glass) {
+      --bew-video-panel-alpha: 58%;
+      --bew-video-control-alpha: 64%;
+      --bew-video-control-hover-alpha: 76%;
+
+      &.dark {
+        --bew-video-panel-alpha: 54%;
+        --bew-video-control-alpha: 60%;
+        --bew-video-control-hover-alpha: 72%;
+      }
+    }
+
     // 环境光光晕随画面实时变化且可能非常明亮，卡片内文字按页面主题极性显示，
     // 需要更高的底衬不透明度，避免浅字或主题色文字落在高亮光晕上失去对比度。
     &[data-bewly-ambilight] {

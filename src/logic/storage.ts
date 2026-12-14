@@ -44,6 +44,7 @@ export type { AppAuthTokens } from './appAuthStorage'
 export { appAuthTokens, defaultAppAuthTokens, resetAppAuthTokens } from './appAuthStorage'
 
 export type VideoPageSurfaceStyle = 'seamless' | 'card'
+export type FrostedGlassStyle = 'classic' | 'flat'
 
 export interface NoCookieForYouRecommendationState {
   showlistGroups: string[]
@@ -411,7 +412,36 @@ export interface FavoriteOrganizerFolder {
 
 export type AmbilightPreset = 'soft' | 'cinema' | 'vivid'
 
-export interface Settings {
+// 经典风格沿用原字段。扁平风格也按顶层字段存储，方便跨页面逐项同步。
+interface VisualSettings {
+  themeColor: string
+  darkModeBaseColor: string // 深色模式基准颜色
+  frostedGlassBlurIntensity: number
+  enableShadow: boolean
+  enableLiquidSegmentIndicator: boolean
+  enableSidebarCoverBlur: boolean // 页面侧栏封面高斯渐变背景
+  enableDockGlowingEffect: boolean
+  searchPageLogoColor: 'white' | 'themeColor'
+  searchPageLogoGlow: boolean
+}
+
+export const flatVisualKeys = {
+  themeColor: 'flatThemeColor',
+  darkModeBaseColor: 'flatDarkModeBaseColor',
+  frostedGlassBlurIntensity: 'flatFrostedGlassBlurIntensity',
+  enableShadow: 'flatEnableShadow',
+  enableLiquidSegmentIndicator: 'flatEnableLiquidSegmentIndicator',
+  enableSidebarCoverBlur: 'flatEnableSidebarCoverBlur',
+  enableDockGlowingEffect: 'flatEnableDockGlowingEffect',
+  searchPageLogoColor: 'flatSearchPageLogoColor',
+  searchPageLogoGlow: 'flatSearchPageLogoGlow',
+} as const satisfies Record<keyof VisualSettings, string>
+
+type FlatVisualSettings = {
+  [K in keyof VisualSettings as (typeof flatVisualKeys)[K]]: VisualSettings[K]
+}
+
+export interface Settings extends VisualSettings, FlatVisualSettings {
   ambilightEnabled: boolean
   ambilightDarkModeOnly: boolean
   ambilightScope: AmbilightScope
@@ -465,7 +495,6 @@ export interface Settings {
   commentAiFilterCustomPrompt: string // 附加筛选提示词
   commentAiFilterBatchSize: number // 单批送审评论条数
   enlargeFavoriteDialog: boolean // 视频页收藏夹放大样式增强
-  enableSidebarCoverBlur: boolean // 页面侧栏封面高斯渐变背景
   externalWatchLaterButton: boolean // 稍后再看按钮外置
   favoriteOrganizerFolders: FavoriteOrganizerFolder[] // 收藏夹整理：各目标收藏夹的规则组
   favoriteOrganizerSyncAfterTriple: boolean // 一键三连后按规则把视频同步到目标收藏夹
@@ -490,10 +519,7 @@ export interface Settings {
   enableCjkLatinAutospace: boolean
 
   enableFrostedGlass: boolean
-  frostedGlassBlurIntensity: number
-  /** 分段控件液态滑动指示器；默认关闭以降低切换动画合成成本 */
-  enableLiquidSegmentIndicator: boolean
-  enableShadow: boolean
+  frostedGlassStyle: FrostedGlassStyle
 
   enableVideoPreview: boolean
 
@@ -636,7 +662,6 @@ export interface Settings {
     openInNewTab: boolean
     useOriginalBiliPage: boolean
   }[]
-  enableDockGlowingEffect: boolean
   enableDockIconAnimation: boolean
   enableLightDarkModeSwitcherOnDock: boolean
   enableBackToTopButtonOnDock: boolean
@@ -658,8 +683,6 @@ export interface Settings {
   videoPageGlassStyleOverlay: boolean
   videoPageSurfaceStyle: VideoPageSurfaceStyle
   roundedVideoPlayer: boolean
-  themeColor: string
-  darkModeBaseColor: string // 深色模式基准颜色
   useLinearGradientThemeColorBackground: boolean
   enableBackground: boolean
   individuallySetDarkModeWallpaper: boolean
@@ -674,8 +697,6 @@ export interface Settings {
 
   searchPageDarkenOnSearchFocus: boolean
   searchPageBlurredOnSearchFocus: boolean
-  searchPageLogoColor: 'white' | 'themeColor'
-  searchPageLogoGlow: boolean
   searchPageShowLogo: boolean
   searchPageSearchBarFocusCharacter: string
   individuallySetSearchPageWallpaper: boolean
@@ -857,7 +878,29 @@ export const originalLocalSettings: LocalSettings = {
   bewlyWidescreenSidebarWidth: 0,
 }
 
+const defaultVisualSettings: VisualSettings = {
+  themeColor: '#00a1d6',
+  darkModeBaseColor: '#2a2d32', // 默认深色模式基准颜色
+  frostedGlassBlurIntensity: 20,
+  enableShadow: true,
+  enableLiquidSegmentIndicator: false,
+  enableSidebarCoverBlur: true, // 默认启用页面侧栏封面高斯渐变背景
+  enableDockGlowingEffect: true,
+  searchPageLogoColor: 'themeColor',
+  searchPageLogoGlow: true,
+}
+
 export const originalSettings: Settings = {
+  ...defaultVisualSettings,
+  flatThemeColor: defaultVisualSettings.themeColor,
+  flatDarkModeBaseColor: defaultVisualSettings.darkModeBaseColor,
+  flatFrostedGlassBlurIntensity: defaultVisualSettings.frostedGlassBlurIntensity,
+  flatEnableShadow: defaultVisualSettings.enableShadow,
+  flatEnableLiquidSegmentIndicator: defaultVisualSettings.enableLiquidSegmentIndicator,
+  flatEnableSidebarCoverBlur: defaultVisualSettings.enableSidebarCoverBlur,
+  flatEnableDockGlowingEffect: defaultVisualSettings.enableDockGlowingEffect,
+  flatSearchPageLogoColor: defaultVisualSettings.searchPageLogoColor,
+  flatSearchPageLogoGlow: defaultVisualSettings.searchPageLogoGlow,
   ambilightEnabled: false,
   ambilightDarkModeOnly: false,
   ambilightScope: 'page',
@@ -908,7 +951,6 @@ export const originalSettings: Settings = {
   commentAiFilterCustomPrompt: '',
   commentAiFilterBatchSize: COMMENT_AI_FILTER_BATCH_SIZE_DEFAULT,
   enlargeFavoriteDialog: false, // 默认关闭收藏夹放大样式
-  enableSidebarCoverBlur: true, // 默认启用页面侧栏封面高斯渐变背景
   externalWatchLaterButton: true, // 默认开启稍后再看按钮外置
   favoriteOrganizerFolders: [],
   favoriteOrganizerSyncAfterTriple: false,
@@ -929,9 +971,7 @@ export const originalSettings: Settings = {
   enableCjkLatinAutospace: true,
 
   enableFrostedGlass: false,
-  frostedGlassBlurIntensity: 20,
-  enableLiquidSegmentIndicator: false,
-  enableShadow: true,
+  frostedGlassStyle: 'classic',
 
   // Link Opening Behavior
   videoCardLinkOpenMode: 'newTab',
@@ -1050,7 +1090,6 @@ export const originalSettings: Settings = {
   halfHideDock: false,
   dockPosition: 'right',
   dockItemsConfig: [],
-  enableDockGlowingEffect: true,
   enableDockIconAnimation: true,
   enableLightDarkModeSwitcherOnDock: true,
   enableBackToTopButtonOnDock: true,
@@ -1072,8 +1111,6 @@ export const originalSettings: Settings = {
   videoPageGlassStyleOverlay: true,
   videoPageSurfaceStyle: 'seamless',
   roundedVideoPlayer: false,
-  themeColor: '#00a1d6',
-  darkModeBaseColor: '#2a2d32', // 默认深色模式基准颜色
   useLinearGradientThemeColorBackground: false,
   enableBackground: true,
   individuallySetDarkModeWallpaper: false,
@@ -1088,8 +1125,6 @@ export const originalSettings: Settings = {
 
   searchPageDarkenOnSearchFocus: true,
   searchPageBlurredOnSearchFocus: false,
-  searchPageLogoColor: 'themeColor',
-  searchPageLogoGlow: true,
   searchPageShowLogo: true,
   searchPageSearchBarFocusCharacter: DEFAULT_SEARCH_BAR_CHARACTER,
   individuallySetSearchPageWallpaper: false,
@@ -1552,6 +1587,14 @@ export function migrateLegacyInvertedBooleanSettings(
   }
 }
 
+// 范围输入和旧云端快照可能使用数字字符串。
+function normalizeGlassBlur(value: unknown) {
+  const px = typeof value === 'string' ? Number(value) : value
+  if (typeof px !== 'number' || !Number.isFinite(px))
+    return originalSettings.frostedGlassBlurIntensity
+  return Math.max(FROSTED_GLASS_BLUR_MIN_PX, Math.min(FROSTED_GLASS_BLUR_MAX_PX, px))
+}
+
 let resolveSettingsReady: (value: Settings) => void = () => {}
 export const settingsReady = new Promise<Settings>((resolve) => {
   resolveSettingsReady = resolve
@@ -1559,6 +1602,7 @@ export const settingsReady = new Promise<Settings>((resolve) => {
 
 export const settings = useSettingsStorage(originalSettings, {
   onReady: (value) => resolveSettingsReady(value),
+  migratedKeys: Object.values(flatVisualKeys),
   debouncedKeys: new Set<keyof Settings>([
     'localLoudnessTarget',
     'localLoudnessStrength',
@@ -1571,6 +1615,7 @@ export const settings = useSettingsStorage(originalSettings, {
     'ambilightDiffusionIterations',
     'ambilightDiffusionFeather',
     'frostedGlassBlurIntensity',
+    'flatFrostedGlassBlurIntensity',
     'wallpaperMaskOpacity',
     'wallpaperBlurIntensity',
     'searchPageWallpaperMaskOpacity',
@@ -1858,18 +1903,10 @@ export const settings = useSettingsStorage(originalSettings, {
     if (typeof record.roundedVideoPlayer !== 'boolean')
       record.roundedVideoPlayer = originalSettings.roundedVideoPlayer
 
-    // Native range inputs and older cloud snapshots may contain a numeric
-    // string. Canonicalize it instead of treating values such as "10" as
-    // invalid and snapping the control back to the default intensity of 20.
-    if (typeof record.frostedGlassBlurIntensity === 'string') {
-      const parsedBlurIntensity = Number(record.frostedGlassBlurIntensity)
-      record.frostedGlassBlurIntensity = Number.isFinite(parsedBlurIntensity)
-        ? parsedBlurIntensity
-        : originalSettings.frostedGlassBlurIntensity
-    } else if (!Number.isFinite(record.frostedGlassBlurIntensity)) {
-      record.frostedGlassBlurIntensity = originalSettings.frostedGlassBlurIntensity
-    }
+    if (record.frostedGlassStyle !== 'classic' && record.frostedGlassStyle !== 'flat')
+      record.frostedGlassStyle = originalSettings.frostedGlassStyle
 
+    record.frostedGlassBlurIntensity = normalizeGlassBlur(record.frostedGlassBlurIntensity)
     if ('reduceFrostedGlassBlur' in record) {
       if (
         record.reduceFrostedGlassBlur === true &&
@@ -1879,12 +1916,6 @@ export const settings = useSettingsStorage(originalSettings, {
 
       Reflect.deleteProperty(record, 'reduceFrostedGlassBlur')
     }
-
-    if (record.frostedGlassBlurIntensity < FROSTED_GLASS_BLUR_MIN_PX)
-      record.frostedGlassBlurIntensity = FROSTED_GLASS_BLUR_MIN_PX
-
-    if (record.frostedGlassBlurIntensity > FROSTED_GLASS_BLUR_MAX_PX)
-      record.frostedGlassBlurIntensity = FROSTED_GLASS_BLUR_MAX_PX
 
     // Normalize the user-configurable two-column list breakpoint. Older
     // versions used a fixed 640px threshold and do not have this field.
@@ -2218,6 +2249,14 @@ export const settings = useSettingsStorage(originalSettings, {
     migrateLegacyInvertedBooleanSettings(record)
     for (const [, nextKey] of LEGACY_INVERTED_BOOLEAN_SETTINGS) {
       if (typeof record[nextKey] !== 'boolean') record[nextKey] = originalSettings[nextKey]
+    }
+
+    // 在旧开关和模糊强度迁移后，只为尚未保存的扁平选项继承一次当前偏好。
+    for (const key of Object.keys(flatVisualKeys) as (keyof VisualSettings)[]) {
+      const flatKey = flatVisualKeys[key]
+      if (flatKey === 'flatFrostedGlassBlurIntensity' && record[flatKey] != null)
+        record[flatKey] = normalizeGlassBlur(record[flatKey])
+      if (typeof record[flatKey] !== typeof originalSettings[key]) record[flatKey] = record[key]
     }
 
     if (

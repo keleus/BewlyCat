@@ -473,6 +473,7 @@ settings:
   topbar_display_settings: 模式同顯示
   topbar_display_settings_desc: 揀頂欄模式，並調整頂欄喺唔同頁面嘅顯示時機同撳擊行為。
   topbar_style_settings: 外觀同入口
+  topbar_flat_style_desc: 扁平霧面頂欄跟隨明暗主題，牆紙唔會改變頂欄底色。
   topbar_style_settings_desc: 調整頂欄樣式、Logo 同頁面切換掣。
   group_navigation: Dock 同側欄
   group_dock: Dock
@@ -647,7 +648,12 @@ settings:
     Bilibili 預設會專登執吓中文標點符號，令到佢可以左對齊。如果你係用緊自訂字型，最好係移除縮排。
   cjk_latin_autospace: 中英文之間自動加空隙
   cjk_latin_autospace_desc: 喺中日文字同英文、數字之間自動加返少少空隙，等混排睇落舒服啲。要 Chrome / Edge 140 或以上。
-  enable_frosted_glass: 啟用毛玻璃效果
+  enable_frosted_glass: 毛玻璃效果
+  frosted_glass_style_desc: 「經典」保留高光同浮影，「扁平霧面」用幼邊框同柔和陰影。兩款風格會分開儲存配色、視覺效果、Dock 同搜尋標誌嘅外觀。閂咗毛玻璃會沿用經典設定。
+  frosted_glass_style_opt:
+    off: 關閉
+    classic: 經典
+    flat: 扁平霧面
   frosted_glass_blur_intensity: 毛玻璃模糊強度
   enable_liquid_segment_indicator: 啟用液態分段指示器
   enable_liquid_segment_indicator_desc: 喺主頁標籤、版面切換等分段控件用滑動液態指示器。低效能裝置建議保持閂住。
@@ -862,6 +868,9 @@ settings:
   dock_item_visible: 喺 Dock 顯示
   dock_item_open_in_new_tab: 喺新分頁度開啟
   dock_item_use_original_bili_web_page: 用返原本嘅 Bilibili 網頁
+  dock_active_shadow: 啟用 Dock 已選項目陰影
+  dock_active_shadow_label: 已選項目陰影
+  dock_shadow_disabled: 已關閉全域陰影
   enable_dock_glowing_effect: 啟用 Dock 發光效果
   enable_dock_glowing_effect_label: 發光效果
   enable_dock_icon_animation: 啟用 Dock 圖示懸停動畫

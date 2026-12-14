@@ -86,6 +86,7 @@ label {
     height: var(--b-switch-thumb-size);
     background: white;
     border-radius: var(--bew-badge-radius);
+    box-shadow: var(--bew-switch-thumb-shadow);
     content: '';
     transform: translate(var(--b-switch-thumb-offset), -50%) scale(var(--b-switch-thumb-scale));
   }
@@ -110,16 +111,14 @@ input[type='checkbox'] {
   }
 
   &:checked + .radio-switch {
-    background: var(--bew-theme-color-60);
+    background: var(--bew-switch-checked-bg);
     border-color: var(--bew-theme-color);
   }
 
   &:checked:hover + .radio-switch {
-    background: var(--bew-theme-color-80);
+    background: var(--bew-switch-checked-hover-bg);
     border-color: var(--bew-theme-color);
-    box-shadow:
-      0 0 6px 2px var(--bew-theme-color-40),
-      inset 0 0 6px var(--bew-theme-color-30);
+    box-shadow: var(--bew-switch-checked-hover-shadow);
   }
 
   & + .radio-switch,

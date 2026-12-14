@@ -4,6 +4,7 @@ import { onKeyStroke } from '@vueuse/core'
 import Button from '~/components/Button.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { settings } from '~/logic'
+import { isFlatFrostedGlass } from '~/logic/appearance'
 
 const props = withDefaults(
   defineProps<{
@@ -104,6 +105,7 @@ const dialogContentMaxHeight = computed(() => {
 const frostedGlassEnabled = computed(
   () => settings.value.enableFrostedGlass && props.frostedGlass !== false,
 )
+const useFlatPanel = computed(() => isFlatFrostedGlass.value && props.frostedGlass !== false)
 const dialogPanelStyle = computed(() => {
   const topAligned = dialogTopOffset.value !== undefined
   return {
@@ -218,6 +220,7 @@ defineExpose({ close: handleClose })
           z-2
           antialiased
           class="dialog__panel"
+          :class="{ 'dialog__panel--flat': useFlatPanel }"
         >
           <!-- loading masking -->
           <Transition name="fade">
@@ -237,11 +240,9 @@ defineExpose({ close: handleClose })
 
           <header
             v-if="showHeader"
-            style="
-              text-shadow:
-                0 0 10px var(--bew-elevated-solid),
-                0 0 15px var(--bew-elevated-solid);
-            "
+            class="dialog__header"
+            :class="{ 'dialog__header--flat': useFlatPanel }"
+            style="text-shadow: var(--bew-modal-header-text-shadow)"
             pos="sticky top-0 left-0"
             w-full
             h-70px
@@ -253,6 +254,7 @@ defineExpose({ close: handleClose })
             z-1
           >
             <div
+              v-if="!useFlatPanel"
               pos="absolute top-0 left-0"
               w-inherit
               h-inherit
@@ -261,8 +263,13 @@ defineExpose({ close: handleClose })
                 maskImage: 'linear-gradient(to bottom, black 0%, black 60%, transparent 100%)',
                 WebkitMaskImage:
                   'linear-gradient(to bottom, black 0%, black 60%, transparent 100%)',
-                backdropFilter: frostedGlassEnabled ? 'blur(3px) saturate(180%)' : 'none',
-                WebkitBackdropFilter: frostedGlassEnabled ? 'blur(3px) saturate(180%)' : 'none',
+                backgroundColor: 'transparent',
+                backdropFilter: frostedGlassEnabled
+                  ? 'blur(3px) saturate(var(--bew-glass-saturate, 180%))'
+                  : 'none',
+                WebkitBackdropFilter: frostedGlassEnabled
+                  ? 'blur(3px) saturate(var(--bew-glass-saturate, 180%))'
+                  : 'none',
               }"
               z--1
               rounded-inherit
@@ -285,10 +292,12 @@ defineExpose({ close: handleClose })
               aria-label="Close"
               :disabled="loading && preventCloseWhenLoading"
               class="dialog__close"
-              style="
-                backdrop-filter: var(--bew-filter-glass-1);
-                box-shadow: var(--bew-shadow-edge-glow-1), var(--bew-shadow-2);
-              "
+              :class="{ 'dialog__close--flat': useFlatPanel }"
+              :style="{
+                backdropFilter:
+                  frostedGlassEnabled && !useFlatPanel ? 'var(--bew-filter-glass-1)' : 'none',
+                boxShadow: 'var(--bew-modal-action-shadow)',
+              }"
               text="!16px hover:$bew-theme-color"
               w="32px"
               h="32px"
@@ -314,7 +323,10 @@ defineExpose({ close: handleClose })
               minHeight: dialogHeight ? '0' : undefined,
               ...(contentFlush
                 ? { padding: '0' }
-                : { paddingBottom: !showFooter ? '1.5rem' : '0.5rem' }),
+                : {
+                    paddingTop: useFlatPanel && showHeader ? 'var(--bew-space-4)' : undefined,
+                    paddingBottom: !showFooter ? '1.5rem' : '0.5rem',
+                  }),
             }"
             :p="contentFlush ? undefined : 'x-8 y-2'"
             relative
@@ -369,10 +381,22 @@ defineExpose({ close: handleClose })
 </template>
 
 <style lang="scss" scoped>
+@use '../styles/flatModal';
+
 .dialog__panel {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
+}
+
+.dialog__panel--flat {
+  --bew-segment-surface-background: var(--bew-segment-inline-bg);
+  --bew-segment-surface-shadow: none;
+  --bew-segment-surface-filter: none;
+}
+
+.dialog__header.dialog__header--flat {
+  @include flatModal.header;
 }
 
 .dialog__title {
@@ -402,6 +426,10 @@ defineExpose({ close: handleClose })
     outline: 2px solid var(--bew-theme-color-40);
     outline-offset: var(--bew-space-0-5);
   }
+}
+
+.dialog__close.dialog__close--flat {
+  @include flatModal.action;
 }
 
 .moments-dialog-enter-active,

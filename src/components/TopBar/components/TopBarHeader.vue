@@ -6,6 +6,7 @@ import { useBewlyApp } from '~/composables/useAppProvider'
 import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
 import { AppPage } from '~/enums/appEnums'
 import { settings } from '~/logic'
+import { isFlatFrostedGlass, visualSettings } from '~/logic/appearance'
 import {
   experimentalTopBarStyles,
   FROSTED_GLASS_BLUR_MAX_PX,
@@ -156,7 +157,7 @@ const legacyFadeGradientBaseStyle = computed(() => ({
 const legacyGlassFilter = computed(() => {
   const intensity = Math.min(
     FROSTED_GLASS_BLUR_MAX_PX,
-    Math.max(FROSTED_GLASS_BLUR_MIN_PX, settings.value.frostedGlassBlurIntensity),
+    Math.max(FROSTED_GLASS_BLUR_MIN_PX, visualSettings.frostedGlassBlurIntensity),
   )
   return `blur(${intensity}px)`
 })
@@ -283,15 +284,21 @@ function refreshSearchContent() {
 <template>
   <main
     class="top-bar-header"
-    :class="{ 'top-bar-header--editing': isLayoutEditing }"
+    :class="{
+      'top-bar-header--editing': isLayoutEditing,
+      'top-bar-header--flat': isFlatFrostedGlass,
+    }"
     max-w="$bew-page-max-width"
     grid="~ cols-[auto_1fr_auto] items-center gap-4"
     p="x-12"
     m-auto
     h="$bew-top-bar-height"
   >
+    <!-- 扁平雾面：整条平直的苹果风半透明磨砂栏 + 底部 1px 发丝线 -->
+    <div v-if="isFlatFrostedGlass" class="top-bar-header__flat-bar" />
+
     <!-- 旧版三档：常驻雾层沿用 v1.5.x 结构，滚动层只在毛玻璃开启时生效 -->
-    <template v-if="useLegacyRendering">
+    <template v-else-if="useLegacyRendering">
       <div
         class="top-bar-header__legacy-mask"
         :class="{ 'top-bar-header__legacy-mask--glass': settings.enableFrostedGlass }"
@@ -319,7 +326,7 @@ function refreshSearchContent() {
     </template>
 
     <div
-      v-if="isDark"
+      v-if="isDark && !isFlatFrostedGlass"
       class="top-bar-header__scrolled-shade"
       :style="[scrolledShadeBaseStyle, { opacity: scrolledShadeOpacity }]"
     />
@@ -329,7 +336,7 @@ function refreshSearchContent() {
          否则阴影与「自动＋壁纸」恒为白图标，开关会失效 -->
     <Transition name="fade">
       <div
-        v-if="settings.showTopBarThemeColorGradient && reachTop && isDark"
+        v-if="!isFlatFrostedGlass && settings.showTopBarThemeColorGradient && reachTop && isDark"
         pos="absolute top-0 left-0"
         w-full
         h="$bew-top-bar-height"
@@ -381,6 +388,30 @@ function refreshSearchContent() {
 
 .top-bar-header--editing {
   background: transparent;
+}
+
+.top-bar-header--flat {
+  --bew-segment-surface-background: var(--bew-fill-1);
+  --bew-segment-surface-shadow: none;
+  --bew-segment-surface-filter: none;
+}
+
+.top-bar-header__flat-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--bew-top-bar-height);
+  background-color: var(--bew-top-bar-flat-bg);
+  -webkit-backdrop-filter: var(--bew-filter-glass-1);
+  backdrop-filter: var(--bew-filter-glass-1);
+  border-bottom: 1px solid var(--bew-top-bar-flat-border);
+  pointer-events: none;
+  transition:
+    background-color var(--bew-duration-moderate) var(--bew-ease-standard),
+    border-color var(--bew-duration-moderate) var(--bew-ease-standard),
+    backdrop-filter var(--bew-duration-moderate) var(--bew-ease-standard);
 }
 
 .top-bar-header__glass-overlay {

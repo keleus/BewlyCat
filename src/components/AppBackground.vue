@@ -4,6 +4,7 @@ import type { ComputedRef, CSSProperties } from 'vue'
 import { useDark } from '~/composables/useDark'
 import { AppPage } from '~/enums/appEnums'
 import { settings } from '~/logic'
+import { visualSettings } from '~/logic/appearance'
 import {
   extractWallpaperId,
   hasLocalWallpaper,
@@ -351,7 +352,7 @@ const wallpaperMaskStyle = computed((): CSSProperties => ({
 }))
 
 const themeColorHsl = computed(() => {
-  return hexToHSL(settings.value.themeColor).replace('hsl(', '').replace(')', '')
+  return hexToHSL(visualSettings.themeColor).replace('hsl(', '').replace(')', '')
 })
 const themeColorHue = computed((): number => {
   return Number(themeColorHsl.value.split(',')[0]) || 0

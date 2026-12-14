@@ -9,6 +9,7 @@ import VideoCardGrid from '~/components/VideoCardGrid.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { useConfirmDialog } from '~/composables/useConfirmDialog'
 import { historyLayout, settings } from '~/logic'
+import { visualSettings } from '~/logic/appearance'
 import type { HistoryResult, List as HistoryItem } from '~/models/history/history'
 import { Business } from '~/models/history/history'
 import type { HistorySearchResult } from '~/models/video/historySearch'
@@ -396,13 +397,13 @@ function jumpToLoginPage() {
         <div
           class="bew-segment-control bew-segment-control--surface"
           :class="{
-            'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
+            'bew-segment-control--static': !visualSettings.enableLiquidSegmentIndicator,
             'bew-segment-control--solid': !settings.enableFrostedGlass,
           }"
           shrink-0
         >
           <LiquidSegmentIndicator
-            v-if="settings.enableLiquidSegmentIndicator"
+            v-if="visualSettings.enableLiquidSegmentIndicator"
             :active-key="historyLayout"
           />
           <button

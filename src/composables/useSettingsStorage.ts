@@ -37,6 +37,8 @@ interface UseSettingsStorageOptions<T> {
   onReady?: (value: T) => void
   // 只替换顶层字段。嵌套对象与已缓存的快照共享，迁移时需先拷贝再修改。
   normalize?: (value: T) => void
+  // 这些字段由 normalize 从旧设置补齐，提前合入默认值会掩盖缺失字段。
+  migratedKeys?: readonly (keyof T)[]
   debouncedKeys?: ReadonlySet<keyof T>
 }
 
@@ -108,6 +110,8 @@ export function useSettingsStorage<T extends object>(
   options: UseSettingsStorageOptions<T> = {},
 ): StorageRef<T> {
   const defaults = cloneValue(toValue(initialValue))
+  const storedDefaults = { ...asRecord(defaults) }
+  for (const key of options.migratedKeys ?? []) Reflect.deleteProperty(storedDefaults, key)
   const state = reactive(cloneValue(defaults)) as T
   // 保持根对象引用稳定；整份导入/重置也只通知实际变化的设置项。
   const data = computed({
@@ -223,7 +227,7 @@ export function useSettingsStorage<T extends object>(
     canonicalRevision = normalizedRevision
     canonicalFingerprint = fingerprint
     canonicalValue = {
-      ...asRecord(defaults),
+      ...storedDefaults,
       ...parseStoredSettings(storedValue),
     }
     renderCanonicalValue()

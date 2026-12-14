@@ -95,8 +95,8 @@ watch(isLayoutEditing, (editing) => {
                 :style="{
                   fill: forceWhiteIcon ? 'white' : 'var(--bew-theme-color)',
                   filter: forceWhiteIcon
-                    ? 'drop-shadow(0 0 4px rgba(0, 0, 0, 0.6))'
-                    : 'drop-shadow(0 0 4px var(--bew-theme-color-60))',
+                    ? 'var(--bew-top-bar-icon-filter-white)'
+                    : 'var(--bew-top-bar-logo-filter)',
                 }"
                 group-hover:fill="!white"
                 group-hover:filter="!none"
@@ -141,8 +141,8 @@ watch(isLayoutEditing, (editing) => {
             :style="{
               color: forceWhiteIcon ? 'white' : 'var(--bew-theme-color)',
               filter: forceWhiteIcon
-                ? 'drop-shadow(0 0 4px rgba(0, 0, 0, 0.6))'
-                : 'drop-shadow(0 0 4px var(--bew-theme-color-60))',
+                ? 'var(--bew-top-bar-icon-filter-white)'
+                : 'var(--bew-top-bar-logo-filter)',
             }"
           />
         </a>
@@ -229,7 +229,7 @@ watch(isLayoutEditing, (editing) => {
     -webkit-mask-position: center;
     -webkit-mask-repeat: no-repeat;
     -webkit-mask-size: contain;
-    filter: drop-shadow(0 0 4px currentColor);
+    filter: var(--bew-top-bar-logo-brand-filter);
   }
 }
 

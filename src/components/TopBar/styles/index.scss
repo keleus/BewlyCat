@@ -67,7 +67,8 @@ $top-bar-retract: calc(-1 * (var(--bew-top-bar-height) + var(--bew-space-4)));
 
 :deep(.search-bar) {
   input:not(:focus, :focus-within) {
-    --uno: '!border-$bew-border-color !shadow-$bew-shadow-1';
+    border-color: var(--b-search-bar-border-color, var(--bew-border-color)) !important;
+    box-shadow: var(--bew-top-bar-search-shadow) !important;
   }
 }
 
@@ -140,7 +141,8 @@ $top-bar-retract: calc(-1 * (var(--bew-top-bar-height) + var(--bew-space-4)));
   .unread-num-dot {
     // The controls grew from 34px to 36px; keep the badge on the same visual edge.
     --uno: 'absolute top--2px right--2px';
-    --uno: 'important:px-1 rounded-$bew-badge-radius';
+    --uno: 'rounded-$bew-badge-radius';
+    padding-inline: var(--bew-top-bar-badge-padding, var(--bew-space-1));
     --uno: 'text-xs leading-none z-6 min-w-14px h-14px';
     --uno: 'grid place-items-center';
     --uno: 'bg-$bew-theme-color text-white shadow-$bew-shadow-1';
@@ -160,7 +162,7 @@ $top-bar-retract: calc(-1 * (var(--bew-top-bar-height) + var(--bew-space-4)));
       height: var(--bew-control-height);
       border-radius: var(--bew-control-radius);
       font-size: var(--bew-control-icon-size);
-      filter: drop-shadow(0 0 4px var(--bew-bg));
+      filter: var(--bew-top-bar-icon-filter);
     }
 
     &.active > a,
@@ -195,7 +197,7 @@ $top-bar-retract: calc(-1 * (var(--bew-top-bar-height) + var(--bew-space-4)));
 
     .white-icon {
       --uno: 'text-white';
-      filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.6)) !important;
+      filter: var(--bew-top-bar-icon-filter-white) !important;
 
       &.upload {
         --uno: '!bg-white !bg-opacity-20 hover:!bg-white hover:!bg-opacity-40 !filter-none';

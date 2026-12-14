@@ -179,10 +179,10 @@ useMutationObserver(nativeObserverTarget, updateNativeTarget, { childList: true,
   border-radius: var(--bew-control-radius);
   outline-offset: var(--bew-space-0-5);
   background: transparent;
-  color: var(--bew-text-1);
+  color: var(--bew-top-bar-ink, var(--bew-text-1));
   font-size: var(--bew-control-icon-size);
   cursor: pointer;
-  filter: drop-shadow(0 0 4px var(--bew-bg));
+  filter: var(--bew-top-bar-icon-filter);
   transition:
     color var(--bew-duration-moderate) var(--bew-ease-standard),
     background-color var(--bew-duration-moderate) var(--bew-ease-standard);
@@ -194,7 +194,7 @@ useMutationObserver(nativeObserverTarget, updateNativeTarget, { childList: true,
 
   &--white {
     color: white;
-    filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.6));
+    filter: var(--bew-top-bar-icon-filter-white);
 
     &:hover,
     &:active {

@@ -9,6 +9,7 @@ import {
   IFRAME_TOP_BAR_CHANGE,
 } from '~/constants/globalEvents'
 import { settings } from '~/logic'
+import { visualSettings } from '~/logic/appearance'
 import { shouldShowOriginalBilibiliTopBar } from '~/utils/bilibiliTopBar'
 import { releaseIframeMedia } from '~/utils/iframe'
 
@@ -184,7 +185,7 @@ watch(
 
 // 监听深色模式基准颜色变化
 watch(
-  () => settings.value.darkModeBaseColor,
+  () => visualSettings.darkModeBaseColor,
   (newColor) => {
     if (iframeRef.value?.contentWindow && isDark.value) {
       try {
@@ -241,7 +242,7 @@ function handleIframeLoad() {
           {
             type: IFRAME_DARK_MODE_CHANGE,
             isDark: isDark.value,
-            darkModeBaseColor: settings.value.darkModeBaseColor,
+            darkModeBaseColor: visualSettings.darkModeBaseColor,
           },
           '*',
         )

@@ -13,6 +13,7 @@ import VideoCardGrid from '~/components/VideoCardGrid.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { useConfirmDialog } from '~/composables/useConfirmDialog'
 import { settings } from '~/logic'
+import { isFlatFrostedGlass, visualSettings } from '~/logic/appearance'
 import type { FavoriteArticle, FavoriteArticlesResult } from '~/models/article/favorite'
 import type { FavoritesResult, Media as FavoriteItem } from '~/models/video/favorite'
 import type { FavoritesCategoryResult, List as CategoryItem } from '~/models/video/favoriteCategory'
@@ -1607,12 +1608,12 @@ function transformFavoriteArticle(item: FavoriteArticle) {
       <div
         class="favorites-sidebar-panel"
         :class="{
-          'favorites-sidebar-panel--cover': settings.enableSidebarCoverBlur,
-          'bew-page-sidebar': !settings.enableSidebarCoverBlur,
+          'favorites-sidebar-panel--cover': visualSettings.enableSidebarCoverBlur,
+          'bew-page-sidebar': !visualSettings.enableSidebarCoverBlur,
         }"
       >
         <div
-          v-if="settings.enableSidebarCoverBlur"
+          v-if="visualSettings.enableSidebarCoverBlur"
           class="favorites-sidebar-background"
           aria-hidden="true"
         >
@@ -1654,16 +1655,17 @@ function transformFavoriteArticle(item: FavoriteArticle) {
             <div
               class="favorite-view-control bew-segment-control bew-segment-control--surface"
               :class="{
-                'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
+                'favorite-view-control--classic': !isFlatFrostedGlass,
+                'bew-segment-control--static': !visualSettings.enableLiquidSegmentIndicator,
                 'bew-segment-control--solid': !settings.enableFrostedGlass,
               }"
               role="group"
               :aria-label="t('favorites.view_type')"
             >
               <LiquidSegmentIndicator
-                v-if="settings.enableLiquidSegmentIndicator"
+                v-if="visualSettings.enableLiquidSegmentIndicator"
                 :active-key="favoriteView"
-                :white="settings.enableSidebarCoverBlur"
+                :white="visualSettings.enableSidebarCoverBlur"
               />
               <button
                 v-for="option in favoriteViewOptions"
@@ -1742,9 +1744,9 @@ function transformFavoriteArticle(item: FavoriteArticle) {
           <Button
             v-else-if="favoriteView !== 'article'"
             type="secondary"
-            :color="settings.enableSidebarCoverBlur ? 'rgba(255,255,255,.35)' : undefined"
+            :color="visualSettings.enableSidebarCoverBlur ? 'rgba(255,255,255,.35)' : undefined"
             block
-            :text-color="settings.enableSidebarCoverBlur ? 'white' : undefined"
+            :text-color="visualSettings.enableSidebarCoverBlur ? 'white' : undefined"
             strong
             :disabled="searchScope === 'all' || isResolvingSeasonPlayAll"
             @click="handlePlayAll"
@@ -2024,7 +2026,7 @@ function transformFavoriteArticle(item: FavoriteArticle) {
   color: var(--favorites-sidebar-text-subtle);
   background: var(--bew-skeleton);
   border-radius: var(--bew-media-radius);
-  box-shadow: 0 16px 24px -12px rgba(0, 0, 0, 0.36);
+  box-shadow: var(--bew-sidebar-cover-shadow);
   aspect-ratio: 16 / 9;
 }
 
@@ -2071,23 +2073,26 @@ function transformFavoriteArticle(item: FavoriteArticle) {
   --bew-segment-surface-background: var(--favorites-sidebar-control);
   --bew-segment-surface-shadow: none;
   --bew-control-border-color: var(--favorites-sidebar-control-border);
-  --bew-control-radius: var(--bew-interactive-radius);
-  --bew-control-item-radius: var(--bew-radius-sm);
+
   --bew-segment-item-color: var(--favorites-sidebar-text-muted);
   --bew-segment-item-hover-current-color: var(--favorites-sidebar-text);
   --bew-segment-item-hover-current-bg: var(--favorites-sidebar-hover);
   --bew-segment-item-focus-color: var(--favorites-sidebar-text);
   --bew-segment-item-focus-bg: var(--favorites-sidebar-hover);
   --bew-segment-item-current-color: var(--favorites-sidebar-active-text);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.favorite-view-control--classic {
+  --bew-control-radius: var(--bew-interactive-radius);
+  --bew-control-item-radius: var(--bew-radius-sm);
   --bew-segment-item-active-bg: var(--favorites-sidebar-active);
   --bew-segment-item-active-shadow: none;
   --bew-liquid-indicator-radius: var(--bew-radius-sm);
   --bew-liquid-indicator-bg: var(--favorites-sidebar-active);
   --bew-liquid-indicator-shadow: none;
   --bew-segment-item-focus-ring-color: var(--bew-theme-color-80);
-
-  flex: 1 1 auto;
-  min-width: 0;
 }
 
 .favorites-sidebar-panel--cover .favorite-view-control {

@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import Select from '~/components/Select.vue'
 import { resolveSearchBarCharacterUrl, SEARCH_BAR_CHARACTERS } from '~/constants/imgs'
 import { settings } from '~/logic'
+import { visualSettings } from '~/logic/appearance'
 import { shouldShowBewlyTopBar } from '~/utils/bilibiliTopBar'
 
 import ChangeWallpaper from '../../components/ChangeWallpaper.vue'
@@ -156,7 +157,7 @@ function changeSearchBarFocusCharacter(url: string) {
     >
       <SettingsItem :title="$t('settings.logo_color')" right-width="auto">
         <Select
-          v-model="settings.searchPageLogoColor"
+          v-model="visualSettings.searchPageLogoColor"
           :aria-label="$t('settings.logo_color')"
           :options="logoColorOptions"
           w="160px"
@@ -165,7 +166,7 @@ function changeSearchBarFocusCharacter(url: string) {
 
       <SettingsSwitch
         :title="$t('settings.enable_logo_glowing_effect')"
-        v-model="settings.searchPageLogoGlow"
+        v-model="visualSettings.searchPageLogoGlow"
       />
 
       <SettingsSwitch

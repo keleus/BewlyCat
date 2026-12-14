@@ -5,6 +5,7 @@ import {
   originalSettings,
   settings,
 } from '~/logic'
+import { isFlatFrostedGlass, visualSettings } from '~/logic/appearance'
 import { syncActionAnimationFilter } from '~/utils/actionAnimationTheme'
 import { setActiveLocale } from '~/utils/i18n'
 import { injectCSS } from '~/utils/main'
@@ -40,10 +41,10 @@ export function useAppearanceSettings() {
     }
 
     const blurOnly1Value = `blur(${clampedValue}px)`
-    const blur1Value = `${blurOnly1Value} saturate(180%)`
+    const blur1Value = `${blurOnly1Value} saturate(var(--bew-glass-saturate, 180%))`
     const dialogBlur = clampedValue === 0 ? 0 : clampedValue + FROSTED_GLASS_DIALOG_OFFSET_PX
     const blurOnly2Value = `blur(${dialogBlur}px)`
-    const blur2Value = `${blurOnly2Value} saturate(180%)`
+    const blur2Value = `${blurOnly2Value} saturate(var(--bew-glass-saturate, 180%))`
 
     targets.forEach((element) => {
       if (Math.abs(clampedValue - DEFAULT_FROSTED_GLASS_BLUR_PX) < 0.01) {
@@ -66,7 +67,9 @@ export function useAppearanceSettings() {
 
     bewlyElement?.classList.toggle('disable-frosted-glass', shouldDisable)
     document.documentElement.classList.toggle('disable-frosted-glass', shouldDisable)
-    applyFrostedGlassBlur(settings.value.frostedGlassBlurIntensity)
+    bewlyElement?.classList.toggle('frosted-glass-flat', isFlatFrostedGlass.value)
+    document.documentElement.classList.toggle('frosted-glass-flat', isFlatFrostedGlass.value)
+    applyFrostedGlassBlur(visualSettings.frostedGlassBlurIntensity)
   }
 
   watch(
@@ -160,15 +163,19 @@ export function useAppearanceSettings() {
     { immediate: true },
   )
 
-  watch(() => settings.value.enableFrostedGlass, applyFrostedGlassState, { immediate: true })
+  watch(
+    [() => settings.value.enableFrostedGlass, () => settings.value.frostedGlassStyle],
+    applyFrostedGlassState,
+    { immediate: true },
+  )
 
   watch(
-    () => settings.value.frostedGlassBlurIntensity,
+    () => visualSettings.frostedGlassBlurIntensity,
     (value) => {
       const clamped = clampFrostedGlassBlur(value)
 
       if (clamped !== value) {
-        settings.value.frostedGlassBlurIntensity = clamped
+        visualSettings.frostedGlassBlurIntensity = clamped
         return
       }
 
@@ -178,7 +185,7 @@ export function useAppearanceSettings() {
   )
 
   watch(
-    () => settings.value.enableShadow,
+    () => visualSettings.enableShadow,
     (newValue) => {
       const bewlyElement = document.querySelector('#bewly') as HTMLElement
       if (!newValue) {
@@ -195,15 +202,15 @@ export function useAppearanceSettings() {
   )
 
   watch(
-    () => settings.value.themeColor,
+    () => visualSettings.themeColor,
     () => {
       const bewlyElement = document.querySelector('#bewly') as HTMLElement
       if (bewlyElement) {
-        bewlyElement.style.setProperty('--bew-theme-color', settings.value.themeColor)
+        bewlyElement.style.setProperty('--bew-theme-color', visualSettings.themeColor)
       }
 
-      document.documentElement.style.setProperty('--bew-theme-color', settings.value.themeColor)
-      syncActionAnimationFilter(settings.value.themeColor)
+      document.documentElement.style.setProperty('--bew-theme-color', visualSettings.themeColor)
+      syncActionAnimationFilter(visualSettings.themeColor)
     },
     { immediate: true },
   )

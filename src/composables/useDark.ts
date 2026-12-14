@@ -4,6 +4,7 @@ import { effectScope } from 'vue'
 
 import { DARK_MODE_BASE_COLOR_CHANGE, IFRAME_DARK_MODE_CHANGE } from '~/constants/globalEvents'
 import { settings } from '~/logic'
+import { visualSettings } from '~/logic/appearance'
 import { isHomePage, isInIframe, setCookie } from '~/utils/main'
 import {
   isFestivalPageUrl,
@@ -229,7 +230,7 @@ function createDarkState(): DarkState {
     return currentAppColorScheme.value === 'dark'
   })
   const darkModeBaseColor = computed(
-    () => iframeTheme.value?.baseColor ?? settings.value.darkModeBaseColor,
+    () => iframeTheme.value?.baseColor ?? visualSettings.darkModeBaseColor,
   )
 
   // Apply appearance only when an effective theme input changes.

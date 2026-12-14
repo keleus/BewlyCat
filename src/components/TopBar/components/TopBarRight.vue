@@ -6,6 +6,7 @@ import browser from 'webextension-polyfill'
 import ALink from '~/components/ALink.vue'
 import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
 import { settings } from '~/logic'
+import { isFlatFrostedGlass } from '~/logic/appearance'
 import { useTopBarStore } from '~/stores/topBarStore'
 import { buildNativeFavlistUrl } from '~/utils/favoriteFolderUrl'
 import { getUserID, isInIframe, removeHttpFromUrl } from '~/utils/main'
@@ -283,7 +284,11 @@ const shouldShowDivider = computed(() => {
 </script>
 
 <template>
-  <div class="right-side" flex="inline xl:1 justify-end items-center">
+  <div
+    class="right-side"
+    :class="{ 'right-side--flat': isFlatFrostedGlass }"
+    flex="inline xl:1 justify-end items-center"
+  >
     <div
       class="others"
       flex="~ items-center gap-1"
@@ -302,7 +307,11 @@ const shouldShowDivider = computed(() => {
         </a>
       </div>
       <template v-if="isLogin || isLayoutEditing">
-        <div class="hidden lg:flex" :class="{ 'top-bar-editing-group': isLayoutEditing }" gap-1>
+        <div
+          class="top-bar-action-group hidden lg:flex"
+          :class="{ 'top-bar-editing-group': isLayoutEditing }"
+          gap-1
+        >
           <!-- Moments -->
           <div
             v-if="isLayoutEditing || isComponentVisible('moments')"
@@ -371,7 +380,7 @@ const shouldShowDivider = computed(() => {
                 "
                 @click="(event: MouseEvent) => handleTopBarItemClick(event, 'favorites')"
               >
-                <div i-mingcute:star-line />
+                <div :class="isFlatFrostedGlass ? 'i-tabler:star' : 'i-mingcute:star-line'" />
               </ALink>
 
               <Transition name="slide-in">
@@ -412,7 +421,7 @@ const shouldShowDivider = computed(() => {
                 "
                 @click="(event: MouseEvent) => handleTopBarItemClick(event, 'history')"
               >
-                <div i-mingcute:time-line />
+                <div :class="isFlatFrostedGlass ? 'i-tabler:clock' : 'i-mingcute:time-line'" />
               </ALink>
 
               <Transition name="slide-in">
@@ -457,7 +466,9 @@ const shouldShowDivider = computed(() => {
                 "
                 @click="(event: MouseEvent) => handleTopBarItemClick(event, 'watchLater')"
               >
-                <div i-mingcute:carplay-line />
+                <div
+                  :class="isFlatFrostedGlass ? 'i-tabler:clock-play' : 'i-mingcute:carplay-line'"
+                />
               </ALink>
 
               <Transition name="slide-in">
@@ -489,7 +500,7 @@ const shouldShowDivider = computed(() => {
                 :title="$t('topbar.creative_center')"
                 @click="(event: MouseEvent) => handleTopBarItemClick(event, 'creatorCenter')"
               >
-                <div i-mingcute:bulb-line />
+                <div :class="isFlatFrostedGlass ? 'i-tabler:bulb' : 'i-mingcute:bulb-line'" />
               </a>
             </TopBarItemEditor>
           </div>
@@ -507,7 +518,7 @@ const shouldShowDivider = computed(() => {
           @click="(event: MouseEvent) => handleClickTopBarItem(event, 'more')"
         >
           <a :class="{ 'white-icon': forceWhiteIcon }" title="More">
-            <div i-mingcute:menu-line />
+            <div :class="isFlatFrostedGlass ? 'i-tabler:menu-2' : 'i-mingcute:menu-line'" />
           </a>
 
           <Transition name="slide-in">
@@ -524,7 +535,7 @@ const shouldShowDivider = computed(() => {
         </div>
 
         <div
-          class="hidden lg:flex"
+          class="top-bar-action-group hidden lg:flex"
           :class="{ 'top-bar-editing-group': isLayoutEditing }"
           gap-1
           items-center
@@ -550,14 +561,16 @@ const shouldShowDivider = computed(() => {
           >
             <TopBarItemEditor component-key="upload" :title="$t('topbar.upload')">
               <a
-                class="upload"
-                :class="{ 'white-icon': forceWhiteIcon }"
+                :class="{ upload: !isFlatFrostedGlass, 'white-icon': forceWhiteIcon }"
                 href="https://member.bilibili.com/platform/upload/video/frame"
                 target="_blank"
                 :title="$t('topbar.upload')"
                 @click="(event: MouseEvent) => handleTopBarItemClick(event, 'upload')"
               >
-                <div i-mingcute:upload-line flex-shrink-0 />
+                <div
+                  :class="isFlatFrostedGlass ? 'i-tabler:upload' : 'i-mingcute:upload-line'"
+                  flex-shrink-0
+                />
               </a>
 
               <Transition name="slide-in">
@@ -705,6 +718,36 @@ const shouldShowDivider = computed(() => {
 
 .others {
   position: relative;
+}
+
+.right-side--flat {
+  .right-side-item:not(.avatar) {
+    color: var(--bew-top-bar-ink);
+  }
+
+  .unread-num-dot {
+    box-sizing: border-box;
+    min-width: var(--bew-top-bar-badge-size);
+    height: var(--bew-top-bar-badge-size);
+    font-size: var(--bew-top-bar-badge-font-size);
+    font-weight: var(--bew-font-weight-semibold);
+    font-variant-numeric: tabular-nums;
+    box-shadow: none;
+    pointer-events: none;
+  }
+
+  .unread-dot {
+    width: 6px;
+    height: 6px;
+    pointer-events: none;
+  }
+
+  @media (min-width: 1280px) {
+    .others,
+    .others > .top-bar-action-group {
+      gap: calc(var(--bew-space-1) + var(--bew-space-0-5));
+    }
+  }
 }
 
 .top-bar-editing-group {

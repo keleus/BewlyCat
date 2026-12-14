@@ -268,13 +268,13 @@ onMounted(() => {
   }
 
   &.is-selected {
-    border-color: var(--bew-theme-color);
-    background: var(--bew-theme-color-10);
+    border-color: var(--bew-flat-tag-border, var(--bew-theme-color));
+    background: var(--bew-flat-selection-bg, var(--bew-theme-color-10));
 
     .pinned-groups-manager__info strong,
     .pinned-groups-manager__icon,
     .pinned-groups-manager__check {
-      color: var(--bew-theme-color);
+      color: var(--bew-flat-selection-color, var(--bew-theme-color));
     }
   }
 

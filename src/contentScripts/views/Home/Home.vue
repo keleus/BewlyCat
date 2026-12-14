@@ -12,6 +12,7 @@ import { provideHomeTabCache } from '~/composables/useHomeTabState'
 import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
 import { VideoPageTopBarConfig } from '~/enums/appEnums'
 import { gridLayout, settings } from '~/logic'
+import { visualSettings } from '~/logic/appearance'
 import { parseDedeUserID } from '~/logic/loginStatus'
 import type { ForYouState } from '~/stores/forYouStore'
 import { useForYouStore } from '~/stores/forYouStore'
@@ -600,8 +601,10 @@ function toggleTabContentLoading(loading: boolean) {
           <Logo
             v-if="settings.searchPageShowLogo"
             :size="180"
-            :color="settings.searchPageLogoColor === 'white' ? 'white' : 'var(--bew-theme-color)'"
-            :glow="settings.searchPageLogoGlow"
+            :color="
+              visualSettings.searchPageLogoColor === 'white' ? 'white' : 'var(--bew-theme-color)'
+            "
+            :glow="visualSettings.searchPageLogoGlow"
             m="t--70px b-12"
             z-1
           />
@@ -634,14 +637,14 @@ function toggleTabContentLoading(loading: boolean) {
           data-layout-settings-page="home"
           data-layout-settings-title-key="settings.group_home_tabs"
           :class="{
-            'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
+            'bew-segment-control--static': !visualSettings.enableLiquidSegmentIndicator,
             'bew-segment-control--solid': !settings.enableFrostedGlass,
           }"
         >
           <div class="home-tabs-scroll" h-full of-x-auto of-y-hidden>
             <div class="home-tabs-inside" flex="~ items-center" h-inherit w-max box-border>
               <LiquidSegmentIndicator
-                v-if="settings.enableLiquidSegmentIndicator"
+                v-if="visualSettings.enableLiquidSegmentIndicator"
                 ref="tabsIndicatorRef"
                 :active-key="activatedPage"
               />
@@ -651,6 +654,7 @@ function toggleTabContentLoading(loading: boolean) {
                 class="home-tab-button bew-segment-control__item bew-segment-control__item--wide"
                 data-segment-item
                 :data-active="activatedPage === tab.page ? 'true' : undefined"
+                :aria-pressed="activatedPage === tab.page"
                 flex="~ gap-2 items-center shrink-0"
                 relative
                 @click="handleChangeTab(tab)"
@@ -668,7 +672,7 @@ function toggleTabContentLoading(loading: boolean) {
             :class="{
               'home-header-item--edit-hidden':
                 isLayoutEditing && !settings.showRecommendationModeSwitcher,
-              'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
+              'bew-segment-control--static': !visualSettings.enableLiquidSegmentIndicator,
               'bew-segment-control--solid': !settings.enableFrostedGlass,
             }"
             data-layout-edit-target="recommendation-mode-switcher"
@@ -679,7 +683,7 @@ function toggleTabContentLoading(loading: boolean) {
             data-layout-settings-title-key="settings.show_recommendation_mode_switcher"
           >
             <LiquidSegmentIndicator
-              v-if="settings.enableLiquidSegmentIndicator"
+              v-if="visualSettings.enableLiquidSegmentIndicator"
               ref="recommendationModeIndicatorRef"
               :active-key="activeRecommendationModeOption"
             />
@@ -714,14 +718,14 @@ function toggleTabContentLoading(loading: boolean) {
             :class="{
               'home-header-item--edit-hidden':
                 isLayoutEditing && !settings.enableGridLayoutSwitcher,
-              'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
+              'bew-segment-control--static': !visualSettings.enableLiquidSegmentIndicator,
               'bew-segment-control--solid': !settings.enableFrostedGlass,
             }"
             flex="~ shrink-0 items-center"
             box-border
           >
             <LiquidSegmentIndicator
-              v-if="settings.enableLiquidSegmentIndicator"
+              v-if="visualSettings.enableLiquidSegmentIndicator"
               ref="gridIndicatorRef"
               :active-key="gridLayout.home"
             />

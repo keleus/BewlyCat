@@ -79,13 +79,13 @@
   &[aria-selected='true'],
   &[aria-pressed='true'] {
     --bew-menu-icon-color: currentColor;
-    color: var(--bew-theme-color);
-    background: var(--bew-theme-color-10);
+    color: var(--bew-menu-selected-color, var(--bew-theme-color));
+    background: var(--bew-menu-selected-bg, var(--bew-theme-color-10));
 
     &:hover,
     &.is-highlighted,
     &:focus-visible {
-      background: var(--bew-theme-color-20);
+      background: var(--bew-menu-selected-hover, var(--bew-theme-color-20));
     }
   }
 

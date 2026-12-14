@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import type { SettingsOverlayTarget } from '~/contentScripts/features/settingsOverlay'
 import { settings } from '~/logic'
+import { isFlatFrostedGlass } from '~/logic/appearance'
 import { openSettingsPage } from '~/utils/settingsPage'
 import { createTransformer } from '~/utils/transformer'
 
@@ -311,6 +312,7 @@ onBeforeUnmount(() => {
 
       <div
         class="settings-content"
+        :class="{ 'settings-content--flat': isFlatFrostedGlass }"
         :style="{
           '--un-shadow': 'var(--bew-shadow-4), var(--bew-shadow-edge-glow-2)',
           // 毛玻璃使面板成为 fixed 拖拽预览的定位容器。SortableJS 只识别 transform，
@@ -330,6 +332,7 @@ onBeforeUnmount(() => {
       >
         <header
           class="settings-header"
+          :class="{ 'settings-header--flat': isFlatFrostedGlass }"
           flex
           justify-between
           items-center
@@ -341,14 +344,11 @@ onBeforeUnmount(() => {
           gap-4
           z-1
           rounded="t-$bew-modal-radius"
-          style="
-            text-shadow:
-              0 0 10px var(--bew-elevated-solid),
-              0 0 15px var(--bew-elevated-solid);
-          "
+          style="text-shadow: var(--bew-modal-header-text-shadow)"
         >
-          <!-- Mask -->
+          <!-- Mask (classic frosted & non-frosted modes only; flat mode uses flex header without nested blur) -->
           <div
+            v-if="!isFlatFrostedGlass"
             pos="absolute top-0 left-0"
             w-inherit
             h-inherit
@@ -363,9 +363,11 @@ onBeforeUnmount(() => {
               backgroundColor: settings.enableFrostedGlass
                 ? 'transparent'
                 : 'var(--bew-elevated-alt-solid)',
-              backdropFilter: settings.enableFrostedGlass ? 'blur(3px) saturate(180%)' : 'none',
+              backdropFilter: settings.enableFrostedGlass
+                ? 'blur(3px) saturate(var(--bew-glass-saturate, 180%))'
+                : 'none',
               WebkitBackdropFilter: settings.enableFrostedGlass
-                ? 'blur(3px) saturate(180%)'
+                ? 'blur(3px) saturate(var(--bew-glass-saturate, 180%))'
                 : 'none',
             }"
             z--1
@@ -382,12 +384,19 @@ onBeforeUnmount(() => {
           </nav>
           <div
             class="settings-search"
-            :class="{ 'has-query': Boolean(searchQuery) }"
-            :style="{
-              backgroundColor: settings.enableFrostedGlass
-                ? 'var(--bew-content)'
-                : 'var(--bew-content-solid)',
+            :class="{
+              'has-query': Boolean(searchQuery),
+              'settings-search--flat': isFlatFrostedGlass,
             }"
+            :style="
+              isFlatFrostedGlass
+                ? undefined
+                : {
+                    backgroundColor: settings.enableFrostedGlass
+                      ? 'var(--bew-content)'
+                      : 'var(--bew-content-solid)',
+                  }
+            "
             @click="focusSettingsSearch"
           >
             <i class="bew-control-icon i-tabler-search" aria-hidden="true" />
@@ -405,11 +414,15 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="settings-header-action settings-open-in-new-tab"
+              :class="{ 'settings-header-action--flat': isFlatFrostedGlass }"
               :aria-label="$t('settings.open_in_new_tab')"
               :title="$t('settings.open_in_new_tab')"
-              style="box-shadow: var(--bew-shadow-edge-glow-1), var(--bew-shadow-2)"
+              style="box-shadow: var(--bew-modal-action-shadow)"
               :style="{
-                backdropFilter: settings.enableFrostedGlass ? 'var(--bew-filter-glass-1)' : 'none',
+                backdropFilter:
+                  settings.enableFrostedGlass && !isFlatFrostedGlass
+                    ? 'var(--bew-filter-glass-1)'
+                    : 'none',
               }"
               text="!16px hover:$bew-theme-color"
               w="32px"
@@ -430,11 +443,15 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="settings-header-action"
+              :class="{ 'settings-header-action--flat': isFlatFrostedGlass }"
               :aria-label="$t('common.operation.close')"
               :title="$t('common.operation.close')"
-              style="box-shadow: var(--bew-shadow-edge-glow-1), var(--bew-shadow-2)"
+              style="box-shadow: var(--bew-modal-action-shadow)"
               :style="{
-                backdropFilter: settings.enableFrostedGlass ? 'var(--bew-filter-glass-1)' : 'none',
+                backdropFilter:
+                  settings.enableFrostedGlass && !isFlatFrostedGlass
+                    ? 'var(--bew-filter-glass-1)'
+                    : 'none',
               }"
               text="!16px hover:$bew-theme-color"
               w="32px"
@@ -456,13 +473,20 @@ onBeforeUnmount(() => {
         </header>
         <div
           ref="scrollViewportRef"
+          class="settings-viewport-container"
+          :class="{ 'settings-viewport-container--flat': isFlatFrostedGlass }"
           :style="{
-            maskImage: settings.enableFrostedGlass
-              ? 'linear-gradient(to bottom, transparent 0%, black 92px 30%)'
-              : 'linear-gradient(to bottom, transparent 0%, black 55px, black 100%)',
-            WebkitMaskImage: settings.enableFrostedGlass
-              ? 'linear-gradient(to bottom, transparent 0%, black 92px 30%)'
-              : 'linear-gradient(to bottom, transparent 0%, black 55px, black 100%)',
+            maskImage: isFlatFrostedGlass
+              ? 'none'
+              : settings.enableFrostedGlass
+                ? 'linear-gradient(to bottom, transparent 0%, black 92px 30%)'
+                : 'linear-gradient(to bottom, transparent 0%, black 55px, black 100%)',
+            WebkitMaskImage: isFlatFrostedGlass
+              ? 'none'
+              : settings.enableFrostedGlass
+                ? 'linear-gradient(to bottom, transparent 0%, black 92px 30%)'
+                : 'linear-gradient(to bottom, transparent 0%, black 55px, black 100%)',
+            paddingTop: isFlatFrostedGlass ? '0px' : '92px',
             scrollbarGutter: 'stable',
             overflowAnchor: 'none',
             overscrollBehavior: 'contain',
@@ -474,9 +498,14 @@ onBeforeUnmount(() => {
           h-inherit
           of-y-auto
           of-x-hidden
-          style="padding-top: 92px"
         >
-          <main w-full min-h="[calc(100%-92px)]" p="x-12 b-10">
+          <main
+            class="settings-main"
+            :class="{ 'settings-main--flat': isFlatFrostedGlass }"
+            w-full
+            min-h="[calc(100%-92px)]"
+            p="x-12 b-10"
+          >
             <!-- <div h-80px mt--8 /> -->
 
             <template v-if="isSearching">
@@ -514,10 +543,12 @@ onBeforeUnmount(() => {
 </template>
 
 <style lang="scss" scoped>
+@use '../../styles/flatModal';
+
 .menu-item-activated {
-  color: var(--bew-theme-color);
-  background: var(--bew-theme-color-20);
-  font-weight: var(--bew-font-weight-semibold);
+  color: var(--bew-flat-selection-color, var(--bew-theme-color));
+  background: var(--bew-flat-selection-bg, var(--bew-theme-color-20));
+  font-weight: var(--bew-flat-selection-weight, var(--bew-font-weight-semibold));
 }
 
 .settings-primary-navigation__icon {
@@ -586,7 +617,7 @@ onBeforeUnmount(() => {
     background-color var(--bew-duration-normal) var(--bew-ease-standard);
 
   &:hover:not(.menu-item-activated) {
-    background: var(--bew-theme-color-10);
+    background: var(--bew-segment-inline-bg, var(--bew-theme-color-10));
   }
 
   &:focus-visible {
@@ -637,6 +668,41 @@ onBeforeUnmount(() => {
   }
 }
 
+.settings-content--flat {
+  display: flex;
+  flex-direction: column;
+  // 浮层本体已是完整毛玻璃，内部的分段控件统一走扁平内嵌胶囊，避免双层模糊与重复投影。
+  --bew-segment-surface-background: var(--bew-flat-control-bg);
+  --bew-segment-surface-shadow: inset 0 0 0 1px var(--bew-border-color);
+  --bew-segment-surface-filter: none;
+
+  :deep(.settings-category-nav) {
+    top: var(--bew-space-6);
+  }
+}
+
+.settings-header.settings-header--flat {
+  position: relative;
+  top: auto;
+  left: auto;
+  flex: 0 0 auto;
+  height: 64px;
+  background: var(--bew-modal-header-flat-bg);
+  border-bottom: 1px solid var(--bew-border-color);
+}
+
+.settings-viewport-container.settings-viewport-container--flat {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+
+.settings-main.settings-main--flat {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding-top: var(--bew-space-6);
+}
+
 .settings-header-actions {
   display: flex;
   flex: 0 0 auto;
@@ -648,6 +714,10 @@ onBeforeUnmount(() => {
   appearance: none;
   padding: 0;
   margin: 0;
+}
+
+.settings-header-action.settings-header-action--flat {
+  @include flatModal.action;
 }
 
 .settings-search {
@@ -679,9 +749,7 @@ onBeforeUnmount(() => {
   &:focus-within {
     border-color: var(--bew-theme-color);
     border-radius: var(--bew-radius);
-    box-shadow:
-      var(--bew-shadow-edge-glow-1),
-      0 0 0 2px var(--bew-theme-color);
+    box-shadow: var(--bew-shadow-edge-glow-1), var(--bew-input-focus-ring);
   }
 
   > i {
@@ -707,6 +775,22 @@ onBeforeUnmount(() => {
   }
 }
 
+.settings-search.settings-search--flat {
+  background-color: var(--bew-flat-control-bg);
+  box-shadow: none;
+
+  &:hover {
+    background-color: var(--bew-flat-control-hover-bg);
+    border-color: var(--bew-theme-color-40);
+  }
+
+  &:focus-within {
+    background-color: var(--bew-flat-control-focus-bg);
+    border-color: var(--bew-theme-color);
+    box-shadow: var(--bew-input-focus-ring);
+  }
+}
+
 @media (max-width: 1279px) {
   #settings-window {
     /* 侧栏进入布局后先维持 1000px 内容宽度，空间不足时再连续收缩。 */
@@ -729,6 +813,10 @@ onBeforeUnmount(() => {
   .settings-header {
     gap: var(--bew-space-2);
     padding-inline: var(--bew-space-4);
+  }
+
+  .settings-header.settings-header--flat {
+    height: 56px;
   }
 
   .settings-primary-navigation {
@@ -790,6 +878,13 @@ onBeforeUnmount(() => {
         opacity: 1;
         pointer-events: auto;
       }
+    }
+  }
+
+  .settings-search.settings-search--flat {
+    &:focus-within,
+    &.has-query {
+      background-color: var(--bew-elevated-solid);
     }
   }
 }

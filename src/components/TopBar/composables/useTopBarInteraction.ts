@@ -14,6 +14,7 @@ import { useDark } from '~/composables/useDark'
 import { useDelayedHover } from '~/composables/useDelayedHover'
 import { AppPage } from '~/enums/appEnums'
 import { settings } from '~/logic'
+import { isFlatFrostedGlass } from '~/logic/appearance'
 import { experimentalTopBarStyles } from '~/logic/storage'
 import { useTopBarStore } from '~/stores/topBarStore'
 import { isActualHomepage, isHomePage } from '~/utils/main'
@@ -165,6 +166,9 @@ export function useTopBarInteraction() {
 
   // 遮罩是深色时图标才需要强制转白。
   const forceWhiteIcon = computed((): boolean => {
+    // 扁平顶栏始终使用主题底色和前景色，壁纸、页面横幅和旧版样式不参与判定。
+    if (isFlatFrostedGlass.value) return false
+
     const style = settings.value?.topBarStyle
 
     // 旧版三档保持 v1.5.x 的判定：阴影恒白图标；白雾全页一套外观；

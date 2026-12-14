@@ -47,7 +47,7 @@ function formatCount(count: number): string {
         v-for="category in props.categories"
         :key="category.value"
         class="category-tab bew-segment-control__item bew-segment-control__item--wide"
-        :class="{ active: props.currentCategory === category.value }"
+        :aria-pressed="props.currentCategory === category.value"
         :data-active="props.currentCategory === category.value ? 'true' : undefined"
         type="button"
         @click="handleSelect(category.value)"

@@ -14,6 +14,7 @@ import { useBewlyApp } from '~/composables/useAppProvider'
 import { useConfirmDialog } from '~/composables/useConfirmDialog'
 import type { WatchLaterLayout } from '~/logic'
 import { hasVisibleVideoCardMenuAction, settings, watchLaterLayout } from '~/logic'
+import { visualSettings } from '~/logic/appearance'
 import {
   ensureWatchLaterState,
   markWatchLater,
@@ -443,14 +444,14 @@ function getItemKey(item: VideoItem) {
         <div
           class="watch-later-layout-switcher bew-segment-control bew-segment-control--surface"
           :class="{
-            'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
+            'bew-segment-control--static': !visualSettings.enableLiquidSegmentIndicator,
             'bew-segment-control--solid': !settings.enableFrostedGlass,
           }"
           flex="~ shrink-0 items-center"
           box-border
         >
           <LiquidSegmentIndicator
-            v-if="settings.enableLiquidSegmentIndicator"
+            v-if="visualSettings.enableLiquidSegmentIndicator"
             :active-key="watchLaterLayout"
           />
           <button
@@ -749,12 +750,13 @@ function getItemKey(item: VideoItem) {
       <div
         class="watch-later-sidebar-panel"
         :class="{
-          'watch-later-sidebar-panel--cover': settings.enableSidebarCoverBlur,
-          'bew-popover-surface bew-popover-surface--wallpaper': !settings.enableSidebarCoverBlur,
+          'watch-later-sidebar-panel--cover': visualSettings.enableSidebarCoverBlur,
+          'bew-popover-surface bew-popover-surface--wallpaper':
+            !visualSettings.enableSidebarCoverBlur,
         }"
       >
         <!-- Frosted Glass Cover -->
-        <div v-if="settings.enableSidebarCoverBlur" class="watch-later-sidebar-background">
+        <div v-if="visualSettings.enableSidebarCoverBlur" class="watch-later-sidebar-background">
           <div absolute inset-0 bg="$bew-sidebar-cover-mask" />
           <img
             v-if="currentWatchLaterList[0]"
@@ -773,7 +775,7 @@ function getItemKey(item: VideoItem) {
           <picture
             class="hidden md:block"
             rounded="$bew-radius"
-            style="box-shadow: 0 16px 24px -12px rgba(0, 0, 0, 0.36)"
+            style="box-shadow: var(--bew-sidebar-cover-shadow)"
             aspect-video
             mb-4
             bg="$bew-skeleton"
@@ -793,8 +795,8 @@ function getItemKey(item: VideoItem) {
               type="secondary"
               block
               strong
-              :color="settings.enableSidebarCoverBlur ? 'rgba(255,255,255,.35)' : undefined"
-              :text-color="settings.enableSidebarCoverBlur ? 'white' : undefined"
+              :color="visualSettings.enableSidebarCoverBlur ? 'rgba(255,255,255,.35)' : undefined"
+              :text-color="visualSettings.enableSidebarCoverBlur ? 'white' : undefined"
               @click="handlePlayAll"
             >
               <template #left>
@@ -806,8 +808,8 @@ function getItemKey(item: VideoItem) {
               type="secondary"
               block
               strong
-              :color="settings.enableSidebarCoverBlur ? 'rgba(255,255,255,.35)' : undefined"
-              :text-color="settings.enableSidebarCoverBlur ? 'white' : undefined"
+              :color="visualSettings.enableSidebarCoverBlur ? 'rgba(255,255,255,.35)' : undefined"
+              :text-color="visualSettings.enableSidebarCoverBlur ? 'white' : undefined"
               @click="handleClearAllWatchLater"
             >
               <template #left>
@@ -819,8 +821,8 @@ function getItemKey(item: VideoItem) {
               type="secondary"
               block
               strong
-              :color="settings.enableSidebarCoverBlur ? 'rgba(255,255,255,.35)' : undefined"
-              :text-color="settings.enableSidebarCoverBlur ? 'white' : undefined"
+              :color="visualSettings.enableSidebarCoverBlur ? 'rgba(255,255,255,.35)' : undefined"
+              :text-color="visualSettings.enableSidebarCoverBlur ? 'white' : undefined"
               @click="handleRemoveWatchedVideos"
             >
               <template #left>

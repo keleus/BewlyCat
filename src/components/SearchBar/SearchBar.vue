@@ -129,11 +129,12 @@ const narrowTopBarPopupStyle = computed<CSSProperties | undefined>(() => {
 
   return {
     position: 'absolute',
-    top: `calc(var(--bew-top-bar-height) + 4px - ${searchWrapTop.value}px)`,
+    top: `calc(var(--bew-top-bar-height) + var(--b-search-popup-gap, 4px) - ${searchWrapTop.value}px)`,
     right: 'auto',
     left: `calc(8px - ${searchWrapLeft.value}px)`,
     width: 'calc(100vw - 16px)',
-    maxHeight: 'calc(100dvh - var(--bew-top-bar-height) - 12px)',
+    maxHeight:
+      'calc(100dvh - var(--bew-top-bar-height) - var(--b-search-popup-gap, 4px) - var(--bew-space-2))',
     marginTop: '0',
   }
 })
@@ -712,7 +713,6 @@ function handleClearKeyword() {
         rounded-full
         text="lg leading-0"
         border-none
-        outline-none
         pos="absolute right-6px"
         @click="navigateToSearchResultPage(keyword)"
       >
@@ -1013,10 +1013,7 @@ function handleClearKeyword() {
     &.focus input {
       border-color: var(--bew-theme-color);
       border-radius: var(--bew-radius);
-      box-shadow:
-        0 0 0 2px var(--bew-theme-color),
-        0 6px 16px var(--bew-theme-color-40),
-        inset 0 0 6px var(--bew-theme-color-30);
+      box-shadow: var(--bew-search-focus-shadow);
     }
 
     .search-submit-btn {
@@ -1024,10 +1021,12 @@ function handleClearKeyword() {
       color: var(--b-search-bar-normal-icon-color);
       background: transparent;
       isolation: isolate;
-      transition: color 280ms ease;
+      transition:
+        color 280ms ease,
+        background-color var(--bew-duration-normal) var(--bew-ease-standard);
 
       &::before {
-        content: '';
+        content: var(--bew-search-submit-glow, '');
         position: absolute;
         left: 50%;
         top: 50%;
@@ -1056,6 +1055,7 @@ function handleClearKeyword() {
     .search-submit-btn:hover,
     .search-submit-btn:focus-visible {
       color: var(--b-search-bar-hover-icon-color, var(--bew-theme-color));
+      background-color: var(--bew-search-submit-hover-bg, transparent);
 
       &::before {
         opacity: 0.4;
@@ -1150,6 +1150,60 @@ function handleClearKeyword() {
           }
         }
       }
+    }
+  }
+
+  &.search-wrap--flat-top-bar {
+    --b-search-bar-max-width: 100%;
+    --b-search-bar-height: 38px;
+    --b-search-bar-radius: var(--bew-popover-surface-radius);
+    --b-search-bar-border-color: transparent;
+    --b-search-bar-normal-color: var(--bew-fill-1);
+    --b-search-bar-hover-color: var(--bew-fill-2);
+    --b-search-bar-focus-color: var(--bew-top-bar-search-focus);
+    --b-search-bar-normal-icon-color: var(--bew-top-bar-ink);
+    --b-search-bar-hover-icon-color: var(--bew-top-bar-ink);
+    --b-search-bar-normal-placeholder-color: var(--bew-text-2);
+    --b-search-bar-hover-placeholder-color: var(--bew-text-2);
+    --b-search-bar-focus-placeholder-color: var(--bew-text-2);
+    --b-search-popup-gap: var(--bew-space-2);
+    --bew-search-submit-hover-bg: transparent;
+
+    .search-bar input {
+      padding-block: 0;
+      padding-left: var(--bew-space-4);
+      font-size: var(--bew-font-size-body);
+    }
+
+    .search-bar.focus input,
+    .search-bar input:focus-visible {
+      border-color: var(--bew-theme-color-80);
+      border-radius: var(--b-search-bar-radius);
+      box-shadow: none;
+    }
+
+    .search-submit-btn {
+      display: grid;
+      place-items: center;
+      right: var(--bew-space-1);
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      font-size: var(--bew-control-icon-size);
+
+      &:hover,
+      &:focus-visible {
+        background-color: var(--bew-fill-2);
+        color: var(--bew-text-1);
+      }
+    }
+
+    // 下拉面板与顶栏底边留出同样的间距，窄屏由定位逻辑对齐视口。
+    #search-dropdown,
+    #search-suggestion {
+      margin-top: calc(
+        (var(--bew-top-bar-height) - var(--b-search-bar-height)) / 2 + var(--b-search-popup-gap)
+      );
     }
   }
 

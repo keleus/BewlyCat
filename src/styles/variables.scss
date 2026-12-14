@@ -184,11 +184,14 @@
   --bew-top-bar-height: 64px;
 
   // #region Filters
+  // Saturation for frosted glass vibrancy; flat dark mode uses a calmer value.
+  --bew-glass-saturate: 180%;
+
   // Use this in all components (except dialogs) if you want to add a frosted glass effect
-  --bew-filter-glass-1: blur(20px) saturate(180%);
+  --bew-filter-glass-1: blur(20px) saturate(var(--bew-glass-saturate));
 
   // Use this in dialogs if you want to add a frosted glass effect
-  --bew-filter-glass-2: blur(30px) saturate(180%);
+  --bew-filter-glass-2: blur(30px) saturate(var(--bew-glass-saturate));
 
   // 叠在已有饱和毛玻璃底衬之上的吸顶/吸底局部模糊层，仅保留模糊避免二次叠乘饱和度
   --bew-filter-glass-blur-1: blur(20px);
@@ -225,6 +228,47 @@
   --bew-shadow-edge-glow-2:
     inset 1px 1px 1px -0.5px rgba(255, 255, 255, 0.34),
     inset -1px -1px 1px -0.5px rgba(255, 255, 255, 0.14), inset 0 0 14px rgba(255, 255, 255, 0.62);
+
+  // Component surface/decoration tokens that flatten under `.frosted-glass-flat`
+  --bew-popover-shadow: var(--bew-shadow-2);
+  --bew-settings-card-bg: var(--bew-fill-alt);
+  --bew-settings-card-shadow: var(--bew-shadow-edge-glow-1), var(--bew-shadow-1);
+  --bew-modal-header-text-shadow:
+    0 0 10px var(--bew-elevated-solid), 0 0 15px var(--bew-elevated-solid);
+  --bew-modal-header-flat-bg: transparent;
+  --bew-modal-action-shadow: var(--bew-shadow-edge-glow-1), var(--bew-shadow-2);
+  --bew-flat-control-bg: var(--bew-content);
+  --bew-flat-control-hover-bg: var(--bew-content-hover);
+  --bew-flat-control-focus-bg: var(--bew-elevated-solid);
+  --bew-sidebar-cover-shadow: 0 16px 24px -12px rgba(0, 0, 0, 0.36);
+  --bew-search-logo-glow: drop-shadow(0 0 2px var(--bew-theme-color-20))
+    drop-shadow(0 0 8px var(--bew-theme-color-60)) drop-shadow(0 0 34px var(--bew-theme-color-80));
+  --bew-search-logo-shadow: drop-shadow(0 0 6px rgba(0, 0, 0, 0.15));
+  --bew-top-bar-new-moment-shadow: 0 0 4px var(--bew-theme-color);
+  --bew-search-focus-shadow:
+    0 0 0 2px var(--bew-theme-color), 0 6px 16px var(--bew-theme-color-40),
+    inset 0 0 6px var(--bew-theme-color-30);
+  --bew-input-focus-ring: 0 0 0 2px var(--bew-theme-color);
+  --bew-dock-item-bg: var(--bew-fill-alt);
+  --bew-dock-item-hover-bg: var(--bew-fill-2);
+  --bew-dock-item-shadow: var(--bew-shadow-edge-glow-1), var(--bew-shadow-1);
+  --bew-dock-item-hover-shadow:
+    var(--bew-shadow-edge-glow-1), 0 0 0 2px var(--bew-fill-2), var(--bew-shadow-2);
+  --bew-dock-item-active-shadow: 0 4px 30px var(--bew-theme-color-60);
+  --bew-dock-item-active-press-shadow: 0 4px 20px var(--bew-theme-color-80);
+  --bew-top-bar-flat-bg: var(--bew-elevated);
+  --bew-top-bar-flat-border: var(--bew-border-color);
+  --bew-top-bar-icon-filter: drop-shadow(0 0 4px var(--bew-bg));
+  --bew-top-bar-icon-filter-white: drop-shadow(0 0 4px rgba(0, 0, 0, 0.6));
+  --bew-top-bar-logo-filter: drop-shadow(0 0 4px var(--bew-theme-color-60));
+  --bew-top-bar-logo-brand-filter: drop-shadow(0 0 4px currentColor);
+  --bew-top-bar-search-shadow: var(--bew-shadow-1);
+  --bew-switch-checked-bg: var(--bew-theme-color-60);
+  --bew-switch-checked-hover-bg: var(--bew-theme-color-80);
+  --bew-switch-checked-hover-shadow:
+    0 0 6px 2px var(--bew-theme-color-40), inset 0 0 6px var(--bew-theme-color-30);
+  --bew-switch-thumb-shadow: none;
+  --bew-toast-icon-filter: drop-shadow(0 2px 5px var(--bew-toast-accent-soft));
 
   // #endregion
 
@@ -325,6 +369,7 @@
   // #endregion
 
   --bew-content-opacity: 0.68;
+  --bew-elevated-opacity: var(--bew-content-opacity);
   // Wallpaper-facing panels keep more of the page's color than floating Pop surfaces.
   --bew-popover-wallpaper-background: color-mix(
     in oklab,
@@ -422,6 +467,10 @@
   --bew-shadow-edge-glow-2:
     inset 1px 1px 1px -0.5px rgba(255, 255, 255, 0.06),
     inset -1px -1px 1px -0.5px rgba(255, 255, 255, 0.03), inset 0 0 14px rgba(255, 255, 255, 0.03);
+  --bew-dock-item-bg: var(--bew-fill-1);
+  --bew-dock-item-hover-bg: var(--bew-fill-4);
+  --bew-dock-item-active-shadow: 0 4px 18px 0 rgba(255, 255, 255, 0.35);
+  --bew-dock-item-active-press-shadow: 0 4px 14px 0 rgba(255, 255, 255, 0.45);
   // #endregion
 
   --bew-logo-color: var(--bew-text-1);
@@ -506,6 +555,205 @@
   --bew-filter-force-dark: invert(0.98) hue-rotate(180deg) brightness(1.1);
 }
 
+:host(.frosted-glass-flat:not(.dark)),
+:root.frosted-glass-flat:not(.dark) {
+  --bew-content-alt-solid: hsl(220 14% 96%);
+  --bew-content-alt-solid-hover: hsl(220 12% 91%);
+}
+
+:host(.frosted-glass-flat),
+:root.frosted-glass-flat {
+  // Apple pre-Liquid Glass flat frosted materials (macOS Big Sur–Sequoia / iOS 15–18):
+  // layered balanced translucency (~72% regular / ~80% elevated), crisp 1px hairlines,
+  // clean neutral interactive fills, restrained ambient shadows, and no glow halos.
+  --bew-content-opacity: 0.72;
+  --bew-elevated-opacity: 0.8;
+  --bew-glass-saturate: 180%;
+
+  --bew-content: hsl(220 14% 98% / var(--bew-content-opacity));
+  --bew-content-hover: hsl(220 12% 93% / calc(var(--bew-content-opacity) + 0.08));
+  --bew-content-alt: hsl(220 14% 98% / var(--bew-content-opacity));
+  --bew-content-alt-hover: hsl(220 12% 93% / calc(var(--bew-content-opacity) + 0.08));
+
+  --bew-elevated: hsl(0 0% 99% / var(--bew-elevated-opacity));
+  --bew-elevated-hover: hsl(220 12% 94% / calc(var(--bew-elevated-opacity) + 0.06));
+  --bew-elevated-alt: hsl(220 14% 98% / var(--bew-elevated-opacity));
+  --bew-elevated-alt-hover: hsl(220 12% 93% / calc(var(--bew-elevated-opacity) + 0.06));
+  --bew-popover-wallpaper-background: hsl(0 0% 99% / 0.64);
+
+  --bew-fill-1: rgb(15 23 42 / 6%);
+  --bew-fill-2: rgb(15 23 42 / 11%);
+  --bew-fill-3: rgb(15 23 42 / 17%);
+  --bew-fill-alt: rgb(255 255 255 / 62%);
+  --bew-border-color: rgb(15 23 42 / 8%);
+  --bew-popover-border-color: rgb(15 23 42 / 10%);
+
+  --bew-shadow-1: 0 1px 2px rgb(15 23 42 / 0.05), 0 1px 3px rgb(15 23 42 / 0.03);
+  --bew-shadow-2: 0 4px 12px rgb(15 23 42 / 0.07), 0 1px 3px rgb(15 23 42 / 0.04);
+  --bew-shadow-3: 0 10px 28px rgb(15 23 42 / 0.1), 0 2px 6px rgb(15 23 42 / 0.05);
+  --bew-shadow-4: 0 18px 44px rgb(15 23 42 / 0.14), 0 4px 12px rgb(15 23 42 / 0.06);
+
+  // Crisp flat optical inner edge (zero blur radius) instead of glassmorphic inner glow.
+  --bew-shadow-edge-glow-1: inset 0 0 0 0.5px rgb(255 255 255 / 45%);
+  --bew-shadow-edge-glow-2: inset 0 0 0 0.5px rgb(255 255 255 / 50%);
+  --bew-popover-shadow: var(--bew-shadow-2), var(--bew-shadow-edge-glow-1);
+
+  // Translucent controls and neutral segmented selections.
+  --bew-flat-control-bg: rgb(255 255 255 / 58%);
+  --bew-flat-control-hover-bg: rgb(255 255 255 / 78%);
+  --bew-flat-control-focus-bg: rgb(255 255 255 / 92%);
+  --bew-modal-header-flat-bg: rgb(255 255 255 / 28%);
+  --bew-filter-icon-glow: none;
+  --bew-sidebar-cover-shadow: var(--bew-shadow-2);
+  --bew-search-logo-glow: drop-shadow(0 2px 5px var(--bew-theme-color-30));
+  --bew-search-logo-shadow: none;
+  --bew-top-bar-new-moment-shadow: none;
+  --bew-search-submit-glow: none;
+  --bew-search-submit-hover-bg: var(--bew-fill-1);
+  --bew-search-focus-shadow: 0 0 0 3px var(--bew-theme-color-30);
+  --bew-input-focus-ring: 0 0 0 3px var(--bew-theme-color-30);
+
+  // 浮在页面上的分段控件保留磨砂底，面板里的控件只叠一层浅填充。
+  --bew-control-background: hsl(220 12% 90% / 76%);
+  --bew-control-background-white: rgb(255 255 255 / 14%);
+  --bew-segment-radius: var(--bew-radius-lg);
+  --bew-control-item-radius: var(--bew-interactive-radius);
+  --bew-control-label-weight: var(--bew-font-weight-medium);
+  --bew-segment-surface-shadow: inset 0 0 0 0.5px var(--bew-border-color);
+  --bew-segment-inline-bg: var(--bew-fill-1);
+  --bew-segment-item-hover-bg: var(--bew-fill-1);
+  --bew-segment-item-active-bg: rgb(255 255 255 / 92%);
+  --bew-segment-item-active-color: var(--bew-text-1);
+  --bew-segment-item-active-shadow: inset 0 0 0 0.5px var(--bew-border-color), var(--bew-shadow-1);
+  --bew-segment-item-focus-bg: var(--bew-segment-item-hover-bg);
+  --bew-segment-item-focus-shadow: none;
+  --bew-segment-item-focus-ring-color: var(--bew-theme-color-80);
+  --bew-segment-item-focus-outline: solid;
+  --bew-flat-selection-bg: var(--bew-fill-2);
+  --bew-flat-selection-color: var(--bew-text-1);
+  --bew-flat-selection-shadow: none;
+  --bew-flat-selection-weight: var(--bew-font-weight-medium);
+  --bew-flat-tag-radius: var(--bew-interactive-radius);
+  --bew-flat-tag-border: var(--bew-border-color);
+  --bew-flat-tag-hover: var(--bew-fill-3);
+  --bew-segment-item-active-bg-white: rgb(255 255 255 / 26%);
+  --bew-segment-item-active-shadow-white: inset 0 0 0 0.5px rgb(255 255 255 / 22%);
+
+  --bew-settings-card-bg: rgb(255 255 255 / 62%);
+  --bew-settings-card-shadow: inset 0 0 0 1px var(--bew-border-color);
+  --bew-modal-header-text-shadow: none;
+  --bew-modal-action-shadow: none;
+
+  // Flat Apple Dock tray: clean icon glyphs over frosted bar, hover fills softly, active is crisp.
+  --bew-dock-item-bg: transparent;
+  --bew-dock-item-hover-bg: var(--bew-fill-2);
+  --bew-dock-item-shadow: none;
+  --bew-dock-item-hover-shadow: none;
+  --bew-dock-item-active-shadow: var(--bew-shadow-1);
+  --bew-dock-item-active-press-shadow: none;
+
+  // Apple translucent navigation bar: uniform frosted bar + 1px bottom hairline, zero icon glow.
+  --bew-top-bar-flat-bg: hsl(220 14% 99% / 0.74);
+  --bew-top-bar-ink: color-mix(in srgb, var(--bew-text-1) 78%, var(--bew-elevated-solid));
+  --bew-top-bar-search-focus: rgb(255 255 255 / 56%);
+  --bew-top-bar-channel-filter: saturate(0.65) brightness(0.86);
+  --bew-top-bar-badge-padding: 3px;
+  --bew-top-bar-badge-size: 13px;
+  --bew-top-bar-badge-font-size: 10px;
+  --bew-top-bar-flat-border: var(--bew-border-color);
+  --bew-top-bar-icon-filter: none;
+  --bew-top-bar-icon-filter-white: none;
+  --bew-top-bar-logo-filter: none;
+  --bew-top-bar-logo-brand-filter: none;
+  --bew-top-bar-search-shadow: none;
+
+  --bew-switch-checked-bg: var(--bew-theme-color);
+  --bew-switch-checked-hover-bg: var(--bew-theme-color-80);
+  --bew-switch-checked-hover-shadow: none;
+  --bew-switch-thumb-shadow: 0 1px 2px rgb(0 0 0 / 0.16);
+  --bew-toast-icon-filter: none;
+}
+
+:host(.dark.frosted-glass-flat),
+:root.dark.frosted-glass-flat {
+  --bew-content-opacity: 0.72;
+  --bew-elevated-opacity: 0.8;
+  --bew-glass-saturate: 155%;
+
+  --bew-content: rgb(
+    from color-mix(in oklab, var(--bew-dark-base-color), white 4%) r g b /
+      var(--bew-content-opacity)
+  );
+  --bew-content-hover: rgb(
+    from color-mix(in oklab, var(--bew-dark-base-color), white 10%) r g b /
+      calc(var(--bew-content-opacity) + 0.06)
+  );
+  --bew-content-alt: rgb(
+    from color-mix(in oklab, var(--bew-dark-base-color), white 5%) r g b /
+      var(--bew-content-opacity)
+  );
+  --bew-content-alt-hover: rgb(
+    from color-mix(in oklab, var(--bew-dark-base-color), white 11%) r g b /
+      calc(var(--bew-content-opacity) + 0.06)
+  );
+
+  --bew-elevated: rgb(
+    from color-mix(in oklab, var(--bew-dark-base-color), white 7%) r g b /
+      var(--bew-elevated-opacity)
+  );
+  --bew-elevated-hover: rgb(
+    from color-mix(in oklab, var(--bew-dark-base-color), white 13%) r g b /
+      calc(var(--bew-elevated-opacity) + 0.06)
+  );
+  --bew-elevated-alt: var(--bew-elevated);
+  --bew-elevated-alt-hover: var(--bew-elevated-hover);
+  --bew-popover-wallpaper-background: rgb(from var(--bew-elevated-solid) r g b / 0.62);
+
+  --bew-fill-1: rgb(255 255 255 / 7%);
+  --bew-fill-2: rgb(255 255 255 / 12%);
+  --bew-fill-3: rgb(255 255 255 / 19%);
+  --bew-fill-alt: rgb(255 255 255 / 6%);
+  --bew-border-color: rgb(255 255 255 / 10%);
+  --bew-popover-border-color: rgb(255 255 255 / 14%);
+
+  // Outer 0.5px dark hairline pairs with the 1px light border for crisp dark separation.
+  --bew-shadow-1: 0 1px 3px rgb(0 0 0 / 0.22), 0 0 0 0.5px rgb(0 0 0 / 0.28);
+  --bew-shadow-2:
+    0 6px 18px rgb(0 0 0 / 0.28), 0 1px 3px rgb(0 0 0 / 0.2), 0 0 0 0.5px rgb(0 0 0 / 0.36);
+  --bew-shadow-3:
+    0 12px 32px rgb(0 0 0 / 0.38), 0 2px 8px rgb(0 0 0 / 0.24), 0 0 0 0.5px rgb(0 0 0 / 0.42);
+  --bew-shadow-4:
+    0 20px 52px rgb(0 0 0 / 0.48), 0 4px 14px rgb(0 0 0 / 0.28), 0 0 0 0.5px rgb(0 0 0 / 0.48);
+
+  --bew-shadow-edge-glow-1: 0 0 0 transparent;
+  --bew-shadow-edge-glow-2: 0 0 0 transparent;
+  --bew-popover-shadow: var(--bew-shadow-2);
+
+  --bew-flat-control-bg: rgb(255 255 255 / 7.5%);
+  --bew-flat-control-hover-bg: rgb(255 255 255 / 12%);
+  --bew-flat-control-focus-bg: rgb(255 255 255 / 15%);
+  --bew-modal-header-flat-bg: rgb(255 255 255 / 3%);
+
+  --bew-control-background: rgb(
+    from color-mix(in oklab, var(--bew-dark-base-color), white 5%) r g b / 0.74
+  );
+  --bew-control-background-white: rgb(255 255 255 / 14%);
+  --bew-segment-item-active-bg: rgb(255 255 255 / 16%);
+  --bew-settings-card-bg: rgb(255 255 255 / 5.5%);
+  --bew-settings-card-shadow: inset 0 0 0 1px rgb(255 255 255 / 8%);
+  --bew-dock-item-bg: transparent;
+  --bew-dock-item-hover-bg: var(--bew-fill-2);
+  --bew-dock-item-shadow: none;
+  --bew-dock-item-active-shadow: var(--bew-shadow-1);
+  --bew-dock-item-active-press-shadow: none;
+  --bew-top-bar-search-focus: rgb(255 255 255 / 14%);
+  --bew-top-bar-channel-filter: saturate(0.7) brightness(1.1);
+  --bew-top-bar-flat-bg: rgb(
+    from color-mix(in oklab, var(--bew-dark-base-color), white 4%) r g b / 0.76
+  );
+  --bew-top-bar-flat-border: var(--bew-border-color);
+}
+
 :host(.disable-frosted-glass),
 :root.disable-frosted-glass {
   --bew-content-opacity: 1;
@@ -524,7 +772,9 @@
 }
 
 :host(.disable-shadow),
-:root.disable-shadow {
+:root.disable-shadow,
+:host(.dark.frosted-glass-flat.disable-shadow),
+:root.dark.frosted-glass-flat.disable-shadow {
   --bew-shadow-1: 0 0 0 transparent;
   --bew-shadow-2: 0 0 0 transparent;
   --bew-shadow-3: 0 0 0 transparent;
@@ -561,4 +811,11 @@
     var(--bew-theme-color)
   );
   --bew-control-surface-filter: var(--bew-filter-glass-1);
+}
+
+:host(.frosted-glass-flat) .bew-page-controls--blend,
+:root.frosted-glass-flat .bew-page-controls--blend {
+  --bew-control-surface-opacity: calc(72% - var(--bew-control-wallpaper-mask, 0%) * 0.35);
+  --bew-control-surface-tint: var(--bew-elevated-solid);
+  --bew-control-surface-border: var(--bew-border-color);
 }

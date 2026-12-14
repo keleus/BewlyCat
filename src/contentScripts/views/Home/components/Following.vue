@@ -52,6 +52,7 @@ import { OVERLAY_SCROLL_BAR_SCROLL } from '~/constants/globalEvents'
 import { getVideoZoneName } from '~/constants/videoZones'
 import type { GridLayoutType } from '~/logic'
 import { settings } from '~/logic'
+import { visualSettings } from '~/logic/appearance'
 import {
   recordUploaderLatestVideoTimes,
   uploaderLatestVideoTimes,
@@ -2253,14 +2254,14 @@ function getItemKey(item: VideoElement) {
         <div
           class="following-display-toggle bew-segment-control bew-segment-control--surface"
           :class="{
-            'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
+            'bew-segment-control--static': !visualSettings.enableLiquidSegmentIndicator,
             'bew-segment-control--solid': !settings.enableFrostedGlass,
           }"
           role="group"
           :aria-label="$t('settings.following_sort')"
         >
           <LiquidSegmentIndicator
-            v-if="settings.enableLiquidSegmentIndicator"
+            v-if="visualSettings.enableLiquidSegmentIndicator"
             :active-key="settings.followingUploaderSort"
           />
           <button
@@ -2897,7 +2898,7 @@ function getItemKey(item: VideoElement) {
 }
 
 .uploader-button[data-active='true'] .secondary-text {
-  color: var(--bew-text-auto);
+  color: var(--bew-flat-selection-color, var(--bew-text-auto));
   opacity: 0.85;
 }
 </style>

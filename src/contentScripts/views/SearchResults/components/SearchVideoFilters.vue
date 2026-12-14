@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 
 import DatePicker from './DatePicker.vue'
+import SearchFilterOptions from './SearchFilterOptions.vue'
 
 const props = defineProps<{
   orderOptions: ReadonlyArray<{ value: string; label: string }>
@@ -74,16 +75,11 @@ const maxDate = computed(() => formatDate(new Date()))
     <div flex items-center gap-2>
       <span text="sm $bew-text-2" min-w-12>{{ $t('search.sort') }}</span>
       <div flex items-center gap-2 flex-wrap flex-1>
-        <button
-          v-for="option in props.orderOptions"
-          :key="option.value"
-          class="filter-btn"
-          :class="{ active: videoOrder === option.value }"
-          type="button"
-          @click="videoOrder = option.value"
-        >
-          {{ option.label }}
-        </button>
+        <SearchFilterOptions
+          :options="props.orderOptions"
+          :selected="videoOrder"
+          @select="videoOrder = $event"
+        />
       </div>
       <button
         class="more-filters-btn"
@@ -106,16 +102,11 @@ const maxDate = computed(() => formatDate(new Date()))
       <div flex items-center gap-2>
         <span text="sm $bew-text-2" min-w-12>{{ $t('search.duration') }}</span>
         <div flex items-center gap-2 flex-wrap>
-          <button
-            v-for="option in props.durationOptions"
-            :key="option.value"
-            class="filter-btn"
-            :class="{ active: duration === option.value }"
-            type="button"
-            @click="duration = option.value"
-          >
-            {{ option.label }}
-          </button>
+          <SearchFilterOptions
+            :options="props.durationOptions"
+            :selected="duration"
+            @select="duration = $event"
+          />
         </div>
       </div>
 
@@ -123,16 +114,11 @@ const maxDate = computed(() => formatDate(new Date()))
       <div flex items-center gap-2>
         <span text="sm $bew-text-2" min-w-12>{{ $t('search.date') }}</span>
         <div flex items-center gap-2 flex-wrap>
-          <button
-            v-for="option in props.timeRangeOptions"
-            :key="option.value"
-            class="filter-btn"
-            :class="{ active: timeRange === option.value }"
-            type="button"
-            @click="handleTimeRangeSelect(option.value)"
-          >
-            {{ option.label }}
-          </button>
+          <SearchFilterOptions
+            :options="props.timeRangeOptions"
+            :selected="timeRange"
+            @select="handleTimeRangeSelect"
+          />
           <DatePicker
             v-model="customStartInput"
             :max="maxDate"
@@ -151,38 +137,6 @@ const maxDate = computed(() => formatDate(new Date()))
 </template>
 
 <style scoped lang="scss">
-.filter-btn {
-  padding: 0.35rem 0.75rem;
-  border-radius: var(--bew-radius-half);
-  background: var(--bew-fill-1);
-  color: var(--bew-text-2);
-  font-size: var(--bew-base-font-size);
-  border: 1px solid transparent;
-  cursor: pointer;
-  transition:
-    background-color 0.2s ease,
-    color 0.2s ease,
-    border-color 0.2s ease,
-    box-shadow 0.2s ease,
-    transform 0.2s ease;
-  white-space: nowrap;
-  user-select: none;
-
-  &:hover {
-    background: var(--bew-fill-2);
-  }
-
-  &.active {
-    background: var(--bew-theme-color);
-    color: white;
-    border-color: var(--bew-theme-color);
-  }
-
-  &:active {
-    transform: scale(0.98);
-  }
-}
-
 .more-filters-btn {
   background: transparent;
   border: none;

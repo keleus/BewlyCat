@@ -275,8 +275,6 @@ const topBarGlobalTitleKeys = [
   'settings.topbar_visibility',
   'settings.other_page_top_bar_config',
   'settings.video_page_top_bar_config',
-  'settings.top_bar_style',
-  'settings.show_top_bar_theme_color_gradient',
   'settings.open_top_bar_items_in_bewly',
   'settings.notification_badge_types',
   'settings.notification_followed_private_messages',
@@ -404,6 +402,12 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     ],
     {
       keywordKeysByTitleKey: {
+        'settings.enable_frosted_glass': [
+          'settings.frosted_glass_style_desc',
+          'settings.frosted_glass_style_opt.off',
+          'settings.frosted_glass_style_opt.classic',
+          'settings.frosted_glass_style_opt.flat',
+        ],
         // 合并为三选一后保留旧标题，老用户仍可按原名称搜到。
         'settings.video_page_theme': [
           'settings.video_page_follow_global_theme',
@@ -681,6 +685,13 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
   ),
 
   ...createEntries(topBarRoute, ['settings.plugin.topbar', ...topBarGlobalTitleKeys]),
+  ...createEntries(
+    topBarRoute,
+    ['settings.top_bar_style', 'settings.show_top_bar_theme_color_gradient'],
+    {
+      available: (current) => !current.enableFrostedGlass || current.frostedGlassStyle !== 'flat',
+    },
+  ),
   ...createEntries(topBarRoute, ['settings.top_bar_mode'], {
     keywordKeys: ['settings.top_bar_mode_opt', 'settings.use_original_bilibili_topbar'],
   }),
@@ -749,7 +760,6 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
       'settings.always_show_dock_actions_when_auto_hide',
       'settings.dock_content_adjustment',
       'settings.show_layout_edit_button',
-      'settings.enable_dock_glowing_effect',
       'settings.enable_dock_icon_animation',
       'settings.enable_light_dark_mode_switcher',
       'settings.enable_back_to_top_button_on_dock',
@@ -768,7 +778,6 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
         ],
         // 合并为三选一后保留旧标题，老用户仍可按原名称搜到。
         'settings.dock_display_mode': ['settings.auto_hide_dock', 'settings.half_hide_dock'],
-        'settings.enable_dock_glowing_effect': ['settings.group_visual_effects'],
         'settings.enable_dock_icon_animation': ['settings.group_visual_effects'],
         'settings.show_layout_edit_button': ['settings.dock_shortcut_buttons'],
         'settings.enable_light_dark_mode_switcher': ['settings.dock_shortcut_buttons'],
@@ -780,6 +789,14 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
       },
     },
   ),
+  ...createEntries(dockRoute, ['settings.enable_dock_glowing_effect'], {
+    available: (current) => !current.enableFrostedGlass || current.frostedGlassStyle !== 'flat',
+    keywordKeys: ['settings.group_visual_effects'],
+  }),
+  ...createEntries(dockRoute, ['settings.dock_active_shadow'], {
+    available: (current) => current.enableFrostedGlass && current.frostedGlassStyle === 'flat',
+    keywordKeys: ['settings.group_visual_effects', 'settings.enable_dock_glowing_effect'],
+  }),
   ...createEntries(dockRoute, ['settings.sidebar_position'], {
     keywordKeys: ['common.position.left', 'common.position.right'],
   }),

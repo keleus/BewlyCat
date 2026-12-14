@@ -45,6 +45,7 @@ import {
 import { HomeSubPage } from '~/contentScripts/views/Home/types'
 import { AppPage } from '~/enums/appEnums'
 import { settings, settingsReady } from '~/logic'
+import { visualSettings } from '~/logic/appearance'
 import type { DockItem } from '~/stores/mainStore'
 import { useMainStore } from '~/stores/mainStore'
 import { useSettingsStore } from '~/stores/settingsStore'
@@ -219,7 +220,7 @@ const pageWallpaperReady = ref(false)
 const useBlendedPageControls = computed(
   () =>
     settings.value.enableFrostedGlass &&
-    settings.value.frostedGlassBlurIntensity > 0 &&
+    visualSettings.frostedGlassBlurIntensity > 0 &&
     settings.value.enableBackground &&
     (pageWallpaperReady.value ||
       (settings.value.useLinearGradientThemeColorBackground && isDark.value)),

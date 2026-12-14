@@ -462,7 +462,7 @@ const brandIconUrl = browser.runtime.getURL('/assets/icon-512.png')
     color var(--bew-duration-normal) var(--bew-ease-standard);
 
   &:hover:not(.is-active) {
-    background: var(--bew-theme-color-10);
+    background: var(--bew-segment-inline-bg, var(--bew-theme-color-10));
   }
 
   &:focus-visible {
@@ -471,16 +471,16 @@ const brandIconUrl = browser.runtime.getURL('/assets/icon-512.png')
   }
 
   &.is-current {
-    font-weight: var(--bew-font-weight-semibold);
+    font-weight: var(--bew-flat-selection-weight, var(--bew-font-weight-semibold));
   }
 
   &.is-active {
-    background: var(--bew-theme-color-20);
+    background: var(--bew-flat-selection-bg, var(--bew-theme-color-20));
   }
 
   &.is-current,
   &.is-active {
-    color: var(--bew-theme-color);
+    color: var(--bew-flat-selection-color, var(--bew-theme-color));
   }
 }
 
@@ -694,9 +694,7 @@ const brandIconUrl = browser.runtime.getURL('/assets/icon-512.png')
   &:focus-within {
     border-color: var(--bew-theme-color);
     border-radius: var(--bew-radius);
-    box-shadow:
-      var(--bew-shadow-edge-glow-1),
-      0 0 0 2px var(--bew-theme-color);
+    box-shadow: var(--bew-shadow-edge-glow-1), var(--bew-input-focus-ring);
   }
 
   > i {
@@ -756,7 +754,7 @@ const brandIconUrl = browser.runtime.getURL('/assets/icon-512.png')
     white-space: nowrap;
 
     &.is-current {
-      background: var(--bew-theme-color-20);
+      background: var(--bew-flat-selection-bg, var(--bew-theme-color-20));
     }
   }
 

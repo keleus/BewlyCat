@@ -72,7 +72,7 @@ function toggle() {
   gap: var(--bew-control-gap);
   padding: var(--bew-control-padding) var(--bew-control-item-padding-x);
   border: 1px solid color-mix(in oklab, var(--bew-border-color), transparent 32%);
-  border-radius: var(--bew-badge-radius);
+  border-radius: var(--bew-flat-tag-radius, var(--bew-badge-radius));
   color: var(--bew-text-2);
   background: var(--bew-fill-1);
   font: inherit;
@@ -104,14 +104,20 @@ function toggle() {
 }
 
 .settings-toggle-tag.is-active {
-  border-color: var(--bew-theme-color-30);
-  color: var(--bew-theme-color);
-  background: color-mix(in oklab, var(--bew-theme-color-20), transparent 28%);
+  border-color: var(--bew-flat-tag-border, var(--bew-theme-color-30));
+  color: var(--bew-flat-selection-color, var(--bew-theme-color));
+  background: var(
+    --bew-flat-selection-bg,
+    color-mix(in oklab, var(--bew-theme-color-20), transparent 28%)
+  );
 }
 
 .settings-toggle-tag.is-active:hover {
-  border-color: var(--bew-theme-color);
-  background: color-mix(in oklab, var(--bew-theme-color-20), transparent 10%);
+  border-color: var(--bew-flat-tag-border, var(--bew-theme-color));
+  background: var(
+    --bew-flat-tag-hover,
+    color-mix(in oklab, var(--bew-theme-color-20), transparent 10%)
+  );
 }
 
 .settings-toggle-tag.is-sortable {

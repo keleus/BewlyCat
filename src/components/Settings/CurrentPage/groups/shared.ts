@@ -1,5 +1,7 @@
 import type { SettingsMenu } from '~/composables/useAppProvider'
 import { settings } from '~/logic'
+import { isFlatFrostedGlass } from '~/logic/appearance'
+import { flatVisualKeys } from '~/logic/storage'
 
 import type {
   CurrentPageBlock,
@@ -95,7 +97,9 @@ export function sidebarCoverBlurBlock(): CurrentPageBlock | undefined {
       to('Appearance', 'theme', 'settings.sidebar_cover_blur'),
       [
         toggle(
-          'enableSidebarCoverBlur',
+          isFlatFrostedGlass.value
+            ? flatVisualKeys.enableSidebarCoverBlur
+            : 'enableSidebarCoverBlur',
           'settings.sidebar_cover_blur',
           'settings.sidebar_cover_blur_desc',
         ),

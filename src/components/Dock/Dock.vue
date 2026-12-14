@@ -14,6 +14,7 @@ import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
 import { HomeSubPage } from '~/contentScripts/views/Home/types'
 import { AppPage } from '~/enums/appEnums'
 import { settings } from '~/logic'
+import { isFlatFrostedGlass, visualSettings } from '~/logic/appearance'
 import type { Settings } from '~/logic/storage'
 import type { DockItem } from '~/stores/mainStore'
 import { useMainStore } from '~/stores/mainStore'
@@ -1036,7 +1037,7 @@ onUnmounted(() => {
                 {
                   active: isDockItemActivated(dockItem),
                   inactive: hoveringDockItem.themeMode && isDark,
-                  'disable-glowing-effect': !settings.enableDockGlowingEffect,
+                  'disable-glowing-effect': !visualSettings.enableDockGlowingEffect,
                   'dock-icon-click-rebound': clickReboundTarget === dockItem.page,
                   'dock-icon-click-suppressed': clickSuppressedTarget === dockItem.page,
                 },
@@ -1217,7 +1218,7 @@ onUnmounted(() => {
           >
             <!-- moon -->
             <div
-              v-if="isDark"
+              v-if="isDark && !isFlatFrostedGlass"
               pos="absolute top-0 left-0 group-hover:top-2px group-hover:left--4px"
               w-full
               h-full
@@ -1226,7 +1227,7 @@ onUnmounted(() => {
               z--2
               pointer-events-none
               :shadow="
-                !settings.enableDockGlowingEffect
+                !visualSettings.enableDockGlowingEffect
                   ? 'none'
                   : 'group-hover:[-4px_2px_28px_4px_hsla(226deg,85%,77%,0.55),-4px_2px_14px_2px_hsla(226deg,85%,77%,0.45),-2px_1px_6px_0_hsla(226deg,85%,77%,0.65)]'
               "
@@ -1237,17 +1238,17 @@ onUnmounted(() => {
 
             <button
               class="dock-item"
-              bg="!dark-hover:$bew-bg"
-              transform="!dark-hover:scale-100"
-              :shadow="
-                !settings.enableDockGlowingEffect
-                  ? 'none'
-                  : '!dark-hover:[inset_4px_-2px_8px_hsla(226deg,85%,77%,1)]'
-              "
               :class="{
+                '!dark-hover:bg-$bew-bg': !isFlatFrostedGlass,
                 'dock-icon-click-rebound': clickReboundTarget === THEME_MODE_TARGET,
                 'dock-icon-click-suppressed': clickSuppressedTarget === THEME_MODE_TARGET,
               }"
+              transform="!dark-hover:scale-100"
+              :shadow="
+                isFlatFrostedGlass || !visualSettings.enableDockGlowingEffect
+                  ? 'none'
+                  : '!dark-hover:[inset_4px_-2px_8px_hsla(226deg,85%,77%,1)]'
+              "
               pointer-events-auto
               @click="handleDockThemeClick"
               @mouseenter="handleDockThemeEnter"
@@ -1317,6 +1318,8 @@ onUnmounted(() => {
             data-layout-edit-control
             :class="{
               active: isLayoutEditing,
+              'disable-glowing-effect':
+                isFlatFrostedGlass && !visualSettings.enableDockGlowingEffect,
               'dock-icon-click-rebound': clickReboundTarget === EDIT_DOCK_TARGET,
               'dock-icon-click-suppressed': clickSuppressedTarget === EDIT_DOCK_TARGET,
             }"
@@ -1653,8 +1656,11 @@ onUnmounted(() => {
 
     &.active {
       --uno: 'important-bg-$bew-theme-color-auto text-$bew-text-auto';
-      --uno: 'shadow-$shadow-active dark:shadow-$shadow-dark';
-      --uno: 'active:shadow-$shadow-active-active dark-active:shadow-$shadow-dark-active';
+      box-shadow: var(--bew-dock-item-active-shadow);
+
+      &:active {
+        box-shadow: var(--bew-dock-item-active-press-shadow);
+      }
     }
 
     &.inactive {
@@ -1702,11 +1708,6 @@ onUnmounted(() => {
 }
 
 .dock-item {
-  --shadow-dark: 0 4px 18px 0 rgba(255, 255, 255, 0.35);
-  --shadow-active: 0 4px 30px var(--bew-theme-color-60);
-  --shadow-dark-active: 0 4px 14px 0 rgba(255, 255, 255, 0.45);
-  --shadow-active-active: 0 4px 20px var(--bew-theme-color-80);
-
   --uno: 'relative transform active:important-scale-90 hover:scale-110';
   --uno: 'lg:w-45px w-35px';
   --uno: 'lg:lh-45px lh-35px';
@@ -1714,10 +1715,10 @@ onUnmounted(() => {
   --uno: 'aspect-square relative';
   --uno: 'leading-0';
   --uno: 'rounded-full antialiased';
-  --uno: 'bg-$bew-fill-alt hover:bg-$bew-fill-2 cursor-pointer';
-  --uno: 'dark:bg-$bew-fill-1 dark-hover:bg-$bew-fill-4';
+  --uno: 'cursor-pointer';
 
-  box-shadow: var(--bew-shadow-edge-glow-1), var(--bew-shadow-1);
+  background: var(--bew-dock-item-bg);
+  box-shadow: var(--bew-dock-item-shadow);
   transition:
     transform 300ms var(--bew-ease-emphasized, cubic-bezier(0.34, 1.3, 0.64, 1)),
     background 300ms ease,
@@ -1726,20 +1727,21 @@ onUnmounted(() => {
     opacity 300ms ease;
 
   &:hover {
-    box-shadow:
-      var(--bew-shadow-edge-glow-1),
-      0 0 0 2px var(--bew-fill-2),
-      var(--bew-shadow-2);
+    background: var(--bew-dock-item-hover-bg);
+    box-shadow: var(--bew-dock-item-hover-shadow);
   }
 
   &.disable-glowing-effect {
-    box-shadow: var(--bew-shadow-edge-glow-1), var(--bew-shadow-1) !important;
+    box-shadow: var(--bew-dock-item-shadow) !important;
   }
 
   &.active {
     --uno: 'important-bg-$bew-theme-color text-white !dark:bg-white !dark:text-black';
-    --uno: 'shadow-$shadow-active dark:shadow-$shadow-dark';
-    --uno: 'active:shadow-$shadow-active-active dark-active:shadow-$shadow-dark-active';
+    box-shadow: var(--bew-dock-item-active-shadow);
+
+    &:active {
+      box-shadow: var(--bew-dock-item-active-press-shadow);
+    }
   }
 
   &.inactive {

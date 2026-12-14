@@ -6,6 +6,7 @@ import Button from '~/components/Button.vue'
 import Select from '~/components/Select.vue'
 import { VideoPageTopBarConfig } from '~/enums/appEnums'
 import { settings } from '~/logic'
+import { isFlatFrostedGlass } from '~/logic/appearance'
 import type { TopBarStyle } from '~/logic/storage'
 import type { NotificationBadgeSettings } from '~/utils/notificationBadge'
 
@@ -227,17 +228,34 @@ ensureTopBarComponentsConfig()
 
     <SettingsItemGroup
       :title="$t('settings.topbar_style_settings')"
-      :desc="$t('settings.topbar_style_settings_desc')"
+      :desc="
+        $t(
+          isFlatFrostedGlass
+            ? 'settings.topbar_flat_style_desc'
+            : 'settings.topbar_style_settings_desc',
+        )
+      "
     >
-      <SettingsItem :title="$t('settings.top_bar_style')" right-width="auto">
-        <Select v-model="settings.topBarStyle" :options="topBarStyleOptions" w="220px" />
+      <SettingsItem
+        v-if="!isFlatFrostedGlass"
+        :title="$t('settings.top_bar_style')"
+        right-width="auto"
+      >
+        <Select
+          v-model="settings.topBarStyle"
+          :aria-label="$t('settings.top_bar_style')"
+          :options="topBarStyleOptions"
+          w="220px"
+        />
       </SettingsItem>
       <SettingsSwitch
+        v-if="!isFlatFrostedGlass"
         :title="$t('settings.show_top_bar_theme_color_gradient')"
         v-model="settings.showTopBarThemeColorGradient"
       />
       <SettingsItem :title="$t('settings.top_bar_logo_style')" right-width="auto">
         <div
+          :class="{ 'logo-style-picker--classic': !isFlatFrostedGlass }"
           class="logo-style-picker bew-segment-control bew-segment-control--surface bew-segment-control--static"
           role="radiogroup"
           :aria-label="$t('settings.top_bar_logo_style')"
@@ -377,9 +395,11 @@ ensureTopBarComponentsConfig()
 }
 
 .logo-style-picker {
-  --bew-segment-item-active-bg: var(--bew-theme-color-20);
-  --bew-segment-item-active-color: var(--bew-theme-color);
-  --bew-segment-item-active-shadow: inset 0 0 0 1px var(--bew-theme-color-30);
+  &--classic {
+    --bew-segment-item-active-bg: var(--bew-theme-color-20);
+    --bew-segment-item-active-color: var(--bew-theme-color);
+    --bew-segment-item-active-shadow: inset 0 0 0 1px var(--bew-theme-color-30);
+  }
 
   &__brand-option {
     padding-inline: var(--bew-space-3);

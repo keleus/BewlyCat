@@ -5,6 +5,7 @@ import Button from '~/components/Button.vue'
 import LiquidSegmentIndicator from '~/components/LiquidSegmentIndicator.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { settings } from '~/logic'
+import { visualSettings } from '~/logic/appearance'
 import { useMainStore } from '~/stores/mainStore'
 
 import SettingsItemGroup from './components/SettingsItemGroup.vue'
@@ -143,14 +144,14 @@ function openGeneralModules() {
         <div
           class="bew-segment-control bew-segment-control--surface current-page-tabs"
           :class="{
-            'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
+            'bew-segment-control--static': !visualSettings.enableLiquidSegmentIndicator,
             'bew-segment-control--solid': !settings.enableFrostedGlass,
           }"
           role="tablist"
           :aria-label="$t('settings.category_navigation')"
         >
           <LiquidSegmentIndicator
-            v-if="settings.enableLiquidSegmentIndicator"
+            v-if="visualSettings.enableLiquidSegmentIndicator"
             ref="tabIndicatorRef"
             :active-key="activeTab?.id"
           />
@@ -276,9 +277,9 @@ function openGeneralModules() {
   align-items: center;
   gap: var(--bew-space-2);
   padding: var(--bew-space-10) var(--bew-space-6);
-  background: var(--bew-fill-alt);
+  background: var(--bew-settings-card-bg);
   border-radius: var(--bew-radius);
-  box-shadow: var(--bew-shadow-edge-glow-1), var(--bew-shadow-1);
+  box-shadow: var(--bew-settings-card-shadow);
   color: var(--bew-text-2);
   text-align: center;
 }

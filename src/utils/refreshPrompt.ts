@@ -70,6 +70,7 @@ export interface RefreshPromptAppearance {
   themeColor?: string
   darkModeBaseColor?: string
   enableFrostedGlass?: boolean
+  frostedGlassStyle?: 'classic' | 'flat'
   enableShadow?: boolean
 }
 
@@ -494,11 +495,19 @@ function getStoredAppearance(
     videoPageFollowGlobalTheme,
     videoPageTheme,
     videoPageGlassStyle,
-    themeColor,
-    darkModeBaseColor,
     enableFrostedGlass,
-    enableShadow,
+    frostedGlassStyle,
   } = storedSettings
+  const flat = enableFrostedGlass === true && frostedGlassStyle === 'flat'
+  const themeColor = flat
+    ? (storedSettings.flatThemeColor ?? storedSettings.themeColor)
+    : storedSettings.themeColor
+  const darkModeBaseColor = flat
+    ? (storedSettings.flatDarkModeBaseColor ?? storedSettings.darkModeBaseColor)
+    : storedSettings.darkModeBaseColor
+  const enableShadow = flat
+    ? (storedSettings.flatEnableShadow ?? storedSettings.enableShadow)
+    : storedSettings.enableShadow
 
   if (theme === 'light' || theme === 'dark' || theme === 'auto' || theme === 'scheduled')
     appearance.theme = theme
@@ -519,6 +528,8 @@ function getStoredAppearance(
   if (typeof darkModeBaseColor === 'string' && darkModeBaseColor.trim())
     appearance.darkModeBaseColor = darkModeBaseColor.trim()
   if (typeof enableFrostedGlass === 'boolean') appearance.enableFrostedGlass = enableFrostedGlass
+  if (frostedGlassStyle === 'classic' || frostedGlassStyle === 'flat')
+    appearance.frostedGlassStyle = frostedGlassStyle
   if (typeof enableShadow === 'boolean') appearance.enableShadow = enableShadow
 
   return Object.keys(appearance).length > 0 ? appearance : undefined
@@ -890,8 +901,15 @@ export function showRefreshPrompt(...args: unknown[]): void {
       currentBewly?.classList.contains('disable-frosted-glass') === true ||
       root.classList.contains('disable-frosted-glass') ||
       (!pageInitialized && copy.appearance?.enableFrostedGlass === false)
+    const frostedGlassFlat =
+      !frostedGlassDisabled &&
+      (currentBewly?.classList.contains('frosted-glass-flat') === true ||
+        root.classList.contains('frosted-glass-flat') ||
+        (!pageInitialized && copy.appearance?.frostedGlassStyle === 'flat'))
     if (frostedGlassDisabled) {
       host.style.setProperty('--prompt-filter-glass-1', 'none')
+      host.style.setProperty('--prompt-shadow-edge-glow-1', '0 0 0 transparent')
+    } else if (frostedGlassFlat && !sourceMatchesTheme) {
       host.style.setProperty('--prompt-shadow-edge-glow-1', '0 0 0 transparent')
     }
 

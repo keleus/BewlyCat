@@ -6,6 +6,7 @@ import Button from '~/components/Button.vue'
 import Radio from '~/components/Radio.vue'
 import Select from '~/components/Select.vue'
 import { settings } from '~/logic'
+import { isFlatFrostedGlass, visualSettings } from '~/logic/appearance'
 import type { DockItem } from '~/stores/mainStore'
 import { useMainStore } from '~/stores/mainStore'
 import type { DockDisplayMode } from '~/utils/dockDisplayMode'
@@ -215,9 +216,27 @@ function updateDockItemPageMode(dockItem: DockItem, useOriginalBiliPage: boolean
       </SettingsItem>
       <SettingsGrid :label="$t('settings.group_visual_effects')" :columns="3">
         <SettingsSwitch
-          :title="$t('settings.enable_dock_glowing_effect')"
-          :label="$t('settings.enable_dock_glowing_effect_label')"
-          v-model="settings.enableDockGlowingEffect"
+          :title="
+            $t(
+              isFlatFrostedGlass
+                ? 'settings.dock_active_shadow'
+                : 'settings.enable_dock_glowing_effect',
+            )
+          "
+          :label="
+            $t(
+              isFlatFrostedGlass
+                ? 'settings.dock_active_shadow_label'
+                : 'settings.enable_dock_glowing_effect_label',
+            )
+          "
+          :disabled="isFlatFrostedGlass && !visualSettings.enableShadow"
+          :hint="
+            isFlatFrostedGlass && !visualSettings.enableShadow
+              ? $t('settings.dock_shadow_disabled')
+              : undefined
+          "
+          v-model="visualSettings.enableDockGlowingEffect"
         />
         <SettingsSwitch
           :title="$t('settings.enable_dock_icon_animation')"

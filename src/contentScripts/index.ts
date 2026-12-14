@@ -25,6 +25,7 @@ import {
   settingsReady,
   waitForInlineWallpaperMigration,
 } from '~/logic'
+import { visualSettings } from '~/logic/appearance'
 import { setupApp } from '~/logic/common-setup'
 import { useTopBarStore } from '~/stores/topBarStore'
 import api from '~/utils/api'
@@ -2225,8 +2226,8 @@ if (isElectronEnv) {
     if (CONTENT_SCRIPT_COMMIT) container.dataset.commit = CONTENT_SCRIPT_COMMIT
 
     // 立即设置Shadow DOM容器的基准颜色与深色类，确保先于宿主初始化的 useDark() 单例状态同步到 #bewly
-    if (settings.value.darkModeBaseColor) {
-      container.style.setProperty('--bew-dark-base-color', settings.value.darkModeBaseColor)
+    if (visualSettings.darkModeBaseColor) {
+      container.style.setProperty('--bew-dark-base-color', visualSettings.darkModeBaseColor)
     }
     syncDarkHostAppearance(container)
 

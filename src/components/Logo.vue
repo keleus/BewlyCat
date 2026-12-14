@@ -13,9 +13,7 @@ const props = withDefaults(defineProps<Props>(), {
 <template>
   <div
     :style="{
-      filter: glow
-        ? `drop-shadow(0 0 2px var(--bew-theme-color-20)) drop-shadow(0 0 8px var(--bew-theme-color-60)) drop-shadow(0 0 34px var(--bew-theme-color-80))`
-        : `drop-shadow(0 0 6px rgba(0,0,0,.15))`,
+      filter: glow ? 'var(--bew-search-logo-glow)' : 'var(--bew-search-logo-shadow)',
     }"
   >
     <svg

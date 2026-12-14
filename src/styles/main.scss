@@ -455,7 +455,7 @@ html.dark.bewly-design:where(:not(.forceDark)) {
   background: var(--bew-elevated);
   border: 1px solid var(--bew-popover-border-color);
   border-radius: var(--bew-popover-surface-radius);
-  box-shadow: var(--bew-shadow-2);
+  box-shadow: var(--bew-popover-shadow, var(--bew-shadow-2));
   backdrop-filter: var(--bew-filter-glass-1);
 }
 
@@ -608,7 +608,7 @@ html.dark.bewly-design:where(:not(.forceDark)) {
     box-shadow var(--bew-duration-fast) var(--bew-ease-standard);
 
   &:hover:not(:disabled):not([data-active='true']) {
-    background: var(--bew-fill-2);
+    background: var(--bew-segment-inline-bg, var(--bew-fill-2));
   }
 
   &:active:not(:disabled):not([data-active='true']) {
@@ -616,9 +616,9 @@ html.dark.bewly-design:where(:not(.forceDark)) {
   }
 
   &[data-active='true'] {
-    color: var(--bew-text-auto);
-    background: var(--bew-theme-color-auto);
-    box-shadow: var(--bew-shadow-2);
+    color: var(--bew-flat-selection-color, var(--bew-text-auto));
+    background: var(--bew-flat-selection-bg, var(--bew-theme-color-auto));
+    box-shadow: var(--bew-flat-selection-shadow, var(--bew-shadow-2));
   }
 
   &:focus-visible {

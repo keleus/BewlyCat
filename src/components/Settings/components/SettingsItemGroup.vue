@@ -30,15 +30,7 @@ const { visible } = useSettingsSearchNode(() => undefined)
       </div>
     </template>
 
-    <main
-      style="box-shadow: var(--bew-shadow-edge-glow-1), var(--bew-shadow-1)"
-      mt-2
-      px-4
-      mx--4
-      rounded="$bew-radius"
-      bg="$bew-fill-alt"
-      shadow="$bew-shadow-edge-glow-1"
-    >
+    <main class="settings-item-group-card" mt-2 px-4 mx--4 rounded="$bew-radius">
       <slot />
     </main>
   </div>
@@ -100,6 +92,11 @@ const { visible } = useSettingsSearchNode(() => undefined)
   height: var(--bew-icon-size-md);
   color: var(--bew-theme-color);
   font-size: var(--bew-icon-size-md);
+}
+
+.settings-item-group-card {
+  background: var(--bew-settings-card-bg);
+  box-shadow: var(--bew-settings-card-shadow);
 }
 
 .group-desc:not(.bew-warning-text) {

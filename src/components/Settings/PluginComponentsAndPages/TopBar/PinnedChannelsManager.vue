@@ -251,7 +251,7 @@ function enable() {
             </button>
           </div>
           <div
-            class="pinned-manager__categories bew-segment-control bew-segment-control--static"
+            class="pinned-manager__categories bew-segment-control bew-segment-control--static bew-segment-control--wrap"
             role="group"
             :aria-label="t('settings.pinned_manager.categories')"
           >
@@ -407,19 +407,17 @@ function enable() {
   }
 }
 .pinned-manager__categories {
-  flex-wrap: wrap;
-  height: auto;
   justify-self: start;
 }
 .pinned-manager__candidates {
   button:not(.bew-segment-control__item) {
     max-width: 100%;
-    border-radius: var(--bew-radius-full);
+    border-radius: var(--bew-flat-tag-radius, var(--bew-radius-full));
     padding-inline: var(--bew-space-3);
     background: var(--bew-fill-1);
     &[aria-pressed='true'] {
-      color: var(--bew-theme-color);
-      background: var(--bew-theme-color-20);
+      color: var(--bew-flat-selection-color, var(--bew-theme-color));
+      background: var(--bew-flat-selection-bg, var(--bew-theme-color-20));
     }
     display: flex;
     align-items: center;

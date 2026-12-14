@@ -7,6 +7,7 @@ import { useToast } from 'vue-toastification'
 import type { QuickSettingsMenuItem } from '~/components/QuickSettingsMenu.vue'
 import QuickSettingsMenu from '~/components/QuickSettingsMenu.vue'
 import { settings } from '~/logic'
+import { visualSettings } from '~/logic/appearance'
 import { useTopBarStore } from '~/stores/topBarStore'
 import {
   navigateToPluginSearchResults,
@@ -32,7 +33,7 @@ function handleSearch(keyword: string) {
   navigateToPluginSearchResults(normalized)
 }
 
-// Logo 右键快捷菜单直接读写原设置字段；隐藏 Logo 后入口随之消失，可在设置中恢复。
+// Logo 右键快捷菜单与设置页共用当前风格的偏好；隐藏 Logo 后入口随之消失，可在设置中恢复。
 const { t } = useI18n()
 const toast = useToast()
 const quickSettingsMenuRef = ref<InstanceType<typeof QuickSettingsMenu> | null>(null)
@@ -44,20 +45,20 @@ const logoQuickSettingsItems = computed((): QuickSettingsMenuItem[] => [
     ),
     icon: 'i-tabler-palette',
     type: 'radio' as const,
-    checked: settings.value.searchPageLogoColor === color,
+    checked: visualSettings.searchPageLogoColor === color,
     group: index === 0 ? t('settings.logo_color') : undefined,
     select: () => {
-      settings.value.searchPageLogoColor = color
+      visualSettings.searchPageLogoColor = color
     },
   })),
   {
     key: 'logo-glow',
     label: t('settings.enable_logo_glowing_effect'),
     icon: 'i-tabler-sparkles',
-    checked: settings.value.searchPageLogoGlow,
+    checked: visualSettings.searchPageLogoGlow,
     divider: true,
     select: () => {
-      settings.value.searchPageLogoGlow = !settings.value.searchPageLogoGlow
+      visualSettings.searchPageLogoGlow = !visualSettings.searchPageLogoGlow
     },
   },
   {
@@ -79,8 +80,8 @@ const logoQuickSettingsItems = computed((): QuickSettingsMenuItem[] => [
     <Logo
       v-if="settings.searchPageShowLogo"
       :size="180"
-      :color="settings.searchPageLogoColor === 'white' ? 'white' : 'var(--bew-theme-color)'"
-      :glow="settings.searchPageLogoGlow"
+      :color="visualSettings.searchPageLogoColor === 'white' ? 'white' : 'var(--bew-theme-color)'"
+      :glow="visualSettings.searchPageLogoGlow"
       mb-12
       z-1
       @contextmenu="quickSettingsMenuRef?.open($event)"

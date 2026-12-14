@@ -496,6 +496,9 @@ defineExpose({
 }
 
 .favorite-category-item {
+  --bew-menu-selected-color: var(--bew-flat-selection-color);
+  --bew-menu-selected-bg: var(--bew-flat-selection-bg);
+  --bew-menu-selected-hover: var(--bew-flat-tag-hover);
   min-height: 36px;
   padding-inline: var(--bew-space-3);
 }

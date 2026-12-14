@@ -444,6 +444,7 @@ settings:
   topbar_display_settings: Mode & Display
   topbar_display_settings_desc: Choose top bar mode and adjust how the top bar appears and behaves across pages.
   topbar_style_settings: Appearance & Switchers
+  topbar_flat_style_desc: The flat frosted top bar follows the light or dark theme. Wallpaper does not change its tint.
   topbar_style_settings_desc: Adjust top bar style, Logo, and page switchers.
   group_navigation: Dock & Sidebar
   group_dock: Dock
@@ -630,7 +631,12 @@ settings:
     the indent.
   cjk_latin_autospace: Auto spacing between CJK and Latin
   cjk_latin_autospace_desc: Add a small gap between CJK characters and Latin letters or digits for better mixed-script typography. Requires Chrome / Edge 140+.
-  enable_frosted_glass: Enable frosted glass effect
+  enable_frosted_glass: Frosted glass style
+  frosted_glass_style_desc: Classic uses highlights and deeper shadows. Flat frosted uses thin borders and softer shadows. Each style saves its own colors, visual effects, Dock highlights and search logo styling. Turning glass off uses Classic settings.
+  frosted_glass_style_opt:
+    off: Off
+    classic: Classic
+    flat: Flat frosted
   frosted_glass_blur_intensity: Frosted glass blur intensity
   enable_liquid_segment_indicator: Enable liquid segment indicator
   enable_liquid_segment_indicator_desc: Use a sliding liquid indicator on segmented controls such as home tabs and the layout switcher. Keep it off on weaker devices.
@@ -917,6 +923,9 @@ settings:
   dock_item_visible: Show in Dock
   dock_item_open_in_new_tab: Open in new tab
   dock_item_use_original_bili_web_page: Use the original Bilibili web page
+  dock_active_shadow: Enable shadow on the selected Dock item
+  dock_active_shadow_label: Selection shadow
+  dock_shadow_disabled: Shadows are off globally
   enable_dock_glowing_effect: Enable Dock glowing effect
   enable_dock_glowing_effect_label: Glow
   enable_dock_icon_animation: Enable Dock icon hover animations

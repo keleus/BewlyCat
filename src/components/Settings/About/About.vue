@@ -366,9 +366,9 @@ async function handleCopyEnvironmentInfo() {
   gap: var(--bew-space-6);
   margin: var(--bew-space-6) calc(var(--bew-space-4) * -1) 0;
   padding: var(--bew-space-4);
-  background: var(--bew-fill-alt);
+  background: var(--bew-settings-card-bg);
   border-radius: var(--bew-panel-radius);
-  box-shadow: var(--bew-shadow-1), var(--bew-shadow-edge-glow-1);
+  box-shadow: var(--bew-settings-card-shadow);
 }
 
 .contributors-image-link {

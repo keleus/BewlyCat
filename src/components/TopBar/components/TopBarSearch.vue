@@ -3,6 +3,7 @@ import { storeToRefs } from 'pinia'
 import { computed } from 'vue'
 
 import { settings } from '~/logic'
+import { isFlatFrostedGlass } from '~/logic/appearance'
 import { useTopBarStore } from '~/stores/topBarStore'
 
 import { useTopBarInteraction } from '../composables/useTopBarInteraction'
@@ -66,7 +67,8 @@ function handleSearch(keyword: string) {
         v-if="showSearchBar || props.forceVisible"
         v-model="searchKeyword"
         class="search-bar"
-        :style="searchBarStyles"
+        :class="{ 'search-wrap--flat-top-bar': isFlatFrostedGlass }"
+        :style="isFlatFrostedGlass ? undefined : searchBarStyles"
         :show-hot-search="settings.showHotSearchInTopBar"
         :search-behavior="props.editMode ? 'stay' : searchBehavior"
         :top-bar-mode="true"

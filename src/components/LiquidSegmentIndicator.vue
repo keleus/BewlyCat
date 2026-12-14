@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 
 import { useLiquidSegmentIndicator } from '~/composables/useLiquidSegmentIndicator'
+import { isFlatFrostedGlass } from '~/logic/appearance'
 
 const props = withDefaults(
   defineProps<{
@@ -27,6 +28,9 @@ const { indicatorStyle, isMoving, updateIndicator, setPreview, clearPreview, mov
     containerRef,
     activeKey: () => props.activeKey,
   })
+
+// 风格切换会改变标签字宽，固定宽度的容器未必触发 ResizeObserver。
+watch(isFlatFrostedGlass, () => updateIndicator(true))
 
 defineExpose({
   updateIndicator,

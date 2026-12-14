@@ -111,6 +111,7 @@ function handlePageMouseDown(event: MouseEvent) {
           type="button"
           class="settings-category-button"
           :class="{ active: activePage === page.value }"
+          :aria-current="activePage === page.value ? 'page' : undefined"
           @mousedown="handlePageMouseDown"
           @click="selectPage(page.value)"
         >
@@ -192,7 +193,7 @@ function handlePageMouseDown(event: MouseEvent) {
     color var(--bew-duration-normal) var(--bew-ease-standard);
 
   &:hover:not(.active) {
-    background: var(--bew-theme-color-10);
+    background: var(--bew-segment-inline-bg, var(--bew-theme-color-10));
   }
 
   &:focus-visible {
@@ -201,9 +202,9 @@ function handlePageMouseDown(event: MouseEvent) {
   }
 
   &.active {
-    color: var(--bew-theme-color);
-    background: var(--bew-theme-color-20);
-    font-weight: var(--bew-font-weight-semibold);
+    color: var(--bew-flat-selection-color, var(--bew-theme-color));
+    background: var(--bew-flat-selection-bg, var(--bew-theme-color-20));
+    font-weight: var(--bew-flat-selection-weight, var(--bew-font-weight-semibold));
   }
 
   > span:last-child {

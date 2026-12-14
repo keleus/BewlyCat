@@ -347,7 +347,7 @@ defineExpose({
               m="-2"
               bg="$bew-theme-color"
               pos="absolute -top-12px -left-12px"
-              style="box-shadow: 0 0 4px var(--bew-theme-color)"
+              style="box-shadow: var(--bew-top-bar-new-moment-shadow)"
             />
             <PopMediaCard
               :title="moment.title"
