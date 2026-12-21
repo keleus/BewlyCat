@@ -271,6 +271,19 @@ function scheduleControlDiscoveryRetry() {
   }, CONTROL_DISCOVERY_RETRY_INTERVAL)
 }
 
+function findReadyControlAnchor(controlBar: HTMLElement, selector: string): HTMLElement | null {
+  const anchor = controlBar.querySelector<HTMLElement>(selector)
+  return anchor?.querySelector('.bpx-player-ctrl-btn-icon') ? anchor : null
+}
+
+function ensurePreferredControlPlacement(controlBar: HTMLElement, control: HTMLElement): boolean {
+  const wideButton = findReadyControlAnchor(controlBar, '.bpx-player-ctrl-wide')
+  if (!wideButton || wideButton.nextElementSibling === control) return false
+
+  wideButton.insertAdjacentElement('afterend', control)
+  return true
+}
+
 function observePlayerStructure(playerRoot: HTMLElement, controlBar: HTMLElement) {
   if (
     observedPlayerRoot === playerRoot &&
@@ -296,13 +309,24 @@ function observePlayerStructure(playerRoot: HTMLElement, controlBar: HTMLElement
       return
     }
 
-    if (!controlContainer?.isConnected) restartControlDiscovery()
+    if (!controlContainer?.isConnected) {
+      restartControlDiscovery()
+      return
+    }
+
+    // 首次挂载可能因原生宽屏按钮迟到而暂放音量按钮后；原生宽屏就绪后将其归位一次（#1591）。
+    const wideButton = findReadyControlAnchor(controlBar, '.bpx-player-ctrl-wide')
+    if (wideButton && wideButton.nextElementSibling !== controlContainer) scheduleControlSync()
   }
 
   playerStructureObserver = new MutationObserver(handlePlayerMutation)
   let current: HTMLElement | null = controlBar
   while (current) {
-    playerStructureObserver.observe(current, { childList: true })
+    // 右侧控制栏内需一并观察子节点，避免原生宽屏按钮外壳已在 DOM、图标稍后注入时漏触发归位。
+    playerStructureObserver.observe(
+      current,
+      current === controlBar ? { childList: true, subtree: true } : { childList: true },
+    )
     if (current === playerRoot) break
     current = current.parentElement
   }
@@ -319,11 +343,14 @@ function syncControl() {
   }
 
   if (controlContainer?.isConnected) {
-    updateControlState()
     const controlBar = controlContainer.closest<HTMLElement>(PLAYER_CONTROL_BAR_SELECTOR)
     const playerRoot = findPlayerRoot(controlBar)
-    if (controlBar)
+    if (controlBar) {
       observePlayerStructure(playerRoot ?? controlBar.parentElement ?? controlBar, controlBar)
+      if (ensurePreferredControlPlacement(controlBar, controlContainer))
+        schedulePlayerControlFit(controlContainer)
+    }
+    updateControlState()
     stopControlDiscovery()
     return
   }
@@ -342,6 +369,7 @@ function syncControl() {
   const existingControl = controlBar.querySelector<HTMLElement>(`.${BUTTON_CLASS}`)
   if (existingControl) {
     controlContainer = existingControl
+    ensurePreferredControlPlacement(controlBar, existingControl)
     updateControlState()
     schedulePlayerControlFit(existingControl)
     stopControlDiscovery()
@@ -350,10 +378,10 @@ function syncControl() {
 
   // Keep the switch next to Bilibili's own wide-screen control. Fall back to
   // volume for player variants that omit the wide-screen control.
-  const wideButton = controlBar.querySelector<HTMLElement>('.bpx-player-ctrl-wide')
-  const volumeButton = controlBar.querySelector<HTMLElement>('.bpx-player-ctrl-volume')
+  const wideButton = findReadyControlAnchor(controlBar, '.bpx-player-ctrl-wide')
+  const volumeButton = findReadyControlAnchor(controlBar, '.bpx-player-ctrl-volume')
   const anchor = wideButton ?? volumeButton
-  if (!anchor?.querySelector('.bpx-player-ctrl-btn-icon')) {
+  if (!anchor) {
     scheduleControlDiscoveryRetry()
     return
   }
