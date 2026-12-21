@@ -682,6 +682,49 @@ export function isInIframe(): boolean {
   }
 }
 
+function isEmbeddedInCreativeCenter(): boolean {
+  try {
+    const ancestorOrigins = location.ancestorOrigins
+    if (ancestorOrigins && ancestorOrigins.length > 0) {
+      return Array.from(ancestorOrigins).some(
+        (origin) =>
+          origin === 'https://member.bilibili.com' || origin === 'http://member.bilibili.com',
+      )
+    }
+  } catch {
+    // ignore
+  }
+  return /^https?:\/\/member\.bilibili\.com(?:\/|$)/.test(document.referrer)
+}
+
+/**
+ * 判断当前页面是否为创作中心（member.bilibili.com）内嵌的仅需样式同步的 iframe：
+ * 1. 同源内嵌子页（如数据中心 /york/*）：仅在父窗口同源为 member.bilibili.com 时匹配，
+ *    避免误伤视频页/空间页嵌入的充电弹窗（member.bilibili.com/mall/upower-pay，#1584）。
+ * 2. 跨源内嵌编辑容器（www.bilibili.com/web/player/index.html，用于章节管理/个性化配置/字幕编辑等）：
+ *    仅在父页为 member.bilibili.com 时匹配，注入创作中心原生暗色样式适配编辑器外壳，并保持内部真实播放器 iframe 无滤镜原色（#1585）。
+ */
+export function isCreativeCenterStyleOnlyIframe(url: string = location.href): boolean {
+  if (!isInIframe()) return false
+  const normalizedUrl = stripBilibiliLocaleUrl(url)
+
+  if (/^https?:\/\/member\.bilibili\.com\/.*/.test(normalizedUrl)) {
+    try {
+      return window.parent.location.hostname === 'member.bilibili.com'
+    } catch {
+      return false
+    }
+  }
+
+  if (
+    /^https?:\/\/(?:www\.)?bilibili\.com\/web\/player\/index\.html(?:[?#]|$)/.test(normalizedUrl)
+  ) {
+    return isEmbeddedInCreativeCenter()
+  }
+
+  return false
+}
+
 /**
  * 需要从链接中移除的 B 站追踪参数
  */

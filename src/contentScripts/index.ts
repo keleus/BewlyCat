@@ -74,6 +74,7 @@ import {
 import {
   getCookie,
   injectCSS,
+  isCreativeCenterStyleOnlyIframe,
   isElectron,
   isHomePage,
   isInIframe,
@@ -352,10 +353,7 @@ export function isSupportedIframePages(url: string = location.href): boolean {
 }
 
 function isStyleOnlyIframePage(url: string = location.href): boolean {
-  if (!isInIframe()) return false
-  const normalizedUrl = stripBilibiliLocaleUrl(url)
-  // 创作中心内嵌子页（如数据中心 /york/data-center-web）只需同步暗色类与媒体反反色，不挂载独立插件 UI。
-  return /^https?:\/\/member\.bilibili\.com\/.*/.test(normalizedUrl)
+  return isCreativeCenterStyleOnlyIframe(url)
 }
 
 if (isElectronEnv) {

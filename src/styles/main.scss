@@ -19,7 +19,7 @@
 
 :host(.dark),
 .bewly-wrapper.dark,
-.bewly-design:where(:not(.forceDark)).dark {
+.bewly-design.dark {
   input,
   textarea {
     color-scheme: dark;
@@ -54,10 +54,8 @@
   scrollbar-color: rgba(120, 120, 140, 0.44) transparent;
 }
 
-// forceDark 页面依赖整页 filter 反色，不能覆写宿主背景图、深色底色或浅色文字，否则会二次反色成白底/黑字。
-// 使用 :where() 排除 forceDark，避免抬高基础规则权重压过视频页玻璃等特化覆写。
-html.bewly-design:where(:not(.forceDark)),
-.bewly-design:where(:not(.forceDark)) body {
+html.bewly-design,
+.bewly-design body {
   filter: none !important;
   color: var(--bew-text-1);
   background-image: none;
@@ -68,12 +66,12 @@ html.bewly-custom-homepage > body {
   transition: opacity 0.5s;
 }
 
-html.bewly-design:where(:not(.forceDark)) > ::-webkit-scrollbar-track {
+html.bewly-design > ::-webkit-scrollbar-track {
   background: var(--bew-bg);
 }
 
-.dark.bewly-design:where(:not(.forceDark)) body,
-html.dark.bewly-design:where(:not(.forceDark)) {
+.dark.bewly-design body,
+html.dark.bewly-design {
   background-color: var(--bew-bg) !important;
 }
 
@@ -90,7 +88,7 @@ html.dark.bewly-design:where(:not(.forceDark)) {
   color: revert !important;
 }
 
-.bewly-design:where(:not(.forceDark)) {
+.bewly-design {
   input {
     background-color: transparent;
   }

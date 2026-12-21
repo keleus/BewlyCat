@@ -1,0 +1,702 @@
+// 创作中心首页与内容管理（视频管理、合集、图文、投稿页、申诉与字幕管理）原生暗色与主题色适配
+// 注意：严禁对封面图（.cover-img / img）、封面编辑器画布（.cover-editor-panel-image / canvas）等媒体施加 filter。
+.bewly-design.creativeCenterPage {
+  // #region theme color adaption part
+  :not(foobar) {
+    // 文字主题色
+    .do-metric__delta-text,
+    .do-metric__prefix,
+    .do-tabs__tab.is-active,
+    .do-tabs__tab.active,
+    .inspiration__link,
+    .home-v2-card__more:hover,
+    .article-card .mission-mark,
+    .mission-mark,
+    .article-card .meta-title a:hover,
+    .article-card .name a:hover,
+    .ep-list-card a:hover,
+    .ep-list-card-op a:hover,
+    .opus.content a.router-link-active,
+    #video-up-app .upload-nav-item.active,
+    .upload-nav-item.active {
+      color: var(--bew-theme-color);
+    }
+
+    .inspiration__link:hover {
+      color: var(--bew-theme-color-80);
+    }
+
+    // 主按钮与激活指示点主题色
+    .fan-rank__btn.is-primary,
+    .activity-banner__dot.is-active,
+    .activity__dot.is-active {
+      background-color: var(--bew-theme-color);
+    }
+
+    .fan-rank__btn.is-primary:hover {
+      background-color: var(--bew-theme-color-80);
+    }
+
+    .fan-rank__btn.is-primary {
+      color: #fff;
+      border-color: var(--bew-theme-color);
+    }
+
+    .fan-rank__btn.is-primary:hover {
+      border-color: var(--bew-theme-color-80);
+    }
+
+    // 激活态与焦点边框主题色
+    .do-metric.is-selectable.is-active,
+    .do-metric.is-selectable.active,
+    .do-metric.is-selectable.is-selected,
+    .upload-nav-item.active,
+    #video-up-app .upload-wrp:hover,
+    .upload-wrp:hover,
+    .ep-text-input:focus-within,
+    .ep-text-area:focus-within {
+      border-color: var(--bew-theme-color);
+    }
+  }
+  // opus/management iframe 根层是 body，需将 :not(foobar) 放在 html 层而非作为 body 的祖先
+  &:not(foobar) body:has(.opus-list-header, .opus-card, .opus-card-cover) a.router-link-active {
+    color: var(--bew-theme-color);
+  }
+  // #endregion
+
+  // #region dark mode adaption part
+  &.dark {
+    // ---------------------------------------------------------
+    // 1. 背景色（background-color）
+    // ---------------------------------------------------------
+
+    // 页面 / micro-app 最底层背景
+    micro-app[name='video-up'],
+    micro-app-body#video-up {
+      background-color: var(--bew-bg);
+    }
+
+    // 卡片 / 主内容面板背景
+    .home-v2-card,
+    .cc-content-body.upload-manage,
+    .article-card,
+    .article-card.v2,
+    .ep-list-card,
+    .ep-table,
+    .ep-table-tr-item,
+    .ep-table tbody td,
+    .ep-table td,
+    .opus.content,
+    body:has(.opus-list-header, .opus-card, .opus-card-cover),
+    .opus-list-header,
+    .opus-card,
+    .opus-list-item,
+    #video-up-app,
+    #video-up-app.video-up-app,
+    #video-up-app .video-basic,
+    #video-up-app .video-basic .form,
+    #video-up-app .video-setting-card,
+    #video-up-app .setting-card.video-setting-card,
+    #text-contribute,
+    .cover-editor-content,
+    .cover-editor-sidebar,
+    .cover-editor-toolbar,
+    .cover-editor-tabs,
+    #appeal-main,
+    #appeal-main .appeal-card,
+    #appeal-main .appeal-item,
+    .cc-content-body.audience-zimu,
+    .audience-zimu-wrap,
+    .zimu-wrap,
+    .zimu-card {
+      background-color: var(--bew-content-solid);
+    }
+
+    // 浮层 / 弹窗 / 入口卡片背景
+    .article-more-menu,
+    .article-card-more-menu,
+    .article-more-list,
+    .more-menu,
+    .more-popover,
+    .more-list,
+    .popover-list,
+    .bili-dropdown-menu,
+    .ep-dropdown,
+    .ep-list-nav-dropdown,
+    #video-up-app .entrance-card,
+    .entrance-card,
+    #video-up-app .select-dropdown,
+    #video-up-app .drop-list,
+    #video-up-app .drop-list-v2-container,
+    #video-up-app .drop-cascader-container,
+    #video-up-app .drop-cascader-pre-wrp,
+    #video-up-app .drop-cascader-list-wrp,
+    .cover-editor-dialog,
+    .cover-editor-modal,
+    .cover-editor-panel,
+    .cover-editor-wrapper,
+    .cover-editor-header,
+    .cover-editor-footer {
+      background-color: var(--bew-elevated-solid);
+    }
+
+    // 次级浅填充（输入框、空态、指标块、灵感块、普通按钮、表头、上传区等）
+    .do-archive__empty,
+    .query-trigger,
+    .do-metric,
+    .interact-item:hover,
+    .inspiration__item,
+    .fan-rank__btn:not(.is-primary),
+    .article-card .bili-btn,
+    .article-card .more-btn,
+    .ep-list-nav-sort,
+    .ep-list-nav-sort.ep-button.ep-button-info,
+    .ep-button.ep-button-info,
+    .ep-button.ep-button-default,
+    .ep-list-card-state,
+    .ep-list-card .ep-tag,
+    .ep-tag,
+    .ep-table-head-tr,
+    .ep-table thead th,
+    .ep-table th,
+    .ep-table-tr-item:hover,
+    .ep-table tbody tr:hover td,
+    .ep-section-edit-video-list-item-tip,
+    .ep-text-input,
+    .ep-text-area,
+    .opus-card-cover.default,
+    #video-up-app .upload-wrp,
+    .upload-wrp,
+    #video-up-app .video-title-edit,
+    .video-title-edit,
+    #video-up-app .input-container,
+    #video-up-app .select-controller,
+    #video-up-app .bcc-select.disabled .bcc-select-input-wrap,
+    #video-up-app .hot-tag-container,
+    #video-up-app .editor.ql-container,
+    #video-up-app .season-enter,
+    #video-up-app .quick-fill-entrance,
+    #video-up-app .submit-draft,
+    .cover-editor-panel-item,
+    .cover-editor-template-item,
+    #appeal-main .appeal-empty,
+    #appeal-main .empty-wrap,
+    .zimu-empty {
+      background-color: var(--bew-fill-1);
+    }
+
+    // 悬停 / 强调填充 / 标签底
+    .query-trigger:hover,
+    .do-metric.is-selectable:hover,
+    .inspiration__item:hover,
+    .fan-rank__btn:not(.is-primary):hover,
+    .article-card .mission-mark,
+    .mission-mark,
+    .article-card .bili-btn:hover,
+    .article-card .more-btn:hover,
+    .article-more-menu .more-menu-item:hover,
+    .article-card-more-menu li:hover,
+    .article-more-list li:hover,
+    .more-menu .more-menu-item:hover,
+    .more-menu li:hover,
+    .more-list li:hover,
+    .more-popover .more-item:hover,
+    .popover-list li:hover,
+    .bili-dropdown-menu li:hover,
+    .ep-dropdown .ep-dropdown-item:hover,
+    .ep-list-nav-dropdown .ep-dropdown-item:hover,
+    .ep-list-nav-sort:hover,
+    .ep-list-nav-sort.ep-button.ep-button-info:hover,
+    .ep-button.ep-button-info:hover,
+    .ep-list-card-video-more,
+    #video-up-app .upload-wrp:hover,
+    .upload-wrp:hover,
+    #video-up-app span.enter-btn,
+    .entrance-card span.enter-btn,
+    .upload-wrp span.enter-btn,
+    .cover-editor-panel-item:hover,
+    .cover-editor-template-item:hover {
+      background-color: var(--bew-fill-2);
+    }
+
+    // 入口卡片悬停与更强填充 / 非激活指示点
+    #video-up-app .entrance-card:hover,
+    .entrance-card:hover {
+      background-color: var(--bew-elevated-solid-hover);
+    }
+
+    .ep-list-card-video-more:hover,
+    #video-up-app span.enter-btn:hover,
+    .entrance-card span.enter-btn:hover,
+    .upload-wrp span.enter-btn:hover,
+    .activity-banner__dot,
+    .activity__dot {
+      background-color: var(--bew-fill-3);
+    }
+
+    // 选中态主题色浅底
+    .do-metric.is-selectable.is-active,
+    .do-metric.is-selectable.active,
+    .do-metric.is-selectable.is-selected {
+      background-color: var(--bew-theme-color-10);
+    }
+
+    // 分割线元素（以背景色绘制的细线）
+    .do-divider,
+    .home-v2-data-overview__split,
+    #video-up-app .upload-card-wrapper .divider,
+    .upload-card-wrapper .divider {
+      background-color: var(--bew-border-color);
+    }
+
+    // 封面与头像骨架占位（仅作用于底衬容器，不对内部 img / canvas 加滤镜）
+    .interact-item__avatar,
+    .fan-rank__avatar,
+    .article-card .cover-wrp,
+    .source-card-cover,
+    .opus-card-cover,
+    .eva3-card-loading .skeleton-thumbnail,
+    .eva3-card-loading .skeleton-content .skeleton-title,
+    .eva3-card-loading .skeleton-content .skeleton-desc,
+    .eva3-card-loading .skeleton-content .skeleton-extra,
+    .eva3-card-wrapper.game-card-skeleton .game-card-container .game-card-cover,
+    .eva3-card-wrapper.game-card-skeleton .game-card-container .game-card-content .skeleton-title,
+    .eva3-card-wrapper.game-card-skeleton .game-card-container .game-card-content .skeleton-tags,
+    .eva3-card-wrapper.game-card-skeleton .game-card-container .game-card-content .skeleton-summary,
+    .eva3-card-wrapper.music-card.loading .music-card-container .music-cover,
+    .eva3-card-wrapper.manga-card.loading .manga-card-container .manga-cover,
+    .eva3-card-wrapper.live-card.loading .live-card-container .live-cover {
+      background-color: var(--bew-skeleton);
+    }
+
+    // 首页卡片与专栏编辑器卡片加载骨架流光动画
+    .home-v2-card__loading span {
+      background-image: linear-gradient(
+        90deg,
+        var(--bew-skeleton) 25%,
+        var(--bew-fill-3) 37%,
+        var(--bew-skeleton) 63%
+      );
+    }
+
+    .eva3-card-loading::after {
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgb(255 255 255 / 8%) 50%,
+        transparent 100%
+      );
+    }
+
+    .eva3-card-wrapper.opus-card.loading .opus-card-container .opus-cover {
+      background-image: linear-gradient(
+        90deg,
+        var(--bew-skeleton) 25%,
+        var(--bew-fill-3),
+        var(--bew-skeleton) 75%
+      );
+    }
+
+    // 投稿 / 编辑子应用白色加载遮罩
+    #video-up-app .draft-loading,
+    #video-up-app .bili-dyn-list-loading,
+    #video-up-app .bili-user-profile__loading,
+    #video-up-app .bili-user-profile__error {
+      background-color: var(--bew-content-solid);
+      color: var(--bew-text-2);
+    }
+
+    #video-up-app .topic-dialog .modal-content .loading-modal {
+      background-color: rgb(0 0 0 / 50%);
+    }
+
+    // 暖色提示通知卡暗底
+    .home-notice {
+      background-color: var(--bew-warning-color-10);
+    }
+
+    // 保留视频封面时长胶囊深色半透明底
+    .article-card .cover-wrp .duration,
+    .article-card .duration {
+      background-color: rgb(0 0 0 / 68%);
+    }
+
+    // 稿件卡片活动/类型角标（覆盖 Vue scoped 高权重浅灰底）
+    .article-card.v2 .meta-wrp .meta-title .mission-mark,
+    .article-card .meta-title .mission-mark {
+      background-color: var(--bew-theme-color-20);
+      color: var(--bew-theme-color);
+    }
+
+    .article-header .tabs .txt-item.current,
+    .article-header .secondTabs .split-item.active .txt-item {
+      color: var(--bew-theme-color);
+    }
+
+    // 透明输入框底色（由外层容器提供暗色填充）
+    .video-title-edit > input,
+    #video-up-app .mention-max,
+    .ep-text-input input,
+    .ep-text-area textarea {
+      background-color: transparent;
+    }
+
+    #video-up-app .file-item-content-progress {
+      background-color: var(--bew-fill-3);
+    }
+
+    #video-up-app .hot-tag-container:hover,
+    #video-up-app .quick-fill-entrance:hover,
+    #video-up-app .submit-draft:hover,
+    .ep-button.ep-button-default:hover {
+      background-color: var(--bew-fill-2);
+    }
+
+    .eva3-toolbar-splitter {
+      background-color: var(--bew-border-color);
+    }
+
+    // ---------------------------------------------------------
+    // 2. 文字颜色（color）
+    // ---------------------------------------------------------
+
+    // 主文字（--bew-text-1）
+    .home-v2-card__title,
+    .home-v2-card__tab.is-active,
+    .home-v2-card__tab:hover,
+    .query-trigger:hover,
+    .do-metric__label,
+    .do-metric__value,
+    .do-section-head__title,
+    .do-row__value,
+    .do-tabs__tab:hover,
+    .interact-item__content,
+    .inspiration__title,
+    .fan-rank__name,
+    .fan-rank__btn:not(.is-primary),
+    .home-notice,
+    .activity__name,
+    .article-card .meta-title,
+    .article-card .meta-title a,
+    .article-card.v2 .meta-wrp .meta-title .name,
+    .article-card.v2 .meta-wrp .meta-title a.name,
+    .article-card .name,
+    .article-card .name a,
+    .article-card .bili-btn,
+    .article-card .more-btn,
+    .article-more-menu .more-menu-item,
+    .article-card-more-menu li,
+    .article-more-list li,
+    .more-menu .more-menu-item,
+    .more-menu li,
+    .more-list li,
+    .more-popover .more-item,
+    .popover-list li,
+    .bili-dropdown-menu li,
+    .ep-dropdown,
+    .ep-list-nav-dropdown,
+    .ep-list-nav-sort,
+    .ep-list-nav-sort.ep-button.ep-button-info,
+    .ep-button.ep-button-info,
+    .ep-button.ep-button-default,
+    .ep-bread-crumb-item-txt.active,
+    .cc-content-body.upload-manage .section-title p,
+    .ep-label-item-prefix,
+    .ep-label-item-prefix span,
+    .ep-edit-info-detail-normal-item .label,
+    .ep-edit-info-detail-normal-item .label span,
+    .bcc-popover .single-line-title,
+    .ep-list-card h3,
+    .ep-table-tr-item,
+    .ep-table tbody td,
+    .ep-table td,
+    .ep-text-input,
+    .ep-text-input input,
+    .ep-text-area,
+    .ep-text-area textarea,
+    body:has(.opus-list-header, .opus-card, .opus-card-cover),
+    .opus-list-header,
+    .opus-card h3.b_text,
+    .opus-list-header h3.b_text,
+    body:has(.opus-list-header, .opus-card, .opus-card-cover) h3.b_text,
+    micro-app[name='video-up'],
+    micro-app-body#video-up,
+    #video-up-app,
+    #video-up-app .upload-nav-item:hover,
+    .upload-nav-item:hover,
+    #video-up-app span.enter-btn,
+    .entrance-card span.enter-btn,
+    .upload-wrp span.enter-btn,
+    #video-up-app div.title,
+    .entrance-card div.title,
+    .upload-card-wrapper div.title,
+    #video-up-app p.main-text,
+    .upload-wrp p.main-text,
+    .video-title-edit > input,
+    #video-up-app .upload-header-top-text,
+    #video-up-app .title-text,
+    #video-up-app .pure-text,
+    #video-up-app .section-title-content-main,
+    #video-up-app .select-controller,
+    #video-up-app .select-item-cont,
+    #video-up-app .tag-label,
+    #video-up-app .season-enter-text-name,
+    #video-up-app .input-instance .input-val,
+    #video-up-app .video-setting-card,
+    #video-up-app .video-setting-head,
+    #video-up-app .video-setting-title,
+    #video-up-app .setting-card-body,
+    #video-up-app .setting-content,
+    #video-up-app .setting-label .setting-label-title,
+    #video-up-app .fans-container .setting-label-title,
+    #video-up-app .submit-draft,
+    #video-up-app .drop-cascader-list-wrp,
+    #video-up-app .drop-list-v2-container,
+    #video-up-app .drop-list-v2-item-cont .item-cont-main,
+    #video-up-app .bcc-dialog__header .close-confirm-title,
+    #video-up-app .bcc-dialog__body .modal-content,
+    #video-up-app .modal-header .title,
+    #video-up-app .modal-content .tip,
+    .cover-editor-dialog,
+    .cover-editor-modal,
+    .cover-editor-panel,
+    .cover-editor-header,
+    .cover-editor-footer,
+    .cover-editor-sidebar,
+    .cover-editor-toolbar,
+    #appeal-main,
+    .audience-zimu-wrap,
+    .zimu-wrap {
+      color: var(--bew-text-1);
+    }
+
+    // 悬停时覆写稿件卡片按钮内联图标色
+    .article-card .bili-btn:hover i[style*='color'],
+    .article-card .more-btn:hover i[style*='color'] {
+      // 覆盖 B 站内联 style="color: rgb(80, 80, 80)"
+      color: var(--bew-text-1) !important;
+    }
+
+    // 次级文字（--bew-text-2）
+    .home-v2-card__tab,
+    .home-v2-card__more,
+    .do-archive__empty,
+    .query-trigger,
+    .do-row__label,
+    .do-tabs__tab,
+    .interact-item__name,
+    .inspiration__desc,
+    .inspiration__meta,
+    .article-card .date,
+    .article-card .pubdate .subtitle,
+    .article-card .pubdate .subtitle span,
+    .article-header .tabs .txt-item:not(.current),
+    .article-header .secondTabs .split-item .txt-item,
+    .article-card .meta-footer,
+    .article-card .meta-view,
+    .article-card .meta-status,
+    .article-card .meta-status-text,
+    #video-up-app .quick-fill-entrance,
+    #video-up-app .hot-tag-container,
+    #video-up-app .time-switch-wrp-text,
+    #video-up-app .video-season-select .clear,
+    #video-up-app .mention-max,
+    #video-up-app .warning-info-content,
+    #video-up-app .hover-tip,
+    .ep-list-card p,
+    .ep-list-card-state,
+    .ep-list-card .ep-tag,
+    .ep-tag,
+    .ep-list-card-video-more,
+    .ep-list-card a,
+    .ep-list-card-op a,
+    .ep-table-head-tr,
+    .ep-table thead th,
+    .ep-table th,
+    .ep-section-edit-video-list-item-tip,
+    #video-up-app .upload-nav-item,
+    .upload-nav-item,
+    .cover-editor-tabs,
+    #appeal-main .appeal-empty,
+    #appeal-main .empty-wrap,
+    .zimu-empty {
+      color: var(--bew-text-2);
+    }
+
+    // 稿件卡片按钮及操作菜单内的内联深灰图标（如 color: rgb(80, 80, 80)）
+    .article-card .bili-btn i[style*='color'],
+    .article-card .more-btn i[style*='color'],
+    .article-card i[style*='color: rgb(80, 80, 80)'],
+    .article-card i[style*='color: rgb(33, 33, 33)'],
+    .article-card i[style*='color: rgb(117, 117, 117)'],
+    .article-card i[style*='color: #505050'],
+    .article-more-menu i[style*='color'],
+    .more-menu i[style*='color'],
+    .more-popover i[style*='color'] {
+      // 覆盖 B 站内联 style 深灰色图标
+      color: var(--bew-text-2) !important;
+    }
+
+    // 辅助文字（--bew-text-3）
+    .interact-item__time,
+    .fan-rank__desc,
+    .fan-rank__meta,
+    .opus-card-cover.default,
+    #video-up-app .sub-text,
+    .upload-wrp .sub-text {
+      color: var(--bew-text-3);
+    }
+
+    // 输入框占位与禁用项（--bew-text-4）
+    .video-title-edit > input::placeholder,
+    .ep-text-input input::placeholder,
+    .ep-text-area textarea::placeholder,
+    .article-more-menu .is-disabled,
+    .more-menu .is-disabled,
+    .more-popover .is-disabled {
+      color: var(--bew-text-4);
+    }
+
+    // 暖色提示文字与链接
+    .home-notice__title,
+    .home-notice a {
+      color: var(--bew-warning-text-color);
+    }
+
+    // 视频封面时长胶囊保持白字
+    .article-card .cover-wrp .duration,
+    .article-card .duration {
+      color: #fff;
+    }
+
+    // ---------------------------------------------------------
+    // 3. 边框色（border-color）
+    // ---------------------------------------------------------
+    .home-v2-card,
+    .do-archive__empty,
+    .do-divider,
+    .home-v2-data-overview__split,
+    .query-trigger,
+    .do-metric,
+    .interact-item,
+    .inspiration__item,
+    .fan-rank__btn:not(.is-primary),
+    .article-card,
+    .article-card.v2,
+    .article-card .bili-btn,
+    .article-card .more-btn,
+    .article-more-menu,
+    .article-card-more-menu,
+    .article-more-list,
+    .more-menu,
+    .more-popover,
+    .more-list,
+    .popover-list,
+    .bili-dropdown-menu,
+    .ep-dropdown,
+    .ep-list-nav-dropdown,
+    .ep-list-nav-sort,
+    .ep-list-nav-sort.ep-button.ep-button-info,
+    .ep-button.ep-button-info,
+    .ep-button.ep-button-default,
+    .ep-table-tr,
+    .ep-list-card,
+    .ep-list-card-state,
+    .ep-list-card .ep-tag,
+    .ep-tag,
+    .ep-table,
+    .ep-table-head-tr,
+    .ep-table thead th,
+    .ep-table th,
+    .ep-table-tr-item,
+    .ep-table tbody td,
+    .ep-table td,
+    .ep-section-edit-video-list-item-tip,
+    .ep-text-input,
+    .ep-text-area,
+    .opus-list-header,
+    .opus-card,
+    .opus-list-item,
+    .opus-card-cover,
+    .opus-card-cover.default,
+    #video-up-app .entrance-card,
+    .entrance-card,
+    #video-up-app .upload-card-wrapper .divider,
+    .upload-card-wrapper .divider,
+    #video-up-app .upload-wrp,
+    .upload-wrp,
+    #video-up-app span.enter-btn,
+    .entrance-card span.enter-btn,
+    .upload-wrp span.enter-btn,
+    #video-up-app .video-title-edit,
+    .video-title-edit,
+    #video-up-app .upload-header-top,
+    #video-up-app .quick-fill-entrance,
+    #video-up-app .input-container,
+    #video-up-app .bcc-select-input-wrap,
+    #video-up-app .select-controller,
+    #video-up-app .hot-tag-container,
+    #video-up-app .editor.ql-container,
+    #video-up-app .season-enter,
+    #video-up-app .submit-draft,
+    #video-up-app .drop-cascader-container,
+    #video-up-app .drop-list-v2-container,
+    .toolbar.eva3-toolbar,
+    .cover-editor-dialog,
+    .cover-editor-modal,
+    .cover-editor-panel,
+    .cover-editor-wrapper,
+    .cover-editor-header,
+    .cover-editor-footer,
+    .cover-editor-sidebar,
+    .cover-editor-toolbar,
+    .cover-editor-tabs,
+    .cover-editor-panel-item,
+    .cover-editor-template-item,
+    #appeal-main .appeal-card,
+    #appeal-main .appeal-item,
+    .zimu-card {
+      border-color: var(--bew-border-color);
+    }
+
+    .home-notice {
+      border-color: var(--bew-warning-color-20);
+    }
+
+    // ---------------------------------------------------------
+    // 4. 阴影（box-shadow）
+    // ---------------------------------------------------------
+    .article-more-menu,
+    .article-card-more-menu,
+    .article-more-list,
+    .more-menu,
+    .more-popover,
+    .more-list,
+    .popover-list,
+    .bili-dropdown-menu,
+    .ep-dropdown,
+    .ep-list-nav-dropdown,
+    .cover-editor-dialog,
+    .cover-editor-modal {
+      box-shadow: var(--bew-shadow-3);
+    }
+
+    // ---------------------------------------------------------
+    // 5. SVG 图标填充（fill）
+    // ---------------------------------------------------------
+    .article-card .bili-btn svg path[fill='#505050'],
+    .article-card .more-btn svg path[fill='#505050'],
+    .article-card .bili-btn svg path[fill='#212121'],
+    .article-card .more-btn svg path[fill='#212121'] {
+      fill: var(--bew-text-2);
+    }
+
+    .article-card .bili-btn:hover svg path[fill='#505050'],
+    .article-card .more-btn:hover svg path[fill='#505050'],
+    .article-card .bili-btn:hover svg path[fill='#212121'],
+    .article-card .more-btn:hover svg path[fill='#212121'] {
+      fill: var(--bew-text-1);
+    }
+  }
+  // #endregion
+}

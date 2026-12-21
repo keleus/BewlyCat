@@ -2751,13 +2751,6 @@ if (settings.value.cleanUrlArgument) {
   z-index: 0;
 }
 
-.bewly-wrapper {
-  // To fix the filter used in `.bewly-wrapper` that cause the positions of elements become discorded.
-  > * > * {
-    filter: var(--bew-filter-force-dark);
-  }
-}
-
 // #bewly 不形成层叠上下文，负层级可排到原生页面内容（z-index: auto）与环境光（z-index: -1）之后；
 // Bewly 宽屏根节点为 z-index: 1000，此时背景层升至 999 以遮住底层未搬移的原站残余节点。
 .bewly-video-page-background {

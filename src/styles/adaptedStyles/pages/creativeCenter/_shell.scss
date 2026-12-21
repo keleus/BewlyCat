@@ -1,0 +1,740 @@
+// 创作中心通用外壳（顶栏、侧栏、弹窗、Element/BCC/VUI/Bili UI 公共控件）原生暗色与主题色适配
+// 严禁对 img/video/canvas/iframe 使用 filter: invert(...) 或 hue-rotate(...)
+.bewly-design.creativeCenterPage {
+  // #region theme color adaption part
+  // 使用 :not(foobar) 提升选择器权重，减少 !important 的使用
+  :not(foobar) {
+    // 文字主题色
+    a.cc-header-v2__main-site:hover,
+    .cc-header-v2__icon-btn:hover,
+    .cc-header-v2-popover__item:hover,
+    .nav-v2-item.is-active,
+    .nav-v2-item.is-active .nav-v2-item__text,
+    .nav-v2-item.is-active .nav-v2-item__icon-slot,
+    .nav-v2-popover a:hover,
+    .new-link-top-container a:hover,
+    .new-link-top-container .txt-item:hover,
+    .new-link-top-container .txt-item:hover a,
+    .new-link-top-container .txt-item.current,
+    .new-link-top-container .txt-item.current a,
+    .new-link-top-container a.current,
+    .bcc-button--text,
+    .bcc-button--default:not(.is-disabled):hover,
+    .bcc-select-item.is-selected,
+    .bcc-select-item.selected,
+    .bcc-select-item.active,
+    .bcc-pagination-item:not(.bcc-pagination-item-active):not(.active):not(
+        .bcc-pagination-disabled
+      ):hover,
+    .bcc-pagination-prev:not(.bcc-pagination-disabled):hover,
+    .bcc-pagination-next:not(.bcc-pagination-disabled):hover,
+    .el-dropdown-menu__item:not(.is-disabled):hover,
+    .el-dropdown-menu__item:not(.is-disabled):focus,
+    .el-select-dropdown__item.selected,
+    .el-dialog__headerbtn:hover .el-dialog__close,
+    .el-date-table td.today span,
+    .el-date-table td.available:hover,
+    .el-date-picker__header-label:hover,
+    .el-picker-panel__icon-btn:hover,
+    .el-picker-panel__shortcut:hover,
+    .el-month-table td .cell:hover,
+    .el-month-table td.current:not(.disabled) .cell,
+    .el-year-table td .cell:hover,
+    .el-year-table td.current:not(.disabled) .cell,
+    .vui_button--active,
+    .vui_button--tab.vui_button--active,
+    .vui_tabs--nav-text:hover,
+    .vui_tabs--nav-text.vui_tabs--nav-text-active,
+    .vui_pagenation--btn:not(.vui_button--disabled):not(.vui_button--active):hover,
+    .bili-btn:not(.disabled):hover,
+    .more-btn:not(.disabled):hover {
+      color: var(--bew-theme-color);
+    }
+
+    .bcc-button--text:hover {
+      color: var(--bew-theme-color-80);
+    }
+
+    // 主按钮 / 选中实色白字
+    .cc-nav-v2__upload,
+    .cc-nav-v2__upload a,
+    .cc-nav-v2__upload span,
+    .bcc-button--primary,
+    .bcc-pagination-item-active,
+    .bcc-pagination-item.active,
+    .el-date-table td.current:not(.disabled) span,
+    .el-date-table td.start-date span,
+    .el-date-table td.end-date span,
+    .vui_button--blue,
+    .vui_pagenation--btn.vui_button--active {
+      color: #fff;
+    }
+
+    // 主题色实底
+    .cc-nav-v2__upload,
+    .new-link-top-container .txt-item.current::after,
+    .new-link-top-container a.current::after,
+    .bcc-button--primary,
+    .bcc-checkbox-checkbox.is-checked,
+    .bcc-checkbox-wrapper.is-checked .bcc-checkbox-checkbox,
+    .bcc-checkbox-input:checked + .bcc-checkbox-checkbox,
+    .bcc-pagination-item-active,
+    .bcc-pagination-item.active,
+    .el-date-table td.current:not(.disabled) span,
+    .el-date-table td.start-date span,
+    .el-date-table td.end-date span,
+    .vui_button--blue,
+    .vui_pagenation--btn.vui_button--active,
+    .bili-switcher.is-checked,
+    .bili-switcher.bili-switcher-checked,
+    .bili-switcher.active {
+      background-color: var(--bew-theme-color);
+    }
+
+    // 清除投稿按钮原渐变，确保纯主题色过渡一致
+    .cc-nav-v2__upload {
+      background-image: none;
+    }
+
+    // 主题色悬停态
+    .cc-nav-v2__upload:hover,
+    .bcc-button--primary:not(.is-disabled):hover,
+    .vui_button--blue:not(.vui_button--disabled):hover {
+      background-color: var(--bew-theme-color-80);
+    }
+
+    // 主题色浅底高亮
+    .nav-v2-item.is-active,
+    .bcc-select-item.is-selected,
+    .bcc-select-item.selected,
+    .bcc-select-item.active {
+      background-color: var(--bew-theme-color-10);
+    }
+
+    .el-date-table td.in-range div,
+    .el-date-table td.in-range div:hover,
+    .vui_button--active,
+    .vui_button--tab.vui_button--active {
+      background-color: var(--bew-theme-color-20);
+    }
+
+    // 主题色边框
+    .cc-nav-v2__upload,
+    .new-link-top-container .txt-item.current,
+    .new-link-top-container a.current,
+    input.bcc-search-input:focus,
+    input.bcc-input-inner:focus,
+    .bcc-input:focus-within,
+    .bcc-textarea:focus,
+    .bcc-textarea-inner:focus,
+    .bcc-select-input-wrap:focus-within,
+    .bcc-select-input-inner:focus,
+    .bcc-button--primary,
+    .bcc-button--default:not(.is-disabled):hover,
+    .bcc-checkbox-checkbox.is-checked,
+    .bcc-checkbox-wrapper.is-checked .bcc-checkbox-checkbox,
+    .bcc-checkbox-input:checked + .bcc-checkbox-checkbox,
+    .bcc-pagination-item:not(.bcc-pagination-disabled):hover,
+    .bcc-pagination-item-active,
+    .bcc-pagination-item.active,
+    .bcc-pagination-prev:not(.bcc-pagination-disabled):hover,
+    .bcc-pagination-next:not(.bcc-pagination-disabled):hover,
+    .bcc-pagination-elevator input:focus,
+    .el-input__inner:focus,
+    .el-textarea__inner:focus,
+    .vui_input-wrapper:focus-within,
+    .vui_pagenation--btn:not(.vui_button--disabled):hover,
+    .vui_pagenation--btn.vui_button--active,
+    .bili-btn:not(.disabled):hover,
+    .more-btn:not(.disabled):hover,
+    input.ui-input:focus {
+      border-color: var(--bew-theme-color);
+    }
+
+    .cc-nav-v2__upload:hover,
+    .bcc-button--primary:not(.is-disabled):hover,
+    .vui_button--blue:not(.vui_button--disabled):hover {
+      border-color: var(--bew-theme-color-80);
+    }
+  }
+  // #endregion
+
+  // #region dark mode adaption part
+  &.dark {
+    // 根文档背景与默认文字（html.bewly-design.creativeCenterPage.dark）
+    // 同时清除 html.cc-layout-v2 的浅蓝白线性渐变，避免加载与切换时闪白
+    background-color: var(--bew-bg);
+    background-image: none;
+    color: var(--bew-text-1);
+
+    // #region 文字层级
+    body,
+    .app_wrap,
+    .ct-root,
+    #cc-body,
+    .cc-content-body,
+    .cc-header-v2__icon-btn,
+    .cc-header-v2__days,
+    .cc-header-v2-popover__item,
+    .nav-v2-item:hover,
+    .nav-v2-item:hover .nav-v2-item__text,
+    .nav-v2-popover a,
+    .bcc-input,
+    input.bcc-search-input,
+    input.bcc-input-inner,
+    .bcc-input-inner,
+    .bcc-textarea,
+    .bcc-textarea-inner,
+    .bcc-select-input-inner,
+    .bcc-select-item,
+    .bcc-button:not(.bcc-button--primary):not(.bcc-button--text),
+    .bcc-button--default,
+    .bcc-checkbox-label,
+    .bcc-checkbox-text,
+    .bcc-radio-label,
+    .bcc-table,
+    .bcc-table td,
+    .bcc-table__cell,
+    .bcc-pagination-item:not(.bcc-pagination-item-active):not(.active),
+    .bcc-pagination-prev,
+    .bcc-pagination-next,
+    .bcc-pagination-elevator input,
+    .bcc-dialog,
+    .bcc-dialog__wrapper,
+    .bcc-dialog__title,
+    .bcc-popover,
+    .bcc-popper,
+    .bcc-tooltip,
+    .el-popover,
+    .el-popper,
+    .el-dropdown-menu__item,
+    .el-select-dropdown__item,
+    .el-dialog__title,
+    .el-input__inner,
+    .el-textarea__inner,
+    .el-table,
+    .el-table td,
+    .el-table td.el-table__cell,
+    .el-picker-panel,
+    .el-date-picker,
+    .el-date-picker__header-label,
+    .el-date-table td,
+    .el-month-table td .cell,
+    .el-year-table td .cell,
+    .el-picker-panel__shortcut,
+    .el-picker-panel__icon-btn,
+    .vui_button:not(.vui_button--blue):not(.vui_button--active),
+    .vui_button--plain,
+    .vui_button--tab:hover,
+    .vui_input-wrapper input,
+    .vui_input-wrapper textarea,
+    .vui_pagenation--btn:not(.vui_button--active),
+    .vui_dialog,
+    .vui_dialog--title,
+    .bili-btn,
+    input.ui-input {
+      color: var(--bew-text-1);
+    }
+
+    a.cc-header-v2__main-site,
+    .nav-v2-item,
+    .nav-v2-item__text,
+    .nav-v2-item__icon-slot,
+    .new-link-top-container a,
+    .new-link-top-container .txt-item,
+    .bcc-table th,
+    .bcc-table__head,
+    .bcc-pagination-total,
+    .bcc-pagination-elevator,
+    .bcc-dialog__body,
+    .el-dialog__body,
+    .el-table th,
+    .el-table th.el-table__cell,
+    .el-date-table th,
+    .vui_button--tab,
+    .vui_tabs--nav-text,
+    .vui_pagenation-go__count,
+    .vui_pagenation-go__page,
+    .vui_dialog--body,
+    .more-btn {
+      color: var(--bew-text-2);
+    }
+
+    .nav-v2-popover__title,
+    .bcc-input-prefix,
+    .bcc-input-suffix,
+    .bcc-input-clear,
+    .bcc-textarea-count,
+    .bcc-search-icon,
+    .bcc-table__empty,
+    .bcc-table__empty-text,
+    .bcc-pagination-ellipsis,
+    .bcc-dialog__close,
+    .el-select-dropdown__empty,
+    .el-dialog__headerbtn .el-dialog__close,
+    .el-input__count,
+    .el-input__count-inner,
+    .el-table__empty-text,
+    .vui_dialog--close {
+      color: var(--bew-text-3);
+    }
+
+    .bcc-button.is-disabled,
+    .bcc-button--default.is-disabled,
+    .bcc-select-item.is-disabled,
+    .bcc-pagination-disabled,
+    .el-dropdown-menu__item.is-disabled,
+    .el-select-dropdown__item.is-disabled,
+    .el-input.is-disabled .el-input__inner,
+    .el-textarea.is-disabled .el-textarea__inner,
+    .el-date-table td.prev-month,
+    .el-date-table td.next-month,
+    .el-date-table td.disabled div,
+    .vui_button--disabled,
+    .vui_button[disabled],
+    .vui_pagenation--btn.vui_button--disabled {
+      color: var(--bew-text-4);
+    }
+
+    // 警告 / 提示暖色文字
+    .cc-header-v2__days-num,
+    .notify-tips,
+    .notify-tips.layout,
+    .notify-tips.layout.hover,
+    .notify-tips a {
+      color: var(--bew-warning-text-color);
+    }
+
+    // 保留彩色按钮的可读白字
+    .cc-header-v2__assistant,
+    .cc-header-v2__assistant a,
+    .cc-header-v2__assistant span {
+      color: #fff;
+    }
+
+    input.bcc-search-input::placeholder,
+    input.bcc-input-inner::placeholder,
+    .bcc-input-inner::placeholder,
+    .bcc-textarea::placeholder,
+    .bcc-textarea-inner::placeholder,
+    .bcc-select-input-inner::placeholder,
+    .el-input__inner::placeholder,
+    .el-textarea__inner::placeholder,
+    .vui_input-wrapper input::placeholder,
+    .vui_input-wrapper textarea::placeholder,
+    input.ui-input::placeholder {
+      color: var(--bew-text-3);
+    }
+    // #endregion
+
+    // #region 背景层级
+    // 主布局底色
+    body,
+    #app.app_wrap,
+    #app.app_wrap.app_wrap--v2,
+    .app_wrap,
+    #root.ct-root,
+    #root.ct-root.ct-root--v2,
+    .ct-root,
+    #cc-body,
+    .cc-body,
+    .cc-content-scroll,
+    .iframe-comp-container {
+      background-color: var(--bew-bg);
+    }
+
+    // 顶栏、侧栏、内容区与表格主体表面
+    .cc-header,
+    #app.app_wrap--v2 .cc-header,
+    .cc-header-v2,
+    #cc-nav_wrap.cc-nav-wrp,
+    #app.app_wrap--v2 .cc-nav-wrp,
+    nav.cc-nav-v2,
+    .cc-nav-v2__menu,
+    .cc-content-body,
+    .iframe-comp-container > div,
+    #tab-container.new-link-top-container,
+    .new-link-top-container,
+    .bcc-table,
+    .bcc-table td,
+    .bcc-table__row-selection,
+    .el-table,
+    .el-table tr,
+    .el-table td,
+    .el-table td.el-table__cell {
+      background-color: var(--bew-content-solid);
+    }
+
+    // 清除 v2 布局顶栏与侧栏的浅蓝白背景渐变
+    .cc-header,
+    #app.app_wrap--v2 .cc-header,
+    #cc-nav_wrap.cc-nav-wrp,
+    #app.app_wrap--v2 .cc-nav-wrp {
+      background-image: none;
+    }
+
+    // 创作中心首屏全页骨架屏与流光动画（.skeleton-warp / #skeleton-index）
+    .skeleton-warp,
+    #skeleton-index.skeleton-warp {
+      background-color: var(--bew-bg);
+    }
+
+    .skeleton-warp .head,
+    .skeleton-warp .main-warp .side-bar {
+      background-color: var(--bew-content-solid);
+      border-color: var(--bew-border-color);
+    }
+
+    .skeleton-warp .head .logo,
+    .skeleton-warp .head .logo2,
+    .skeleton-warp .main-warp .side-bar .btn,
+    .skeleton-warp .main-warp .side-bar .menu .menu-item .icon,
+    .skeleton-warp .main-warp .side-bar .menu .menu-item .text,
+    .skeleton-warp .main-warp .content-warp .block,
+    .el-skeleton__item,
+    .bcc-skeleton__item,
+    .vui_skeleton--item {
+      background-color: var(--bew-skeleton);
+    }
+
+    .skeleton-warp .flow::after {
+      background-image: linear-gradient(90deg, transparent, rgb(255 255 255 / 6%), transparent);
+    }
+
+    .el-skeleton.is-animated .el-skeleton__item,
+    .bcc-skeleton.is-animated .bcc-skeleton__item {
+      background-image: linear-gradient(
+        90deg,
+        var(--bew-skeleton) 25%,
+        var(--bew-fill-3) 37%,
+        var(--bew-skeleton) 63%
+      );
+    }
+
+    // 公共表格 / 控件 Loading 遮罩（避免 Element/BCC/VUI 默认半透明白底）
+    .bcc-table__wrap .loading_wrap,
+    .el-loading-mask,
+    .bcc-loading-mask,
+    .bcc-spin-mask,
+    .vui_loading-mask,
+    .vui_loading--mask,
+    .loading-mask {
+      background-color: color-mix(in oklab, var(--bew-content-solid), transparent 12%);
+    }
+
+    .bcc-table__wrap .loading_wrap .loading-content span,
+    .el-loading-spinner .el-loading-text {
+      color: var(--bew-text-2);
+    }
+
+    // 日期选择器侧栏与底部栏
+    .el-picker-panel__sidebar,
+    .el-picker-panel__footer {
+      background-color: var(--bew-content-alt-solid);
+    }
+
+    // 浮层、下拉菜单、气泡与弹窗卡片（保留 .bcc-modal 原遮罩语义，不覆写为不透明卡片底）
+    .el-popover.el-popper.cc-header-v2-popover,
+    .cc-header-v2-popover,
+    .nav-item.cc-header-v2__message .i-frame,
+    .nav-item.cc-header-v2__message .i-frame iframe,
+    .nav-v2-popover,
+    .bcc-select-list-wrap,
+    .bcc-select-list,
+    .bcc-dialog,
+    .bcc-popover,
+    .bcc-popper,
+    .bcc-tooltip,
+    .bcc-dropdown,
+    .bcc-dropdown-menu,
+    .el-popover,
+    .el-popper,
+    .el-dropdown-menu,
+    .el-select-dropdown,
+    .el-dialog,
+    .el-picker-panel,
+    .el-date-picker,
+    .el-date-range-picker,
+    .vui_popover,
+    .vui_popover--content,
+    .vui_dialog,
+    .bili-popover,
+    .bili-dropdown {
+      background-color: var(--bew-elevated-solid);
+    }
+
+    // 表单输入、表头、次级按钮与行悬停
+    .cc-header-v2__icon-btn:hover,
+    .nav-v2-item:hover,
+    input.bcc-search-input,
+    input.bcc-input-inner,
+    .bcc-input,
+    .bcc-input-inner,
+    .bcc-textarea,
+    .bcc-textarea-inner,
+    .bcc-select-input-wrap,
+    .bcc-select-input-inner,
+    .bcc-button:not(.bcc-button--primary):not(.bcc-button--text),
+    .bcc-button--default,
+    .bcc-button.is-disabled,
+    .bcc-button--default.is-disabled,
+    .bcc-checkbox-checkbox,
+    .bcc-radio-input,
+    .bcc-table th,
+    .bcc-table__head,
+    .bcc-table tr:hover > td,
+    .bcc-table__row:hover > td,
+    .bcc-pagination-item:not(.bcc-pagination-item-active):not(.active),
+    .bcc-pagination-prev,
+    .bcc-pagination-next,
+    .bcc-pagination-elevator input,
+    .el-input__inner,
+    .el-textarea__inner,
+    .el-input.is-disabled .el-input__inner,
+    .el-textarea.is-disabled .el-textarea__inner,
+    .el-table th,
+    .el-table th.el-table__cell,
+    .el-table__body tr:hover > td,
+    .el-table__body tr.hover-row > td,
+    .el-table--striped .el-table__body tr.el-table__row--striped td,
+    .el-date-table td.disabled div,
+    .vui_button:not(.vui_button--blue):not(.vui_button--active),
+    .vui_button--disabled,
+    .vui_button[disabled],
+    .vui_button--tab:hover,
+    .vui_input-wrapper,
+    .vui_pagenation--btn:not(.vui_button--active),
+    .bili-btn,
+    .more-btn,
+    input.ui-input {
+      background-color: var(--bew-fill-1);
+    }
+
+    // 浮层菜单项悬停与次级高亮
+    .cc-header-v2-popover__item:hover,
+    .nav-v2-popover a:hover,
+    .bcc-select-item:hover,
+    .bcc-select-item.is-hover,
+    .el-dropdown-menu__item:not(.is-disabled):hover,
+    .el-dropdown-menu__item:not(.is-disabled):focus,
+    .el-select-dropdown__item.hover,
+    .el-select-dropdown__item:hover,
+    .bili-btn:not(.disabled):hover,
+    .more-btn:not(.disabled):hover {
+      background-color: var(--bew-fill-2);
+    }
+
+    // 分割线元素（使用背景色绘制的细线）
+    .cc-header-v2__divider,
+    .cc-header-v2-popover__line,
+    .cc-nav-v2__divider,
+    .bcc-table::before,
+    .bcc-table::after,
+    .el-table::before,
+    .el-table--border::after,
+    .el-table--group::after,
+    .el-table__fixed::before,
+    .el-table__fixed-right::before {
+      background-color: var(--bew-border-color);
+    }
+
+    // 顶部暖色通知条暗底
+    .notify-tips,
+    .notify-tips.layout {
+      background-color: var(--bew-warning-color-10);
+    }
+
+    .notify-tips.layout.hover:hover {
+      background-color: var(--bew-warning-color-20);
+    }
+
+    // 开关默认底色（圆点保持白色）
+    .bili-switcher {
+      background-color: var(--bew-switch-bg);
+    }
+
+    .bili-switcher .bili-switcher-dot {
+      background-color: #fff;
+    }
+
+    // 透明底（内嵌输入框、计数角标、素色按钮）
+    .bcc-button--text,
+    .vui_button--plain,
+    .vui_button--tab,
+    .vui_input-wrapper input,
+    .vui_input-wrapper textarea,
+    .el-input__count,
+    .el-input__count-inner {
+      background-color: transparent;
+    }
+    // #endregion
+
+    // #region 边框层级
+    .cc-header-v2,
+    nav.cc-nav-v2,
+    .el-popover.el-popper.cc-header-v2-popover,
+    .cc-header-v2-popover,
+    .nav-item.cc-header-v2__message .i-frame,
+    .nav-v2-popover,
+    #tab-container.new-link-top-container,
+    .new-link-top-container,
+    input.bcc-search-input,
+    input.bcc-input-inner,
+    .bcc-input,
+    .bcc-textarea,
+    .bcc-textarea-inner,
+    .bcc-select-input-wrap,
+    .bcc-select-input-inner,
+    .bcc-select-list-wrap,
+    .bcc-button:not(.bcc-button--primary):not(.bcc-button--text),
+    .bcc-button--default,
+    .bcc-button.is-disabled,
+    .bcc-button--default.is-disabled,
+    .bcc-checkbox-checkbox,
+    .bcc-radio-input,
+    .bcc-table,
+    .bcc-table th,
+    .bcc-table td,
+    .bcc-table__row-selection,
+    .bcc-pagination-item:not(.bcc-pagination-item-active):not(.active),
+    .bcc-pagination-prev,
+    .bcc-pagination-next,
+    .bcc-pagination-elevator input,
+    .bcc-dialog,
+    .bcc-popover,
+    .bcc-popper,
+    .bcc-tooltip,
+    .bcc-dropdown-menu,
+    .el-popover,
+    .el-popper,
+    .el-dropdown-menu,
+    .el-dropdown-menu__item--divided,
+    .el-select-dropdown,
+    .el-dialog,
+    .el-input__inner,
+    .el-textarea__inner,
+    .el-table,
+    .el-table th,
+    .el-table th.el-table__cell,
+    .el-table td,
+    .el-table td.el-table__cell,
+    .el-picker-panel,
+    .el-date-picker,
+    .el-date-range-picker,
+    .el-picker-panel__sidebar,
+    .el-picker-panel__footer,
+    .el-date-picker__header--bordered,
+    .el-date-table th,
+    .el-date-range-picker__content.is-left,
+    .el-date-picker__time-header,
+    .vui_button:not(.vui_button--blue):not(.vui_button--active),
+    .vui_button--plain,
+    .vui_button--disabled,
+    .vui_button[disabled],
+    .vui_input-wrapper,
+    .vui_pagenation--btn:not(.vui_button--active),
+    .vui_popover,
+    .vui_dialog,
+    .bili-btn,
+    .more-btn,
+    .bili-popover,
+    .bili-dropdown,
+    input.ui-input {
+      border-color: var(--bew-border-color);
+    }
+
+    // 分隔线覆盖（避免影响其他三边）
+    .el-dropdown-menu__item--divided::before {
+      background-color: var(--bew-elevated-solid);
+    }
+
+    // 顶栏消息红点描边与页面底色融合
+    .nav-item.cc-header-v2__message .num {
+      border-color: var(--bew-bg);
+    }
+
+    // 暖色提示条边框
+    .notify-tips,
+    .notify-tips.layout {
+      border-color: var(--bew-warning-color-20);
+    }
+
+    // Element UI 浮层三角箭头（仅覆写对应方向，避免渲染成方块）
+    .el-popper[x-placement^='bottom'] .popper__arrow {
+      border-bottom-color: var(--bew-border-color);
+    }
+
+    .el-popper[x-placement^='bottom'] .popper__arrow::after {
+      border-bottom-color: var(--bew-elevated-solid);
+    }
+
+    .el-popper[x-placement^='top'] .popper__arrow {
+      border-top-color: var(--bew-border-color);
+    }
+
+    .el-popper[x-placement^='top'] .popper__arrow::after {
+      border-top-color: var(--bew-elevated-solid);
+    }
+
+    .el-popper[x-placement^='left'] .popper__arrow {
+      border-left-color: var(--bew-border-color);
+    }
+
+    .el-popper[x-placement^='left'] .popper__arrow::after {
+      border-left-color: var(--bew-elevated-solid);
+    }
+
+    .el-popper[x-placement^='right'] .popper__arrow {
+      border-right-color: var(--bew-border-color);
+    }
+
+    .el-popper[x-placement^='right'] .popper__arrow::after {
+      border-right-color: var(--bew-elevated-solid);
+    }
+    // #endregion
+
+    // #region 阴影层级
+    .bcc-tooltip {
+      box-shadow: var(--bew-shadow-2);
+    }
+
+    .el-popover.el-popper.cc-header-v2-popover,
+    .cc-header-v2-popover,
+    .nav-v2-popover,
+    .bcc-select-list-wrap,
+    .bcc-popover,
+    .bcc-popper,
+    .bcc-dropdown-menu,
+    .el-popover,
+    .el-popper,
+    .el-dropdown-menu,
+    .el-select-dropdown,
+    .el-picker-panel,
+    .vui_popover,
+    .bili-popover,
+    .bili-dropdown {
+      box-shadow: var(--bew-shadow-3);
+    }
+
+    .bcc-dialog,
+    .el-dialog,
+    .vui_dialog {
+      box-shadow: var(--bew-shadow-4);
+    }
+    // #endregion
+
+    // #region 顶栏图标 SVG symbol 暗色适配（消息/客服按钮底圆与描边）
+    #icon-headerV2-message rect,
+    #icon-headerV2-service rect {
+      fill: var(--bew-fill-2);
+      fill-opacity: 1;
+    }
+
+    #icon-headerV2-message path,
+    #icon-headerV2-service path {
+      stroke: var(--bew-text-1);
+    }
+    // #endregion
+  }
+  // #endregion
+}

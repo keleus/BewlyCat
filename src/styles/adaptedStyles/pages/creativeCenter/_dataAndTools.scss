@@ -1,0 +1,448 @@
+// 创作中心数据中心（含 /york/* iframe）、粉丝互动、创作变现与创作设置原生暗色与主题色适配
+.bewly-design.creativeCenterPage {
+  // #region theme color adaption part
+  :not(foobar) {
+    // 文字主题色
+    .cell.item-cell.active .name,
+    .cell.item-cell.active .num,
+    .cell.item-cell.active .value,
+    .data-center .highlight,
+    .pop-menu-wrapper .item.selected,
+    .pop-menu-wrapper .item:hover,
+    .arc-compare .arc-comp-title:hover,
+    .arc-compare .arc-comp-col-toggler:hover,
+    .data-center .arc-comp-col-toggler:hover,
+    .comment_wrap .title_wrap a.active,
+    .comment_wrap .title_wrap a:hover,
+    .comment_wrap .operate-txt.active,
+    .comment_wrap .operate-txt:hover,
+    .comment_wrap .article-wrap .name:hover,
+    .interActive-wrap .button_wrap:not(.disabled):hover,
+    .fans_wrap .title-tip a,
+    .cc-content-body > .medal .title-tip a,
+    micro-app[name='allowance-incomeCenter'] .income-tab.income-tab-color-highlight,
+    micro-app[name='allowance-incomeCenter'] .income-tab:hover,
+    micro-app[name='allowance-incomeCenter'] .tab-item.active,
+    micro-app[name='allowance-incomeCenter'] .tab-item:hover,
+    .setting_box .section-operate a,
+    .setting_box .section-operate .btn-text {
+      color: var(--bew-theme-color);
+    }
+
+    // 背景主题色
+    .cell.item-cell.active,
+    .pop-menu-wrapper .item.selected,
+    micro-app[name='allowance-incomeCenter'] .income-tab.income-tab-color-highlight {
+      background-color: var(--bew-theme-color-20);
+    }
+
+    .cell.item-cell:not(.active):hover,
+    .pop-menu-wrapper .item:not(.selected):hover,
+    .comment_wrap .title_wrap a.active,
+    micro-app[name='allowance-incomeCenter'] .tab-item.active {
+      background-color: var(--bew-theme-color-10);
+    }
+
+    // 边框主题色
+    .cell.item-cell.active,
+    .interActive-wrap .button_wrap:not(.disabled):hover,
+    .comment_wrap .check-box:hover,
+    micro-app[name='allowance-incomeCenter'] .income-tab.income-tab-color-highlight,
+    micro-app[name='allowance-incomeCenter'] .tab-item.active {
+      border-color: var(--bew-theme-color);
+    }
+
+    .comment_wrap .title_wrap a.active {
+      border-bottom-color: var(--bew-theme-color);
+    }
+  }
+  // #endregion
+
+  // #region dark mode adaption part
+  &.dark {
+    // 数据中心同域 iframe（/york/data-center-web/*）根背景
+    &:has(.data-center),
+    &:has(.data-center) body {
+      background-color: var(--bew-bg);
+      color: var(--bew-text-1);
+    }
+
+    // ---------------------------------------------------------
+    // 1. 文字颜色（按层级分组）
+    // ---------------------------------------------------------
+
+    // 一级主文字
+    .data-center,
+    .data-center .name,
+    .core-data .ct-popover .reference .name,
+    .data-center .num,
+    .data-center .value,
+    .data-center .title,
+    .data-center .left,
+    .data-center .item,
+    .data-center .legend-item,
+    .pop-menu-wrapper .pop-menu .select .text,
+    .arc-compare table,
+    .arc-compare th,
+    .arc-compare td,
+    .arc-compare .arc-comp-title,
+    .arc-compare .label-and-sort,
+    .arc-compare .arc-comp-col-toggler,
+    .data-center .label-and-sort,
+    .data-center .arc-comp-col-toggler,
+    .data-card-popper .name,
+    .data-card-popper .num,
+    .data-card-popper .value,
+    .data-card-popper .title,
+    .data-card-popper .left,
+    .pop-menu-wrapper .item,
+    .pop-menu-wrapper .title,
+    .pop-menu-wrapper .left,
+    .comment_wrap,
+    .comment_wrap .title_wrap a,
+    .comment_wrap .operate-txt,
+    .comment_wrap .article-wrap .name,
+    .comment_wrap .ci-content,
+    .comment_wrap .ci-title-split,
+    .interActive-wrap,
+    .interActive-wrap .button_wrap,
+    .interActive-wrap .cancel.refresh,
+    .interActive-wrap .colum-content,
+    .fans_wrap,
+    .fans_wrap h2.title,
+    .fans_wrap h3.title,
+    .fans_wrap .total-num,
+    .fans_wrap .current-num,
+    .fans_wrap .text,
+    .fans_wrap input.ui-input,
+    .cc-content-body > .medal,
+    .cc-content-body > .medal h2.title,
+    .cc-content-body > .medal h3.title,
+    .cc-content-body > .medal .total-num,
+    .cc-content-body > .medal .current-num,
+    .cc-content-body > .medal .text,
+    .cc-content-body > .medal input.ui-input,
+    micro-app[name='allowance-incomeCenter'] micro-app-body,
+    micro-app[name='allowance-incomeCenter'] .income-tab,
+    micro-app[name='allowance-incomeCenter'] .income-total-num,
+    micro-app[name='allowance-incomeCenter'] .income-withdraw-amount,
+    micro-app[name='allowance-incomeCenter'] .category-rmb,
+    micro-app[name='allowance-incomeCenter'] .title,
+    micro-app[name='allowance-incomeCenter'] .tab-item,
+    micro-app[name='allowance-incomeCenter'] .income-popup,
+    .income-popup .title,
+    micro-app[name='allowance-excitation'] micro-app-body,
+    micro-app[name='allowance-excitation'] :is(h1, h2, h3, h4, h5, h6, th, td, label),
+    micro-app[name='allowance-excitation'] :is(input, textarea, select),
+    micro-app[name='upower-manage'] micro-app-body,
+    micro-app[name='upower-manage'] :is(h1, h2, h3, h4, h5, h6, th, td, label),
+    micro-app[name='upower-manage'] :is(input, textarea, select),
+    .setting_box,
+    .setting_box .setting-title,
+    .setting_box .section-title,
+    .setting_box .section-operate,
+    .setting_box .setting-card-switch,
+    .setting_box .setting-card-open,
+    .setting_box .note-setting-wrp {
+      color: var(--bew-text-1);
+    }
+
+    // 二级次要文字
+    .data-center .cell.item-cell .name,
+    .data-center .legend-item .name,
+    .data-center .arc-compare th,
+    .data-card-popper .legend-item,
+    .pop-menu-wrapper .pop-menu-left,
+    .comment_wrap .parent-user,
+    .fans_wrap .title-tip,
+    .fans_wrap .total-title,
+    .fans_wrap .current-title,
+    .fans_wrap .nike,
+    .fans_wrap .time,
+    .cc-content-body > .medal .title-tip,
+    .cc-content-body > .medal .total-title,
+    .cc-content-body > .medal .current-title,
+    .cc-content-body > .medal .nike,
+    .cc-content-body > .medal .time,
+    micro-app[name='allowance-incomeCenter'] .income-cur-label-text,
+    micro-app[name='allowance-incomeCenter'] .income-date-text,
+    micro-app[name='allowance-incomeCenter'] .category-title-text,
+    micro-app[name='allowance-incomeCenter'] .category-state,
+    micro-app[name='allowance-incomeCenter'] .text,
+    micro-app[name='allowance-incomeCenter'] .tag,
+    micro-app[name='allowance-excitation'] :is(p, li),
+    micro-app[name='upower-manage'] :is(p, li) {
+      color: var(--bew-text-2);
+    }
+
+    // 禁用文字
+    .interActive-wrap .button_wrap.disabled,
+    .interActive-wrap .select_wrap.disabled {
+      color: var(--bew-text-4);
+    }
+
+    // 徽章 / 标签高对比度语义文字
+    .data-center .page-link,
+    .arc-comp-tag.a {
+      color: color-mix(in oklab, var(--bew-bili-pink), white 30%);
+    }
+
+    .arc-comp-tag.b,
+    micro-app[name='allowance-incomeCenter'] span.tag {
+      color: var(--bew-warning-text-color);
+    }
+
+    .arc-comp-tag.c {
+      color: #fde047;
+    }
+
+    micro-app[name='allowance-incomeCenter'] span.mark {
+      color: color-mix(in oklab, var(--bew-success-color), white 35%);
+    }
+
+    // ---------------------------------------------------------
+    // 2. 背景颜色（按表面层级分组）
+    // ---------------------------------------------------------
+
+    // 页面底层背景（含收益管理子应用全屏加载遮罩，保留透明 2233 帧动画）
+    .data-center,
+    micro-app[name='allowance-incomeCenter'] micro-app-body,
+    micro-app[name='allowance-incomeCenter'] .wrapper-pc,
+    micro-app[name='allowance-incomeCenter'] .loading_wrap,
+    micro-app[name='allowance-excitation'] micro-app-body,
+    micro-app[name='allowance-excitation'] > div,
+    micro-app[name='upower-manage'] micro-app-body,
+    micro-app[name='upower-manage'] > div {
+      background-color: var(--bew-bg);
+    }
+
+    // 卡片 / 主内容容器底色
+    .core-data,
+    .data-center .block,
+    .block.income,
+    .data-center .subblock,
+    .arc-compare,
+    .arc-compare table,
+    .arc-compare td,
+    .comment_wrap,
+    .interActive-wrap,
+    .fans_wrap,
+    .fans_wrap .medal,
+    .cc-content-body > .medal,
+    micro-app[name='allowance-incomeCenter'] .wrapper-content,
+    micro-app[name='allowance-incomeCenter'] .wrapper-body,
+    micro-app[name='allowance-excitation']
+      :is(
+        section,
+        article,
+        main,
+        aside,
+        [class*='-card']:not(img):not(button):not([class*='primary']),
+        [class*='-box']:not(button),
+        [class*='-panel']
+      ),
+    micro-app[name='upower-manage']
+      :is(
+        section,
+        article,
+        main,
+        aside,
+        [class*='-card']:not(img):not(button):not([class*='primary']),
+        [class*='-box']:not(button),
+        [class*='-panel']
+      ),
+    .setting_box,
+    .setting_box .watermark-setting,
+    .setting_box .public-setting,
+    .setting_box .auto-reply-setting,
+    .setting_box .setting-card,
+    .setting_box .setting-card-open,
+    .setting_box .note-setting-wrp {
+      background-color: var(--bew-content-solid);
+    }
+
+    // 浮层 / 弹窗容器底色
+    .data-card-popper,
+    .pop-menu-wrapper,
+    .income-popup,
+    micro-app[name='allowance-incomeCenter'] .income-popup,
+    micro-app[name='allowance-excitation']
+      :is([class*='-popup'], [class*='-modal'], [class*='-dialog']),
+    micro-app[name='upower-manage'] :is([class*='-popup'], [class*='-modal'], [class*='-dialog']) {
+      background-color: var(--bew-elevated-solid);
+    }
+
+    // 次级填充底色（指标单元、表头、输入框、禁用态等）
+    .cell.item-cell,
+    .arc-compare th,
+    .data-center .label-and-sort,
+    .arc-compare .label-and-sort,
+    .interActive-wrap .button_wrap,
+    .interActive-wrap .cancel.refresh,
+    .interActive-wrap .button_wrap.disabled,
+    .interActive-wrap .select_wrap.disabled,
+    .fans_wrap input.ui-input,
+    .cc-content-body > .medal input.ui-input,
+    micro-app[name='allowance-incomeCenter'] .income-main,
+    micro-app[name='allowance-incomeCenter'] .rec-activity-card,
+    micro-app[name='allowance-incomeCenter'] .income-tab,
+    micro-app[name='allowance-excitation'] :is(thead, th, input, textarea, select),
+    micro-app[name='upower-manage'] :is(thead, th, input, textarea, select) {
+      background-color: var(--bew-fill-1);
+    }
+
+    // 稍强填充 / 悬停反馈
+    .cell.item-cell:hover,
+    .arc-compare tr:hover td,
+    .data-center .arc-comp-col-toggler,
+    .arc-compare .arc-comp-col-toggler,
+    .pop-menu-wrapper .item:hover,
+    .interActive-wrap .button_wrap:not(.disabled):hover,
+    .interActive-wrap .cancel.refresh:hover,
+    micro-app[name='allowance-incomeCenter'] .tab-item:hover {
+      background-color: var(--bew-fill-2);
+    }
+
+    // 图片骨架占位底色（严禁对内部 img / .preview-img 施加 filter）
+    .comment_wrap .article-wrap .pic,
+    micro-app[name='allowance-incomeCenter'] .cover {
+      background-color: var(--bew-skeleton);
+    }
+
+    // 徽章 / 标签低饱和暗底
+    .data-center .page-link {
+      background-color: color-mix(in oklab, var(--bew-bili-pink), transparent 84%);
+    }
+
+    .arc-comp-tag.a {
+      background-color: color-mix(in oklab, var(--bew-bili-pink), transparent 82%);
+    }
+
+    .arc-comp-tag.b,
+    micro-app[name='allowance-incomeCenter'] span.tag {
+      background-color: var(--bew-warning-color-20);
+    }
+
+    .arc-comp-tag.c {
+      background-color: color-mix(in oklab, #eab308, transparent 82%);
+    }
+
+    micro-app[name='allowance-incomeCenter'] span.mark,
+    micro-app[name='allowance-incomeCenter'] .rec-activity-card span.mark {
+      color: #52d17c;
+      background-color: rgb(42 200 100 / 16%);
+    }
+
+    // ---------------------------------------------------------
+    // 3. 边框与分割线颜色
+    // ---------------------------------------------------------
+
+    .core-data,
+    .data-center .block,
+    .block.income,
+    .data-center .subblock,
+    .arc-compare,
+    .arc-compare table,
+    .cell.item-cell,
+    .data-center .chart,
+    .arc-compare th,
+    .arc-compare td,
+    .data-center .arc-comp-col-toggler,
+    .arc-compare .arc-comp-col-toggler,
+    .data-card-popper,
+    .pop-menu-wrapper,
+    .pop-menu-wrapper .pop-menu-left,
+    .pop-menu-wrapper .pop-menu-right,
+    .comment_wrap .check-box,
+    .interActive-wrap .button_wrap,
+    .interActive-wrap .cancel.refresh,
+    .interActive-wrap .select_wrap.disabled,
+    .fans_wrap .total-data,
+    .fans_wrap .current-data,
+    .fans_wrap .content,
+    .fans_wrap input.ui-input,
+    .cc-content-body > .medal .total-data,
+    .cc-content-body > .medal .current-data,
+    .cc-content-body > .medal .content,
+    .cc-content-body > .medal input.ui-input,
+    .income-popup,
+    micro-app[name='allowance-incomeCenter'] .income-popup,
+    micro-app[name='allowance-incomeCenter'] .rec-activity-card,
+    micro-app[name='allowance-incomeCenter'] .income-tab,
+    micro-app[name='allowance-excitation']
+      :is(
+        table,
+        th,
+        td,
+        input,
+        textarea,
+        select,
+        hr,
+        [class*='-card']:not(img):not(button),
+        [class*='-box']:not(button),
+        [class*='-panel'],
+        [class*='-popup'],
+        [class*='-modal'],
+        [class*='-dialog']
+      ),
+    micro-app[name='upower-manage']
+      :is(
+        table,
+        th,
+        td,
+        input,
+        textarea,
+        select,
+        hr,
+        [class*='-card']:not(img):not(button),
+        [class*='-box']:not(button),
+        [class*='-panel'],
+        [class*='-popup'],
+        [class*='-modal'],
+        [class*='-dialog']
+      ),
+    .setting_box .watermark-setting,
+    .setting_box .public-setting,
+    .setting_box .auto-reply-setting,
+    .setting_box .setting-card,
+    .setting_box .setting-card-open,
+    .setting_box .note-setting-wrp {
+      border-color: var(--bew-border-color);
+    }
+
+    .arc-comp-tag.a {
+      border-color: color-mix(in oklab, var(--bew-bili-pink), transparent 65%);
+    }
+
+    .arc-comp-tag.b,
+    micro-app[name='allowance-incomeCenter'] span.tag {
+      border-color: var(--bew-warning-color-30);
+    }
+
+    .arc-comp-tag.c {
+      border-color: color-mix(in oklab, #eab308, transparent 65%);
+    }
+
+    micro-app[name='allowance-incomeCenter'] span.mark {
+      border-color: var(--bew-success-color-30);
+    }
+
+    // ---------------------------------------------------------
+    // 4. 阴影与浮层层次（水印预览 .preview-img 保持原色不做任何滤镜处理）
+    // ---------------------------------------------------------
+
+    .data-card-popper,
+    .pop-menu-wrapper,
+    .income-popup,
+    micro-app[name='allowance-incomeCenter'] .income-popup {
+      box-shadow: var(--bew-shadow-3);
+    }
+
+    .interActive-wrap .button_wrap.disabled,
+    .interActive-wrap .select_wrap.disabled {
+      cursor: not-allowed;
+      opacity: 0.7;
+    }
+  }
+  // #endregion
+}

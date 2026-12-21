@@ -5,10 +5,15 @@ import { isOriginalMomentsFeed } from '~/contentScripts/features/originalMoments
 import { settings, settingsReady } from '~/logic/storage'
 import { isInBilibiliLiveContext } from '~/utils/bilibiliLive'
 import { stripBilibiliLocaleUrl } from '~/utils/bilibiliLocale'
-import { isElectron, isHomePage, isInIframe, isWatchLaterListPage } from '~/utils/main'
+import {
+  isCreativeCenterStyleOnlyIframe,
+  isElectron,
+  isHomePage,
+  isInIframe,
+  isWatchLaterListPage,
+} from '~/utils/main'
 
 type PageStyleKey =
-  | 'forceDark'
   | 'accountSettingsPage'
   | 'animePage'
   | 'animePlaybackAndMoviePage'
@@ -30,7 +35,6 @@ type PageStyleKey =
   | 'watchLaterPage'
 
 const PAGE_STYLE_LOADERS: Record<PageStyleKey, () => Promise<{ default: string }>> = {
-  forceDark: () => import('./forceDark.scss?inline'),
   accountSettingsPage: () => import('./pages/accountSettingsPage.scss?inline'),
   animePage: () => import('./pages/animePage.scss?inline'),
   animePlaybackAndMoviePage: () => import('./pages/animePlayback&MoviePage.scss?inline'),
@@ -84,8 +88,6 @@ const PAGE_STYLE_CLASSES = [
   'articlesPage',
   'topicPage',
   'error404Page',
-  'forceDark',
-  'forceDarkIframe',
   'creativeCenterPage',
   'accountSettingsPage',
   'premiumPage',
@@ -167,16 +169,22 @@ async function setupStyles() {
   const currentUrl = stripBilibiliLocaleUrl(rawUrl)
   const root = document.documentElement
   const isCurrentSetup = () => revision === styleSetupRevision && document.URL === rawUrl
+  const syncPageStyleClasses = (activeClasses: readonly string[]) => {
+    if (!root) return
+    const activeSet = new Set(activeClasses)
+    for (const cls of PAGE_STYLE_CLASSES) {
+      if (!activeSet.has(cls)) root.classList.remove(cls)
+    }
+    if (activeClasses.length) root.classList.add(...activeClasses)
+  }
   const activatePage = async (styleKeys: PageStyleKey[], ...classNames: string[]) => {
     const cssText = await loadPageStyle(...styleKeys)
     if (!isCurrentSetup()) return false
 
     applyPageStyle(cssText)
-    root?.classList.add(...classNames)
+    syncPageStyleClasses(classNames)
     return true
   }
-
-  root?.classList.remove(...PAGE_STYLE_CLASSES)
 
   // homepage 首页
   if (isHomePage()) {
@@ -242,7 +250,7 @@ async function setupStyles() {
     }
 
     applyPageStyle(cssText)
-    root?.classList.add('momentsPage')
+    syncPageStyleClasses(['momentsPage'])
 
     if (isOriginalMomentsFeedPage && root) {
       root.classList.toggle(
@@ -354,15 +362,13 @@ async function setupStyles() {
     await activatePage(['error404Page'], 'error404Page')
   }
 
-  // creative center page 创作中心页（含内嵌同域子应用 iframe，如数据中心 /york/*）
+  // creative center page 创作中心页（含内嵌子应用 iframe，如数据中心 /york/* 及章节/个性化编辑器）
+  // 改用原生 CSS 变量与逐模块 DOM 暗色适配，不再依赖整页 forceDark 滤镜反色（#1588 #1585 #1584）
   else if (
-    /^https?:\/\/member\.bilibili\.com\/platform.*$/.test(currentUrl) ||
-    (isInIframe() && /^https?:\/\/member\.bilibili\.com\/.*/.test(currentUrl))
+    (!isInIframe() && /^https?:\/\/member\.bilibili\.com\/platform.*$/.test(currentUrl)) ||
+    isCreativeCenterStyleOnlyIframe(rawUrl)
   ) {
-    const classes = isInIframe()
-      ? ['forceDark', 'forceDarkIframe', 'creativeCenterPage']
-      : ['forceDark', 'creativeCenterPage']
-    await activatePage(['forceDark', 'creativeCenterPage'], ...classes)
+    await activatePage(['creativeCenterPage'], 'creativeCenterPage')
   }
 
   // account settings page 帳戶設定頁，除了大會員頁
@@ -379,6 +385,7 @@ async function setupStyles() {
   else if (/^https?:\/\/passport\.bilibili\.com\/login.*$/.test(currentUrl)) {
     await activatePage(['loginPage'], 'loginPage')
   } else {
+    syncPageStyleClasses([])
     applyPageStyle('')
   }
 }

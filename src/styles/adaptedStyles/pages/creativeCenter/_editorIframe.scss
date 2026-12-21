@@ -1,0 +1,566 @@
+// 创作中心内嵌编辑器（章节管理、个性化配置、字幕编辑等 www.bilibili.com/web/player/index.html）原生暗色适配
+// 注意：严禁对整页或内部真实播放器 `.editor-video > iframe`（editor-player.html）及其 `video` / `canvas` 施加任何反色滤镜（#1585）
+.bewly-design.creativeCenterPage {
+  // #region theme color adaption part
+  // Increase the priority of the style inside by writing a non-existent selector in `:not()`
+  :not(foobar) {
+    // 主题文字 / 链接 / 选中态
+    .chapter-manager-text-label,
+    .chapter-manager-text,
+    .editor-right-notice a:hover,
+    .editor-right-tab-item:hover,
+    .editor-right-tab-item.editor-active,
+    .editor-right-add:hover,
+    .empty-add-btn:hover,
+    .empty-add-btn:active,
+    .empty-ai-generate:hover,
+    .empty-ai-generate:active,
+    .editor-head-dropdown li:hover,
+    .editor-head-dropdown a:hover,
+    .editor-head-dropdown [role='menuitem']:hover,
+    .editor-head-dropdown .el-dropdown-menu__item:hover,
+    .editor-head-dropdown .is-active,
+    .editor-head-dropdown .active,
+    #editor-app .el-button--text,
+    #editor-app .bcc-button--text {
+      color: var(--bew-theme-color);
+    }
+
+    // 滑块进度条与主操作按钮背景
+    #editor-app .bili-slider__bar,
+    #editor-app .slider-run__bar,
+    .timeline .bili-slider__bar,
+    .timeline .slider-run__bar,
+    #editor-app .el-button--primary,
+    #editor-app .bcc-button--primary {
+      background-color: var(--bew-theme-color);
+    }
+
+    #editor-app .el-button--primary:hover,
+    #editor-app .bcc-button--primary:hover {
+      background-color: var(--bew-theme-color-80);
+    }
+
+    // 选中态下划线
+    .editor-right-tab-item.editor-active {
+      border-bottom-color: var(--bew-theme-color);
+    }
+
+    // 交互边框与滑块把手边框
+    #editor-app .slider-runBtn,
+    .timeline .slider-runBtn,
+    .empty-add-btn:active,
+    .empty-ai-generate:active,
+    #editor-app .el-button--primary,
+    #editor-app .bcc-button--primary,
+    .editor-right input:not([type='checkbox']):not([type='radio']):focus,
+    .editor-right textarea:focus,
+    .editor-right select:focus,
+    .editor-right .el-input__inner:focus,
+    .editor-right .el-textarea__inner:focus,
+    .editor-right .bcc-input-inner:focus,
+    .editor-right .bcc-textarea:focus,
+    #editor-app .chapter-manager input:not([type='checkbox']):not([type='radio']):focus,
+    #editor-app .chapter-manager textarea:focus {
+      border-color: var(--bew-theme-color);
+    }
+
+    .editor-right-add:hover,
+    .empty-add-btn:hover,
+    .empty-ai-generate:hover {
+      border-color: var(--bew-theme-color-60);
+    }
+
+    #editor-app .el-button--primary:hover,
+    #editor-app .bcc-button--primary:hover {
+      border-color: var(--bew-theme-color-80);
+    }
+
+    // 时间轴工具栏悬停图标随主题色高亮
+    .timeline-header .icon:hover svg path[fill='#595959' i] {
+      fill: var(--bew-theme-color);
+    }
+  }
+  // #endregion
+
+  // #region dark mode adaption part
+  &.dark {
+    // 明确禁止对内嵌真实播放器 iframe 施加任何滤镜（#1585）
+    .editor-video > iframe {
+      filter: none;
+    }
+
+    // 主背景与左侧播放器外框
+    #editor-app,
+    .editor-body-left,
+    .chapter-setting-wrp {
+      background-color: var(--bew-bg);
+    }
+
+    .editor-video {
+      background-color: #000;
+    }
+
+    // 主容器、右侧面板与宿主侧内容区
+    .editor,
+    .editor-head,
+    .timeline,
+    .timeline-icons,
+    .timeline-body,
+    .timeline-body-line,
+    .editor-right,
+    .editor-right-list,
+    .editor-right .chapter-manager-item,
+    .editor-right .chapter-list-item,
+    .editor-right .chapter-item,
+    .editor-right-list-item,
+    .chapter-setting-body {
+      background-color: var(--bew-content-solid);
+    }
+
+    // 次级区域 / 头部与 Tab 栏
+    .timeline-header,
+    .timeline-header-box,
+    .editor-right-uphalf,
+    .editor-right-tab {
+      background-color: var(--bew-content-alt-solid);
+    }
+
+    // 浮层、下拉菜单、Tooltip、弹窗与激活 Tab
+    .editor-right-tab-item.editor-active,
+    .editor-right-tooltips,
+    #editor-app .slider-runBtn,
+    .timeline .slider-runBtn,
+    .editor-head-dropdown > ul,
+    .editor-head-dropdown .el-dropdown-menu,
+    .editor-head-dropdown [role='menu'],
+    .editor-head-dropdown [class*='dropdown-menu'],
+    .editor-head-dropdown [class*='dropdown-list'],
+    .editor-head-dropdown [class*='dropdown-panel'],
+    #editor-app .el-dialog,
+    #editor-app .bcc-dialog,
+    #editor-app .editor-dialog,
+    #editor-app .editor-modal,
+    #editor-app .chapter-manager-modal,
+    #editor-app .chapter-text-editor,
+    .chapter-manager-dialog,
+    .chapter-manager-modal,
+    .chapter-editor-modal,
+    .chapter-editor-dialog,
+    .editor-text-modal,
+    .editor-dialog {
+      background-color: var(--bew-elevated-solid);
+    }
+
+    .editor-right-tab-item {
+      background-color: transparent;
+    }
+
+    // 填充层：时间轴轨道、提示卡片、按钮、输入框与弹窗表单
+    .timeline-line,
+    .empty-add-btn,
+    .empty-ai-generate,
+    .editor-right-notice,
+    .editor-right-add,
+    .editor-right input:not([type='checkbox']):not([type='radio']),
+    .editor-right textarea,
+    .editor-right select,
+    .editor-right .el-input__inner,
+    .editor-right .el-textarea__inner,
+    .editor-right .bcc-input-inner,
+    .editor-right .bcc-textarea,
+    #editor-app .chapter-manager input:not([type='checkbox']):not([type='radio']),
+    #editor-app .chapter-manager textarea,
+    #editor-app .el-dialog input:not([type='checkbox']):not([type='radio']),
+    #editor-app .el-dialog textarea,
+    #editor-app .bcc-dialog input:not([type='checkbox']):not([type='radio']),
+    #editor-app .bcc-dialog textarea,
+    .chapter-manager-dialog input:not([type='checkbox']):not([type='radio']),
+    .chapter-manager-dialog textarea,
+    .chapter-manager-modal input:not([type='checkbox']):not([type='radio']),
+    .chapter-manager-modal textarea,
+    .chapter-editor-dialog input:not([type='checkbox']):not([type='radio']),
+    .chapter-editor-dialog textarea,
+    .chapter-editor-modal input:not([type='checkbox']):not([type='radio']),
+    .chapter-editor-modal textarea,
+    .editor-text-modal textarea,
+    .editor-dialog input:not([type='checkbox']):not([type='radio']),
+    .editor-dialog textarea,
+    #editor-app .el-button--default,
+    #editor-app .bcc-button--default,
+    .chapter-manager-dialog
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ),
+    .chapter-manager-modal
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ),
+    .chapter-editor-dialog
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ),
+    .chapter-editor-modal
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ),
+    .editor-text-modal
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ),
+    .editor-dialog
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ),
+    .editor-modal
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ) {
+      background-color: var(--bew-fill-1);
+    }
+
+    // 悬停填充层
+    .empty-add-btn:hover,
+    .empty-ai-generate:hover,
+    .editor-right-add:hover,
+    .editor-right-tab-item:hover,
+    .editor-head-dropdown:hover,
+    .editor-head-dropdown li:hover,
+    .editor-head-dropdown a:hover,
+    .editor-head-dropdown [role='menuitem']:hover,
+    .editor-head-dropdown .el-dropdown-menu__item:hover,
+    .editor-right .chapter-manager-item:hover,
+    .editor-right .chapter-list-item:hover,
+    .editor-right .chapter-item:hover,
+    .editor-right-list-item:hover,
+    #editor-app .el-button--default:hover,
+    #editor-app .bcc-button--default:hover {
+      background-color: var(--bew-fill-2);
+    }
+
+    // 按下态主题浅底
+    .empty-add-btn:active,
+    .empty-ai-generate:active {
+      background-color: var(--bew-theme-color-20);
+    }
+
+    // 滑块轨道
+    #editor-app .bili-slider__runaway,
+    .timeline .bili-slider__runaway {
+      background-color: var(--bew-fill-3);
+    }
+
+    // 时间轴刻度线
+    .timeline-graduation-item {
+      background-color: var(--bew-text-4);
+    }
+
+    // 滚动条指示器（better-scroll 通常带内联背景色，需提升优先级保证暗色可见）
+    #editor-app .bscroll-indicator,
+    .timeline .bscroll-indicator,
+    .editor-right .bscroll-indicator {
+      background-color: var(--bew-fill-4) !important;
+      border-color: transparent !important;
+    }
+
+    #editor-app .bscroll-indicator:hover,
+    .timeline .bscroll-indicator:hover,
+    .editor-right .bscroll-indicator:hover {
+      background-color: var(--bew-text-3) !important;
+    }
+
+    // 主文字颜色
+    #editor-app,
+    .editor,
+    .editor-head-title,
+    .editor-head-dropdown,
+    .editor-head-dropdown li,
+    .editor-head-dropdown a,
+    .editor-head-dropdown [role='menuitem'],
+    .editor-head-dropdown .el-dropdown-menu__item,
+    .timeline,
+    .timeline-header-box,
+    .timeline-body,
+    .editor-right,
+    .editor-right-list,
+    .editor-right .chapter-manager-item,
+    .editor-right .chapter-list-item,
+    .editor-right .chapter-item,
+    .editor-right-list-item,
+    .editor-right-notice a,
+    .editor-right-tooltips,
+    .editor-right-add,
+    .empty-add-btn,
+    .empty-ai-generate,
+    .chapter-setting-wrp,
+    .chapter-setting-body,
+    .editor-right input:not([type='checkbox']):not([type='radio']),
+    .editor-right textarea,
+    .editor-right select,
+    .editor-right .el-input__inner,
+    .editor-right .el-textarea__inner,
+    .editor-right .bcc-input-inner,
+    .editor-right .bcc-textarea,
+    #editor-app .chapter-manager input:not([type='checkbox']):not([type='radio']),
+    #editor-app .chapter-manager textarea,
+    #editor-app .el-dialog,
+    #editor-app .bcc-dialog,
+    #editor-app .editor-dialog,
+    #editor-app .editor-modal,
+    #editor-app .chapter-manager-modal,
+    #editor-app .chapter-text-editor,
+    .chapter-manager-dialog,
+    .chapter-manager-modal,
+    .chapter-editor-modal,
+    .chapter-editor-dialog,
+    .editor-text-modal,
+    .editor-dialog,
+    #editor-app .el-dialog input:not([type='checkbox']):not([type='radio']),
+    #editor-app .el-dialog textarea,
+    #editor-app .bcc-dialog input:not([type='checkbox']):not([type='radio']),
+    #editor-app .bcc-dialog textarea,
+    .chapter-manager-dialog input:not([type='checkbox']):not([type='radio']),
+    .chapter-manager-dialog textarea,
+    .chapter-manager-modal input:not([type='checkbox']):not([type='radio']),
+    .chapter-manager-modal textarea,
+    .chapter-editor-dialog input:not([type='checkbox']):not([type='radio']),
+    .chapter-editor-dialog textarea,
+    .chapter-editor-modal input:not([type='checkbox']):not([type='radio']),
+    .chapter-editor-modal textarea,
+    .editor-text-modal textarea,
+    .editor-dialog input:not([type='checkbox']):not([type='radio']),
+    .editor-dialog textarea,
+    #editor-app .el-button--default,
+    #editor-app .bcc-button--default,
+    .chapter-manager-dialog
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ),
+    .chapter-manager-modal
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ),
+    .chapter-editor-dialog
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ),
+    .chapter-editor-modal
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ),
+    .editor-text-modal
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ),
+    .editor-dialog
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ),
+    .editor-modal
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ) {
+      color: var(--bew-text-1);
+    }
+
+    // 主按钮白字保持高对比度
+    #editor-app .el-button--primary,
+    #editor-app .bcc-button--primary {
+      color: #fff;
+    }
+
+    // 次文字颜色：时间刻度、图标文字、计数与提示文案
+    .timeline-icons,
+    .timeline-graduation-item span,
+    .timeline-graduation span,
+    .timeline-body-line span,
+    .timeline-line > span,
+    .timeline-body .timeline-line span,
+    .chapter-manager-chapter-count,
+    .editor-right-notice,
+    .editor-right-notice-tip,
+    .editor-right-tab-item,
+    .editor-right-text {
+      color: var(--bew-text-2);
+    }
+
+    // 占位符文字颜色
+    .editor-right input::placeholder,
+    .editor-right textarea::placeholder,
+    #editor-app .el-dialog input::placeholder,
+    #editor-app .el-dialog textarea::placeholder,
+    #editor-app .bcc-dialog input::placeholder,
+    #editor-app .bcc-dialog textarea::placeholder,
+    .chapter-manager-dialog input::placeholder,
+    .chapter-manager-dialog textarea::placeholder,
+    .chapter-manager-modal input::placeholder,
+    .chapter-manager-modal textarea::placeholder,
+    .chapter-editor-dialog input::placeholder,
+    .chapter-editor-dialog textarea::placeholder,
+    .chapter-editor-modal input::placeholder,
+    .chapter-editor-modal textarea::placeholder,
+    .editor-text-modal textarea::placeholder,
+    .editor-dialog input::placeholder,
+    .editor-dialog textarea::placeholder {
+      color: var(--bew-text-3);
+    }
+
+    // 边框与分割线
+    .editor-head,
+    .editor-head-dropdown,
+    .editor-head-dropdown > ul,
+    .editor-head-dropdown .el-dropdown-menu,
+    .editor-head-dropdown [role='menu'],
+    .editor-head-dropdown [class*='dropdown-menu'],
+    .editor-head-dropdown [class*='dropdown-list'],
+    .editor-head-dropdown [class*='dropdown-panel'],
+    .timeline,
+    .timeline-header,
+    .timeline-header-box,
+    .timeline-icons,
+    .timeline-body-line,
+    .timeline-line,
+    .editor-right,
+    .editor-right-uphalf,
+    .editor-right-notice,
+    .editor-right-tab,
+    .editor-right-tab-item,
+    .editor-right-tooltips,
+    .editor-right-list,
+    .editor-right-list-item,
+    .editor-right-add,
+    .editor-right .chapter-manager-item,
+    .editor-right .chapter-list-item,
+    .editor-right .chapter-item,
+    .empty-add-btn,
+    .empty-ai-generate,
+    .chapter-setting-body,
+    .editor-right input:not([type='checkbox']):not([type='radio']),
+    .editor-right textarea,
+    .editor-right select,
+    .editor-right .el-input__inner,
+    .editor-right .el-textarea__inner,
+    .editor-right .bcc-input-inner,
+    .editor-right .bcc-textarea,
+    #editor-app .chapter-manager input:not([type='checkbox']):not([type='radio']),
+    #editor-app .chapter-manager textarea,
+    #editor-app .el-dialog,
+    #editor-app .bcc-dialog,
+    #editor-app .editor-dialog,
+    #editor-app .editor-modal,
+    #editor-app .chapter-manager-modal,
+    #editor-app .chapter-text-editor,
+    .chapter-manager-dialog,
+    .chapter-manager-modal,
+    .chapter-editor-modal,
+    .chapter-editor-dialog,
+    .editor-text-modal,
+    .editor-dialog,
+    #editor-app .el-dialog input:not([type='checkbox']):not([type='radio']),
+    #editor-app .el-dialog textarea,
+    #editor-app .bcc-dialog input:not([type='checkbox']):not([type='radio']),
+    #editor-app .bcc-dialog textarea,
+    .chapter-manager-dialog input:not([type='checkbox']):not([type='radio']),
+    .chapter-manager-dialog textarea,
+    .chapter-manager-modal input:not([type='checkbox']):not([type='radio']),
+    .chapter-manager-modal textarea,
+    .chapter-editor-dialog input:not([type='checkbox']):not([type='radio']),
+    .chapter-editor-dialog textarea,
+    .chapter-editor-modal input:not([type='checkbox']):not([type='radio']),
+    .chapter-editor-modal textarea,
+    .editor-text-modal textarea,
+    .editor-dialog input:not([type='checkbox']):not([type='radio']),
+    .editor-dialog textarea,
+    #editor-app .el-button--default,
+    #editor-app .bcc-button--default,
+    .chapter-manager-dialog
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ),
+    .chapter-manager-modal
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ),
+    .chapter-editor-dialog
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ),
+    .chapter-editor-modal
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ),
+    .editor-text-modal
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ),
+    .editor-dialog
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ),
+    .editor-modal
+      button:not([class*='primary']):not([class*='danger']):not([class*='text']):not(
+        [class*='close']
+      ) {
+      border-color: var(--bew-border-color);
+    }
+
+    // SVG 深灰图标适配
+    .timeline-header .icon svg path[fill='#595959' i],
+    .timeline-icons svg path[fill='#595959' i],
+    .editor-right svg path[fill='#595959' i],
+    .editor-right svg path[fill='#212121' i] {
+      fill: var(--bew-text-2);
+    }
+
+    // 浮层与弹窗阴影
+    .editor-head-dropdown > ul,
+    .editor-head-dropdown .el-dropdown-menu,
+    .editor-head-dropdown [role='menu'],
+    .editor-head-dropdown [class*='dropdown-menu'],
+    .editor-head-dropdown [class*='dropdown-list'],
+    .editor-head-dropdown [class*='dropdown-panel'],
+    .editor-right-tooltips {
+      box-shadow: var(--bew-shadow-2);
+    }
+
+    #editor-app .el-dialog,
+    #editor-app .bcc-dialog,
+    #editor-app .editor-dialog,
+    #editor-app .editor-modal,
+    #editor-app .chapter-manager-modal,
+    #editor-app .chapter-text-editor,
+    .chapter-manager-dialog,
+    .chapter-manager-modal,
+    .chapter-editor-modal,
+    .chapter-editor-dialog,
+    .editor-text-modal,
+    .editor-dialog {
+      box-shadow: var(--bew-shadow-3);
+    }
+
+    #editor-app .slider-runBtn,
+    .timeline .slider-runBtn {
+      box-shadow: var(--bew-shadow-1);
+    }
+
+    // 滚动条适配
+    .editor-right::-webkit-scrollbar-thumb,
+    .editor-right-list::-webkit-scrollbar-thumb,
+    .timeline-body::-webkit-scrollbar-thumb {
+      background-color: var(--bew-fill-4);
+    }
+
+    .editor-right::-webkit-scrollbar-thumb:hover,
+    .editor-right-list::-webkit-scrollbar-thumb:hover,
+    .timeline-body::-webkit-scrollbar-thumb:hover {
+      background-color: var(--bew-text-3);
+    }
+
+    .editor-right::-webkit-scrollbar-track,
+    .editor-right-list::-webkit-scrollbar-track,
+    .timeline-body::-webkit-scrollbar-track {
+      background-color: transparent;
+    }
+  }
+  // #endregion
+}
