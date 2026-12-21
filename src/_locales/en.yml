@@ -403,6 +403,8 @@ settings:
   video_card_context_menu_region_user: User
   video_card_context_menu_region_other: Other
   video_card_context_menu_follow_user: Follow or Unfollow
+  video_card_context_menu_clean_link_requires_enable: '"Copy Clean Video Link" only appears on regular video cards when "Enable clean share link" is enabled (excluded for anime and live).'
+  video_card_context_menu_open_clean_share_link_settings: Open Link Cleanup settings
   video_card_content_region_stats: Stats
   video_card_content_region_tags: Tags
   video_card_content_region_other: Other

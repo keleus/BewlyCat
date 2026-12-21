@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
+import Button from '~/components/Button.vue'
 import { videoMenuIcons } from '~/components/VideoCard/VideoCardContextMenu/menuIcons'
+import WarningNotice from '~/components/WarningNotice.vue'
+import { useBewlyApp } from '~/composables/useAppProvider'
 import { settings } from '~/logic'
 import type { VideoCardContextMenuKey } from '~/logic/storage'
 
@@ -9,10 +12,12 @@ import SettingsToggleTag from '../../components/SettingsToggleTag.vue'
 import VideoCardOptionGroups from './VideoCardOptionGroups.vue'
 
 const { t } = useI18n()
+const { openSettings } = useBewlyApp()
 
 interface MenuElement {
   key: VideoCardContextMenuKey
   label: string
+  description?: string
 }
 
 interface MenuGroup {
@@ -81,6 +86,9 @@ const groups = computed<MenuGroup[]>(() => [
       {
         key: 'copyCleanVideoLink',
         label: t('video_card.operation.copy_clean_video_link'),
+        description: settings.value.enableCleanShareLink
+          ? undefined
+          : t('settings.video_card_context_menu_clean_link_requires_enable'),
       },
       {
         key: 'copyBVNumber',
@@ -130,6 +138,14 @@ function setVisible(key: VideoCardContextMenuKey, visible: boolean) {
   const config = settings.value.videoCardContextMenuConfig.filter((item) => item.key !== key)
   settings.value.videoCardContextMenuConfig = [...config, { key, visible }]
 }
+
+function openCleanShareLinkSettings() {
+  openSettings({
+    menu: 'Bilibili',
+    secondaryPage: 'compatibility',
+    targetTitleKey: 'settings.enable_clean_share_link',
+  })
+}
 </script>
 
 <template>
@@ -139,9 +155,45 @@ function setVisible(key: VideoCardContextMenuKey, visible: boolean) {
       :key="element.key"
       :model-value="isVisible(element.key)"
       :label="element.label"
+      :description="element.description"
       :icon="videoMenuIcons[element.key]"
       searchable
       @update:model-value="setVisible(element.key, $event)"
     />
   </VideoCardOptionGroups>
+
+  <WarningNotice v-if="!settings.enableCleanShareLink" class="clean-link-notice">
+    <div class="clean-link-notice__body">
+      <span>{{ t('settings.video_card_context_menu_clean_link_requires_enable') }}</span>
+      <Button
+        type="secondary"
+        size="small"
+        class="clean-link-notice__action"
+        @click="openCleanShareLinkSettings"
+      >
+        <span>{{ t('settings.video_card_context_menu_open_clean_share_link_settings') }}</span>
+        <template #right>
+          <i class="bew-control-icon i-tabler-chevron-right" aria-hidden="true" />
+        </template>
+      </Button>
+    </div>
+  </WarningNotice>
 </template>
+
+<style scoped lang="scss">
+.clean-link-notice {
+  margin-top: var(--bew-space-2);
+}
+
+.clean-link-notice__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bew-space-2) var(--bew-space-3);
+}
+
+.clean-link-notice__action {
+  flex-shrink: 0;
+}
+</style>

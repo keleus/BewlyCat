@@ -403,6 +403,8 @@ settings:
   video_card_context_menu_region_user: 用戶
   video_card_context_menu_region_other: 其他
   video_card_context_menu_follow_user: 關注或取消關注
+  video_card_context_menu_clean_link_requires_enable: 「複製乾淨連結」需要先開啟「使用分享連結淨化」先會喺普通影片卡片選單度顯示（番劇同直播唔顯示）。
+  video_card_context_menu_open_clean_share_link_settings: 前往連結淨化設定
   video_card_content_region_stats: 數據
   video_card_content_region_tags: 標籤
   video_card_content_region_other: 其他
