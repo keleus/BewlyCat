@@ -327,6 +327,25 @@ watch(
   { deep: true },
 )
 
+// 综合搜索仅对视频区块分页，顶层 numPages 可能被专栏等其他分组拉高（如精确搜索 BV 号时）。
+function resolvePaginationSource(rawData: any, useVideoFilters: boolean) {
+  const videoPageInfo = !useVideoFilters ? rawData?.pageinfo?.video : undefined
+  if (videoPageInfo && typeof videoPageInfo === 'object') {
+    return {
+      ...videoPageInfo,
+      page_size: rawData?.page_size,
+      pagesize: rawData?.pagesize,
+      context: rawData?.context,
+      pageinfo: {
+        ...videoPageInfo,
+        context: rawData?.pageinfo?.context,
+        next: rawData?.pageinfo?.next,
+      },
+    }
+  }
+  return rawData
+}
+
 async function performSearch(loadMore: boolean): Promise<boolean> {
   const keyword = props.keyword.trim()
   if (!keyword) return false
@@ -406,7 +425,7 @@ async function performSearch(loadMore: boolean): Promise<boolean> {
     if (Array.isArray(section?.data)) return sum + section.data.length
     return sum
   }, 0)
-  extractPagination(rawData, fallbackLength)
+  extractPagination(resolvePaginationSource(rawData, useVideoFilters), fallbackLength)
   updatePage(targetPage)
   setHasMore(paginationHasMore.value)
 
@@ -569,7 +588,7 @@ async function handlePageChange(page: number) {
     if (Array.isArray(section?.data)) return sum + section.data.length
     return sum
   }, 0)
-  extractPagination(rawData, fallbackLength)
+  extractPagination(resolvePaginationSource(rawData, useVideoFilters), fallbackLength)
   updatePage(page)
   setHasMore(paginationHasMore.value)
 
