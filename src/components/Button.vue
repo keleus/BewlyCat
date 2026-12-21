@@ -72,6 +72,8 @@ function handleClick(evt: MouseEvent) {
   appearance: none;
   font-weight: var(--b-button-font-weight);
   cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
   transition:
     color var(--bew-duration-fast) var(--bew-ease-standard),
     background-color var(--bew-duration-fast) var(--bew-ease-standard),
