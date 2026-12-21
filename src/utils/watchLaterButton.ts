@@ -15,9 +15,18 @@ const WATCH_LATER_STATE_MAX_AGE = 60_000
 
 let pendingToolbarObserver: MutationObserver | undefined
 let pendingToolbarTimer: ReturnType<typeof setTimeout> | undefined
+let pendingHydrationMountTimer: ReturnType<typeof setTimeout> | undefined
+let pendingDomContentLoadedHandler: (() => void) | undefined
 let pendingToolbarResolve: ((mounted: boolean) => void) | undefined
 let hoverStyleInjected = false
 let stopButtonStateWatch: (() => void) | undefined
+
+function isSsrHydrationPending(moreButton?: Element | null): boolean {
+  if (document.readyState === 'loading') return true
+  if (document.querySelector('#app[data-server-rendered]')) return true
+  if (moreButton?.closest('[data-server-rendered]')) return true
+  return false
+}
 
 export interface VideoIds {
   bvid?: string
@@ -201,7 +210,7 @@ function createButton(ids: VideoIds): HTMLButtonElement {
 
 function mountWatchLaterButton(ids: VideoIds): MountedWatchLaterButton | undefined {
   const moreButton = document.querySelector('.video-tool-more')
-  if (!moreButton?.parentNode) return undefined
+  if (!moreButton?.parentNode || isSsrHydrationPending(moreButton)) return undefined
 
   const button = createButton(ids)
   const mounted: MountedWatchLaterButton = {
@@ -297,15 +306,24 @@ function stopWaitingForToolbar(mounted = false) {
     clearTimeout(pendingToolbarTimer)
     pendingToolbarTimer = undefined
   }
+  if (pendingHydrationMountTimer) {
+    clearTimeout(pendingHydrationMountTimer)
+    pendingHydrationMountTimer = undefined
+  }
+  if (pendingDomContentLoadedHandler) {
+    document.removeEventListener('DOMContentLoaded', pendingDomContentLoadedHandler)
+    pendingDomContentLoadedHandler = undefined
+  }
   const resolve = pendingToolbarResolve
   pendingToolbarResolve = undefined
   resolve?.(mounted)
 }
 
 /**
- * 在工具栏 DOM 就绪后立即挂载按钮，替代旧的固定延迟一次性尝试：
- * 工具栏已渲染则同步挂载；否则监听其出现，期间每次调用会替换旧等待，超时放弃。
- * 与播放器伴随设置在同一时间线触发，实际挂载时机由 DOM 就绪决定。
+ * 在 B 站视频页完成 SSR 水合且工具栏 DOM 就绪后挂载按钮：
+ * - 若页面已水合并渲染工具栏，则直接挂载；
+ * - 若仍带 Vue 2 SSR 的 `data-server-rendered` 标记，则等待水合移除该标记后再推迟到下一个宏任务插入，
+ *   避免提前向 `.video-toolbar-right` 插入兄弟节点破坏 Vue 2 SSR 水合（#1594）。
  * @returns 是否已成功挂载（false 表示设置关闭或超时放弃）
  */
 export function mountWatchLaterButtonWhenToolbarReady(): Promise<boolean> {
@@ -317,12 +335,62 @@ export function mountWatchLaterButtonWhenToolbarReady(): Promise<boolean> {
 
   return new Promise((resolve) => {
     pendingToolbarResolve = resolve
+
+    const tryMountNow = () => {
+      if (!settings.value.externalWatchLaterButton) {
+        stopWaitingForToolbar(false)
+        return
+      }
+      if (addWatchLaterButton()) stopWaitingForToolbar(true)
+    }
+
+    // Vue 2 在 patch 开始时移除 data-server-rendered，随后同步执行 hydrate()；
+    // 推迟到下一宏任务可确保同步水合及紧随其后的首轮微任务更新彻底完成再插入 DOM。
+    const scheduleDeferredMount = () => {
+      if (pendingHydrationMountTimer) return
+      pendingHydrationMountTimer = setTimeout(() => {
+        pendingHydrationMountTimer = undefined
+        tryMountNow()
+      }, 0)
+    }
+
+    const checkToolbarReady = () => {
+      if (!settings.value.externalWatchLaterButton) {
+        stopWaitingForToolbar(false)
+        return
+      }
+      const moreButton = document.querySelector('.video-tool-more')
+      if (!moreButton?.parentNode || isSsrHydrationPending(moreButton)) return
+      scheduleDeferredMount()
+    }
+
+    if (document.readyState === 'loading') {
+      pendingDomContentLoadedHandler = () => {
+        pendingDomContentLoadedHandler = undefined
+        checkToolbarReady()
+      }
+      document.addEventListener('DOMContentLoaded', pendingDomContentLoadedHandler, { once: true })
+    }
+
     pendingToolbarObserver = new MutationObserver((mutations) => {
-      // 工具栏由 B 站 Vue 水合插入，仅在存在新增节点时尝试，避免空回调开销
-      if (!mutations.some((mutation) => mutation.addedNodes.length > 0)) return
-      stopWaitingForToolbar(settings.value.externalWatchLaterButton && addWatchLaterButton())
+      if (!settings.value.externalWatchLaterButton) {
+        stopWaitingForToolbar(false)
+        return
+      }
+      const relevant = mutations.some(
+        (mutation) =>
+          mutation.type === 'attributes' ||
+          (mutation.type === 'childList' && mutation.addedNodes.length > 0),
+      )
+      if (!relevant) return
+      checkToolbarReady()
     })
-    pendingToolbarObserver.observe(document.body, { childList: true, subtree: true })
+    pendingToolbarObserver.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-server-rendered'],
+    })
 
     pendingToolbarTimer = setTimeout(() => {
       stopWaitingForToolbar(false)

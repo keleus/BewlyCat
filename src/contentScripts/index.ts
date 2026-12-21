@@ -1699,7 +1699,7 @@ if (isElectronEnv) {
       resetVerticalVideoZoom()
       resetNativeFavoriteButtonSync()
       resetPlayerModeReadinessForNavigation()
-      document.querySelector('.bewly-watch-later-btn')?.remove()
+      removeWatchLaterButton()
       watchLaterButtonAdded = false // URL变化时重置稍后再看按钮标志
       // 手动修改只覆盖当前视频；切集后重新应用扩展配置，避免播放器重建时开关复位。
       resetAutoPlayUserChangeFlag()
