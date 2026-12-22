@@ -407,6 +407,21 @@ if (isElectronEnv) {
   const COMMENT_COMPONENT_PATCHED = Symbol('bewly-comment-component-patched')
   const COMMENT_REPLY_PAGINATION_PATCHED = Symbol('bewly-comment-reply-pagination-patched')
   const COMMENT_REPLIES_DISCONNECT_PATCHED = Symbol('bewly-comment-replies-disconnect-patched')
+  const BILI_COMMENTS_LIFECYCLE_PATCHED = Symbol('bewly-bili-comments-lifecycle-patched')
+  const BILI_COMMENTS_STALE_OP_WAIT_TIMEOUT_MS = 3000
+
+  interface BiliCommentsLifecycleState {
+    epoch: number
+    inFlightOps: Set<Promise<void>>
+    staleOps: Set<Promise<void>>
+    epochWaiters: Set<() => void>
+    needsCleanUnload: boolean
+    waitingForStaleOps: boolean
+    epochLoadStarted: boolean
+    recovering: boolean
+  }
+
+  const biliCommentsLifecycleStates = new WeakMap<object, BiliCommentsLifecycleState>()
   const pendingCommentEnhancements = new WeakSet<object>()
   const commentRepliesRenderers = new Set<any>()
   const commentReplyTreeStates = new WeakMap<object, CommentReplyTreeState>()
@@ -3110,6 +3125,251 @@ if (isElectronEnv) {
     })
   }
 
+  function getBiliCommentsLifecycleState(component: object): BiliCommentsLifecycleState {
+    let state = biliCommentsLifecycleStates.get(component)
+    if (!state) {
+      state = {
+        epoch: 0,
+        inFlightOps: new Set(),
+        staleOps: new Set(),
+        epochWaiters: new Set(),
+        needsCleanUnload: false,
+        waitingForStaleOps: false,
+        epochLoadStarted: false,
+        recovering: false,
+      }
+      biliCommentsLifecycleStates.set(component, state)
+    }
+    return state
+  }
+
+  function hasUnloginStateWithLoggedInUser(component: any): boolean {
+    if (!component?.user) return false
+    return (
+      component.commentBoxDisabledState?.source === 'unlogin' ||
+      component.limitMaskState?.type === 'unlogin'
+    )
+  }
+
+  /**
+   * 宽屏接管或还原 #commentapp 时会触发 bili-comments 的 disconnectedCallback -> unload()
+   * 与 connectedCallback -> load()；原站 unload() 会清空 user，但不会中止上一轮仍在飞行
+   * 中的 getList()/load()。若旧请求在 unload() 之后、新一轮 initUser() 完成之前返回，
+   * 会以 user=null 写入 unlogin 与 showEnd=true，导致后续新 load 的 getList() 直接早退并
+   * 长期停留在“请先登录后发表评论”与仅 2 条评论的错态（#1603）。
+   *
+   * 通过记录每轮卸载代次，让新 load() 先等待遗留的旧周期异步收尾、清干净旧周期写入的
+   * 脏状态后再执行原生加载；若旧请求超出等待上限仍造成“已登录却显示 unlogin”的矛盾状态，
+   * 再触发一次兜底重载。
+   */
+  function patchBiliCommentsLifecycle(classConstructor: any) {
+    const prototype = classConstructor?.prototype as object | undefined
+    if (!prototype || (prototype as any)[BILI_COMMENTS_LIFECYCLE_PATCHED]) return
+
+    const originalUnload = findCommentComponentLifecycleMethod(prototype, 'unload')
+    const originalLoad = findCommentComponentLifecycleMethod(prototype, 'load')
+    if (!originalUnload || !originalLoad) return
+
+    const originalGetList = findCommentComponentLifecycleMethod(prototype, 'getList')
+    const originalInitUser = findCommentComponentLifecycleMethod(prototype, 'initUser')
+
+    const scrubStaleState = (component: any) => {
+      Reflect.apply(originalUnload, component, [])
+      if ('commentBoxDisabledState' in component) component.commentBoxDisabledState = null
+    }
+
+    const scrubIfIdleAfterStaleSettlement = (component: any, state: BiliCommentsLifecycleState) => {
+      if (
+        state.staleOps.size === 0 &&
+        state.inFlightOps.size === 0 &&
+        !state.waitingForStaleOps &&
+        state.needsCleanUnload
+      ) {
+        state.needsCleanUnload = false
+        scrubStaleState(component)
+        if (component.isConnected) component.showSpinner = true
+      }
+    }
+
+    const trackOp = (
+      component: any,
+      state: BiliCommentsLifecycleState,
+      opEpoch: number,
+      result: unknown,
+    ) => {
+      if (!result || typeof (result as PromiseLike<unknown>).then !== 'function') return
+
+      const tracked = Promise.resolve(result).then(
+        () => undefined,
+        () => undefined,
+      )
+      state.inFlightOps.add(tracked)
+      void tracked.finally(() => {
+        state.inFlightOps.delete(tracked)
+        state.staleOps.delete(tracked)
+        if (opEpoch !== state.epoch) scrubIfIdleAfterStaleSettlement(component, state)
+      })
+    }
+
+    const waitForStaleOps = (
+      state: BiliCommentsLifecycleState,
+      expectedEpoch: number,
+    ): Promise<void> => {
+      if (state.staleOps.size === 0) return Promise.resolve()
+
+      return new Promise((resolve) => {
+        let settled = false
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const finish = () => {
+          if (settled) return
+          settled = true
+          state.epochWaiters.delete(finish)
+          if (timer !== undefined) clearTimeout(timer)
+          resolve()
+        }
+
+        state.epochWaiters.add(finish)
+        timer = setTimeout(finish, BILI_COMMENTS_STALE_OP_WAIT_TIMEOUT_MS)
+
+        const drain = () => {
+          if (settled) return
+          if (state.epoch !== expectedEpoch || state.staleOps.size === 0) {
+            finish()
+            return
+          }
+          void Promise.all(Array.from(state.staleOps)).then(drain, drain)
+        }
+        drain()
+      })
+    }
+
+    const maybeRecoverUnloginState = (component: any, state: BiliCommentsLifecycleState) => {
+      if (state.recovering || !hasUnloginStateWithLoggedInUser(component)) return
+
+      state.recovering = true
+      Promise.resolve()
+        .then(() => {
+          if (!component.isConnected || !hasUnloginStateWithLoggedInUser(component)) return
+          if (typeof component.initData === 'function') {
+            component.unload()
+            component.initData()
+            return
+          }
+          if (typeof component.reload === 'function') return component.reload()
+        })
+        .catch(() => {})
+        .finally(() => {
+          state.recovering = false
+        })
+    }
+
+    Object.defineProperty(prototype, 'unload', {
+      configurable: true,
+      writable: true,
+      value(this: any, ...args: any[]) {
+        const state = getBiliCommentsLifecycleState(this)
+        state.epoch += 1
+        state.waitingForStaleOps = false
+        state.epochLoadStarted = false
+        if (state.epochWaiters.size > 0) {
+          for (const wake of Array.from(state.epochWaiters)) wake()
+        }
+        if (state.inFlightOps.size > 0) {
+          for (const op of state.inFlightOps) state.staleOps.add(op)
+          state.inFlightOps.clear()
+          state.needsCleanUnload = true
+        }
+        const result = Reflect.apply(originalUnload, this, args)
+        if ('commentBoxDisabledState' in this) this.commentBoxDisabledState = null
+        return result
+      },
+    })
+
+    Object.defineProperty(prototype, 'load', {
+      configurable: true,
+      writable: true,
+      value(this: any, ...args: any[]) {
+        const state = getBiliCommentsLifecycleState(this)
+        const myEpoch = state.epoch
+
+        const runLoad = (requireConnected: boolean) => {
+          if (myEpoch !== state.epoch || (requireConnected && !this.isConnected))
+            return Promise.resolve()
+
+          state.waitingForStaleOps = false
+          state.epochLoadStarted = true
+          if (state.needsCleanUnload) {
+            state.needsCleanUnload = false
+            scrubStaleState(this)
+          }
+
+          const result = Reflect.apply(originalLoad, this, args)
+          trackOp(this, state, myEpoch, result)
+          if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+            return (result as Promise<unknown>).then((value) => {
+              if (myEpoch === state.epoch && this.isConnected && !state.waitingForStaleOps)
+                maybeRecoverUnloginState(this, state)
+              return value
+            })
+          }
+          return result
+        }
+
+        // 常见路径无旧周期遗留请求，零额外异步开销直接进入原生 load。
+        if (state.staleOps.size === 0) return runLoad(false)
+
+        state.waitingForStaleOps = true
+        this.showSpinner = true
+        return waitForStaleOps(state, myEpoch).then(() => runLoad(true))
+      },
+    })
+
+    if (originalGetList) {
+      Object.defineProperty(prototype, 'getList', {
+        configurable: true,
+        writable: true,
+        value(this: any, ...args: any[]) {
+          const state = getBiliCommentsLifecycleState(this)
+          // 旧周期卸载后、新周期原生 load 尚未启动前（包含等待旧周期收尾期间），
+          // 忽略旧周期尾部补拉与滚动触发，避免污染即将开始的新周期。
+          if (state.waitingForStaleOps || (state.staleOps.size > 0 && !state.epochLoadStarted))
+            return Promise.resolve()
+
+          const myEpoch = state.epoch
+          const result = Reflect.apply(originalGetList, this, args)
+          trackOp(this, state, myEpoch, result)
+          return result
+        },
+      })
+    }
+
+    if (originalInitUser) {
+      Object.defineProperty(prototype, 'initUser', {
+        configurable: true,
+        writable: true,
+        value(this: any, ...args: any[]) {
+          const state = getBiliCommentsLifecycleState(this)
+          const myEpoch = state.epoch
+          const result = Reflect.apply(originalInitUser, this, args)
+          trackOp(this, state, myEpoch, result)
+          if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+            return (result as Promise<unknown>).then((value) => {
+              if (myEpoch === state.epoch && this.isConnected && !state.waitingForStaleOps)
+                maybeRecoverUnloginState(this, state)
+              return value
+            })
+          }
+          return result
+        },
+      })
+    }
+
+    Object.defineProperty(prototype, BILI_COMMENTS_LIFECYCLE_PATCHED, {
+      configurable: true,
+      value: true,
+    })
+  }
+
   /**
    * 主评论图文加载/展开会把楼中楼整体下推；仅 observe 回复容器时
    * ResizeObserver 不会因「上方变高导致位移」触发，线条会错位。
@@ -5269,6 +5529,11 @@ if (isElectronEnv) {
     const patchCommentCustomElement = (name: string, classConstructor: unknown) => {
       if (typeof classConstructor !== 'function') return
 
+      if (name === 'bili-comments') {
+        patchBiliCommentsLifecycle(classConstructor)
+        return
+      }
+
       if (name === 'bili-comment-replies-renderer') {
         patchCommentReplyPaginationPrototype(classConstructor)
         patchCommentRepliesRendererDisconnect(classConstructor)
@@ -5473,6 +5738,7 @@ if (isElectronEnv) {
     // document_start 仍可能晚于页面内联脚本；回补已经注册的评论组件。
     const commentElementNames = new Set([
       ...Object.keys(COMMENT_SHADOW_STYLE_PATCHES),
+      'bili-comments',
       'bili-comment-action-buttons-renderer',
       'bili-comment-reply-renderer',
       'bili-comment-pictures-renderer',
