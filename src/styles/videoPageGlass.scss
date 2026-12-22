@@ -289,9 +289,9 @@ html.bewly-video-glass.bewly-design {
       --bew-comment-replies-mask-bg: var(--bew-video-glass-replies-mask-bg);
     }
 
-    &[data-sidebar-mode='fit']:not([data-sidebar-full='true']):not(
-        [data-sidebar-custom-width='true']
-      ):not([data-wide-video-priority='true']) {
+    &:is([data-sidebar-mode='fit'], [data-sidebar-mode='hidden']):not(
+        [data-sidebar-full='true']
+      ):not([data-sidebar-custom-width='true']):not([data-wide-video-priority='true']) {
       .bewly-widescreen-stage::before,
       .bewly-widescreen-stage::after {
         position: absolute;

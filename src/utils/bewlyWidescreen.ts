@@ -68,6 +68,7 @@ interface BewlyWidescreenState {
   lastPlayerWidth?: number
   lastPlayerHeight?: number
   sidebarInteractionCleanup?: () => void
+  setSidebarCollapsing?: (collapsing: boolean) => void
   sidebarToggleAutoHideCleanup?: () => void
   idleProgressCleanup?: () => void
   syncIdleProgress?: () => void
@@ -150,6 +151,21 @@ const PLAYER_SCREEN_READY_TIMEOUT = 1500
 const PAGE_LOAD_FALLBACK_TIMEOUT = 3000
 const SIDEBAR_REFRESH_DELAY = 800
 const SIDEBAR_TOGGLE_IDLE_DELAY = 1000
+const SIDEBAR_EDGE_REVEAL_ZONE = 20
+const SIDEBAR_TOGGLE_EDGE_REVEAL_ZONE = 10
+const SIDEBAR_EDGE_LEAVE_VELOCITY_WINDOW = 120
+const SIDEBAR_COLLAPSE_SETTLE_DELAY = 220
+const PLAYER_EDGE_INTERACTIVE_SELECTOR = [
+  'button',
+  'a',
+  'input',
+  '[role="button"]',
+  '.bpx-player-ctrl-btn',
+  '.bpx-player-dm-btn-send',
+  '.bpx-player-top-issue',
+  '.bpx-player-top-left',
+  '.bpx-player-top-right',
+].join(', ')
 const COMMENT_ROOT_ID_SELECTOR = '#comment-module, #comment-body, #commentapp'
 const COMMENT_TIME_SELECTOR = '.reply-time, .sub-reply-time, .reply-time-location'
 const COMMENT_NESTED_UI_SELECTOR = '.reply-item, .sub-reply-item, bili-comment-renderer'
@@ -773,10 +789,12 @@ function setSidebarMode(nextMode: BewlyWidescreenSidebarMode, deferLayout = fals
 
   // 手动调宽始终保持完整侧栏，尚未拖动或双击重置宽度时也不能恢复悬停收起。
   if (settings.value.enableBewlyWidescreenSidebarResize) nextMode = 'narrow'
+  const wasNarrow = state.sidebarMode === 'narrow'
   delete state.root.dataset.sidebarExpanded
   state.sidebarMode = nextMode
   state.root.dataset.sidebarMode = nextMode
   const isCollapsedMode = nextMode !== 'narrow'
+  state.setSidebarCollapsing?.(wasNarrow && isCollapsedMode && !deferLayout)
   const isRight = state.sidebarPosition === 'right'
   state.sidebarToggleButton.textContent = isRight
     ? isCollapsedMode
@@ -2115,6 +2133,11 @@ function injectLayoutStyle() {
 
     #${ROOT_ID}[data-sidebar-mode="hidden"]:not([data-sidebar-expanded="true"]) .bewly-widescreen-sidebar {
       box-shadow: none;
+      pointer-events: none;
+    }
+
+    #${ROOT_ID}[data-sidebar-collapsing="true"] .bewly-widescreen-sidebar {
+      pointer-events: none;
     }
 
     #${ROOT_ID}:is([data-sidebar-mode="fit"], [data-sidebar-mode="hidden"])[data-sidebar-expanded="true"] .bewly-widescreen-sidebar {
@@ -2280,9 +2303,9 @@ function injectLayoutStyle() {
       border-radius: 0 8px 8px 0;
     }
 
-    #${ROOT_ID}[data-sidebar-toggle-visible="true"][data-pointer-active="true"] .bewly-widescreen-player-slot:hover .bewly-widescreen-sidebar-toggle,
-    #${ROOT_ID}[data-sidebar-toggle-visible="true"] .bewly-widescreen-sidebar-toggle:hover,
-    #${ROOT_ID}[data-sidebar-toggle-visible="true"] .bewly-widescreen-sidebar-toggle:focus-visible {
+    #${ROOT_ID}[data-sidebar-toggle-visible="true"]:not([data-sidebar-expanded="true"])[data-pointer-active="true"] .bewly-widescreen-player-slot:hover .bewly-widescreen-sidebar-toggle,
+    #${ROOT_ID}[data-sidebar-toggle-visible="true"]:not([data-sidebar-expanded="true"]) .bewly-widescreen-sidebar-toggle:hover,
+    #${ROOT_ID}[data-sidebar-toggle-visible="true"]:not([data-sidebar-expanded="true"]) .bewly-widescreen-sidebar-toggle:focus-visible {
       opacity: 1;
       pointer-events: auto;
     }
@@ -4109,11 +4132,52 @@ function setupSidebarInteractionTracking(currentState: BewlyWidescreenState) {
   const tablist = currentState.tabButtons.comment.parentElement
   // 离开侧栏时若正在输入或按住按键，先记下待收起，等条件解除且指针仍在侧栏外时再收起。
   let collapsePending = false
+  let expandedByEdgeLeave = false
+  let lastPointerX: number | null = null
+  let lastPointerMoveDeltaX = 0
+  let lastPointerTime = 0
   let focusOutTimer: number | undefined
+  let collapseSettleTimer: number | undefined
   let cachedExpandedSidebarWidth: number | null = null
+  let cachedViewportWidth: number | null = null
+  let cachedViewportHeight: number | null = null
 
-  function invalidateSidebarWidth() {
+  function invalidateSidebarMetrics() {
     cachedExpandedSidebarWidth = null
+    cachedViewportWidth = null
+    cachedViewportHeight = null
+  }
+
+  function clearSidebarCollapsing() {
+    window.clearTimeout(collapseSettleTimer)
+    collapseSettleTimer = undefined
+    delete root.dataset.sidebarCollapsing
+  }
+
+  function setSidebarCollapsing(collapsing: boolean) {
+    if (!collapsing) {
+      clearSidebarCollapsing()
+      return
+    }
+    window.clearTimeout(collapseSettleTimer)
+    root.dataset.sidebarCollapsing = 'true'
+    collapseSettleTimer = window.setTimeout(clearSidebarCollapsing, SIDEBAR_COLLAPSE_SETTLE_DELAY)
+  }
+
+  currentState.setSidebarCollapsing = setSidebarCollapsing
+
+  function getViewportSize() {
+    if (cachedViewportWidth === null || cachedViewportHeight === null) {
+      // 优先读取根容器/文档客户区尺寸，避免存在经典滚动条时 window.innerWidth 超出实际可命中范围。
+      cachedViewportWidth =
+        root.clientWidth || document.documentElement.clientWidth || window.innerWidth
+      cachedViewportHeight =
+        root.clientHeight || document.documentElement.clientHeight || window.innerHeight
+    }
+    return {
+      width: cachedViewportWidth,
+      height: cachedViewportHeight,
+    }
   }
 
   function getExpandedSidebarWidth() {
@@ -4129,8 +4193,7 @@ function setupSidebarInteractionTracking(currentState: BewlyWidescreenState) {
     if (event.target instanceof Node && sidebar.contains(event.target)) return true
 
     const width = getExpandedSidebarWidth()
-    const viewportWidth = window.innerWidth
-    const viewportHeight = window.innerHeight
+    const { width: viewportWidth, height: viewportHeight } = getViewportSize()
     if (width <= 0 || event.clientY < -1 || event.clientY > viewportHeight + 1) return false
 
     return currentState.sidebarPosition === 'left'
@@ -4154,12 +4217,13 @@ function setupSidebarInteractionTracking(currentState: BewlyWidescreenState) {
   // 快速贴边呼出侧栏时指针容易撞到侧栏一侧的窗口边框，不应因此立即收回侧栏。
   function isLeavingWindow(event: PointerEvent) {
     if (event.relatedTarget || event.pointerType !== 'mouse') return false
+    const { width: viewportWidth, height: viewportHeight } = getViewportSize()
     const tolerance = 8
     const nearTop = event.clientY <= tolerance
-    const nearBottom = event.clientY >= window.innerHeight - tolerance
+    const nearBottom = event.clientY >= viewportHeight - tolerance
     const nearOppositeSide =
       currentState.sidebarPosition === 'left'
-        ? event.clientX >= window.innerWidth - tolerance
+        ? event.clientX >= viewportWidth - tolerance
         : event.clientX <= tolerance
     return nearTop || nearBottom || nearOppositeSide
   }
@@ -4176,12 +4240,23 @@ function setupSidebarInteractionTracking(currentState: BewlyWidescreenState) {
     )
   }
 
-  function isAtHiddenSidebarEdge(event: PointerEvent) {
-    if (currentState.root.dataset.sidebarEdgeReveal !== 'true') return false
+  function getHiddenSidebarEdgeZone(target: EventTarget | null) {
+    const element =
+      target instanceof Element ? target : target instanceof Node ? target.parentElement : null
+    if (element) {
+      // 贴边切换按钮内侧留给点击固定，最外侧仍保留贴边呼出，避免屏幕中段出现悬停死区。
+      if (element.closest('.bewly-widescreen-sidebar-toggle'))
+        return SIDEBAR_TOGGLE_EDGE_REVEAL_ZONE
+      // 悬停播放器原生控制按钮或弹幕发送按钮时不误触发展开。
+      if (element.closest(PLAYER_EDGE_INTERACTIVE_SELECTOR)) return 0
+    }
+    return SIDEBAR_EDGE_REVEAL_ZONE
+  }
 
-    // 根节点固定铺满视口（position: fixed; inset: 0），直接用视口尺寸判定，避免每次 pointermove 触发同步布局。
-    const width = window.innerWidth
-    const height = window.innerHeight
+  function isAtHiddenSidebarEdge(event: PointerEvent) {
+    if (currentState.root.dataset.sidebarEdgeReveal !== 'true' || event.buttons !== 0) return false
+
+    const { width, height } = getViewportSize()
     if (
       event.clientX < -1 ||
       event.clientX > width + 1 ||
@@ -4190,8 +4265,47 @@ function setupSidebarInteractionTracking(currentState: BewlyWidescreenState) {
     )
       return false
 
-    // 给窗口边缘保留 4px 的命中容差并兼容高分屏亚像素坐标，不额外占用视频或侧栏空间。
-    return currentState.sidebarPosition === 'left' ? event.clientX <= 4 : event.clientX >= width - 4
+    const edgeZone = getHiddenSidebarEdgeZone(event.target)
+    if (edgeZone <= 0) return false
+
+    return currentState.sidebarPosition === 'left'
+      ? event.clientX <= edgeZone
+      : event.clientX >= width - edgeZone
+  }
+
+  // 快速贴边甩鼠时，指针常在一帧内跨过边缘热区直接触发无 relatedTarget 的 pointerout，
+  // 导致去程不触发、回程重新进入热区才展开；在此补齐侧栏停靠侧离窗瞬间的贴边呼出。
+  function isLeavingAtHiddenSidebarEdge(event: PointerEvent) {
+    if (
+      currentState.root.dataset.sidebarEdgeReveal !== 'true' ||
+      event.relatedTarget ||
+      event.pointerType !== 'mouse' ||
+      event.buttons !== 0
+    ) {
+      return false
+    }
+    if (!(event.target instanceof Node) || !root.contains(event.target)) return false
+
+    const { width, height } = getViewportSize()
+    if (event.clientY < 0 || event.clientY > height) return false
+
+    const edgeZone = getHiddenSidebarEdgeZone(event.target)
+    if (edgeZone <= 0) return false
+
+    const isRight = currentState.sidebarPosition === 'right'
+    if (isRight ? event.clientX >= width - edgeZone : event.clientX <= edgeZone) return true
+
+    // 部分平台在鼠标快速离开窗口时，pointerout 的 clientX 仍停在窗内最后一帧坐标；
+    // 结合上一帧横向位移预测本帧已冲到侧栏边缘时同样立即展开。
+    if (
+      lastPointerX === null ||
+      event.timeStamp - lastPointerTime > SIDEBAR_EDGE_LEAVE_VELOCITY_WINDOW
+    )
+      return false
+
+    return isRight
+      ? lastPointerMoveDeltaX > 0 && event.clientX + lastPointerMoveDeltaX >= width - edgeZone
+      : lastPointerMoveDeltaX < 0 && event.clientX + lastPointerMoveDeltaX <= edgeZone
   }
 
   function expandSidebar(event?: PointerEvent) {
@@ -4204,7 +4318,8 @@ function setupSidebarInteractionTracking(currentState: BewlyWidescreenState) {
     // 用 DOM 包含判定替代 getBoundingClientRect()，避免每次 pointermove 触发同步布局。
     if (event && tablist && event.target instanceof Node && tablist.contains(event.target)) return
     collapsePending = false
-    invalidateSidebarWidth()
+    clearSidebarCollapsing()
+    invalidateSidebarMetrics()
     currentState.root.dataset.sidebarExpanded = 'true'
     updateSidebarLayoutState()
     schedulePlayerResizeSync(currentState)
@@ -4212,7 +4327,8 @@ function setupSidebarInteractionTracking(currentState: BewlyWidescreenState) {
 
   function collapseSidebar() {
     collapsePending = false
-    invalidateSidebarWidth()
+    expandedByEdgeLeave = false
+    invalidateSidebarMetrics()
     root.dataset.sidebarExpanded = 'false'
     updateSidebarLayoutState()
     schedulePlayerResizeSync(currentState)
@@ -4242,13 +4358,24 @@ function setupSidebarInteractionTracking(currentState: BewlyWidescreenState) {
 
   // 根层覆盖整个视口，指针位于侧栏以外的任意位置都收起；挂在 body 上的浮层（如用户卡片）不在根层内，不触发收起。
   function onRootPointerMove(event: PointerEvent) {
+    if (event.type === 'pointermove' && event.pointerType === 'mouse') {
+      lastPointerMoveDeltaX =
+        lastPointerX !== null &&
+        event.timeStamp - lastPointerTime <= SIDEBAR_EDGE_LEAVE_VELOCITY_WINDOW
+          ? event.clientX - lastPointerX
+          : 0
+      lastPointerX = event.clientX
+      lastPointerTime = event.timeStamp
+    }
     // 展开动画期间侧栏尚未移入视口，边缘事件仍可能落在播放器上。
     if (isAtHiddenSidebarEdge(event)) {
+      expandedByEdgeLeave = false
       expandSidebar()
       return
     }
     if (root.dataset.sidebarExpanded !== 'true') return
     if (isPointInSidebar(event)) {
+      expandedByEdgeLeave = false
       collapsePending = false
       return
     }
@@ -4256,7 +4383,24 @@ function setupSidebarInteractionTracking(currentState: BewlyWidescreenState) {
   }
 
   function onDocumentPointerOut(event: PointerEvent) {
+    if (isLeavingAtHiddenSidebarEdge(event)) {
+      if (root.dataset.sidebarExpanded !== 'true') expandedByEdgeLeave = true
+      expandSidebar()
+      return
+    }
     if (isLeavingWindow(event)) requestCollapse(event)
+  }
+
+  function onWindowBlur() {
+    lastPointerX = null
+    lastPointerMoveDeltaX = 0
+    // 多屏/非全屏下鼠标甩出窗口去点击其他应用时自动收回仅由离窗触发的侧栏，避免遮挡视频。
+    if (expandedByEdgeLeave && canAutoCollapse() && !isEditingInSidebar()) collapseSidebar()
+  }
+
+  function onSidebarPointerEnterOrMove(event: PointerEvent) {
+    expandedByEdgeLeave = false
+    expandSidebar(event)
   }
 
   function onSidebarFocusOut() {
@@ -4268,12 +4412,17 @@ function setupSidebarInteractionTracking(currentState: BewlyWidescreenState) {
   }
 
   function onSidebarTransitionEnd(event: TransitionEvent) {
-    if (event.target === sidebar) invalidateSidebarWidth()
+    if (event.target !== sidebar) return
+    invalidateSidebarMetrics()
+    if (event.propertyName === 'transform') clearSidebarCollapsing()
   }
 
-  const expandAfterTabClick = () => expandSidebar()
-  sidebar.addEventListener('pointerenter', expandSidebar)
-  sidebar.addEventListener('pointermove', expandSidebar)
+  const expandAfterTabClick = () => {
+    expandedByEdgeLeave = false
+    expandSidebar()
+  }
+  sidebar.addEventListener('pointerenter', onSidebarPointerEnterOrMove)
+  sidebar.addEventListener('pointermove', onSidebarPointerEnterOrMove)
   sidebar.addEventListener('focusout', onSidebarFocusOut)
   sidebar.addEventListener('transitionend', onSidebarTransitionEnd)
   tablist?.addEventListener('click', expandAfterTabClick)
@@ -4281,11 +4430,12 @@ function setupSidebarInteractionTracking(currentState: BewlyWidescreenState) {
   root.addEventListener('pointermove', onRootPointerMove)
   document.addEventListener('pointerout', onDocumentPointerOut)
   document.addEventListener('pointerup', retryPendingCollapse, true)
-  window.addEventListener('resize', invalidateSidebarWidth, { passive: true })
+  window.addEventListener('resize', invalidateSidebarMetrics, { passive: true })
+  window.addEventListener('blur', onWindowBlur)
 
   currentState.sidebarInteractionCleanup = () => {
-    sidebar.removeEventListener('pointerenter', expandSidebar)
-    sidebar.removeEventListener('pointermove', expandSidebar)
+    sidebar.removeEventListener('pointerenter', onSidebarPointerEnterOrMove)
+    sidebar.removeEventListener('pointermove', onSidebarPointerEnterOrMove)
     sidebar.removeEventListener('focusout', onSidebarFocusOut)
     sidebar.removeEventListener('transitionend', onSidebarTransitionEnd)
     tablist?.removeEventListener('click', expandAfterTabClick)
@@ -4293,9 +4443,12 @@ function setupSidebarInteractionTracking(currentState: BewlyWidescreenState) {
     root.removeEventListener('pointermove', onRootPointerMove)
     document.removeEventListener('pointerout', onDocumentPointerOut)
     document.removeEventListener('pointerup', retryPendingCollapse, true)
-    window.removeEventListener('resize', invalidateSidebarWidth)
+    window.removeEventListener('resize', invalidateSidebarMetrics)
+    window.removeEventListener('blur', onWindowBlur)
     window.clearTimeout(focusOutTimer)
-    cachedExpandedSidebarWidth = null
+    clearSidebarCollapsing()
+    currentState.setSidebarCollapsing = undefined
+    invalidateSidebarMetrics()
     delete root.dataset.sidebarExpanded
   }
 }
