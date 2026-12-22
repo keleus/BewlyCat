@@ -448,6 +448,7 @@ export function isVideoPlaybackPage(url: string = location.href): boolean {
  * @returns true if the current page is the notifications page
  */
 export function isNotificationPage(url: string = location.href): boolean {
+  if (/https?:\/\/message\.bilibili\.com\/pages\/nav(?:\/|$)/.test(url)) return false
   if (/https?:\/\/message\.bilibili\.com\.*/.test(url)) {
     return true
   }
@@ -703,6 +704,8 @@ function isEmbeddedInCreativeCenter(): boolean {
  *    避免误伤视频页/空间页嵌入的充电弹窗（member.bilibili.com/mall/upower-pay，#1584）。
  * 2. 跨源内嵌编辑容器（www.bilibili.com/web/player/index.html，用于章节管理/个性化配置/字幕编辑等）：
  *    仅在父页为 member.bilibili.com 时匹配，注入创作中心原生暗色样式适配编辑器外壳，并保持内部真实播放器 iframe 无滤镜原色（#1585）。
+ * 3. 跨源顶栏消息下拉菜单（message.bilibili.com/pages/nav/index_creator_pc_sync）：
+ *    仅在父页为 member.bilibili.com 时匹配，按创作中心暗色样式适配菜单列表，不挂载插件 UI（#1601）。
  */
 export function isCreativeCenterStyleOnlyIframe(url: string = location.href): boolean {
   if (!isInIframe()) return false
@@ -717,7 +720,10 @@ export function isCreativeCenterStyleOnlyIframe(url: string = location.href): bo
   }
 
   if (
-    /^https?:\/\/(?:www\.)?bilibili\.com\/web\/player\/index\.html(?:[?#]|$)/.test(normalizedUrl)
+    /^https?:\/\/(?:www\.)?bilibili\.com\/web\/player\/index\.html(?:[?#]|$)/.test(normalizedUrl) ||
+    /^https?:\/\/message\.bilibili\.com\/pages\/nav\/index_creator_pc_sync(?:[?#]|$)/.test(
+      normalizedUrl,
+    )
   ) {
     return isEmbeddedInCreativeCenter()
   }

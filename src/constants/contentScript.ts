@@ -21,6 +21,11 @@ export const CONTENT_SCRIPT_EXCLUDE_MATCHES = [
   '*://t.bilibili.com/pages/nav/*',
 ]
 
+// 创作中心顶栏消息图标悬停弹出的跨域菜单 iframe（仅作纯样式同步，不挂载插件 UI，也不影响主站隐藏未读同步框架的排除规则）
+export const CREATIVE_CENTER_NAV_IFRAME_MATCHES = [
+  '*://message.bilibili.com/pages/nav/index_creator_pc_sync*',
+] as const
+
 export const CONTENT_SCRIPT_PING = 'bewly-cat:content-script:ping'
 export const CONTENT_SCRIPT_PONG = 'bewly-cat:content-script:ready'
 export const REFRESH_ALL_CONTENT_SCRIPT_TABS = 'bewly-cat:content-script:refresh-all-tabs'

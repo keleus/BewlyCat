@@ -18,7 +18,20 @@
     .ep-list-card-op a:hover,
     .opus.content a.router-link-active,
     #video-up-app .upload-nav-item.active,
-    .upload-nav-item.active {
+    .upload-nav-item.active,
+    .cc-zimu-wrp .text-split_wrap .operate-txt:hover,
+    .cc-zimu-wrp .text-split_wrap .operate-txt.active,
+    .cc-zimu-wrp .lan-table-wrap table tbody tr td .add-subtitle-tn,
+    .cc-zimu-wrp .dubbing-upload-wrap .upload-btn:not(.reupload),
+    .cc-zimu-wrp .zimu-card .meta-title .name:hover,
+    .cc-zimu-wrp .zimu-card .meta-status .status:not(.is-error),
+    .cc-zimu-wrp .head .dropdown-menu .selected,
+    .cc-zimu-wrp .head .dropdown-menu .article-list li.selected,
+    .cc-zimu-wrp .head .dropdown-menu .article-list .ac-link.active:not(.no-active),
+    .cc-zimu-wrp .head .dropdown-menu .article-list .ac-link:hover,
+    .cc-zimu-wrp .dropdown .dropdown-item:hover,
+    .cc-zimu-wrp .dropdown .dropdown-item.active,
+    .cc-zimu-wrp .pager .pages .page-item button:not(.disabled):hover {
       color: var(--bew-theme-color);
     }
 
@@ -29,20 +42,34 @@
     // 主按钮与激活指示点主题色
     .fan-rank__btn.is-primary,
     .activity-banner__dot.is-active,
-    .activity__dot.is-active {
+    .activity__dot.is-active,
+    .cc-zimu-wrp .pager .pages .page-item.active button,
+    .cc-zimu-wrp .zimu-card .meta-view .edit,
+    .cc-zimu-wrp
+      .zimu-card
+      .meta-info
+      .meta-user-info
+      .lock-block
+      .slidebox
+      input[type='checkbox']:checked
+      + label {
       background-color: var(--bew-theme-color);
     }
 
-    .fan-rank__btn.is-primary:hover {
+    .fan-rank__btn.is-primary:hover,
+    .cc-zimu-wrp .zimu-card .meta-view .edit:hover {
       background-color: var(--bew-theme-color-80);
     }
 
-    .fan-rank__btn.is-primary {
+    .fan-rank__btn.is-primary,
+    .cc-zimu-wrp .pager .pages .page-item.active button,
+    .cc-zimu-wrp .zimu-card .meta-view .edit {
       color: #fff;
       border-color: var(--bew-theme-color);
     }
 
-    .fan-rank__btn.is-primary:hover {
+    .fan-rank__btn.is-primary:hover,
+    .cc-zimu-wrp .zimu-card .meta-view .edit:hover {
       border-color: var(--bew-theme-color-80);
     }
 
@@ -54,7 +81,11 @@
     #video-up-app .upload-wrp:hover,
     .upload-wrp:hover,
     .ep-text-input:focus-within,
-    .ep-text-area:focus-within {
+    .ep-text-area:focus-within,
+    .cc-zimu-wrp .pager .pages .page-item button:not(.disabled):hover,
+    .cc-zimu-wrp .head .dropdown-menu .search input:focus,
+    .cc-zimu-wrp .zimu-header .search-wrp input:hover,
+    .cc-zimu-wrp .zimu-header .search-wrp input:focus {
       border-color: var(--bew-theme-color);
     }
   }
@@ -107,6 +138,8 @@
     #appeal-main .appeal-item,
     .cc-content-body.audience-zimu,
     .audience-zimu-wrap,
+    .cc-zimu-wrp,
+    .cc-zimu-wrp .zimu-card,
     .zimu-wrap,
     .zimu-card {
       background-color: var(--bew-content-solid);
@@ -136,7 +169,11 @@
     .cover-editor-panel,
     .cover-editor-wrapper,
     .cover-editor-header,
-    .cover-editor-footer {
+    .cover-editor-footer,
+    .subtitle-version-table-wrap .subtitle-version-table,
+    .subtitle-version-table-wrap .subtitle-version-table .table-wrap table thead tr th,
+    .dubbing-upload-wrap .bcc-popover,
+    .cc-zimu-wrp .dropdown .dropdown-menu {
       background-color: var(--bew-elevated-solid);
     }
 
@@ -181,7 +218,18 @@
     .cover-editor-template-item,
     #appeal-main .appeal-empty,
     #appeal-main .empty-wrap,
-    .zimu-empty {
+    .zimu-empty,
+    .lan-table-wrap,
+    .cc-zimu-wrp .zimu-card .meta-view .appeal,
+    .cc-zimu-wrp .zimu-card .meta-view .delete,
+    .cc-zimu-wrp .zimu-card .meta-view .option,
+    .cc-zimu-wrp .zimu-card .meta-view .data,
+    .cc-zimu-wrp .head .dropdown-btn,
+    .cc-zimu-wrp .head .dropdown-menu .search .bili-input,
+    .cc-zimu-wrp .head .dropdown-menu .search input,
+    .cc-zimu-wrp .zimu-header .search-wrp input,
+    .cc-zimu-wrp .pager .pages .page-item button:not(.active),
+    .cc-zimu-wrp .pager .jump-pager input[type='number'] {
       background-color: var(--bew-fill-1);
     }
 
@@ -215,7 +263,34 @@
     .entrance-card span.enter-btn,
     .upload-wrp span.enter-btn,
     .cover-editor-panel-item:hover,
-    .cover-editor-template-item:hover {
+    .cover-editor-template-item:hover,
+    .archive-list-wrap .archive-list .archive-item-wrap .archive-item .video-list .video-item:hover,
+    .lan-table-wrap table tbody tr td .operate .operate-item:hover,
+    .lan-table-wrap .lan-list .lan-item:hover,
+    .subtitle-version-table-wrap
+      .subtitle-version-table
+      .table-wrap
+      table
+      tbody
+      tr:has(td:not(:last-child):hover),
+    .subtitle-version-table-wrap
+      .subtitle-version-table
+      .table-wrap
+      table
+      tbody
+      tr
+      td
+      .operate
+      .operate-item:hover,
+    .cc-zimu-wrp .zimu-card .meta-view .appeal:hover,
+    .cc-zimu-wrp .zimu-card .meta-view .delete:hover,
+    .cc-zimu-wrp .zimu-card .meta-view .option:hover,
+    .cc-zimu-wrp .zimu-card .meta-view .data:hover,
+    .cc-zimu-wrp .head .dropdown-btn:hover,
+    .cc-zimu-wrp .head .dropdown.open .dropdown-btn,
+    .cc-zimu-wrp .head .dropdown.open .paginate-ul .paginate-item:hover,
+    .cc-zimu-wrp .dropdown .dropdown-item:hover,
+    .cc-zimu-wrp .dropdown .dropdown-item.active {
       background-color: var(--bew-fill-2);
     }
 
@@ -245,14 +320,22 @@
     .do-divider,
     .home-v2-data-overview__split,
     #video-up-app .upload-card-wrapper .divider,
-    .upload-card-wrapper .divider {
+    .upload-card-wrapper .divider,
+    .cc-zimu-wrp .text-split_wrap .operate-txt:not(:last-child)::after {
       background-color: var(--bew-border-color);
+    }
+
+    // 字幕管理开关轨道暗底
+    .cc-zimu-wrp .zimu-card .meta-info .meta-user-info .lock-block .slidebox label {
+      background-color: var(--bew-switch-bg);
     }
 
     // 封面与头像骨架占位（仅作用于底衬容器，不对内部 img / canvas 加滤镜）
     .interact-item__avatar,
     .fan-rank__avatar,
     .article-card .cover-wrp,
+    .cc-zimu-wrp .zimu-card .cover-wrp,
+    .archive-list-wrap .archive-list .archive-item-wrap .archive-item .cover,
     .source-card-cover,
     .opus-card-cover,
     .eva3-card-loading .skeleton-thumbnail,
@@ -466,7 +549,47 @@
     .cover-editor-toolbar,
     #appeal-main,
     .audience-zimu-wrap,
-    .zimu-wrap {
+    .zimu-wrap,
+    .cc-zimu-wrp,
+    .cc-zimu-wrp .info-wrp .text,
+    .cc-zimu-wrp .zimu-header .zimu-header-title,
+    .cc-zimu-wrp .zimu-body .zimu-article-header,
+    .cc-zimu-wrp .zimu-card .meta-title .name,
+    .cc-zimu-wrp .zimu-card .meta-view .appeal,
+    .cc-zimu-wrp .zimu-card .meta-view .delete,
+    .cc-zimu-wrp .zimu-card .meta-view .option,
+    .cc-zimu-wrp .zimu-card .meta-view .data,
+    .cc-zimu-wrp .head .dropdown-btn,
+    .cc-zimu-wrp .head .dropdown-btn .text,
+    .cc-zimu-wrp .head .dropdown-btn .icon-arrowdown,
+    .cc-zimu-wrp .head .dropdown-menu .search .bili-input,
+    .cc-zimu-wrp .head .dropdown-menu .search input,
+    .cc-zimu-wrp .zimu-header .search-wrp input,
+    .cc-zimu-wrp .pager .pages .page-item button:not(.disabled):not(.active),
+    .cc-zimu-wrp .pager .jump-pager input[type='number'],
+    .archive-list-wrap .archive-list .archive-item-wrap .archive-item .title,
+    .archive-list-wrap .archive-list .archive-item-wrap .archive-item .text,
+    .archive-list-wrap
+      .archive-list
+      .archive-item-wrap
+      .archive-item
+      .video-list
+      .video-item
+      .title,
+    .lan-table-wrap table tbody tr td,
+    .lan-table-wrap table tbody tr td .operate .operate-item,
+    .lan-table-wrap .lan-list .lan-item,
+    .subtitle-version-table-wrap .subtitle-version-table .header,
+    .subtitle-version-table-wrap .subtitle-version-table .table-wrap table tbody tr td,
+    .subtitle-version-table-wrap
+      .subtitle-version-table
+      .table-wrap
+      table
+      tbody
+      tr
+      td
+      .operate
+      .operate-item {
       color: var(--bew-text-1);
     }
 
@@ -519,7 +642,29 @@
     .cover-editor-tabs,
     #appeal-main .appeal-empty,
     #appeal-main .empty-wrap,
-    .zimu-empty {
+    .zimu-empty,
+    .archive-list-wrap .archive-list .archive-item-wrap .archive-item .video-select,
+    .lan-table-wrap table thead tr th,
+    .lan-table-wrap .add_lan,
+    .subtitle-version-table-wrap .subtitle-version-table .table-wrap table thead tr th,
+    .cc-zimu-wrp .text-split_wrap .split-item:not(.active),
+    .cc-zimu-wrp .zimu-card .meta-title .typename,
+    .cc-zimu-wrp .zimu-card .meta-info .meta-user-info .user .author,
+    .cc-zimu-wrp .zimu-card .meta-info .meta-user-info .my .time,
+    .cc-zimu-wrp .zimu-card .meta-info .meta-user-info .my .language,
+    .cc-zimu-wrp .zimu-card .meta-info .meta-user-info .my .state,
+    .cc-zimu-wrp .zimu-card .meta-info .meta-user-info .lock-block .lock,
+    .cc-zimu-wrp .zimu-card .meta-info .danmuku-info .time,
+    .cc-zimu-wrp .zimu-card .meta-info .danmuku-info .language,
+    .cc-zimu-wrp .zimu-card .meta-info .danmuku-info .state,
+    .cc-zimu-wrp .zimu-card .meta-status .pubdate,
+    .cc-zimu-wrp .zimu-card .meta-footer .view-stat,
+    .cc-zimu-wrp .head .dropdown-menu .article-list li,
+    .cc-zimu-wrp .head .dropdown.open .paginate-ul .paginate-order,
+    .cc-zimu-wrp .head .dropdown.open .paginate-ul .paginate-name,
+    .cc-zimu-wrp .head .dropdown.open .paginate-ul .paginate-time,
+    .cc-zimu-wrp .pager .pages .page-item .count,
+    .cc-zimu-wrp .pager .jump-pager {
       color: var(--bew-text-2);
     }
 
@@ -543,7 +688,12 @@
     .fan-rank__meta,
     .opus-card-cover.default,
     #video-up-app .sub-text,
-    .upload-wrp .sub-text {
+    .upload-wrp .sub-text,
+    .lan-table-wrap table tbody tr td .mtime,
+    .dubbing-upload-wrap .upload-progress .text,
+    .cc-zimu-wrp .zimu-card .meta-info .meta-user-info .sign,
+    .cc-zimu-wrp .zimu-card .meta-info .danmuku-info .sign,
+    .cc-zimu-wrp .head .dropdown.open .paginate-ul .paginate-id {
       color: var(--bew-text-3);
     }
 
@@ -553,13 +703,27 @@
     .ep-text-area textarea::placeholder,
     .article-more-menu .is-disabled,
     .more-menu .is-disabled,
-    .more-popover .is-disabled {
+    .more-popover .is-disabled,
+    .lan-table-wrap table tbody tr td .operate .operate-item.disabled,
+    .lan-table-wrap .add_lan.disabled,
+    .lan-table-wrap .lan-list .lan-item.disabled,
+    .subtitle-version-table-wrap
+      .subtitle-version-table
+      .table-wrap
+      table
+      tbody
+      tr
+      td
+      .operate
+      .operate-item.disabled,
+    .cc-zimu-wrp .pager .pages .page-item button.disabled {
       color: var(--bew-text-4);
     }
 
     // 暖色提示文字与链接
     .home-notice__title,
-    .home-notice a {
+    .home-notice a,
+    .dubbing-upload-wrap .bcc-popover .tip {
       color: var(--bew-warning-text-color);
     }
 
@@ -655,8 +819,36 @@
     .cover-editor-template-item,
     #appeal-main .appeal-card,
     #appeal-main .appeal-item,
-    .zimu-card {
+    .zimu-card,
+    .cc-zimu-wrp .zimu-card,
+    .cc-zimu-wrp .zimu-card .meta-info .meta-user-info .my .time,
+    .cc-zimu-wrp .zimu-card .meta-info .meta-user-info .my .state,
+    .cc-zimu-wrp .zimu-card .meta-info .danmuku-info .time,
+    .cc-zimu-wrp .zimu-card .meta-info .danmuku-info .language,
+    .cc-zimu-wrp .zimu-card .meta-status .pubdate,
+    .cc-zimu-wrp .head .dropdown-btn,
+    .cc-zimu-wrp .dropdown .dropdown-menu,
+    .cc-zimu-wrp .head .dropdown-menu .article-list,
+    .cc-zimu-wrp .head .dropdown-menu .search input,
+    .cc-zimu-wrp .zimu-header .search-wrp input,
+    .cc-zimu-wrp .pager .pages .page-item button:not(.active),
+    .cc-zimu-wrp .pager .jump-pager input[type='number'],
+    .archive-list-wrap .archive-list .archive-item-wrap,
+    .lan-table-wrap table thead tr th {
       border-color: var(--bew-border-color);
+    }
+
+    .subtitle-version-table-wrap .subtitle-version-table {
+      border: 1px solid var(--bew-border-color);
+      box-shadow: var(--bew-shadow-4);
+    }
+
+    .dubbing-upload-wrap .bcc-popover {
+      border-color: var(--bew-warning-color-30);
+    }
+
+    .dubbing-upload-wrap .bcc-popover .popper__arrow::after {
+      border-top-color: var(--bew-elevated-solid);
     }
 
     .home-notice {
@@ -677,7 +869,8 @@
     .ep-dropdown,
     .ep-list-nav-dropdown,
     .cover-editor-dialog,
-    .cover-editor-modal {
+    .cover-editor-modal,
+    .cc-zimu-wrp .dropdown .dropdown-menu {
       box-shadow: var(--bew-shadow-3);
     }
 

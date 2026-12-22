@@ -10,6 +10,7 @@ import {
   isElectron,
   isHomePage,
   isInIframe,
+  isNotificationPage,
   isWatchLaterListPage,
 } from '~/utils/main'
 
@@ -192,7 +193,7 @@ async function setupStyles() {
   }
 
   // notifications page 消息页
-  else if (/https?:\/\/message\.bilibili\.com\.*/.test(currentUrl)) {
+  else if (isNotificationPage(currentUrl)) {
     if (!(await activatePage(['notificationsPage'], 'notificationsPage'))) return
 
     if (isInIframe() && settings.value.openNotificationsPageAsDrawer) {

@@ -600,6 +600,13 @@ if (isElectronEnv) {
     if (styleOnlyIframe) {
       let styleOnlyIframeDarkStarted = settings.value.adaptToOtherPageStyles
       watch(
+        () => settings.value.themeColor,
+        (color) => {
+          document.documentElement.style.setProperty('--bew-theme-color', color)
+        },
+        { immediate: true },
+      )
+      watch(
         () => settings.value.adaptToOtherPageStyles,
         (enabled) => {
           if (enabled && !styleOnlyIframeDarkStarted) {
