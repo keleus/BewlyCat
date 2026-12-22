@@ -1,4 +1,5 @@
 // 视频页与番剧播放页原生容器透明化（供环境光与视频页毛玻璃风格复用）。
+@use 'sass:selector';
 
 // 播放器占位层透明化。占位层带方角底色与外圈阴影，透明/圆角后需一并清除。
 @mixin transparent-player-placeholders {
@@ -453,6 +454,17 @@
     backdrop-filter: var(--bew-video-panel-filter);
   }
 
+  // 分组卡片模式下，弹幕列表与下方选集/播放列表卡片均因 backdrop-filter 建立独立层叠上下文；
+  // 播放列表页（稍后再看、UP 主全部视频等）的弹幕列表容器原生为 position: static; z-index: auto，
+  // 会导致「更多」二级菜单（.bui-dropdown-items）被后方的同级毛玻璃卡片遮挡。
+  // 仅在卡片模式下对齐普通视频页的层叠基准（position: relative; z-index: 11），避免遮挡下方卡片与高层级浮层。
+  @at-root #{selector.replace(&, 'html', 'html[data-bewly-video-surface="card"]')} {
+    :is(#danmukuBox, .danmaku-box:not(#danmukuBox *)) {
+      position: relative;
+      z-index: 11;
+    }
+  }
+
   // 播放器下方弹幕发送栏：一体沉浸模式下保持透明穿透，分组卡片模式下与右侧面板共用毛玻璃底衬；
   // Bewly 宽屏下发送栏已并入侧栏底部的 danmaku-dock，避免叠加第二层毛玻璃。
   :is(.bpx-player-sending-bar, .bilibili-player-video-sendbar):not(#bewly-widescreen-root *) {
@@ -622,6 +634,14 @@
     box-shadow: var(--bew-video-panel-shadow) !important;
     -webkit-backdrop-filter: var(--bew-video-panel-filter);
     backdrop-filter: var(--bew-video-panel-filter);
+  }
+
+  // 番剧页弹幕列表容器原生 z-index: auto，卡片模式下同样需抬升层级，避免「更多」二级菜单被下方选集卡片遮挡
+  @at-root #{selector.replace(&, 'html', 'html[data-bewly-video-surface="card"]')} {
+    [class*='DanmukuBox_wrap'] {
+      position: relative;
+      z-index: 11;
+    }
   }
 
   [class*='NanoPlayer_nonoPlayerSendingBar']:not(#bewly-widescreen-root *) {
