@@ -523,7 +523,7 @@ function handleFocusDrawer(e?: Event) {
             frameborder="0"
             pointer-events-auto
             pos="relative right-0"
-            sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
+            sandbox="allow-same-origin allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms"
             w-inherit
             max-w-inherit
             :style="{

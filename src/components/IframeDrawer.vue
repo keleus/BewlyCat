@@ -608,7 +608,7 @@ if (!isInIframe()) {
             :key="iframeKey"
             ref="iframeRef"
             :src="currentUrl"
-            sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-modals"
+            sandbox="allow-same-origin allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals"
             :style="iframeStyles"
             frameborder="0"
             tabindex="-1"

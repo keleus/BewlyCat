@@ -301,7 +301,7 @@ defineExpose({
     <iframe
       ref="iframeRef"
       :src="props.url"
-      sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-top-navigation"
+      sandbox="allow-same-origin allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-top-navigation"
       :style="{
         bottom: headerShow ? `var(--bew-top-bar-height)` : '0',
       }"
