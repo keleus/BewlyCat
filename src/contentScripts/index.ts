@@ -433,11 +433,12 @@ if (isElectronEnv) {
 
   const playerModeLoadSettleDelay = 200
   const playerModeReadinessRetryInterval = 200
+  const widescreenReadinessRetryInterval = 80
   const playerModeLoadFallbackTimeout = 4000
   const playerModeReadinessTimeout = 15_000
   const videoOwnerAvatarReadyTimeout = 4000
-  const nativeVideoHeaderStableDelay = 2000
-  const replacedNativeVideoHeaderStableDelay = 400
+  const nativeVideoHeaderStableDelay = 1200
+  const replacedNativeVideoHeaderStableDelay = 120
   const videoOwnerAvatarSelector = [
     '.up-panel-container .up-avatar-wrap img.bili-avatar-img',
     '.up-panel-container .up-avatar-wrap img',
@@ -706,23 +707,29 @@ if (isElectronEnv) {
       return
     }
 
+    let headerSampleQueued = false
     nativeVideoHeaderObserver?.disconnect()
     nativeVideoHeaderObserver = new MutationObserver(() => {
-      if (!document.body) return
-      const changed = sampleNativeVideoHeader()
-      if (changed && nativeVideoHeaderReplacementObserved && nativeVideoHeaderCandidate) {
-        if (pendingNativeVideoHeaderTasks.size) flushNativeVideoHeaderTasks()
-        if (
-          playerModeSettingsReady &&
-          document.visibilityState === 'visible' &&
-          !playerModeApplicationPending &&
-          resolveNavigationPlayerMode() === 'bewlyWidescreen' &&
-          lastAppliedPlayerModeNavigationKey !== getVideoNavigationKey(location.href)
-        ) {
-          clearPlayerModeRetry()
-          schedulePlayerModeRetry(replacedNativeVideoHeaderStableDelay)
+      if (!document.body || headerSampleQueued) return
+      headerSampleQueued = true
+      queueMicrotask(() => {
+        headerSampleQueued = false
+        if (!document.body || nativeVideoHeaderSettled || nativeVideoHeaderTasksPaused) return
+        const changed = sampleNativeVideoHeader()
+        if (changed && nativeVideoHeaderReplacementObserved && nativeVideoHeaderCandidate) {
+          if (pendingNativeVideoHeaderTasks.size) flushNativeVideoHeaderTasks()
+          if (
+            playerModeSettingsReady &&
+            document.visibilityState === 'visible' &&
+            !playerModeApplicationPending &&
+            resolveNavigationPlayerMode() === 'bewlyWidescreen' &&
+            lastAppliedPlayerModeNavigationKey !== getVideoNavigationKey(location.href)
+          ) {
+            clearPlayerModeRetry()
+            schedulePlayerModeRetry(replacedNativeVideoHeaderStableDelay)
+          }
         }
-      }
+      })
     })
     nativeVideoHeaderObserver.observe(target, { childList: true, subtree })
     const grandParent = header?.parentElement?.parentElement
@@ -1019,7 +1026,7 @@ if (isElectronEnv) {
     if (!isWidescreenReadyEarly && document.readyState !== 'complete' && loadWaitRemaining > 0) {
       schedulePlayerModeRetry(
         targetPlayerMode === 'bewlyWidescreen'
-          ? Math.min(playerModeReadinessRetryInterval, loadWaitRemaining)
+          ? Math.min(widescreenReadinessRetryInterval, loadWaitRemaining)
           : loadWaitRemaining,
       )
       return
@@ -1034,8 +1041,13 @@ if (isElectronEnv) {
     }
 
     // 普通视频页以 UP 主头像完成图片加载和布局作为 B 站主体渲染完成信号。
-    // 番剧、活动页等可能没有该头像；普通视频异常时也在超时后继续，避免永久阻塞。
-    if (isVideoPage() && Date.now() < videoOwnerAvatarReadyDeadline && !isVideoOwnerAvatarReady()) {
+    // 默认 Bewly 宽屏接管只需搬运容器，头像图片可在侧栏内继续加载，避免慢头像阻塞已起播视频画面（#1606）。
+    if (
+      isVideoPage() &&
+      targetPlayerMode !== 'bewlyWidescreen' &&
+      Date.now() < videoOwnerAvatarReadyDeadline &&
+      !isVideoOwnerAvatarReady()
+    ) {
       schedulePlayerModeRetry()
       return
     }
@@ -1049,20 +1061,26 @@ if (isElectronEnv) {
       return
     }
 
-    // 只延后会重排原站 DOM 的 Bewly 宽屏；主题色、普通播放器模式和 App
-    // 挂载继续沿用原有时序。课堂页不会二次替换顶栏，无需额外等待顶栏稳定。
-    if (targetPlayerMode === 'bewlyWidescreen' && isVideoOrBangumiPage()) {
+    // 仅在使用原版顶栏时延后重排以避开 B 站顶栏二次替换；使用 Bewly 顶栏时原版顶栏已隐藏，
+    // 无需再阻塞宽屏首屏加载遮罩（#1606）。课堂页不会二次替换顶栏，同样无需等待。
+    if (
+      targetPlayerMode === 'bewlyWidescreen' &&
+      isVideoOrBangumiPage() &&
+      settings.value.useOriginalBilibiliTopBar
+    ) {
       const headerRemaining = getNativeVideoHeaderStableRemaining()
       if (headerRemaining > 0) {
         schedulePlayerModeRetry(
-          Math.max(16, Math.min(playerModeReadinessRetryInterval, headerRemaining)),
+          Math.max(16, Math.min(widescreenReadinessRetryInterval, headerRemaining)),
         )
         return
       }
     }
 
     if (!isPlayerDisplayModeReady(targetPlayerMode)) {
-      schedulePlayerModeRetry()
+      schedulePlayerModeRetry(
+        targetPlayerMode === 'bewlyWidescreen' ? widescreenReadinessRetryInterval : undefined,
+      )
       return
     }
 

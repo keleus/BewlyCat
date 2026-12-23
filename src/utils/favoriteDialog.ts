@@ -75,8 +75,69 @@ const FAV_MARKED_ATTR = 'bewlyFavMarked'
 const FULL_GUARD_BOUND_ATTR = 'bewlyFullGuardBound'
 const SUBMIT_SYNC_BOUND_ATTR = 'bewlySubmitSyncBound'
 const AUTO_CHECK_INTERACTION_BOUND_ATTR = 'bewlyAutoCheckInteractionBound'
+const ADD_GROUP_STATE_BOUND_ATTR = 'bewlyAddGroupStateBound'
+const ADD_GROUP_INPUT_OPEN_ATTR = 'bewlyInputOpen'
 const FULL_DISABLED_CLASS = 'bewly-full-disabled'
 const AUTO_CHECK_PARTIAL_FALLBACK_DELAY = 180
+
+const addGroupObservers = new Map<HTMLElement, MutationObserver>()
+
+function isInlineHidden(el: HTMLElement | null): boolean {
+  if (!el) return true
+  return el.style.display.trim().toLowerCase() === 'none'
+}
+
+/**
+ * 同步收藏弹窗「新建收藏夹」输入框展开态到 .add-group 的 data-bewly-input-open 属性，
+ * 替代 CSS 中的 :has([style*=...])，避免全页 style 变更触发文档级样式失效（#1606）。
+ */
+function bindAddGroupInputState(dialog: Element) {
+  const addGroup = dialog.querySelector<HTMLElement>('.content .group-list .add-group')
+  if (!addGroup) return
+
+  const sync = () => {
+    const inputGroup = addGroup.querySelector<HTMLElement>(':scope > .input-group')
+    if (inputGroup && !isInlineHidden(inputGroup))
+      addGroup.dataset[ADD_GROUP_INPUT_OPEN_ATTR] = 'true'
+    else delete addGroup.dataset[ADD_GROUP_INPUT_OPEN_ATTR]
+  }
+
+  sync()
+  if (addGroup.dataset[ADD_GROUP_STATE_BOUND_ATTR]) return
+
+  addGroup.dataset[ADD_GROUP_STATE_BOUND_ATTR] = '1'
+  let observedInputGroup: HTMLElement | null = null
+  const groupObserver = new MutationObserver(() => {
+    const currentInputGroup = addGroup.querySelector<HTMLElement>(':scope > .input-group')
+    if (currentInputGroup && currentInputGroup !== observedInputGroup) {
+      observedInputGroup = currentInputGroup
+      groupObserver.observe(currentInputGroup, {
+        attributes: true,
+        attributeFilter: ['style'],
+      })
+    }
+    sync()
+  })
+
+  groupObserver.observe(addGroup, { childList: true })
+  const initialInputGroup = addGroup.querySelector<HTMLElement>(':scope > .input-group')
+  if (initialInputGroup) {
+    observedInputGroup = initialInputGroup
+    groupObserver.observe(initialInputGroup, {
+      attributes: true,
+      attributeFilter: ['style'],
+    })
+  }
+  addGroupObservers.set(addGroup, groupObserver)
+}
+
+function cleanupDisconnectedAddGroupObservers() {
+  for (const [addGroup, groupObserver] of addGroupObservers) {
+    if (addGroup.isConnected) continue
+    groupObserver.disconnect()
+    addGroupObservers.delete(addGroup)
+  }
+}
 
 /**
  * 判断收藏夹是否已满（原生会为其 label 添加 disable 类）
@@ -438,6 +499,9 @@ function injectClearButton(dialog: Element) {
  * 增强收藏弹窗
  */
 function enhanceFavoriteDialog(dialog: Element) {
+  // 同步新建收藏夹输入展开态（替代 CSS :has([style*=])）
+  bindAddGroupInputState(dialog)
+
   // 应用放大样式
   applyEnlargedStyle(dialog)
 
@@ -470,6 +534,7 @@ export function initFavoriteDialogEnhancement() {
     markFoldersQueued = false
     for (const context of pendingDisabledContexts) {
       if (context.isConnected) {
+        bindAddGroupInputState(context)
         markFullDisabledFolders(context)
         tryApplyAutoCheck(context)
       }
@@ -488,7 +553,10 @@ export function initFavoriteDialogEnhancement() {
   observer = new MutationObserver((mutations) => {
     let hasRemovedNodes = false
     for (const mutation of mutations) {
-      if (pendingSubmitDialogStates.size > 0 && mutation.removedNodes.length > 0)
+      if (
+        (pendingSubmitDialogStates.size > 0 || addGroupObservers.size > 0) &&
+        mutation.removedNodes.length > 0
+      )
         hasRemovedNodes = true
       if (mutation.addedNodes.length === 0) continue
       // 跳过播放器内部高频弹幕与控件变更，收藏弹窗不会挂载在播放器内。
@@ -508,6 +576,7 @@ export function initFavoriteDialogEnhancement() {
         }
 
         if (node.classList.contains('collection-m-exp')) {
+          bindAddGroupInputState(node)
           startDialogAutoCheck(node)
           // 延迟一点注入，确保弹窗内容已渲染
           setTimeout(() => {
@@ -526,6 +595,7 @@ export function initFavoriteDialogEnhancement() {
         if (node.childElementCount > 0) {
           const dialog = node.querySelector<HTMLElement>('.collection-m-exp')
           if (dialog) {
+            bindAddGroupInputState(dialog)
             startDialogAutoCheck(dialog)
             setTimeout(() => {
               enhanceFavoriteDialog(dialog)
@@ -534,7 +604,10 @@ export function initFavoriteDialogEnhancement() {
         }
       }
     }
-    if (hasRemovedNodes && pendingSubmitDialogStates.size > 0) flushDisconnectedSubmitDialogs()
+    if (hasRemovedNodes) {
+      if (pendingSubmitDialogStates.size > 0) flushDisconnectedSubmitDialogs()
+      if (addGroupObservers.size > 0) cleanupDisconnectedAddGroupObservers()
+    }
   })
 
   // 开始监听 body 的子节点变化
@@ -560,6 +633,8 @@ export function stopFavoriteDialogEnhancement() {
   }
 
   pendingSubmitDialogStates.clear()
+  for (const groupObserver of addGroupObservers.values()) groupObserver.disconnect()
+  addGroupObservers.clear()
 
   // 移除所有已注入的按钮
   document.querySelectorAll('.bewly-clear-selection-btn').forEach((btn) => btn.remove())

@@ -26,25 +26,37 @@
   }
 }
 
-:host,
-:host *,
-:where(.bewly-wrapper, .bewly-wrapper *, .bewly-design, .bewly-design *) {
-  &::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+// Chrome 121+ 与 Firefox 已通过下方的继承属性 scrollbar-color 生效并忽略 ::-webkit-scrollbar；
+// 仅在不支持 scrollbar-color 的旧浏览器/Safari 中启用 ::-webkit-scrollbar 回退，
+// 避免 Blink 在每次全页样式重算时对所有元素评估通配伪元素选择器（#1606）。
+@supports not (scrollbar-color: auto) {
+  :host,
+  :host *,
+  .bewly-wrapper,
+  .bewly-wrapper *,
+  .bewly-design,
+  .bewly-design * {
+    &::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    &::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      background-color: rgba(120, 120, 140, 0.44);
+      border-radius: var(--bew-radius-full);
+    }
+
+    &::-webkit-scrollbar-corner {
+      background: transparent;
+    }
   }
 
-  &::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background-color: rgba(120, 120, 140, 0.44);
-    border-radius: var(--bew-radius-full);
-  }
-
-  &::-webkit-scrollbar-corner {
-    background: transparent;
+  html.bewly-design > ::-webkit-scrollbar-track {
+    background: var(--bew-bg);
   }
 }
 
@@ -64,10 +76,6 @@ html.bewly-design,
 html.bewly-custom-homepage > body {
   background-color: unset !important;
   transition: opacity 0.5s;
-}
-
-html.bewly-design > ::-webkit-scrollbar-track {
-  background: var(--bew-bg);
 }
 
 .dark.bewly-design body,

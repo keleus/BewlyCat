@@ -1,7 +1,8 @@
 // 仅作用于 B 站宿主文档（light DOM）的样式变量覆写与原站调色板，不打包入 Shadow DOM 与独立设置页。
 
-:root.bewly-design,
-:root.bewly-design * {
+// CSS 自定义属性天然继承，原站仅在 :root / html 声明以下变量；
+// 仅写在 :root 上即可覆盖并继承给全页，避免 :root.bewly-design * 在大 DOM 树上逐元素重算 color-mix（#1606）。
+:root.bewly-design {
   --brand_pink: var(--bew-theme-color);
   --brand_pink_thin: var(--bew-theme-color-20);
   --brand_blue: var(--bew-theme-color);
@@ -38,8 +39,7 @@
   --Lb10: color-mix(in oklab, var(--bew-theme-color), black 75%);
 }
 
-:root.dark.bewly-design,
-:root.dark.bewly-design * {
+:root.dark.bewly-design {
   --stress_red: var(--Re5);
   --stress_red_thin: var(--Re1);
   --success_green: var(--Gr5);
@@ -105,8 +105,7 @@
   --Lb10: color-mix(in oklab, var(--bew-theme-color), white 75%);
 }
 
-:root.bewly-video-dark-only,
-:root.bewly-video-dark-only * {
+:root.bewly-video-dark-only {
   --brand_pink: #ff6699;
   --brand_pink_thin: #ffecf1;
   --brand_blue: #00aeec;
@@ -128,8 +127,7 @@
   --bpx-toast-fn-hover-color: #008ac5;
 }
 
-:root.dark.bewly-video-dark-only,
-:root.dark.bewly-video-dark-only * {
+:root.dark.bewly-video-dark-only {
   --brand_pink: #d44e7d;
   --brand_pink_thin: #2f1a22;
   --brand_blue: #0087bd;

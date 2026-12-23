@@ -5,13 +5,10 @@
     display: none;
   }
 
-  // ai 小助手
+  // ai 小助手（--brand_blue 为继承属性，无需使用 * 通配符）
   [class^='_VideoAssistant'] {
     --app_bg: #f1f6fc;
     --app_graph_bg: #e6ecf4;
-  }
-
-  [class^='_VideoAssistant'] * {
     --brand_blue: var(--bew-bili-blue);
   }
 
@@ -350,8 +347,9 @@
             flex-shrink: 0 !important;
             position: relative;
 
-            &:has(> .input-group:not([style*='display: none']):not([style*='display:none']))
-              > .add-btn {
+            // 由 favoriteDialog.ts 同步 data-bewly-input-open，严禁在此使用 :has([style*=...])，
+            // 否则会将全页内联 style 变更纳入文档级 :has() 失效集，导致播放器拖动进度条严重掉帧（#1606）。
+            &[data-bewly-input-open='true'] > .add-btn {
               opacity: 0;
               pointer-events: none;
             }
