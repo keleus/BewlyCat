@@ -372,9 +372,11 @@
 
 // 点播视频页与播放列表页共用的 L2 面板、按钮、轻量控件与 L3 浮层规则。
 @mixin video-page-unified-controls {
-  // 轻量页内控件（弹幕输入框、标签、展开更多、播放顺序、底部提示与争议条）
+  // 轻量页内控件（弹幕输入框、UP 主稿件管理按钮、合集已订阅按钮、标签、展开更多、播放顺序、底部提示与争议条）
   .bpx-player-video-inputbar,
   .bilibili-player-video-inputbar,
+  .video-owner-state .video-owner-state-item,
+  .video-pod .subscribe-btn.subscribed,
   .tag-panel .tag-link,
   .video-tag-container .tag-link,
   .video-tag-container .show-more-btn,
@@ -390,6 +392,8 @@
   // 原生的 .focus 类常驻，不代表真实聚焦；悬停与聚焦维持中性半透明加深，不跳成白块
   .bpx-player-video-inputbar:is(:hover, :focus-within),
   .bilibili-player-video-inputbar:is(:hover, :focus-within),
+  .video-owner-state .video-owner-state-item:hover,
+  .video-pod .subscribe-btn.subscribed:hover,
   .tag-panel .tag-link:hover,
   .video-tag-container .tag-link:hover,
   .video-tag-container .show-more-btn:hover,

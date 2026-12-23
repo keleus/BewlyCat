@@ -243,6 +243,9 @@ html[data-bewly-ambilight] {
         .bpx-player-dm-btn-footer,
         .video-share-popover,
         .video-tool-more-dropdown,
+        .video-info-title .overflow-panel,
+        .video-ai-assistant .video-ai-assistant-badge,
+        .video-note-sidebar-panel,
         .pod-slide-more-panel,
         .usercard-wrap,
         .collection-m-exp,
@@ -252,6 +255,12 @@ html[data-bewly-ambilight] {
         .note-detail,
         [class^='_VideoAssistant']
       ) {
+      @include ambilight-page-polarity-reset;
+    }
+
+    // UP 主稿件管理按钮在紧凑态下的悬浮提示以 ::after 渲染在带 --bg1 底衬的浮层内，
+    // 同样需要还原页面主题极性（伪元素不可放入 :is()）
+    [data-bewly-ambilight-tone] .video-owner-state.minisize .video-owner-state-item:hover::after {
       @include ambilight-page-polarity-reset;
     }
   }
