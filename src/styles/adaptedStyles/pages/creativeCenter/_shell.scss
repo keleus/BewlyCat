@@ -15,6 +15,8 @@
     .nav-v2-item.is-active .nav-v2-item__text,
     .nav-v2-item.is-active .nav-v2-item__icon-slot,
     .nav-v2-popover a:hover,
+    .nav-upload-container .nav-upload-item:hover > p,
+    .nav-upload-container .nav-upload-item:hover .text,
     .new-link-top-wrap .link-top-item:hover,
     .new-link-top-wrap .link-top-item.active,
     .link-top-container .link-top-item:hover,
@@ -198,6 +200,9 @@
     .nav-v2-item:hover,
     .nav-v2-item:hover .nav-v2-item__text,
     .nav-v2-popover a,
+    .nav-upload-container .nav-upload-item,
+    .nav-upload-container .nav-upload-item > p,
+    .nav-upload-container .nav-upload-item .text,
     .bcc-input,
     input.bcc-search-input,
     input.bcc-input-inner,
@@ -214,6 +219,8 @@
     .bcc-radio-label,
     .bcc-table,
     .bcc-table td,
+    .bcc-table__wrap table,
+    .bcc-table__wrap td,
     .bcc-table__cell,
     .bcc-pagination-item:not(.bcc-pagination-item-active):not(.active),
     .bcc-pagination-prev,
@@ -267,6 +274,8 @@
     .new-link-top-container .txt-item,
     .bcc-table th,
     .bcc-table__head,
+    .bcc-table__wrap th,
+    .bcc-table__wrap thead th,
     .bcc-pagination-total,
     .bcc-pagination-elevator,
     .bcc-dialog__body,
@@ -292,6 +301,8 @@
     .bcc-search-icon,
     .bcc-table__empty,
     .bcc-table__empty-text,
+    .bcc-table__empty .bcc-state__tip,
+    .bcc-state__tip,
     .bcc-pagination-ellipsis,
     .bcc-dialog__close,
     .el-select-dropdown__empty,
@@ -382,6 +393,8 @@
     .new-link-top-container,
     .bcc-table,
     .bcc-table td,
+    .bcc-table__wrap table,
+    .bcc-table__wrap td,
     .bcc-table__row-selection,
     .el-table,
     .el-table tr,
@@ -468,6 +481,7 @@
     .im-root .im-list-box,
     .new-link-top-wrap .content-wrap,
     .nav-v2-popover,
+    .nav-upload-container,
     .bcc-select-list-wrap,
     .bcc-select-list,
     .bcc-dialog,
@@ -513,6 +527,9 @@
     .bcc-table__head,
     .bcc-table tr:hover > td,
     .bcc-table__row:hover > td,
+    .bcc-table__wrap th,
+    .bcc-table__wrap thead th,
+    .bcc-table__wrap tbody tr:hover > td,
     .bcc-pagination-item:not(.bcc-pagination-item-active):not(.active),
     .bcc-pagination-prev,
     .bcc-pagination-next,
@@ -544,6 +561,7 @@
     .im-root a:hover,
     .im-root .im-list:hover,
     .nav-v2-popover a:hover,
+    .nav-upload-container .nav-upload-item:hover,
     .bcc-select-item:hover,
     .bcc-select-item.is-hover,
     .bcc-option:not(.is-disabled):hover,
@@ -613,6 +631,7 @@
     .nav-item.cc-header-v2__message .i-frame iframe,
     .new-link-top-wrap .content-wrap,
     .nav-v2-popover,
+    .nav-upload-container,
     #tab-container.new-link-top-container,
     .new-link-top-container,
     input.bcc-search-input,
@@ -632,6 +651,10 @@
     .bcc-table,
     .bcc-table th,
     .bcc-table td,
+    .bcc-table__wrap,
+    .bcc-table__wrap table,
+    .bcc-table__wrap th,
+    .bcc-table__wrap td,
     .bcc-table__row-selection,
     .bcc-pagination-item:not(.bcc-pagination-item-active):not(.active),
     .bcc-pagination-prev,
@@ -686,6 +709,11 @@
     }
 
     .nav-item.cc-header-v2__message .i-frame iframe {
+      border: 1px solid var(--bew-border-color);
+    }
+
+    // 侧栏「发布」悬停浮层原样式仅靠浅色投影描边，暗色下补充语义边框
+    .nav-upload-container {
       border: 1px solid var(--bew-border-color);
     }
 
@@ -750,6 +778,7 @@
     .nav-item.cc-header-v2__message .notify-float .float_msg,
     .new-link-top-wrap .content-wrap,
     .nav-v2-popover,
+    .nav-upload-container,
     .bcc-select-list-wrap,
     .bcc-popover,
     .bcc-popper,

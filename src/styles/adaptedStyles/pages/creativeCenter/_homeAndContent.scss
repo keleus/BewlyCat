@@ -10,6 +10,8 @@
     .do-tabs__tab.active,
     .inspiration__link,
     .home-v2-card__more:hover,
+    .home-v2-card__action.is-clickable:hover,
+    .task-item__title:hover,
     .article-card .mission-mark,
     .mission-mark,
     .article-card .meta-title a:hover,
@@ -41,6 +43,7 @@
 
     // 主按钮与激活指示点主题色
     .fan-rank__btn.is-primary,
+    .task-item__btn.is-primary,
     .activity-banner__dot.is-active,
     .activity__dot.is-active,
     .cc-zimu-wrp .pager .pages .page-item.active button,
@@ -57,11 +60,13 @@
     }
 
     .fan-rank__btn.is-primary:hover,
+    .task-item__btn.is-primary:hover,
     .cc-zimu-wrp .zimu-card .meta-view .edit:hover {
       background-color: var(--bew-theme-color-80);
     }
 
     .fan-rank__btn.is-primary,
+    .task-item__btn.is-primary,
     .cc-zimu-wrp .pager .pages .page-item.active button,
     .cc-zimu-wrp .zimu-card .meta-view .edit {
       color: #fff;
@@ -69,6 +74,7 @@
     }
 
     .fan-rank__btn.is-primary:hover,
+    .task-item__btn.is-primary:hover,
     .cc-zimu-wrp .zimu-card .meta-view .edit:hover {
       border-color: var(--bew-theme-color-80);
     }
@@ -77,6 +83,7 @@
     .do-metric.is-selectable.is-active,
     .do-metric.is-selectable.active,
     .do-metric.is-selectable.is-selected,
+    #video-up-app .upload-nav > .upload-nav-item.active,
     .upload-nav-item.active,
     #video-up-app .upload-wrp:hover,
     .upload-wrp:hover,
@@ -103,7 +110,9 @@
 
     // 页面 / micro-app 最底层背景
     micro-app[name='video-up'],
-    micro-app-body#video-up {
+    micro-app-body#video-up,
+    micro-app[name='upanimation-dashboard'],
+    micro-app[name='upanimation-dashboard'] micro-app-body {
       background-color: var(--bew-bg);
     }
 
@@ -126,9 +135,16 @@
     #video-up-app.video-up-app,
     #video-up-app .video-basic,
     #video-up-app .video-basic .form,
+    #video-up-app .setting-card,
     #video-up-app .video-setting-card,
     #video-up-app .setting-card.video-setting-card,
+    micro-app[name='upanimation-dashboard'] .creator-dashboard,
+    micro-app[name='upanimation-dashboard'] .creator-dashboard-content,
+    micro-app[name='upanimation-dashboard'] .app-header,
+    micro-app[name='upanimation-dashboard'] .login-page,
     #text-contribute,
+    #video-up-app .cover-editor-button,
+    #video-up-app .cover-editor-panel-canvas-empty,
     .cover-editor-content,
     .cover-editor-sidebar,
     .cover-editor-toolbar,
@@ -158,12 +174,33 @@
     .ep-list-nav-dropdown,
     #video-up-app .entrance-card,
     .entrance-card,
+    #video-up-app .entrance-card .content .desc .info-wrapper .detail,
+    #video-up-app .entrance-card .content .desc .info-wrapper .detail::before,
+    #video-up-app .warning-info-container,
+    #video-up-app .vuht-wrapper,
+    #video-up-app .quick-fill-header-title .help-tip,
+    #video-up-app .cover-recommend-list .group-label .hover-tip .tip,
+    #video-up-app .cover-recommend-list .cover-hover-tip-fixed.tip-disabled,
+    #video-up-app .cover-ai-des .hover-tip .tip,
+    #video-up-app .cover-ai-list .img-item-cover .ai-cover-hover-tip,
+    #video-up-app .date-picker-container,
+    #video-up-app .video-porder .dropdown,
+    #video-up-app .season-list,
+    #video-up-app .season-list .title-tips,
+    #video-up-app .season-list .season-item-disabled-hover-tip,
+    #video-up-app .season-select .season-enter-disabled-hover-tip,
+    #video-up-app .topic-panel,
     #video-up-app .select-dropdown,
     #video-up-app .drop-list,
     #video-up-app .drop-list-v2-container,
     #video-up-app .drop-cascader-container,
     #video-up-app .drop-cascader-pre-wrp,
     #video-up-app .drop-cascader-list-wrp,
+    #video-up-app .cover-editor-panel,
+    #video-up-app .cover-editor-panel-tool,
+    #video-up-app .cover-editor-head-close:hover::after,
+    #video-up-app .cover-editor-sidebar-disabled:hover::after,
+    #video-up-app .cover-editor-button .submit .popover,
     .cover-editor-dialog,
     .cover-editor-modal,
     .cover-editor-panel,
@@ -184,6 +221,7 @@
     .interact-item:hover,
     .inspiration__item,
     .fan-rank__btn:not(.is-primary),
+    .task-item__btn:not(.is-primary),
     .article-card .bili-btn,
     .article-card .more-btn,
     .ep-list-nav-sort,
@@ -204,6 +242,44 @@
     .opus-card-cover.default,
     #video-up-app .upload-wrp,
     .upload-wrp,
+    #video-up-app .entrance-tip,
+    #video-up-app .task-list-content-btn,
+    #video-up-app .task:not(.task-selected),
+    #video-up-app .askb-form-entrance,
+    #video-up-app .cover-empty,
+    #video-up-app .cover-ai,
+    #video-up-app .d-time-container .d-time-date-picker-wrp .date-picker-date-wrp .date-picker-date,
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .date-picker-timer,
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .data-picker-disabled,
+    #video-up-app .video-porder-content-wrp-disabled,
+    #video-up-app .video-porder-other-wrp .brand-name,
+    #video-up-app .video-porder-other-wrp .promotion .select-container .select-controller-disabled,
+    #video-up-app .select-container .select-controller-disabled,
+    #video-up-app .season-select .season-enter.disabled,
+    #video-up-app .tag-container .tag-edit-mod-wrp,
+    #video-up-app .tag-container .tag-other-tag-error-wrp,
+    #video-up-app .quick-fill-content-tab .item,
+    #video-up-app .quick-fill-disabled,
+    #video-up-app .quick-fill-disabled:hover,
+    #video-up-app .staff-list .staff-list-header,
+    #video-up-app .submit-container .submit-add-disabled,
+    #video-up-app .submit-container .submit-add.btn-disabled,
+    #video-up-app .submit-container .submit-draft.btn-disabled,
+    #video-up-app .cover-editor-materials .ai-generate-bar,
+    #video-up-app .cover-editor-panel-canvas,
+    #video-up-app .cover-editor-button .button,
+    micro-app[name='upanimation-dashboard'] .creator-dashboard-benefits-card,
+    micro-app[name='upanimation-dashboard'] .empty-guide-upload-area,
+    micro-app[name='upanimation-dashboard'] .submitting-notice,
+    micro-app[name='upanimation-dashboard'] .ant-btn-default,
     #video-up-app .video-title-edit,
     .video-title-edit,
     #video-up-app .input-container,
@@ -238,6 +314,7 @@
     .do-metric.is-selectable:hover,
     .inspiration__item:hover,
     .fan-rank__btn:not(.is-primary):hover,
+    .task-item__btn:not(.is-primary):hover,
     .article-card .mission-mark,
     .mission-mark,
     .article-card .bili-btn:hover,
@@ -259,9 +336,29 @@
     .ep-list-card-video-more,
     #video-up-app .upload-wrp:hover,
     .upload-wrp:hover,
+    #video-up-app .upload-wrp .upload .upload-audit-progress .tag-block,
+    #video-up-app .task-list-content-btn:hover,
+    #video-up-app .task:not(.task-selected):hover,
+    #video-up-app .file-item-content-operate .operate-btns .icon-btn,
+    #video-up-app .askb-form-entrance:hover,
+    #video-up-app .cover-empty:hover,
+    #video-up-app .cover-recommend-list .img-item-failed,
+    #video-up-app .cover-ai-list .img-item-failed,
+    #video-up-app .drop-list-v2-container .drop-list-v2-item:hover,
+    #video-up-app .video-porder .dropdown-item:hover:not(.dropdown-item-disabled),
+    #video-up-app .check-radio-v2-container-disabled .check-radio-v2-box,
+    #video-up-app .cover-editor-materials .ai-generate-bar:not(.is-disabled):hover,
+    #video-up-app .cover-editor-button .button:hover,
     #video-up-app span.enter-btn,
+    #video-up-app a.enter-btn,
+    .banner-entry a.enter-btn,
     .entrance-card span.enter-btn,
     .upload-wrp span.enter-btn,
+    micro-app[name='upanimation-dashboard'] .ant-btn-default:hover,
+    micro-app[name='upanimation-dashboard'] .user-menu:hover,
+    micro-app[name='upanimation-dashboard'] .archive-item-status-tag,
+    micro-app[name='upanimation-dashboard'] .archive-item-occupied-tag,
+    micro-app[name='upanimation-dashboard'] .collection-item-occupied-tag,
     .cover-editor-panel-item:hover,
     .cover-editor-template-item:hover,
     .archive-list-wrap .archive-list .archive-item-wrap .archive-item .video-list .video-item:hover,
@@ -300,10 +397,49 @@
       background-color: var(--bew-elevated-solid-hover);
     }
 
+    // 投稿队列卡片使用不透明次级表面色，确保顶部三角指示器与卡片底色无缝衔接
+    #video-up-app .task-list {
+      background-color: var(--bew-content-alt-solid);
+    }
+
+    #video-up-app .task-list-triangle {
+      border-bottom-color: var(--bew-content-alt-solid);
+    }
+
+    // 存在本地未提交视频提示时，B 站会给 .upload-wrp 写入内联浅灰背景色
+    #video-up-app .upload-wrp,
+    .upload-wrp {
+      background-color: var(--bew-fill-1) !important;
+    }
+
+    #video-up-app .upload-wrp:hover,
+    .upload-wrp:hover {
+      background-color: var(--bew-fill-2) !important;
+    }
+
+    // 发布视频页顶栏分割线使用 1px 浅灰投影，暗色下切换为语义边框色
+    #video-up-app .upload-header-top {
+      box-shadow: 0 1px 0 var(--bew-border-color);
+    }
+
+    // UP 动画激励权益卡使用浅色背景渐变，状态标签带内联浅灰背景色
+    micro-app[name='upanimation-dashboard'] .creator-dashboard-benefits-card {
+      background-image: none;
+    }
+
+    micro-app[name='upanimation-dashboard'] .archive-item-status-tag,
+    micro-app[name='upanimation-dashboard'] .collection-item-status-tag {
+      background-color: var(--bew-fill-2) !important;
+      color: var(--bew-text-2) !important;
+    }
+
     .ep-list-card-video-more:hover,
     #video-up-app span.enter-btn:hover,
+    #video-up-app a.enter-btn:hover,
+    .banner-entry a.enter-btn:hover,
     .entrance-card span.enter-btn:hover,
     .upload-wrp span.enter-btn:hover,
+    #video-up-app .file-item-content-operate .operate-btns .icon-btn:hover,
     .activity-banner__dot,
     .activity__dot {
       background-color: var(--bew-fill-3);
@@ -312,7 +448,11 @@
     // 选中态主题色浅底
     .do-metric.is-selectable.is-active,
     .do-metric.is-selectable.active,
-    .do-metric.is-selectable.is-selected {
+    .do-metric.is-selectable.is-selected,
+    #video-up-app .quick-fill-content-tab .active,
+    #video-up-app .season-list .season-item-active,
+    #video-up-app .cover-editor-sidebar-active,
+    #video-up-app .cover-editor-sidebar-active .cover-editor-sidebar-item-icon {
       background-color: var(--bew-theme-color-10);
     }
 
@@ -320,7 +460,10 @@
     .do-divider,
     .home-v2-data-overview__split,
     #video-up-app .upload-card-wrapper .divider,
+    #video-up-app .upload-body-content .upload-card .divider,
     .upload-card-wrapper .divider,
+    micro-app[name='upanimation-dashboard'] .login-content .divider,
+    micro-app[name='upanimation-dashboard'] .empty-guide-step-connector,
     .cc-zimu-wrp .text-split_wrap .operate-txt:not(:last-child)::after {
       background-color: var(--bew-border-color);
     }
@@ -338,6 +481,7 @@
     .archive-list-wrap .archive-list .archive-item-wrap .archive-item .cover,
     .source-card-cover,
     .opus-card-cover,
+    micro-app[name='upanimation-dashboard'] .quality-case-card-cover,
     .eva3-card-loading .skeleton-thumbnail,
     .eva3-card-loading .skeleton-content .skeleton-title,
     .eva3-card-loading .skeleton-content .skeleton-desc,
@@ -457,6 +601,9 @@
     .inspiration__title,
     .fan-rank__name,
     .fan-rank__btn:not(.is-primary),
+    .task-item__title,
+    .task-item__btn:not(.is-primary),
+    .task-item__btn:not(.is-primary):hover,
     .home-notice,
     .activity__name,
     .article-card .meta-title,
@@ -508,15 +655,76 @@
     #video-up-app .upload-nav-item:hover,
     .upload-nav-item:hover,
     #video-up-app span.enter-btn,
+    #video-up-app a.enter-btn,
+    .banner-entry a.enter-btn,
     .entrance-card span.enter-btn,
     .upload-wrp span.enter-btn,
     #video-up-app div.title,
     .entrance-card div.title,
     .upload-card-wrapper div.title,
+    #video-up-app .entrance-card .content .desc .info-wrapper .detail-item-value,
+    #video-up-app .entrance-tip .tip-text,
+    #video-up-app .entrance-tip .tip-btn-group > div:first-child,
+    #video-up-app .upload-wrp .upload .upload-audit-progress .tag-block,
+    #video-up-app .module-header .tip .tip-main,
+    .module-header .tip .tip-main,
     #video-up-app p.main-text,
     .upload-wrp p.main-text,
     .video-title-edit > input,
+    #video-up-app .upload-header-top,
     #video-up-app .upload-header-top-text,
+    #video-up-app .upload-header-bottom .text,
+    #video-up-app .task:not(.task-selected),
+    #video-up-app .task-list-content-btn:hover,
+    #video-up-app .task-list-content-btn:hover > div,
+    #video-up-app .file-item-content-text,
+    #video-up-app .file-item-content-text .title .pure-text,
+    #video-up-app .askb-form-entrance,
+    #video-up-app .askb-form-entrance span,
+    #video-up-app .cover-recommend-list .group-label.ai-label,
+    #video-up-app .cover-recommend-list .group-label.local-label,
+    #video-up-app .cover-recommend-list .cover-hover-tip-fixed.tip-disabled,
+    #video-up-app .cover-ai-des.ai,
+    #video-up-app .cover-ai-list .img-item-cover .ai-cover-hover-tip,
+    #video-up-app .warning-info-container,
+    #video-up-app .vuht-wrapper,
+    #video-up-app .d-time-container .d-time-date-picker-wrp .date-picker-date-wrp .date-picker-date,
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .date-picker-timer,
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .date-picker-date
+      p.date-show,
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .date-picker-timer
+      p.date-show,
+    #video-up-app .date-picker-container,
+    #video-up-app .video-porder .dropdown-item-huahuo-item,
+    #video-up-app .video-porder .dropdown-item-huahuo-item .service-provider-info,
+    #video-up-app .select-container .select-controller .select-item-cont-inserted,
+    #video-up-app
+      .drop-list-v2-container
+      .drop-list-v2-item
+      .drop-list-v2-item-cont
+      p.item-cont-main,
+    #video-up-app .season-select .season-enter-text,
+    #video-up-app .quick-fill-header,
+    #video-up-app .staff-list .staff-list-item > div,
+    #video-up-app .topic-panel__nav-title,
+    #video-up-app .topic-card,
+    #video-up-app .topic-dialog .modal-content .loading-text,
+    #video-up-app .submit-draft-tip .modal-header,
+    #video-up-app .cover-editor-head,
+    #video-up-app .cover-editor-materials .ai-generate-bar .bar-text,
+    #video-up-app .cover-editor-button .button,
     #video-up-app .title-text,
     #video-up-app .pure-text,
     #video-up-app .section-title-content-main,
@@ -525,6 +733,7 @@
     #video-up-app .tag-label,
     #video-up-app .season-enter-text-name,
     #video-up-app .input-instance .input-val,
+    #video-up-app .setting-card,
     #video-up-app .video-setting-card,
     #video-up-app .video-setting-head,
     #video-up-app .video-setting-title,
@@ -540,6 +749,20 @@
     #video-up-app .bcc-dialog__body .modal-content,
     #video-up-app .modal-header .title,
     #video-up-app .modal-content .tip,
+    micro-app[name='upanimation-dashboard'] .creator-dashboard,
+    micro-app[name='upanimation-dashboard'] .creator-dashboard-benefits-title,
+    micro-app[name='upanimation-dashboard'] .creator-dashboard-benefits-item-title,
+    micro-app[name='upanimation-dashboard'] .ant-tabs-tab-btn,
+    micro-app[name='upanimation-dashboard'] .ant-btn-default,
+    micro-app[name='upanimation-dashboard'] .card-info-title,
+    micro-app[name='upanimation-dashboard'] .card-info-title-link,
+    micro-app[name='upanimation-dashboard'] .quality-case-card-title,
+    micro-app[name='upanimation-dashboard'] .achievement-progress-title,
+    micro-app[name='upanimation-dashboard'] .empty-guide-banner-title,
+    micro-app[name='upanimation-dashboard'] .benefits-content-section h3,
+    micro-app[name='upanimation-dashboard'] .benefits-content-item h4,
+    micro-app[name='upanimation-dashboard'] .app-header-logo,
+    micro-app[name='upanimation-dashboard'] .user-menu-username,
     .cover-editor-dialog,
     .cover-editor-modal,
     .cover-editor-panel,
@@ -620,12 +843,61 @@
     .article-card .meta-status,
     .article-card .meta-status-text,
     #video-up-app .quick-fill-entrance,
+    #video-up-app .quick-fill-header-title .help-tip,
+    #video-up-app .quick-fill-content-tab .item,
+    #video-up-app .entrance-card .content .desc,
+    #video-up-app .entrance-card .content .desc span,
+    #video-up-app .entrance-tip .tip-btn-group > div:last-child,
+    #video-up-app .module-header .tip .tip-sub,
+    .module-header .tip .tip-sub,
+    #video-up-app .upload-header-top-btn .btn,
+    #video-up-app .task-list-content-btn,
+    #video-up-app .task-list-content-btn > div,
+    #video-up-app .file-item-content-status-text,
+    #video-up-app .file-item-content-operate .progress-text,
+    #video-up-app .file-item-content-operate .operate-btns .icon-btn .icon,
+    #video-up-app .cover-ai-des.local,
+    #video-up-app .cover .cover-edit-save-tip .tip-text,
+    #video-up-app .cover-recommend-list .group-label .hover-tip .tip .content .detail,
+    #video-up-app .cover-ai-des .hover-tip .tip .content .detail,
+    #video-up-app .video-porder,
+    #video-up-app .video-porder-tab:not(.video-porder-tab-active),
+    #video-up-app .video-porder-other-wrp .brand-name-search-content,
+    #video-up-app .video-porder-other-wrp .brand-name-search-content.create .item,
+    #video-up-app .check-radio-v2-container .check-radio-v2-name,
+    #video-up-app .vu-only-self .check-radio-v2-container .check-radio-v2-name,
+    #video-up-app .season-list .season-item:not(.season-item-active),
+    #video-up-app .season-list .season-item-disabled-hover-tip,
+    #video-up-app .season-select .season-enter-disabled-hover-tip,
+    #video-up-app .staff-list .staff-list-header > div,
+    #video-up-app .topic-card .topic-icon,
+    #video-up-app .hot-tag-container .topic-icon,
+    #video-up-app .topic-dialog-search .off,
+    #video-up-app .topic-dialog-add-search .off,
+    #video-up-app .draft-loading .draft-loading-text,
+    #video-up-app .cover-editor-sidebar,
+    #video-up-app .cover-editor-panel-canvas-empty .empty-uploader-text,
+    #video-up-app .cover-editor-head-close:hover::after,
+    #video-up-app .cover-editor-sidebar-disabled:hover::after,
+    #video-up-app .cover-editor-button .submit .popover,
     #video-up-app .hot-tag-container,
     #video-up-app .time-switch-wrp-text,
     #video-up-app .video-season-select .clear,
     #video-up-app .mention-max,
+    #video-up-app
+      .warning-info-container
+      p.warning-info-content:not(.warning-info-content-important),
     #video-up-app .warning-info-content,
     #video-up-app .hover-tip,
+    micro-app[name='upanimation-dashboard'] .creator-dashboard-benefits-item-desc,
+    micro-app[name='upanimation-dashboard'] .archive-item-status-tag,
+    micro-app[name='upanimation-dashboard'] .archive-item-occupied-tag,
+    micro-app[name='upanimation-dashboard'] .collection-item-occupied-tag,
+    micro-app[name='upanimation-dashboard'] .empty-guide-upload-text,
+    micro-app[name='upanimation-dashboard'] .submitting-notice,
+    micro-app[name='upanimation-dashboard'] .benefits-content-item p,
+    micro-app[name='upanimation-dashboard'] .achievement-progress-label-cash,
+    micro-app[name='upanimation-dashboard'] .app-header-nav-link,
     .ep-list-card p,
     .ep-list-card-state,
     .ep-list-card .ep-tag,
@@ -688,6 +960,13 @@
     .fan-rank__meta,
     .opus-card-cover.default,
     #video-up-app .sub-text,
+    #video-up-app .entrance-card .content .desc .info-wrapper .detail-item-label,
+    #video-up-app .task:not(.task-selected) .task-status-wait,
+    #video-up-app .task:not(.task-selected) .task-status-pending,
+    micro-app[name='upanimation-dashboard'] .card-info-ctime,
+    micro-app[name='upanimation-dashboard'] .card-info-stats,
+    micro-app[name='upanimation-dashboard'] .list-empty-text,
+    micro-app[name='upanimation-dashboard'] .footer-text,
     .upload-wrp .sub-text,
     .lan-table-wrap table tbody tr td .mtime,
     .dubbing-upload-wrap .upload-progress .text,
@@ -699,6 +978,25 @@
 
     // 输入框占位与禁用项（--bew-text-4）
     .video-title-edit > input::placeholder,
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .data-picker-disabled,
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .data-picker-disabled
+      p.date-show,
+    #video-up-app .check-radio-v2-container-disabled .check-radio-v2-name,
+    #video-up-app .select-container .select-controller-disabled .select-item-cont-inserted,
+    #video-up-app .quick-fill-disabled,
+    #video-up-app .tag-container .tag-edit-mod-wrp,
+    #video-up-app .tag-container .tag-other-tag-error-wrp,
+    #video-up-app .submit-container .submit-add-disabled,
+    #video-up-app .submit-container .submit-add.btn-disabled,
+    #video-up-app .submit-container .submit-draft.btn-disabled,
     .ep-text-input input::placeholder,
     .ep-text-area textarea::placeholder,
     .article-more-menu .is-disabled,
@@ -740,11 +1038,16 @@
     .do-archive__empty,
     .do-divider,
     .home-v2-data-overview__split,
+    .do-tabs__head,
     .query-trigger,
     .do-metric,
     .interact-item,
+    .interact-item__body,
     .inspiration__item,
     .fan-rank__btn:not(.is-primary),
+    .task-item,
+    .task-item + .task-item,
+    .task-item__btn:not(.is-primary),
     .article-card,
     .article-card.v2,
     .article-card .bili-btn,
@@ -785,16 +1088,79 @@
     .opus-card-cover.default,
     #video-up-app .entrance-card,
     .entrance-card,
+    #video-up-app .entrance-card .content .desc .info-wrapper .detail,
+    #video-up-app .upload-nav,
     #video-up-app .upload-card-wrapper .divider,
     .upload-card-wrapper .divider,
     #video-up-app .upload-wrp,
     .upload-wrp,
+    #video-up-app .entrance-tip,
     #video-up-app span.enter-btn,
+    #video-up-app a.enter-btn,
+    .banner-entry a.enter-btn,
     .entrance-card span.enter-btn,
     .upload-wrp span.enter-btn,
     #video-up-app .video-title-edit,
     .video-title-edit,
+    #video-up-app .upload-header,
     #video-up-app .upload-header-top,
+    #video-up-app .task-list-content-btn,
+    #video-up-app .askb-form-entrance,
+    #video-up-app .cover-empty,
+    #video-up-app .cover-ai,
+    #video-up-app .cover-recommend-list .group-label .hover-tip .tip,
+    #video-up-app .cover-recommend-list .group-label .hover-tip .tip .title,
+    #video-up-app .cover-ai-des .hover-tip .tip,
+    #video-up-app .cover-ai-des .hover-tip .tip .title,
+    #video-up-app .warning-info-container,
+    #video-up-app .vuht-wrapper,
+    #video-up-app .d-time-container .d-time-date-picker-wrp .date-picker-date-wrp .date-picker-date,
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .date-picker-timer,
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .data-picker-disabled,
+    #video-up-app .date-picker-container,
+    #video-up-app .video-porder-content-wrp,
+    #video-up-app .video-porder-tab-wrp,
+    #video-up-app .video-porder .dropdown,
+    #video-up-app .video-porder .select-container .select-controller,
+    #video-up-app .video-porder-other-wrp .brand-name,
+    #video-up-app .video-porder-other-wrp .brand-name-search-content:last-child.create,
+    #video-up-app .video-porder-other-wrp .promotion .select-container .select-controller-disabled,
+    #video-up-app .video-porder-other-wrp .promotion .label-item-v2-container-disabled,
+    #video-up-app .check-radio-v2-container-disabled .check-radio-v2-box,
+    #video-up-app .select-container .select-controller-disabled,
+    #video-up-app .season-list,
+    #video-up-app .season-list .title-tips,
+    #video-up-app .season-list .season-item-disabled-hover-tip,
+    #video-up-app .season-select .season-enter.disabled,
+    #video-up-app .season-select .season-enter-disabled-hover-tip,
+    #video-up-app .season-add .modal-title,
+    #video-up-app .tag-container .tag-edit-mod-wrp,
+    #video-up-app .tag-container .tag-other-tag-error-wrp,
+    #video-up-app .quick-fill-header-title .help-tip,
+    #video-up-app .quick-fill-content-tab .item,
+    #video-up-app .quick-fill .bcc-dialog__wrap .bcc-dialog .bcc-dialog__header,
+    #video-up-app .submit-container .submit-add-disabled,
+    #video-up-app .cover-editor-materials .ai-generate-bar,
+    #video-up-app .cover-editor-button .button,
+    #video-up-app .cover-editor-head-close:hover::after,
+    #video-up-app .cover-editor-sidebar-disabled:hover::after,
+    #video-up-app .cover-editor-button .submit .popover,
+    micro-app[name='upanimation-dashboard'] .app-header,
+    micro-app[name='upanimation-dashboard'] .footer,
+    micro-app[name='upanimation-dashboard'] .creator-dashboard-benefits-card,
+    micro-app[name='upanimation-dashboard'] .ant-tabs-nav::before,
+    micro-app[name='upanimation-dashboard'] .ant-btn-default,
+    micro-app[name='upanimation-dashboard'] .archive-item,
+    micro-app[name='upanimation-dashboard'] .collection-item,
+    micro-app[name='upanimation-dashboard'] .benefits-modal .ant-modal-content .ant-modal-header,
     #video-up-app .quick-fill-entrance,
     #video-up-app .input-container,
     #video-up-app .bcc-select-input-wrap,
@@ -868,6 +1234,15 @@
     .bili-dropdown-menu,
     .ep-dropdown,
     .ep-list-nav-dropdown,
+    #video-up-app .entrance-card .content .desc .info-wrapper .detail,
+    #video-up-app .warning-info-container,
+    #video-up-app .vuht-wrapper,
+    #video-up-app .cover-recommend-list .group-label .hover-tip .tip,
+    #video-up-app .cover-ai-des .hover-tip .tip,
+    #video-up-app .date-picker-container,
+    #video-up-app .video-porder .dropdown,
+    #video-up-app .season-list,
+    #video-up-app .topic-panel,
     .cover-editor-dialog,
     .cover-editor-modal,
     .cc-zimu-wrp .dropdown .dropdown-menu {
