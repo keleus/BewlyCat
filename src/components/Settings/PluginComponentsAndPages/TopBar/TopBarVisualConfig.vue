@@ -3,6 +3,7 @@ import { useI18n } from 'vue-i18n'
 
 import bilibiliBrandLogoUrl from '~/assets/branding/bilibili-wordmark.png'
 import Button from '~/components/Button.vue'
+import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import Select from '~/components/Select.vue'
 import { VideoPageTopBarConfig } from '~/enums/appEnums'
 import { originalSettings, settings } from '~/logic'
@@ -302,13 +303,16 @@ ensureTopBarComponentsConfig()
       />
       <SettingsItem :title="$t('settings.top_bar_logo_style')" right-width="auto">
         <div
-          class="logo-style-picker bew-segment-control bew-segment-control--surface bew-segment-control--static"
+          class="logo-style-picker bew-segment-control bew-segment-control--surface"
+          :class="{ 'bew-segment-control--solid': !settings.enableFrostedGlass }"
           role="radiogroup"
           :aria-label="$t('settings.top_bar_logo_style')"
         >
+          <SegmentIndicator :active-key="settings.topBarLogoStyle" />
           <button
             type="button"
             class="bew-segment-control__item bew-segment-control__item--icon"
+            data-segment-item
             :data-active="settings.topBarLogoStyle === 'icon'"
             role="radio"
             :aria-checked="settings.topBarLogoStyle === 'icon'"
@@ -323,6 +327,7 @@ ensureTopBarComponentsConfig()
           <button
             type="button"
             class="logo-style-picker__brand-option bew-segment-control__item"
+            data-segment-item
             :data-active="settings.topBarLogoStyle === 'brand'"
             role="radio"
             :aria-checked="settings.topBarLogoStyle === 'brand'"

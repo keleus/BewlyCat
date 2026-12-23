@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import Empty from '~/components/Empty.vue'
 import Loading from '~/components/Loading.vue'
 import Progress from '~/components/Progress.vue'
+import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import {
   getTopBarPopViewAllHref,
   shouldInterceptTopBarPopViewAllClick,
@@ -218,12 +219,14 @@ defineExpose({
       w="full"
       z="2"
     >
-      <div class="bew-segment-control bew-segment-control--static" flex-shrink-0>
+      <div class="bew-segment-control" flex-shrink-0>
+        <SegmentIndicator :active-key="activatedTab" />
         <button
           v-for="tab in historyTabs"
           :key="tab.id"
           type="button"
           class="bew-segment-control__item"
+          data-segment-item
           :data-active="activatedTab === tab.id"
           :aria-pressed="activatedTab === tab.id"
           @click="onClickTab(tab.id)"

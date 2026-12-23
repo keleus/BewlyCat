@@ -630,8 +630,6 @@ settings:
   cjk_latin_autospace_desc: 在中日文字与英文、数字之间自动加入微小间隙，提升混排观感。需 Chrome / Edge 140 及以上。
   enable_frosted_glass: 启用毛玻璃效果
   frosted_glass_blur_intensity: 毛玻璃模糊强度
-  enable_liquid_segment_indicator: 启用液态分段指示器
-  enable_liquid_segment_indicator_desc: 在首页标签、布局切换等分段控件上使用滑动液态指示器。低性能设备建议保持关闭。
   enable_shadow: 启用阴影
   link_opening_behavior_opt:
     current_tab: 当前标签页

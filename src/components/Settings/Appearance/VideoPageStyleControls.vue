@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { useI18n } from 'vue-i18n'
 
+import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import { settings } from '~/logic'
 import type { VideoPageSurfaceStyle } from '~/logic/storage'
 
@@ -50,10 +51,12 @@ const videoPageSurfaceStyleOptions = computed<
       right-width="auto"
     >
       <div
-        class="bew-segment-control bew-segment-control--surface bew-segment-control--static"
+        class="bew-segment-control bew-segment-control--surface"
+        :class="{ 'bew-segment-control--solid': !settings.enableFrostedGlass }"
         role="radiogroup"
         :aria-label="$t('settings.video_page_surface_style')"
       >
+        <SegmentIndicator :active-key="settings.videoPageSurfaceStyle" />
         <button
           v-for="option in videoPageSurfaceStyleOptions"
           :key="option.value"

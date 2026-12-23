@@ -357,12 +357,6 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
           />
         </div>
       </SettingsItem>
-      <SettingsSwitch
-        :title="$t('settings.enable_liquid_segment_indicator')"
-        v-model="settings.enableLiquidSegmentIndicator"
-        :desc="$t('settings.enable_liquid_segment_indicator_desc')"
-        performance-impact
-      />
       <SettingsSwitch :title="$t('settings.enable_shadow')" v-model="settings.enableShadow" />
       <SettingsSwitch
         v-if="!settings.useOriginalBilibiliHomepage"

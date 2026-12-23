@@ -42,7 +42,7 @@
  */
 import { useI18n } from 'vue-i18n'
 
-import LiquidSegmentIndicator from '~/components/LiquidSegmentIndicator.vue'
+import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import type { Author, Video } from '~/components/VideoCard/types'
 import VideoCardGrid from '~/components/VideoCardGrid.vue'
 import { openApiErrorDetails } from '~/composables/useApiErrorDetails'
@@ -2253,16 +2253,12 @@ function getItemKey(item: VideoElement) {
         <div
           class="following-display-toggle bew-segment-control bew-segment-control--surface"
           :class="{
-            'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
             'bew-segment-control--solid': !settings.enableFrostedGlass,
           }"
           role="group"
           :aria-label="$t('settings.following_sort')"
         >
-          <LiquidSegmentIndicator
-            v-if="settings.enableLiquidSegmentIndicator"
-            :active-key="settings.followingUploaderSort"
-          />
+          <SegmentIndicator :active-key="settings.followingUploaderSort" />
           <button
             v-for="mode in SIDEBAR_DISPLAY_MODES"
             :key="mode.value"

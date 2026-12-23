@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 
-import { useLiquidSegmentIndicator } from '~/composables/useLiquidSegmentIndicator'
+import { useSegmentIndicator } from '~/composables/useSegmentIndicator'
 
 const props = withDefaults(
   defineProps<{
@@ -22,27 +22,23 @@ onMounted(() => {
   containerRef.value = indicatorRef.value?.parentElement ?? null
 })
 
-const { indicatorStyle, isMoving, updateIndicator, setPreview, clearPreview, moveDurationMs } =
-  useLiquidSegmentIndicator({
-    containerRef,
-    activeKey: () => props.activeKey,
-  })
+const { indicatorStyle, animated, updateIndicator } = useSegmentIndicator({
+  containerRef,
+  activeKey: () => props.activeKey,
+})
 
 defineExpose({
   updateIndicator,
-  setPreview,
-  clearPreview,
-  moveDurationMs,
 })
 </script>
 
 <template>
   <div
     ref="indicatorRef"
-    class="bew-liquid-indicator"
+    class="bew-segment-indicator"
     :class="{
-      'is-moving': isMoving,
-      'bew-liquid-indicator--white': white,
+      'bew-segment-indicator--animated': animated,
+      'bew-segment-indicator--white': white,
     }"
     :style="indicatorStyle"
     aria-hidden="true"

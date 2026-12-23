@@ -640,8 +640,6 @@ settings:
   cjk_latin_autospace_desc: Add a small gap between CJK characters and Latin letters or digits for better mixed-script typography. Requires Chrome / Edge 140+.
   enable_frosted_glass: Enable frosted glass effect
   frosted_glass_blur_intensity: Frosted glass blur intensity
-  enable_liquid_segment_indicator: Enable liquid segment indicator
-  enable_liquid_segment_indicator_desc: Use a sliding liquid indicator on segmented controls such as home tabs and the layout switcher. Keep it off on weaker devices.
   enable_shadow: Enable shadow
   link_opening_behavior_opt:
     current_tab: Current tab

@@ -385,7 +385,6 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
       'settings.group_visual_effects',
       'settings.enable_frosted_glass',
       'settings.frosted_glass_blur_intensity',
-      'settings.enable_liquid_segment_indicator',
       'settings.enable_shadow',
       'settings.sidebar_cover_blur',
       'settings.group_color',

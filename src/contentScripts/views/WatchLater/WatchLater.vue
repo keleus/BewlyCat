@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toastification'
 
 import Icon from '~/components/Icon.vue'
-import LiquidSegmentIndicator from '~/components/LiquidSegmentIndicator.vue'
+import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import type { Video, VideoCardRemovedState } from '~/components/VideoCard/types'
 import { getAuthorJumpUrl } from '~/components/VideoCard/utils'
 import VideoCardContextMenu from '~/components/VideoCard/VideoCardContextMenu/VideoCardContextMenu.vue'
@@ -443,16 +443,12 @@ function getItemKey(item: VideoItem) {
         <div
           class="watch-later-layout-switcher bew-segment-control bew-segment-control--surface"
           :class="{
-            'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
             'bew-segment-control--solid': !settings.enableFrostedGlass,
           }"
           flex="~ shrink-0 items-center"
           box-border
         >
-          <LiquidSegmentIndicator
-            v-if="settings.enableLiquidSegmentIndicator"
-            :active-key="watchLaterLayout"
-          />
+          <SegmentIndicator :active-key="watchLaterLayout" />
           <button
             v-for="icon in layoutIcons"
             :key="icon.value"

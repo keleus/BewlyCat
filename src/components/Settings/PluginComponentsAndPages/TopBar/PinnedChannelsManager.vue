@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import Draggable from 'vuedraggable'
 
 import Button from '~/components/Button.vue'
+import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import ChannelIcon from '~/components/TopBar/components/ChannelIcon.vue'
 import {
   pinnedChannelLayout,
@@ -251,15 +252,17 @@ function enable() {
             </button>
           </div>
           <div
-            class="pinned-manager__categories bew-segment-control bew-segment-control--static"
+            class="pinned-manager__categories bew-segment-control"
             role="group"
             :aria-label="t('settings.pinned_manager.categories')"
           >
+            <SegmentIndicator :active-key="category" />
             <button
               v-for="group in categories"
               :key="group.key"
               type="button"
               class="bew-segment-control__item"
+              data-segment-item
               :data-active="category === group.key"
               :aria-pressed="category === group.key"
               @click="category = group.key"

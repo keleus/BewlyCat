@@ -5,7 +5,6 @@ import { useToast } from 'vue-toastification'
 
 import Button from '~/components/Button.vue'
 import Dialog from '~/components/Dialog.vue'
-import LiquidSegmentIndicator from '~/components/LiquidSegmentIndicator.vue'
 import { mapMoment as mapMomentItem } from '~/components/MomentCard/mapMoment'
 import MomentCard from '~/components/MomentCard/MomentCard.vue'
 import MomentLotteryDialog from '~/components/MomentCard/MomentLotteryDialog.vue'
@@ -27,6 +26,7 @@ import {
 } from '~/components/MomentCard/utils'
 import type { QuickSettingsMenuItem } from '~/components/QuickSettingsMenu.vue'
 import QuickSettingsMenu from '~/components/QuickSettingsMenu.vue'
+import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
 import { useUserRelationScope } from '~/composables/useUserRelationScope'
@@ -5130,16 +5130,12 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
           data-layout-settings-page="moments"
           data-layout-settings-title-key="settings.moments_tabs_position"
           :class="{
-            'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
             'bew-segment-control--solid': !settings.enableFrostedGlass,
           }"
         >
           <div class="moments-filter-scroll">
             <div class="moments-filter-inside">
-              <LiquidSegmentIndicator
-                v-if="settings.enableLiquidSegmentIndicator"
-                :active-key="activeMomentFilter"
-              />
+              <SegmentIndicator :active-key="activeMomentFilter" />
               <button
                 v-for="filter in momentFilters"
                 :key="filter.value"

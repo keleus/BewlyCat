@@ -3,6 +3,7 @@ import type { CSSProperties } from 'vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import { settings } from '~/logic'
 import { useTopBarStore } from '~/stores/topBarStore'
 import { getCommentSexIcon } from '~/utils/commentUserInfo'
@@ -475,16 +476,14 @@ onBeforeUnmount(() => {
         <span v-if="displayTotalCount > 0" class="moment-comments__count">{{
           formatCount(displayTotalCount)
         }}</span>
-        <div
-          class="bew-segment-control bew-segment-control--static"
-          role="group"
-          :aria-label="t('moment_card.comments_sort')"
-        >
+        <div class="bew-segment-control" role="group" :aria-label="t('moment_card.comments_sort')">
+          <SegmentIndicator :active-key="state.sort" />
           <button
             v-for="option in sortOptions"
             :key="option.value"
             type="button"
             class="bew-segment-control__item"
+            data-segment-item
             :data-active="state.sort === option.value"
             :aria-pressed="state.sort === option.value"
             @click="selectSort(option.value)"

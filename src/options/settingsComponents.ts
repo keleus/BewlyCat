@@ -5,10 +5,10 @@ import Button from '~/components/Button.vue'
 import ConfirmDialogOverlay from '~/components/ConfirmDialogOverlay.vue'
 import Dialog from '~/components/Dialog.vue'
 import Input from '~/components/Input.vue'
-import LiquidSegmentIndicator from '~/components/LiquidSegmentIndicator.vue'
 import List from '~/components/List/List.vue'
 import ListItem from '~/components/List/ListItem.vue'
 import Radio from '~/components/Radio.vue'
+import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import Select from '~/components/Select.vue'
 import Slider from '~/components/Slider.vue'
 import Tooltip from '~/components/Tooltip.vue'
@@ -29,7 +29,7 @@ const settingsComponents = {
   ConfirmDialogOverlay,
   Dialog,
   Input,
-  LiquidSegmentIndicator,
+  SegmentIndicator,
   List,
   ListItem,
   Radio,

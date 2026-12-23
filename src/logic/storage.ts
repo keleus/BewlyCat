@@ -505,8 +505,6 @@ export interface Settings {
 
   enableFrostedGlass: boolean
   frostedGlassBlurIntensity: number
-  /** 分段控件液态滑动指示器；默认关闭以降低切换动画合成成本 */
-  enableLiquidSegmentIndicator: boolean
   enableShadow: boolean
 
   enableVideoPreview: boolean
@@ -950,7 +948,6 @@ export const originalSettings: Settings = {
 
   enableFrostedGlass: false,
   frostedGlassBlurIntensity: 20,
-  enableLiquidSegmentIndicator: false,
   enableShadow: true,
 
   // Link Opening Behavior
@@ -1636,6 +1633,9 @@ export const settings = useSettingsStorage(originalSettings, {
       record.showUnfollowedPrivateMessageUnreadCount = record.showPrivateMessageUnreadCount
     }
     Reflect.deleteProperty(record, 'showPrivateMessageUnreadCount')
+
+    // 已移除液态分段指示器开关，改为默认统一使用轻量滑动指示器。
+    Reflect.deleteProperty(record, 'enableLiquidSegmentIndicator')
 
     // 旧“自动隐藏顶栏”开关并入其他页面顶栏配置，开启时对应滚动显示。
     if (typeof record.autoHideTopBar === 'boolean') {

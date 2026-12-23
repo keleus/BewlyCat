@@ -91,11 +91,45 @@
   outline-offset: -2px;
 }
 
-// Static groups have no liquid indicator, so the selected item paints itself.
+// Static groups have no sliding indicator, so the selected item paints itself.
 // Support nested item hosts (e.g. Home tabs scroll wrapper) as well as direct children.
 .bew-segment-control--static .bew-segment-control__item[data-active='true'] {
   background: var(--bew-segment-item-active-bg);
   box-shadow: var(--bew-segment-item-active-shadow);
+}
+
+// Lightweight sliding indicator paired with `.bew-segment-control`,
+// `data-segment-item` and `data-active="true"`.
+.bew-segment-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: var(--bew-segment-indicator-radius, var(--bew-control-item-radius));
+  background: var(--bew-segment-indicator-bg, var(--bew-segment-item-active-bg));
+  box-shadow: var(--bew-segment-indicator-shadow, var(--bew-segment-item-active-shadow));
+  transition:
+    background-color var(--bew-duration-normal) var(--bew-ease-standard),
+    box-shadow var(--bew-duration-normal) var(--bew-ease-standard);
+  contain: layout style;
+}
+
+.bew-segment-indicator--animated {
+  transition:
+    transform var(--bew-duration-normal) var(--bew-ease-standard),
+    width var(--bew-duration-normal) var(--bew-ease-standard),
+    height var(--bew-duration-normal) var(--bew-ease-standard),
+    background-color var(--bew-duration-normal) var(--bew-ease-standard),
+    box-shadow var(--bew-duration-normal) var(--bew-ease-standard);
+}
+
+.bew-segment-indicator--white {
+  background: var(--bew-segment-indicator-bg-white, var(--bew-segment-item-active-bg-white));
+  box-shadow: var(
+    --bew-segment-indicator-shadow-white,
+    var(--bew-segment-item-active-shadow-white)
+  );
 }
 
 .bew-segment-control__item:disabled {
@@ -117,5 +151,10 @@
 @media (prefers-reduced-motion: reduce) {
   .bew-segment-control__item {
     transition-duration: 1ms;
+  }
+
+  .bew-segment-indicator,
+  .bew-segment-indicator--animated {
+    transition: none;
   }
 }

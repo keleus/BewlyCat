@@ -5,14 +5,14 @@
 ## 共享入口与控件契约
 
 - **Token 作用域**：全局视觉变量维护在 `src/styles/variables.scss`；通用组件变量用 `--bew-control-*` / `--bew-segment-*`，仅真正局限于顶栏的变量用 `--bew-top-bar-*`。
-- **分段与紧凑控件**：胶囊、标签栏、分段选择器和图标切换器复用 `src/styles/segmentControl.scss` 的 `.bew-segment-control` / `.bew-segment-control__item`（页面主标签加 `--wide`，纯图标项加 `--icon`）。启用液态指示器时，选项带 `data-segment-item`，激活项带 `data-active="true"`；静态分组加 `.bew-segment-control--static`。
-- **液态指示器**：统一使用 `src/components/LiquidSegmentIndicator.vue`（通过 `active-key` 驱动，必要时调用 ref 的 `updateIndicator(true)`），不要在页面里直接调 `useLiquidSegmentIndicator` 或手写 `.bew-liquid-indicator` DOM。
+- **分段与紧凑控件**：胶囊、标签栏、分段选择器和图标切换器复用 `src/styles/segmentControl.scss` 的 `.bew-segment-control` / `.bew-segment-control__item`（页面主标签加 `--wide`，纯图标项加 `--icon`）。多选一分段切换控件统一接入滑动指示器，选项带 `data-segment-item`，激活项带 `data-active="true"`；仅单个操作按钮或非互斥工具栏才加 `.bew-segment-control--static`。
+- **滑动指示器**：统一使用 `src/components/SegmentIndicator.vue`（通过 `active-key` 驱动，必要时调用 ref 的 `updateIndicator(true)`），不要在页面里直接调 `useSegmentIndicator` 或手写 `.bew-segment-indicator` DOM。
 - **浮层与菜单**：锚定浮层复用 `.bew-popover-surface`，下拉/右键菜单复用 `src/styles/menu.scss`（`.bew-menu`）；不要在组件内重复维护背景、边框、圆角、阴影和毛玻璃参数。
 - **标题与状态**：页面主标题复用 `.bew-page-heading`；警告提示复用 `src/components/WarningNotice.vue` 或 `.bew-warning-badge`。
 
 ## 易踩坑约束
 
-- 同组标签的选中与未选中态保持**相同字重**，靠颜色、背景和液态指示器表达状态，避免字宽变化导致指示器跳动。
+- 同组标签的选中与未选中态保持**相同字重**，靠颜色、背景和滑动指示器表达状态，避免字宽变化导致指示器跳动。
 - 父子元素共享裁切轮廓时子元素用 `border-radius: inherit`，不要用 `calc(父圆角 - 像素)` 猜测内层圆角。
 - 胶囊与面板之间做圆角过渡时，不要直接从 `--bew-radius-full` 插值，起止值使用真实几何半径与语义圆角，避免动画末尾跳变。
 - `src/styles/main.scss` 已提供全局 `focus-visible` 兜底，仅在提供等价焦点反馈时才可覆盖。

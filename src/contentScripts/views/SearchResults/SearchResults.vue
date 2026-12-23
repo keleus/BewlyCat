@@ -4,9 +4,9 @@ import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import LiquidSegmentIndicator from '~/components/LiquidSegmentIndicator.vue'
 import type { QuickSettingsMenuItem } from '~/components/QuickSettingsMenu.vue'
 import QuickSettingsMenu from '~/components/QuickSettingsMenu.vue'
+import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { settings } from '~/logic'
 import { useTopBarStore } from '~/stores/topBarStore'
@@ -473,7 +473,6 @@ onMounted(() => {
         <div
           class="bew-segment-control bew-segment-control--surface"
           :class="{
-            'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
             'bew-segment-control--solid': !settings.enableFrostedGlass,
           }"
           role="group"
@@ -482,10 +481,7 @@ onMounted(() => {
           data-layout-settings-page="search"
           data-layout-settings-title-key="settings.show_search_identity_switcher"
         >
-          <LiquidSegmentIndicator
-            v-if="settings.enableLiquidSegmentIndicator"
-            :active-key="settings.depersonalizeSearchResults"
-          />
+          <SegmentIndicator :active-key="settings.depersonalizeSearchResults" />
           <button
             v-for="option in identityOptions"
             :key="String(option.value)"

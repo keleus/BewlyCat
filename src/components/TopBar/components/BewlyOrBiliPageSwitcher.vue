@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import LiquidSegmentIndicator from '~/components/LiquidSegmentIndicator.vue'
+import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
 import {
@@ -73,10 +73,10 @@ const isOriginalBiliPageActive = computed(() => {
   return isCurrentPageUsingOriginalBiliPage.value
 })
 
-const liquidIndicatorRef = ref<InstanceType<typeof LiquidSegmentIndicator> | null>(null)
+const segmentIndicatorRef = ref<InstanceType<typeof SegmentIndicator> | null>(null)
 
 watch(showSwitcherInLayoutEditor, (visible) => {
-  if (visible) void liquidIndicatorRef.value?.updateIndicator(true)
+  if (visible) void segmentIndicatorRef.value?.updateIndicator(true)
 })
 
 function switchPage(nextUseOriginalBiliPage: boolean) {
@@ -156,14 +156,12 @@ function switchPage(nextUseOriginalBiliPage: boolean) {
         :class="{
           'bewly-bili-switcher--white': props.forceWhiteIcon,
           'bew-segment-control--solid': !settings.enableFrostedGlass,
-          'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
         }"
         role="group"
         aria-label="Homepage mode"
       >
-        <LiquidSegmentIndicator
-          v-if="settings.enableLiquidSegmentIndicator"
-          ref="liquidIndicatorRef"
+        <SegmentIndicator
+          ref="segmentIndicatorRef"
           :active-key="isOriginalBiliPageActive"
           :white="props.forceWhiteIcon && settings.enableFrostedGlass"
         />
@@ -215,15 +213,6 @@ function switchPage(nextUseOriginalBiliPage: boolean) {
     --bew-segment-item-hover-current-bg: var(--bew-segment-item-hover-bg-white);
     --bew-segment-item-focus-color: white;
     --bew-segment-item-focus-bg: var(--bew-segment-item-hover-bg-white);
-    --bew-segment-item-current-color: white;
-  }
-
-  // 无液态指示器时，静态选中态也要沿用白色主题底色。
-  // 关闭磨砂玻璃时 surface 是不透明浅底，白色变体会让选中项彻底消失，
-  // 因此与上面的白色文字规则一样排除 solid。
-  &--white.bew-segment-control--static:not(.bew-segment-control--solid) {
-    --bew-segment-item-active-bg: var(--bew-segment-item-active-bg-white);
-    --bew-segment-item-active-shadow: var(--bew-segment-item-active-shadow-white);
     --bew-segment-item-current-color: white;
   }
 }

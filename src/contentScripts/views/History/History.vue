@@ -3,7 +3,7 @@ import { formatDate, useDebounceFn, useEventListener } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 
 import Icon from '~/components/Icon.vue'
-import LiquidSegmentIndicator from '~/components/LiquidSegmentIndicator.vue'
+import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import type { Video } from '~/components/VideoCard/types'
 import VideoCardGrid from '~/components/VideoCardGrid.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
@@ -396,15 +396,11 @@ function jumpToLoginPage() {
         <div
           class="bew-segment-control bew-segment-control--surface"
           :class="{
-            'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
             'bew-segment-control--solid': !settings.enableFrostedGlass,
           }"
           shrink-0
         >
-          <LiquidSegmentIndicator
-            v-if="settings.enableLiquidSegmentIndicator"
-            :active-key="historyLayout"
-          />
+          <SegmentIndicator :active-key="historyLayout" />
           <button
             v-for="layout in layoutIcons"
             :key="layout.value"

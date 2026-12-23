@@ -3,6 +3,7 @@ import { useI18n } from 'vue-i18n'
 
 import Empty from '~/components/Empty.vue'
 import Loading from '~/components/Loading.vue'
+import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import {
   getTopBarPopViewAllHref,
   shouldInterceptTopBarPopViewAllClick,
@@ -241,12 +242,14 @@ defineExpose({
       w="full"
       z="2"
     >
-      <div class="bew-segment-control bew-segment-control--static" flex-shrink-0>
+      <div class="bew-segment-control" flex-shrink-0>
+        <SegmentIndicator :active-key="selectedMomentTab.type" />
         <button
           v-for="tab in momentTabs"
           :key="tab.type"
           type="button"
           class="bew-segment-control__item"
+          data-segment-item
           :data-active="tab.type === selectedMomentTab.type"
           :aria-pressed="tab.type === selectedMomentTab.type"
           @click="onClickTab(tab)"

@@ -5,8 +5,8 @@ import { useToast } from 'vue-toastification'
 
 import ArticleCard from '~/components/ArticleCard/ArticleCard.vue'
 import type { ContextMenuOption } from '~/components/ContextMenu.vue'
-import LiquidSegmentIndicator from '~/components/LiquidSegmentIndicator.vue'
 import Radio from '~/components/Radio.vue'
+import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import type { FavoriteResource } from '~/components/TopBar/types'
 import type { Video, VideoCardRemovedState } from '~/components/VideoCard/types'
 import VideoCardGrid from '~/components/VideoCardGrid.vue'
@@ -1654,14 +1654,12 @@ function transformFavoriteArticle(item: FavoriteArticle) {
             <div
               class="favorite-view-control bew-segment-control bew-segment-control--surface"
               :class="{
-                'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
                 'bew-segment-control--solid': !settings.enableFrostedGlass,
               }"
               role="group"
               :aria-label="t('favorites.view_type')"
             >
-              <LiquidSegmentIndicator
-                v-if="settings.enableLiquidSegmentIndicator"
+              <SegmentIndicator
                 :active-key="favoriteView"
                 :white="settings.enableSidebarCoverBlur"
               />
@@ -2081,9 +2079,6 @@ function transformFavoriteArticle(item: FavoriteArticle) {
   --bew-segment-item-current-color: var(--favorites-sidebar-active-text);
   --bew-segment-item-active-bg: var(--favorites-sidebar-active);
   --bew-segment-item-active-shadow: none;
-  --bew-liquid-indicator-radius: var(--bew-radius-sm);
-  --bew-liquid-indicator-bg: var(--favorites-sidebar-active);
-  --bew-liquid-indicator-shadow: none;
   --bew-segment-item-focus-ring-color: var(--bew-theme-color-80);
 
   flex: 1 1 auto;
@@ -2093,8 +2088,6 @@ function transformFavoriteArticle(item: FavoriteArticle) {
 .favorites-sidebar-panel--cover .favorite-view-control {
   --bew-segment-item-active-bg: var(--bew-segment-item-active-bg-white);
   --bew-segment-item-active-shadow: var(--bew-segment-item-active-shadow-white);
-  --bew-liquid-indicator-bg: var(--bew-segment-item-active-bg-white);
-  --bew-liquid-indicator-shadow: var(--bew-segment-item-active-shadow-white);
   --bew-segment-item-focus-ring-color: rgba(255, 255, 255, 0.72);
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.24);
 }

@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import { settings } from '~/logic'
 
 import SettingsItem from '../components/SettingsItem.vue'
@@ -26,10 +27,12 @@ const videoPageThemeMode = computed<VideoPageThemeMode>({
     right-width="auto"
   >
     <div
-      class="bew-segment-control bew-segment-control--surface bew-segment-control--static"
+      class="bew-segment-control bew-segment-control--surface"
+      :class="{ 'bew-segment-control--solid': !settings.enableFrostedGlass }"
       role="radiogroup"
       :aria-label="$t('settings.video_page_theme')"
     >
+      <SegmentIndicator :active-key="videoPageThemeMode" />
       <button
         type="button"
         class="bew-segment-control__item"

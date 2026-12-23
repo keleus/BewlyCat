@@ -2,7 +2,7 @@
 import { useI18n } from 'vue-i18n'
 
 import Button from '~/components/Button.vue'
-import LiquidSegmentIndicator from '~/components/LiquidSegmentIndicator.vue'
+import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { settings } from '~/logic'
 import { useMainStore } from '~/stores/mainStore'
@@ -67,7 +67,7 @@ const view = computed(() =>
 )
 
 const selectedTabId = ref<string>()
-const tabIndicatorRef = ref<InstanceType<typeof LiquidSegmentIndicator> | null>(null)
+const tabIndicatorRef = ref<InstanceType<typeof SegmentIndicator> | null>(null)
 
 const activeTab = computed(() => {
   if (!view.value.tabs.length) return undefined
@@ -143,17 +143,12 @@ function openGeneralModules() {
         <div
           class="bew-segment-control bew-segment-control--surface current-page-tabs"
           :class="{
-            'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
             'bew-segment-control--solid': !settings.enableFrostedGlass,
           }"
           role="tablist"
           :aria-label="$t('settings.category_navigation')"
         >
-          <LiquidSegmentIndicator
-            v-if="settings.enableLiquidSegmentIndicator"
-            ref="tabIndicatorRef"
-            :active-key="activeTab?.id"
-          />
+          <SegmentIndicator ref="tabIndicatorRef" :active-key="activeTab?.id" />
           <button
             v-for="tab in view.tabs"
             :key="tab.id"

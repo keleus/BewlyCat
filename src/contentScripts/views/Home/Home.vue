@@ -3,9 +3,9 @@ import { useThrottleFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 
 import Icon from '~/components/Icon.vue'
-import LiquidSegmentIndicator from '~/components/LiquidSegmentIndicator.vue'
 import type { QuickSettingsMenuItem } from '~/components/QuickSettingsMenu.vue'
 import QuickSettingsMenu from '~/components/QuickSettingsMenu.vue'
+import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { useDark } from '~/composables/useDark'
 import { provideHomeTabCache } from '~/composables/useHomeTabState'
@@ -160,9 +160,9 @@ const gridLayoutIcons = computed((): GridLayoutIcon[] => {
   ]
 })
 
-const tabsIndicatorRef = ref<InstanceType<typeof LiquidSegmentIndicator> | null>(null)
-const gridIndicatorRef = ref<InstanceType<typeof LiquidSegmentIndicator> | null>(null)
-const recommendationModeIndicatorRef = ref<InstanceType<typeof LiquidSegmentIndicator> | null>(null)
+const tabsIndicatorRef = ref<InstanceType<typeof SegmentIndicator> | null>(null)
+const gridIndicatorRef = ref<InstanceType<typeof SegmentIndicator> | null>(null)
+const recommendationModeIndicatorRef = ref<InstanceType<typeof SegmentIndicator> | null>(null)
 
 // 标签栏右键快捷菜单直接读写原设置字段；个性推荐专属入口只在该页列出。
 const quickSettingsMenuRef = ref<InstanceType<typeof QuickSettingsMenu> | null>(null)
@@ -634,17 +634,12 @@ function toggleTabContentLoading(loading: boolean) {
           data-layout-settings-page="home"
           data-layout-settings-title-key="settings.group_home_tabs"
           :class="{
-            'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
             'bew-segment-control--solid': !settings.enableFrostedGlass,
           }"
         >
           <div class="home-tabs-scroll" h-full of-x-auto of-y-hidden>
             <div class="home-tabs-inside" flex="~ items-center" h-inherit w-max box-border>
-              <LiquidSegmentIndicator
-                v-if="settings.enableLiquidSegmentIndicator"
-                ref="tabsIndicatorRef"
-                :active-key="activatedPage"
-              />
+              <SegmentIndicator ref="tabsIndicatorRef" :active-key="activatedPage" />
               <button
                 v-for="tab in currentTabs"
                 :key="tab.page"
@@ -668,7 +663,6 @@ function toggleTabContentLoading(loading: boolean) {
             :class="{
               'home-header-item--edit-hidden':
                 isLayoutEditing && !settings.showRecommendationModeSwitcher,
-              'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
               'bew-segment-control--solid': !settings.enableFrostedGlass,
             }"
             data-layout-edit-target="recommendation-mode-switcher"
@@ -678,8 +672,7 @@ function toggleTabContentLoading(loading: boolean) {
             data-layout-settings-page="home"
             data-layout-settings-title-key="settings.show_recommendation_mode_switcher"
           >
-            <LiquidSegmentIndicator
-              v-if="settings.enableLiquidSegmentIndicator"
+            <SegmentIndicator
               ref="recommendationModeIndicatorRef"
               :active-key="activeRecommendationModeOption"
             />
@@ -714,17 +707,12 @@ function toggleTabContentLoading(loading: boolean) {
             :class="{
               'home-header-item--edit-hidden':
                 isLayoutEditing && !settings.enableGridLayoutSwitcher,
-              'bew-segment-control--static': !settings.enableLiquidSegmentIndicator,
               'bew-segment-control--solid': !settings.enableFrostedGlass,
             }"
             flex="~ shrink-0 items-center"
             box-border
           >
-            <LiquidSegmentIndicator
-              v-if="settings.enableLiquidSegmentIndicator"
-              ref="gridIndicatorRef"
-              :active-key="gridLayout.home"
-            />
+            <SegmentIndicator ref="gridIndicatorRef" :active-key="gridLayout.home" />
             <button
               v-for="icon in gridLayoutIcons"
               :key="icon.value"
