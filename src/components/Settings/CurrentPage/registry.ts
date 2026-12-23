@@ -74,7 +74,22 @@ export function resolveCurrentPageView(
   const rawView = viewResolvers[context.kind](context)
   const rawBlocks = [...rawView.blocks]
 
-  if (settings.value.enableDock && context.dockPage) {
+  if (context.topBarPage && settings.value.enableTopBarModule) {
+    const topBarTitleKey = options.getDockItemTitleKey?.(context.topBarPage)
+    if (topBarTitleKey) {
+      rawBlocks.push(
+        groupBlock(
+          group(
+            `topbar-page-${context.topBarPage}`,
+            topBarTitleKey,
+            to('BewlyComponents', 'topbar', 'settings.open_top_bar_items_in_bewly'),
+            [{ type: 'topbar-page', page: context.topBarPage }],
+            { titlePrefixKey: 'settings.group_topbar' },
+          ),
+        ),
+      )
+    }
+  } else if (settings.value.enableDock && context.dockPage) {
     const dockTitleKey = options.getDockItemTitleKey?.(context.dockPage)
     const hasDockConfig = settings.value.dockItemsConfig.some(
       (item) => item.page === context.dockPage,

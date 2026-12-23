@@ -5,6 +5,7 @@ import draggable from 'vuedraggable'
 import Button from '~/components/Button.vue'
 import Radio from '~/components/Radio.vue'
 import Select from '~/components/Select.vue'
+import type { BewlyAppProvider } from '~/composables/useAppProvider'
 import { settings } from '~/logic'
 import type { DockItem } from '~/stores/mainStore'
 import { useMainStore } from '~/stores/mainStore'
@@ -18,6 +19,7 @@ import SettingsSwitch from '../../components/SettingsSwitch.vue'
 
 const { t } = useI18n()
 const mainStore = useMainStore()
+const bewlyApp = inject<Partial<BewlyAppProvider> | undefined>('BEWLY_APP', undefined)
 
 const dockPositions = computed(() => {
   return [
@@ -110,6 +112,9 @@ function handleToggleDockItem(dockItem: any) {
 
 function updateDockItemPageMode(dockItem: DockItem, useOriginalBiliPage: boolean) {
   dockItem.useOriginalBiliPage = useOriginalBiliPage
+  if (bewlyApp?.activatedPage?.value === dockItem.page) {
+    bewlyApp.clearPageViewOverride?.()
+  }
 }
 </script>
 

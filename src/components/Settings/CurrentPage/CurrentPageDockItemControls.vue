@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useBewlyApp } from '~/composables/useAppProvider'
 import type { AppPage } from '~/enums/appEnums'
 import { settings } from '~/logic'
 
@@ -7,6 +8,8 @@ import SettingsSwitch from '../components/SettingsSwitch.vue'
 const props = defineProps<{
   page: AppPage
 }>()
+
+const { activatedPage, clearPageViewOverride } = useBewlyApp()
 
 const dockItem = computed(() =>
   settings.value.dockItemsConfig.find((item) => item.page === props.page),
@@ -23,6 +26,12 @@ function updateVisible(visible: boolean) {
   if (!visible && isLastVisibleItem.value) return
   dockItem.value.visible = visible
 }
+
+function updateUseOriginalBiliPage(useOriginalBiliPage: boolean) {
+  if (!dockItem.value) return
+  dockItem.value.useOriginalBiliPage = useOriginalBiliPage
+  if (activatedPage.value === props.page) clearPageViewOverride()
+}
 </script>
 
 <template>
@@ -36,7 +45,8 @@ function updateVisible(visible: boolean) {
     <SettingsSwitch
       v-if="!settings.useOriginalBilibiliHomepage"
       :title="$t('settings.dock_item_use_original_bili_web_page')"
-      v-model="dockItem.useOriginalBiliPage"
+      :model-value="dockItem.useOriginalBiliPage"
+      @update:model-value="updateUseOriginalBiliPage(Boolean($event))"
     />
     <SettingsSwitch
       :title="$t('settings.dock_item_open_in_new_tab')"

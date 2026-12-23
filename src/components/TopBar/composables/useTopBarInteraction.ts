@@ -13,7 +13,7 @@ import { useBewlyApp } from '~/composables/useAppProvider'
 import { useDark } from '~/composables/useDark'
 import { useDelayedHover } from '~/composables/useDelayedHover'
 import { AppPage } from '~/enums/appEnums'
-import { settings } from '~/logic'
+import { isTopBarBewlyPage, settings } from '~/logic'
 import { experimentalTopBarStyles } from '~/logic/storage'
 import { useTopBarStore } from '~/stores/topBarStore'
 import { isActualHomepage, isHomePage } from '~/utils/main'
@@ -39,8 +39,13 @@ function isTopBarPopupKey(
   return key in popupVisible
 }
 
-function getBewlyPageUrl(page: AppPage): string {
-  return `https://www.bilibili.com/?page=${page}&view=bewly`
+function getTopBarPageViewParam(page: AppPage): 'bewly' | 'bili' {
+  if (isTopBarBewlyPage(page) && settings.value.topBarPageUseOriginalBiliPage[page]) return 'bili'
+  return 'bewly'
+}
+
+function getTopBarPageUrl(page: AppPage): string {
+  return `https://www.bilibili.com/?page=${page}&view=${getTopBarPageViewParam(page)}`
 }
 
 export function getTopBarItemHref(key: string, originalHref: string): string {
@@ -52,7 +57,7 @@ export function getTopBarItemHref(key: string, originalHref: string): string {
     return originalHref
 
   const page = bewlyPageByTopBarItem[key]
-  return page ? getBewlyPageUrl(page) : originalHref
+  return page ? getTopBarPageUrl(page) : originalHref
 }
 
 export function getTopBarPopViewAllHref(key: string, originalHref: string): string {
@@ -60,7 +65,7 @@ export function getTopBarPopViewAllHref(key: string, originalHref: string): stri
     return originalHref
 
   const page = bewlyPageByTopBarItem[key]
-  return page ? getBewlyPageUrl(page) : originalHref
+  return page ? getTopBarPageUrl(page) : originalHref
 }
 
 export function useTopBarInteraction() {
@@ -76,7 +81,7 @@ export function useTopBarInteraction() {
   const handledClickEvents = new WeakSet<MouseEvent>()
 
   // 获取 App Provider
-  const { activatedPage, reachTop, openBewlyPage } = useBewlyApp()
+  const { activatedPage, reachTop, openTopBarPage } = useBewlyApp()
   const { isDark } = useDark()
 
   // 监听 URL 变化，使其响应式
@@ -254,8 +259,8 @@ export function useTopBarInteraction() {
   }
 
   // 处理顶栏项点击
-  function openBewlyPageFromTopBar(page: AppPage) {
-    const pageUrl = getBewlyPageUrl(page)
+  function openPageFromTopBar(page: AppPage) {
+    const pageUrl = getTopBarPageUrl(page)
     const openMode = settings.value.topBarLinkOpenMode
 
     if (openMode === 'background') {
@@ -273,8 +278,8 @@ export function useTopBarInteraction() {
     }
 
     if (isHomePage()) {
-      // 顶栏强制以 Bewly 视图打开目标页，独立于对应 Dock 项的原版页面配置。
-      openBewlyPage(page)
+      // 按顶栏入口记住的视图偏好打开目标页，独立于对应 Dock 项的原版页面配置。
+      openTopBarPage(page)
       return
     }
 
@@ -316,7 +321,7 @@ export function useTopBarInteraction() {
     // 已打开弹窗），避免新标签聚焦、原标签失焦后定时器在后台触发把弹窗重新打开。
     topBarItemElements[key]?.reset?.()
     closeAllPopups()
-    openBewlyPageFromTopBar(page)
+    openPageFromTopBar(page)
   }
 
   function handleClickTopBarPopViewAll(event: MouseEvent, key: string) {
@@ -341,7 +346,7 @@ export function useTopBarInteraction() {
     event.stopPropagation()
     if (isTopBarPopupKey(key, topBarStore.popupVisible)) topBarItemElements[key]?.reset?.()
     closeAllPopups()
-    openBewlyPageFromTopBar(page)
+    openPageFromTopBar(page)
   }
 
   function handleClickTopBarLogo(event: MouseEvent) {

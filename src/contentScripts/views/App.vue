@@ -44,7 +44,8 @@ import {
 } from '~/contentScripts/features/settingsOverlay'
 import { HomeSubPage } from '~/contentScripts/views/Home/types'
 import { AppPage } from '~/enums/appEnums'
-import { settings, settingsReady } from '~/logic'
+import type { TopBarBewlyPage } from '~/logic'
+import { isTopBarBewlyPage, settings, settingsReady } from '~/logic'
 import type { DockItem } from '~/stores/mainStore'
 import { useMainStore } from '~/stores/mainStore'
 import { useSettingsStore } from '~/stores/settingsStore'
@@ -289,7 +290,9 @@ function getPageParam(): AppPage | null {
 }
 
 function getPageViewOverrideParam(url = new URL(window.location.href)): PageViewOverride {
-  return url.searchParams.get('view') === 'bewly' ? 'bewly' : null
+  const view = url.searchParams.get('view')
+  if (view === 'bewly' || view === 'bili') return view
+  return null
 }
 
 function getDefaultAppPage(): AppPage {
@@ -298,23 +301,33 @@ function getDefaultAppPage(): AppPage {
 
 const activatedPage = ref<AppPage>(getPageParam() || getDefaultAppPage())
 const pageViewOverride = ref<PageViewOverride>(getPageViewOverrideParam())
+const isCurrentPageTopBarView = computed((): boolean => {
+  return (
+    isCurrentHomePage.value &&
+    !isInIframe() &&
+    !settings.value.useOriginalBilibiliHomepage &&
+    pageViewOverride.value !== null &&
+    isTopBarBewlyPage(activatedPage.value)
+  )
+})
 const isCurrentPageUsingOriginalBiliPage = computed((): boolean => {
   if (!isCurrentHomePage.value || isInIframe() || settings.value.useOriginalBilibiliHomepage)
     return false
 
   if (activatedPage.value === AppPage.SearchResults) return false
 
+  const dockItem = mainStore.getDockItemByPage(activatedPage.value)
+  if (!dockItem) return false
+  if (!dockItem.hasBewlyPage) return true
+
+  // 顶栏入口打开当前页时，遵循顶栏视图覆盖，独立于对应 Dock 项的原版页面配置。
+  if (pageViewOverride.value === 'bewly') return false
+  if (pageViewOverride.value === 'bili') return true
+
   const currentDockItemConfig = settings.value.dockItemsConfig.find(
     (e) => e.page === activatedPage.value,
   )
-  if (!currentDockItemConfig) return false
-
-  if (!mainStore.getDockItemByPage(activatedPage.value)?.hasBewlyPage) return true
-
-  // 顶栏强制以 Bewly 视图打开当前页时，忽略对应 Dock 项的原版页面配置。
-  if (pageViewOverride.value === 'bewly') return false
-
-  return currentDockItemConfig.useOriginalBiliPage
+  return currentDockItemConfig?.useOriginalBiliPage ?? dockItem.useOriginalBiliPage
 })
 const pageControlWallpaperMask = computed(() => {
   if (!pageWallpaperReady.value) return '0%'
@@ -1044,6 +1057,11 @@ function openLayoutEditPageModeSettings() {
   const dockPage = layoutEditDockPage.value
   if (!dockPage) return
 
+  if (isCurrentPageTopBarView.value) {
+    openSettingsOverlay()
+    return
+  }
+
   openSettingsOverlay({
     menu: 'BewlyComponents',
     secondaryPage: 'dock',
@@ -1379,17 +1397,17 @@ useEventListener(window, 'message', ({ data, source }) => {
 
   switch (data) {
     case IFRAME_PAGE_SWITCH_BEWLY:
-      {
-        clearPageViewOverride()
-        const currentDockItemConfig = settingsStore.getDockItemConfigByPage(activatedPage.value)
-        if (currentDockItemConfig) currentDockItemConfig.useOriginalBiliPage = false
-      }
-      break
     case IFRAME_PAGE_SWITCH_BILI:
       {
-        clearPageViewOverride()
-        const currentDockItemConfig = settingsStore.getDockItemConfigByPage(activatedPage.value)
-        if (currentDockItemConfig) currentDockItemConfig.useOriginalBiliPage = true
+        const nextUseOriginalBiliPage = data === IFRAME_PAGE_SWITCH_BILI
+        if (isCurrentPageTopBarView.value && isTopBarBewlyPage(activatedPage.value)) {
+          setTopBarPageUseOriginalBiliPage(activatedPage.value, nextUseOriginalBiliPage)
+        } else {
+          clearPageViewOverride()
+          const currentDockItemConfig = settingsStore.getDockItemConfigByPage(activatedPage.value)
+          if (currentDockItemConfig)
+            currentDockItemConfig.useOriginalBiliPage = nextUseOriginalBiliPage
+        }
       }
       break
   }
@@ -1645,9 +1663,9 @@ function syncNavigationUrl() {
   if (!isHomePage() || settings.value.useOriginalBilibiliHomepage) return
 
   const url = new URL(window.location.href)
-  // 停留在默认首页及默认标签时不写入参数，切换后再记录 page/tab；顶栏强制 Bewly 视图时一并保留 view 参数。
+  // 停留在默认首页及默认标签时不写入参数，切换后再记录 page/tab；顶栏视图覆盖时一并保留 view 参数。
   const keepViewOverride =
-    pageViewOverride.value === 'bewly' && activatedPage.value !== AppPage.SearchResults
+    pageViewOverride.value !== null && activatedPage.value !== AppPage.SearchResults
   const keepTab =
     activatedPage.value === AppPage.Home &&
     homeActivatedPage.value !== getDefaultHomeSubPage(settings.value.homePageTabVisibilityList)
@@ -1660,7 +1678,8 @@ function syncNavigationUrl() {
   else url.searchParams.delete('page')
   if (keepTab) url.searchParams.set('tab', homeActivatedPage.value)
   else url.searchParams.delete('tab')
-  if (keepViewOverride) url.searchParams.set('view', 'bewly')
+  if (keepViewOverride && pageViewOverride.value)
+    url.searchParams.set('view', pageViewOverride.value)
   else url.searchParams.delete('view')
   if (url.href !== window.location.href)
     window.history.replaceState(window.history.state, '', url.href)
@@ -1672,13 +1691,18 @@ function clearPageViewOverride() {
   syncNavigationUrl()
 }
 
-function openBewlyPage(page: AppPage) {
+function getTopBarPageViewOverride(page: AppPage): Exclude<PageViewOverride, null> {
+  if (isTopBarBewlyPage(page) && settings.value.topBarPageUseOriginalBiliPage[page]) return 'bili'
+  return 'bewly'
+}
+
+function openTopBarPage(page: AppPage) {
   const wasUsingOriginalBiliPage = isCurrentPageUsingOriginalBiliPage.value
-  pageViewOverride.value = 'bewly'
+  pageViewOverride.value = getTopBarPageViewOverride(page)
 
   if (activatedPage.value === page) {
     syncNavigationUrl()
-    if (wasUsingOriginalBiliPage) {
+    if (wasUsingOriginalBiliPage && !isCurrentPageUsingOriginalBiliPage.value) {
       const viewport = scrollViewportRef.value
       if (viewport) jumpScrollTo(viewport, 0)
       focusScrollViewport()
@@ -1691,6 +1715,29 @@ function openBewlyPage(page: AppPage) {
   if (isHomePage() && !isSearchResultsPage() && page !== AppPage.SearchResults) {
     topBarStore.searchKeyword = ''
     clearSearchParamsFromUrl()
+  }
+}
+
+function setTopBarPageUseOriginalBiliPage(page: TopBarBewlyPage, useOriginalBiliPage: boolean) {
+  settings.value.topBarPageUseOriginalBiliPage = {
+    ...settings.value.topBarPageUseOriginalBiliPage,
+    [page]: useOriginalBiliPage,
+  }
+
+  if (
+    isHomePage() &&
+    !settings.value.useOriginalBilibiliHomepage &&
+    activatedPage.value === page &&
+    pageViewOverride.value !== null
+  ) {
+    const wasUsingOriginalBiliPage = isCurrentPageUsingOriginalBiliPage.value
+    pageViewOverride.value = useOriginalBiliPage ? 'bili' : 'bewly'
+    syncNavigationUrl()
+    if (wasUsingOriginalBiliPage && !useOriginalBiliPage) {
+      const viewport = scrollViewportRef.value
+      if (viewport) jumpScrollTo(viewport, 0)
+      focusScrollViewport()
+    }
   }
 }
 
@@ -2077,7 +2124,9 @@ watchEffect((onCleanUp) => {
 provide<BewlyAppProvider>('BEWLY_APP', {
   activatedPage,
   isCurrentPageUsingOriginalBiliPage,
-  openBewlyPage,
+  isCurrentPageTopBarView,
+  openTopBarPage,
+  setTopBarPageUseOriginalBiliPage,
   clearPageViewOverride,
   homeActivatedPage,
   homeActivatedPageTouched,

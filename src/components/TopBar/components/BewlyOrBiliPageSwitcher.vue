@@ -8,7 +8,7 @@ import {
   IFRAME_TOP_BAR_CHANGE,
 } from '~/constants/globalEvents'
 import { AppPage } from '~/enums/appEnums'
-import { settings } from '~/logic'
+import { isTopBarBewlyPage, settings } from '~/logic'
 import { useMainStore } from '~/stores/mainStore'
 import { getNativeBiliAppPage } from '~/utils/bilibiliNativePages'
 import { isHomePage, isInIframe } from '~/utils/main'
@@ -20,7 +20,13 @@ const props = defineProps<{
   forceWhiteIcon: boolean
 }>()
 
-const { activatedPage, isCurrentPageUsingOriginalBiliPage, clearPageViewOverride } = useBewlyApp()
+const {
+  activatedPage,
+  isCurrentPageUsingOriginalBiliPage,
+  isCurrentPageTopBarView,
+  setTopBarPageUseOriginalBiliPage,
+  clearPageViewOverride,
+} = useBewlyApp()
 const { isLayoutEditing } = useLayoutEditMode()
 const { getDockItemByPage } = useMainStore()
 
@@ -86,23 +92,29 @@ function switchPage(nextUseOriginalBiliPage: boolean) {
 
   const page =
     originalBiliAppPage ?? (isPluginSearchResultsPage.value ? AppPage.Search : activatedPage.value)
-  let dockItem = settings.value.dockItemsConfig.find((dockItem) => dockItem.page === page)
-  if (!dockItem) {
-    const defaultDockItem = getDockItemByPage(page)
-    if (defaultDockItem) {
-      dockItem = {
-        page,
-        visible: true,
-        openInNewTab: false,
-        useOriginalBiliPage: defaultDockItem.useOriginalBiliPage,
+
+  if (isHomePage() && isCurrentPageTopBarView.value && isTopBarBewlyPage(page)) {
+    // 当前页从顶栏进入：仅记住顶栏侧的页面版本偏好，不覆盖对应 Dock 项配置。
+    setTopBarPageUseOriginalBiliPage(page, nextUseOriginalBiliPage)
+  } else {
+    let dockItem = settings.value.dockItemsConfig.find((dockItem) => dockItem.page === page)
+    if (!dockItem) {
+      const defaultDockItem = getDockItemByPage(page)
+      if (defaultDockItem) {
+        dockItem = {
+          page,
+          visible: true,
+          openInNewTab: false,
+          useOriginalBiliPage: defaultDockItem.useOriginalBiliPage,
+        }
+        settings.value.dockItemsConfig.push(dockItem)
       }
-      settings.value.dockItemsConfig.push(dockItem)
     }
+    if (dockItem) {
+      dockItem.useOriginalBiliPage = nextUseOriginalBiliPage
+    }
+    clearPageViewOverride()
   }
-  if (dockItem) {
-    dockItem.useOriginalBiliPage = nextUseOriginalBiliPage
-  }
-  clearPageViewOverride()
 
   // SearchResults is a virtual BewlyCat page and has no iframe-backed dock
   // item. Navigate directly to the native search page while forwarding only
