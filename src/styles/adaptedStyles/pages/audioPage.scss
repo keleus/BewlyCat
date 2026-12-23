@@ -1,0 +1,1400 @@
+.audioPage.remove-top-bar {
+  // 隐藏原站顶栏时禁止交互并裁剪阴影，同时保留 removeTopBar.scss 中的等高占位。
+  #internationalHeader {
+    pointer-events: none !important;
+    overflow: hidden !important;
+  }
+}
+
+.bewly-design.audioPage {
+  // #region theme color adaption part
+  // Increase the priority of the style inside by writing a non-existent selector in `:not()`
+  :not(foobar) {
+    // Primary action buttons
+    .song-playbtn,
+    .list-playbtn,
+    .mycollect-padding .mycollect-board .mycollect-playbtn,
+    .similar-songs-content .play-songs-btn,
+    .container .host-list-layout .hot-list-wrap .bg-wrap .top-info-content .right-info .right-btn,
+    .follow-container .follow-right .follow-btn,
+    .container .musician-recommend .recommend-item .recommend-info .follow-btn,
+    .container .not-login-panel .login-btn,
+    .song-coin-bg .song-coin .song-coin-btn,
+    .song-complain-bg .song-complain .complain-btn,
+    .list-delete-bg .list-delete-confirm,
+    .collection-bg .collection-board .collection-submit.active,
+    .collection-bg .collection-m .bottom .btn:not(.disable),
+    .collection-bg .collection-m .content .group-list .add-group .fav-add-tip,
+    .error-body .error-container .big-btn,
+    .follow-up-toast .follow-up-btn {
+      background-color: var(--bew-theme-color);
+      color: #fff;
+    }
+
+    .song-playbtn:hover,
+    .list-playbtn:hover,
+    .mycollect-padding .mycollect-board .mycollect-playbtn:hover,
+    .similar-songs-content .play-songs-btn:hover,
+    .container
+      .host-list-layout
+      .hot-list-wrap
+      .bg-wrap
+      .top-info-content
+      .right-info
+      .right-btn:hover,
+    .follow-container .follow-right .follow-btn:hover,
+    .container .musician-recommend .recommend-item .recommend-info .follow-btn:hover,
+    .container .not-login-panel .login-btn:hover,
+    .song-coin-bg .song-coin .song-coin-btn:hover,
+    .song-complain-bg .song-complain .complain-btn:hover,
+    .list-delete-bg .list-delete-confirm:hover,
+    .collection-bg .collection-board .collection-submit.active:hover,
+    .collection-bg .collection-m .bottom .btn:not(.disable):hover,
+    .error-body .error-container .big-btn:hover,
+    .follow-up-toast .follow-up-btn:hover {
+      background-color: var(--bew-theme-color-80);
+    }
+
+    // Accent text, active tabs & hover links
+    .font-blue,
+    .song-infoFold,
+    .song-introText,
+    .song-lrcFold,
+    .list-introText,
+    .mycollect-padding .mycollect-introText,
+    .song-info .song-info-content a,
+    .song-info .song-info-content a:hover,
+    .song-title .font18,
+    .hotsong-li .hotsong-title a:hover,
+    .hotsong-li .font24:hover,
+    .follow-container .follow-right .follow-up,
+    .follow-container .follow-right .follow-intro .follow-fold,
+    .share-board .song-share .font-blue,
+    .share-board .list-share .font-blue,
+    .mycollect-padding .mycollect-board .mycollect-share .font-blue,
+    .share-board .song-share .song-share-ul li:hover,
+    .share-board .list-share .deleteBtn:hover,
+    .mycollect-padding .mycollect-board .mycollect-share .deleteBtn:hover,
+    .song-coin-bg .song-coin .song-coin-title .song-coin-number,
+    .song-coin-bg .song-coin .song-coin-content .song-one-coin.active,
+    .song-coin-bg .song-coin .song-coin-content .song-two-coin.active,
+    .song-li .song-right .song-right-title a:hover,
+    .song-li .song-right .song-theme .song-link:hover,
+    .song-li .song-right .song-intro a:hover,
+    .creation-li .creation-right .creation-theme .creation-link:hover,
+    .similar-song-menu .similar-right .title:hover,
+    .container .middle-tip .change-list .count-list .choose-color,
+    .container .middle-tip .change-list .count-list .count:hover,
+    .container .middle-tip .change-list .left-icon:hover,
+    .container .middle-tip .change-list .right-icon:hover,
+    .container .hot-list .music-menu-list .menu-type:hover,
+    .container .hot-list .music-menu-list .choose-menu,
+    .container .host-list-layout .hot-list-wrap .hot-song-list .song-info:hover .song-title,
+    .container
+      .host-list-layout
+      .hot-list-wrap
+      .hot-song-list
+      .song-info
+      .song-content
+      .iconfont:hover,
+    .container .host-list-layout .hot-list-wrap .show-more-song:hover,
+    .container .host-list-layout .hot-list-wrap .show-more-song:hover .iconfont,
+    .container .song-list .song-li:hover .content .text a,
+    .container .song-list .song-li .content .text a:hover,
+    .container .all-hot-list-warp .all-hot-list .hot-list-content:hover .list-name,
+    .container .musician-recommend .recommend-item .recommend-info .listen-btn,
+    .error-body .error-container .song-wrap .song-list .song-li .content .text a:hover,
+    .sub-nav-m .sub-nav-item a.nav-active,
+    .sub-nav-m .sub-nav-item a:hover,
+    .pager .pages .page-item.active button,
+    .pager .pages .page-item button:not(.disabled):hover,
+    .list-info .list-li .song-sort.font-blue,
+    .list-info .list-li .song-title.font-blue,
+    .list-info .list-li .song-title .song-normal.font-blue,
+    .list-info .list-li .song-title .song-normal:not(.disabled):hover,
+    .list-info .list-li .song-title .song-float:hover,
+    .list-info .list-li .song-title .song-collection.font-blue,
+    .list-info .list-li .song-uname.font-blue,
+    .list-info .list-li .song-time.font-blue,
+    .mycollect-info .mycollect-li .song-sort.font-blue,
+    .mycollect-info .mycollect-li .song-title.font-blue,
+    .mycollect-info .mycollect-li .song-title .song-normal.font-blue,
+    .mycollect-info .mycollect-li .song-title .song-normal:not(.disabled):hover,
+    .mycollect-info .mycollect-li .song-title .song-float:hover,
+    .mycollect-info .mycollect-li .song-title .song-collection.font-blue,
+    .mycollect-info .mycollect-li .song-uname.font-blue,
+    .mycollect-info .mycollect-li .song-time.font-blue,
+    .similar-songs-content .similar-songs-list .list-item .song-sort.font-blue,
+    .similar-songs-content .similar-songs-list .list-item .song-title.font-blue,
+    .similar-songs-content .similar-songs-list .list-item .song-title .song-normal.font-blue,
+    .similar-songs-content
+      .similar-songs-list
+      .list-item
+      .song-title
+      .song-normal:not(.disabled):hover,
+    .similar-songs-content .similar-songs-list .list-item .song-title .song-float:hover,
+    .similar-songs-content .similar-songs-list .list-item .song-title .song-collection.font-blue,
+    .similar-songs-content .similar-songs-list .list-item .song-uname.font-blue,
+    .similar-songs-content .similar-songs-list .list-item .song-time.font-blue,
+    .collection-bg
+      .collection-board
+      .collection-list
+      .collection-li
+      .collection-checkbox
+      .collection-checked,
+    .collection-bg .collection-board .collection-list .collection-li:hover .collection-checkbox,
+    .collection-bg .collection-board .collection-list .collection-li:hover .collection-name,
+    .collection-bg .collection-m .content .group-list li:hover,
+    .collection-bg .collection-m .content .group-list li input[type='checkbox']:checked + i,
+    .collection-bg .collection-m .content .group-list li input[type='checkbox']:hover + i,
+    .collection-bg .collection-m .content .group-list .add-group .input-group .submit {
+      color: var(--bew-theme-color);
+    }
+
+    .song-title .font18:hover {
+      color: var(--bew-theme-color-80);
+    }
+
+    // Accent borders & shadows
+    .container .hot-list .music-menu-list .choose-menu,
+    .container .hot-list .music-menu-list .menu-type .type-triangle,
+    .container
+      .host-list-layout
+      .hot-list-wrap
+      .hot-song-list
+      .song-info
+      .song-content
+      .iconfont:hover,
+    .container .musician-recommend .recommend-item .recommend-info .listen-btn,
+    .song-coin-bg .song-coin .song-coin-content .song-one-coin.active,
+    .song-coin-bg .song-coin .song-coin-content .song-one-coin:hover,
+    .song-coin-bg .song-coin .song-coin-content .song-two-coin.active,
+    .song-coin-bg .song-coin .song-coin-content .song-two-coin:hover,
+    .collection-bg .collection-m .content .group-list .add-group .add-btn:hover,
+    .collection-bg .collection-m .content .group-list .add-group .input-group,
+    .collection-bg .collection-m .content .group-list .add-group .input-group .submit {
+      border-color: var(--bew-theme-color);
+    }
+
+    .container .hot-list .music-menu-list .menu-type .type-triangle {
+      border-left-color: transparent;
+      border-right-color: transparent;
+    }
+
+    .collection-bg .collection-m .content .group-list .add-group .fav-add-tip .blue-arrow {
+      border-top-color: var(--bew-theme-color);
+    }
+
+    .container .song-list .song-li .song-shadow,
+    .song-li .song-left .song-shadow,
+    .creation-li .creation-left .creation-shadow,
+    .error-body .error-container .song-wrap .song-list .song-li .song-shadow {
+      background-color: var(--bew-theme-color-20);
+      border-color: var(--bew-theme-color-60);
+    }
+
+    // Bottom fixed audio player accents
+    #music-container.audioplayer {
+      .ap-button:hover,
+      .ap-controller .ap-controller-right .ap-playlist-button:hover .ap-playlist-button-amount,
+      .ap-playlist .ap-playlist-body li:hover,
+      .ap-playlist .ap-playlist-body li.ap-playlist-line-active {
+        color: var(--bew-theme-color);
+      }
+
+      .ap-button:hover svg path,
+      .ap-button:hover svg polygon,
+      .ap-play-button svg path,
+      .ap-play-button svg polygon,
+      .ap-svg-playing svg path,
+      .ap-svg-playing svg polygon {
+        fill: var(--bew-theme-color);
+      }
+
+      .ap-status-inactive .ap-button:hover,
+      .ap-button-disabled:hover {
+        color: var(--bew-text-3);
+      }
+
+      .ap-status-inactive svg:not(.ap-svg-exclude) path,
+      .ap-status-inactive svg:not(.ap-svg-exclude) polygon,
+      .ap-button-disabled svg path,
+      .ap-button-disabled svg polygon {
+        fill: #737a7c;
+      }
+
+      .ap-play-button svg {
+        background-color: var(--bew-theme-color-20);
+      }
+
+      .ap-play-button:hover svg {
+        background-color: var(--bew-theme-color-40);
+      }
+
+      .ap-controller .ap-controller-center .ap-progress-bar,
+      .ap-controller .ap-controller-right .ap-volume-bar,
+      .ap-controller .ap-controller-right .ap-volume-thumb-dot {
+        background-color: var(--bew-theme-color);
+      }
+
+      .ap-controller .ap-controller-center .ap-buffer-bar {
+        background-color: var(--bew-theme-color-40);
+      }
+
+      .ap-playlist .ap-playlist-body .ap-playlist-column-name-value:hover {
+        border-bottom-color: var(--bew-theme-color);
+      }
+    }
+  }
+  // #endregion
+
+  // #region dark mode adaption part
+  &.dark {
+    // Base document & SPA container
+    &,
+    body,
+    #app {
+      background-color: var(--bew-bg);
+      color: var(--bew-text-1);
+    }
+
+    a {
+      color: var(--bew-text-1);
+    }
+
+    // Legacy original top bar (#internationalHeader) when user enables original top bar
+    #internationalHeader {
+      background-color: var(--bew-elevated-solid);
+      box-shadow: 0 1px 0 var(--bew-border-color);
+
+      .mini-header,
+      .mini-header__content {
+        background-color: var(--bew-elevated-solid);
+        color: var(--bew-text-1);
+      }
+
+      .nav-link .nav-link-ul .nav-link-item .link,
+      .nav-link .nav-link-ul .nav-link-item a,
+      .nav-user-center .user-con .item .name,
+      .nav-user-center .user-con .item a:not(.mini-upload) {
+        color: var(--bew-text-1);
+      }
+
+      .nav-search-box #nav_searchform {
+        background-color: var(--bew-fill-1);
+        border-color: var(--bew-border-color);
+      }
+
+      .nav-search-box .nav-search-keyword {
+        color: var(--bew-text-1);
+      }
+
+      .nav-search-box .nav-search-btn {
+        background-color: var(--bew-fill-2);
+        color: var(--bew-text-2);
+      }
+    }
+
+    // #region Audio Home (/audio/home)
+    .container {
+      color: var(--bew-text-1);
+
+      // 首页 scoped 样式对所有带 data-v-4db0e579 节点写入了深色字色 #333447，先重置为继承再由各区块 token 覆盖。
+      [data-v-4db0e579] {
+        color: inherit;
+      }
+
+      .middle-tip {
+        color: var(--bew-text-1);
+
+        .menu-title {
+          color: var(--bew-text-1);
+        }
+
+        .change-song {
+          background-color: var(--bew-fill-1);
+          border-color: var(--bew-border-color);
+          color: var(--bew-text-1);
+          transition:
+            background-color var(--bew-duration-fast) var(--bew-ease-standard),
+            border-color var(--bew-duration-fast) var(--bew-ease-standard),
+            color var(--bew-duration-fast) var(--bew-ease-standard);
+
+          &:hover {
+            background-color: var(--bew-fill-2);
+            border-color: var(--bew-theme-color);
+            color: var(--bew-theme-color);
+          }
+        }
+
+        .change-list {
+          .iconfont {
+            color: var(--bew-text-3);
+          }
+
+          .count-list .count {
+            color: var(--bew-text-2);
+          }
+        }
+      }
+
+      .iconfont:not(.font18):not(.font-blue):not(.play-icon) {
+        color: var(--bew-text-3);
+      }
+
+      .song-list .song-li .song-shadow .iconfont,
+      .all-hot-list-warp .all-hot-list .hot-list-content .iconfont {
+        color: #fff;
+      }
+
+      .hot-list .music-menu-list {
+        .menu-type {
+          color: var(--bew-text-2);
+        }
+
+        .choose-menu {
+          color: var(--bew-theme-color);
+          border-bottom-color: var(--bew-theme-color);
+        }
+      }
+
+      // 热门榜单卡片
+      .host-list-layout .hot-list-wrap {
+        .bg-wrap {
+          background-color: var(--bew-content-alt-solid);
+
+          .hot-list-mask {
+            background-color: color-mix(in oklab, var(--bew-elevated-solid), transparent 14%);
+          }
+
+          .top-info-content {
+            .left-img {
+              background-color: var(--bew-fill-1);
+            }
+
+            .right-info {
+              .right-title {
+                color: var(--bew-text-1);
+              }
+
+              .right-btn {
+                .iconfont,
+                .text {
+                  color: #fff;
+                }
+              }
+            }
+          }
+        }
+
+        .hot-song-list {
+          background-color: var(--bew-content-solid);
+          border-color: var(--bew-border-color);
+
+          .song-info {
+            transition: background-color var(--bew-duration-fast) var(--bew-ease-standard);
+
+            &:hover {
+              background-color: var(--bew-fill-1);
+            }
+
+            .song-num {
+              color: var(--bew-text-3);
+            }
+
+            .song-content {
+              border-bottom-color: var(--bew-border-color);
+
+              .song-title {
+                color: var(--bew-text-1);
+              }
+
+              .song-time {
+                color: var(--bew-text-3);
+              }
+
+              .iconfont {
+                background-color: transparent;
+                border-color: var(--bew-border-color);
+                color: var(--bew-text-2);
+              }
+            }
+          }
+        }
+
+        .show-more-song {
+          background-color: var(--bew-content-solid);
+          border-color: var(--bew-border-color);
+          color: var(--bew-text-2);
+          transition:
+            background-color var(--bew-duration-fast) var(--bew-ease-standard),
+            color var(--bew-duration-fast) var(--bew-ease-standard);
+
+          &:hover {
+            background-color: var(--bew-fill-1);
+            color: var(--bew-theme-color);
+          }
+        }
+      }
+
+      // 歌单推荐 & 我的音乐卡片
+      .song-list .song-li {
+        .song-img {
+          background-color: var(--bew-content-solid);
+        }
+
+        .border-img {
+          border-color: var(--bew-border-color);
+        }
+
+        .content {
+          .text,
+          .text a {
+            color: var(--bew-text-1);
+          }
+
+          .num {
+            color: var(--bew-text-3);
+          }
+        }
+      }
+
+      // 全部榜单卡片
+      .all-hot-list-warp .all-hot-list .hot-list-content {
+        .list-img {
+          background-color: var(--bew-content-solid);
+        }
+
+        .list-name {
+          color: var(--bew-text-1);
+        }
+      }
+
+      // 音乐人推荐卡片
+      .musician-recommend .recommend-item {
+        background-color: var(--bew-content-solid);
+        border-color: var(--bew-border-color);
+
+        .recommend-img {
+          background-color: var(--bew-fill-1);
+        }
+
+        .recommend-info {
+          .name {
+            color: var(--bew-text-1);
+          }
+
+          .recommend-text {
+            color: var(--bew-text-3);
+          }
+
+          .listen-btn {
+            background-color: transparent;
+            border-color: var(--bew-theme-color);
+            color: var(--bew-theme-color);
+
+            &:hover {
+              background-color: var(--bew-theme-color-10);
+            }
+          }
+
+          .follow-btn .iconfont {
+            color: #fff;
+          }
+
+          .followed-btn {
+            background-color: var(--bew-fill-1);
+            border-color: var(--bew-border-color);
+            color: var(--bew-text-2);
+          }
+        }
+      }
+
+      .no-collection-list .no-collection-text,
+      .not-login-panel {
+        color: var(--bew-text-2);
+      }
+    }
+
+    // Sub-navigation & Pagination
+    .sub-nav-m {
+      .sub-nav-item a {
+        color: var(--bew-text-2);
+      }
+
+      .tips {
+        background-color: var(--bew-elevated-solid);
+        border-color: var(--bew-border-color);
+        color: var(--bew-text-1);
+        box-shadow: var(--bew-shadow-2);
+      }
+    }
+
+    .pager {
+      .pages .page-item {
+        .count {
+          color: var(--bew-text-2);
+        }
+
+        button {
+          background-color: transparent;
+          color: var(--bew-text-1);
+
+          &.disabled,
+          &.disabled:hover {
+            color: var(--bew-text-4);
+          }
+        }
+
+        .next {
+          color: var(--bew-text-2);
+
+          &.disabled,
+          &.disabled:hover {
+            color: var(--bew-text-4);
+          }
+        }
+      }
+
+      .jump-pager {
+        color: var(--bew-text-3);
+
+        input[type='number'] {
+          background-color: var(--bew-fill-1);
+          border-color: var(--bew-border-color);
+          color: var(--bew-text-1);
+        }
+      }
+    }
+    // #endregion
+
+    // #region Song Detail Page (/audio/au...)
+    .song-title,
+    .song-intro,
+    .album-title,
+    .b-head,
+    .b-head-t {
+      color: var(--bew-text-1);
+    }
+
+    .song-title {
+      border-bottom-color: var(--bew-border-color);
+
+      .font18 {
+        color: var(--bew-theme-color);
+
+        &:hover {
+          color: var(--bew-theme-color-80);
+        }
+      }
+    }
+
+    .song-content,
+    .song-lrc {
+      color: var(--bew-text-2);
+    }
+
+    .song-time,
+    .song-play-num,
+    .song-type,
+    .font24,
+    .b-head-string,
+    .results {
+      color: var(--bew-text-3);
+    }
+
+    .song-play-num span {
+      color: var(--bew-text-1);
+    }
+
+    .song-info .song-info-content {
+      color: var(--bew-text-1);
+
+      .song-info-theme {
+        color: var(--bew-text-3);
+      }
+
+      .song-info-detail {
+        color: var(--bew-text-1);
+      }
+    }
+
+    .song-comment,
+    .list-comment {
+      border-top-color: var(--bew-border-color);
+    }
+
+    .list-comment {
+      .b-head,
+      .b-head-t {
+        color: var(--bew-text-1);
+      }
+
+      .b-head-string,
+      .results {
+        color: var(--bew-text-3);
+      }
+    }
+
+    .share-board .song-share div,
+    .share-board .song-share a,
+    .share-board .song-share a:hover,
+    .share-board .list-share a,
+    .share-board .list-share a:hover,
+    .mycollect-padding .mycollect-board .mycollect-share a,
+    .mycollect-padding .mycollect-board .mycollect-share a:hover {
+      color: var(--bew-text-3);
+    }
+
+    // Activity banner on song detail page
+    .activity-wrap {
+      background-color: var(--bew-content-solid);
+      border-color: var(--bew-border-color);
+
+      .activity-left .l-inside {
+        .hinter-msg .text {
+          color: var(--bew-text-1);
+        }
+
+        .voted-btn {
+          color: var(--bew-text-3);
+          border-color: var(--bew-border-color);
+        }
+      }
+
+      .activity-right .inside-bg::before {
+        background-image: linear-gradient(90deg, var(--bew-content-solid), transparent 30%);
+      }
+    }
+
+    // Right sidebar: UP主信息、音乐人热门歌曲、相似歌曲、我的创建、热门歌单、热门榜单
+    .follow-container .follow-right {
+      .follow-intro {
+        color: var(--bew-text-2);
+
+        .follow-fold {
+          background-color: var(--bew-bg);
+          color: var(--bew-theme-color);
+
+          &:hover {
+            background-color: var(--bew-fill-2);
+          }
+        }
+      }
+
+      .follow-num {
+        color: var(--bew-text-3);
+      }
+
+      .unfollow-btn {
+        background-color: var(--bew-fill-1);
+        border-color: var(--bew-border-color);
+        color: var(--bew-text-2);
+
+        &:hover {
+          background-color: var(--bew-fill-2);
+          color: var(--bew-text-1);
+        }
+      }
+    }
+
+    .hotsong-li {
+      .hotsong-title,
+      .hotsong-title a {
+        color: var(--bew-text-1);
+      }
+
+      .hotsong-upname,
+      .font24 {
+        color: var(--bew-text-3);
+      }
+    }
+
+    .similar-song-menu {
+      .similar-left .similar-cover {
+        background-color: var(--bew-content-solid);
+      }
+
+      .similar-right {
+        .title {
+          color: var(--bew-text-1);
+        }
+
+        .song-num {
+          color: var(--bew-text-3);
+        }
+      }
+    }
+
+    .creation-title {
+      color: var(--bew-text-1);
+    }
+
+    .creation-li {
+      .creation-left .creation-img {
+        background-color: var(--bew-content-solid);
+      }
+
+      .creation-right {
+        .creation-theme,
+        .creation-theme .creation-link {
+          color: var(--bew-text-1);
+        }
+
+        .creation-publish {
+          color: var(--bew-text-3);
+        }
+      }
+    }
+
+    .song-li {
+      .song-left .song-img {
+        background-color: var(--bew-content-solid);
+      }
+
+      .song-right {
+        .song-theme,
+        .song-theme .song-link,
+        .song-intro,
+        .song-intro a,
+        .song-right-title,
+        .song-right-title a {
+          color: var(--bew-text-1);
+        }
+
+        .song-playnum,
+        .song-right-bottom .song-playnum,
+        .song-right-bottom .song-num {
+          color: var(--bew-text-3);
+        }
+      }
+    }
+
+    .song-change {
+      background-color: var(--bew-fill-1);
+      color: var(--bew-text-1);
+      transition: background-color var(--bew-duration-fast) var(--bew-ease-standard);
+
+      .font12 {
+        color: var(--bew-text-2);
+      }
+
+      &:hover {
+        background-color: var(--bew-fill-2);
+      }
+    }
+    // #endregion
+
+    // #region Playlist Detail (/audio/am...), My Collection (/audio/mycollection...), Similar Songs
+    .list-title,
+    .list-padding .list-founder,
+    .list-theme,
+    .mycollect-padding .mycollect-title,
+    .mycollect-padding .mycollect-upname,
+    .mycollect-theme,
+    .similar-songs-content .similar-title,
+    .similar-songs-content .similar-songs-title {
+      color: var(--bew-text-1);
+    }
+
+    .list-padding,
+    .list-padding .list-publish,
+    .list-padding .list-intro,
+    .mycollect-padding,
+    .mycollect-padding .mycollect-publish,
+    .mycollect-padding .mycollect-intro {
+      color: var(--bew-text-2);
+    }
+
+    .list-theme span,
+    .mycollect-theme span,
+    .similar-songs-content .similar-songs-title .num {
+      color: var(--bew-text-3);
+    }
+
+    .list-disabled-playbtn,
+    .mycollect-padding .mycollect-board .mycollect-disabled-playbtn,
+    .similar-songs-content .list-disabled-playbtn {
+      background-color: var(--bew-fill-2);
+      color: var(--bew-text-3);
+    }
+
+    .list-info,
+    .mycollect-info,
+    .similar-songs-content .similar-songs-list {
+      border-top-color: var(--bew-border-color);
+
+      .list-li,
+      .mycollect-li,
+      .list-item {
+        transition: background-color var(--bew-duration-fast) var(--bew-ease-standard);
+
+        &.odd {
+          background-color: var(--bew-content-solid);
+        }
+
+        &.even {
+          background-color: transparent;
+        }
+
+        &:hover {
+          background-color: var(--bew-fill-1);
+        }
+
+        .song-sort,
+        .song-title,
+        .song-title .song-normal {
+          color: var(--bew-text-1);
+        }
+
+        .song-title .song-normal.disabled,
+        .song-title .song-normal.disabled:hover {
+          color: var(--bew-text-4);
+        }
+
+        .song-title .song-float,
+        .song-title .song-collection,
+        .song-title .song-video .font24,
+        .song-uname,
+        .song-time {
+          color: var(--bew-text-3);
+        }
+      }
+
+      .list-loading,
+      .mycollect-loading {
+        color: var(--bew-text-3);
+
+        .list-text-one,
+        .mycollect-text-one {
+          color: var(--bew-text-2);
+        }
+
+        .list-text-two,
+        .mycollect-text-two {
+          color: var(--bew-text-3);
+        }
+      }
+    }
+    // #endregion
+
+    // #region Audio 404 / Error Page (/audio/)
+    .error-body {
+      background-color: var(--bew-bg);
+
+      .error-container {
+        background-color: var(--bew-content-solid);
+        border: 1px solid var(--bew-border-color);
+
+        .error-panel {
+          border-bottom-color: var(--bew-border-color);
+
+          .audio-split {
+            background-color: var(--bew-content-solid);
+            color: var(--bew-text-3);
+          }
+
+          .error-clue {
+            color: var(--bew-text-2);
+          }
+        }
+
+        .error-text {
+          color: var(--bew-text-1);
+        }
+
+        .msg-text {
+          color: var(--bew-text-3);
+        }
+
+        .song-wrap {
+          border-bottom-color: var(--bew-border-color);
+
+          .song-list .song-li {
+            .song-img {
+              background-color: var(--bew-fill-1);
+            }
+
+            .content {
+              .text,
+              .text a {
+                color: var(--bew-text-1);
+              }
+
+              .num {
+                color: var(--bew-text-3);
+              }
+            }
+          }
+
+          .image-split {
+            background-color: var(--bew-content-solid);
+            color: var(--bew-text-3);
+          }
+
+          .change-song {
+            background-color: var(--bew-fill-1);
+            border-color: var(--bew-border-color);
+            color: var(--bew-text-1);
+
+            &:hover {
+              background-color: var(--bew-fill-2);
+              border-color: var(--bew-theme-color);
+              color: var(--bew-theme-color);
+            }
+          }
+
+          .iconfont {
+            color: var(--bew-text-3);
+          }
+        }
+      }
+    }
+    // #endregion
+
+    // #region Modals, Popovers & Share Menus
+    .share-board {
+      .song-share .song-share-ul,
+      .list-share .deleteBtn,
+      .mycollect-share .deleteBtn {
+        background-color: var(--bew-elevated-solid);
+        border-color: var(--bew-border-color);
+        color: var(--bew-text-1);
+        box-shadow: var(--bew-shadow-2);
+      }
+
+      .song-share .song-share-ul li {
+        border-bottom-color: var(--bew-border-color);
+        color: var(--bew-text-1);
+
+        &:hover {
+          background-color: var(--bew-fill-2);
+        }
+      }
+
+      .list-share .deleteBtn:hover,
+      .mycollect-share .deleteBtn:hover {
+        background-color: var(--bew-fill-2);
+      }
+
+      .share-btn {
+        background-color: var(--bew-elevated-solid);
+        border: 1px solid var(--bew-border-color);
+        box-shadow: var(--bew-shadow-3);
+
+        .share-type {
+          color: var(--bew-text-1);
+
+          &.song-border,
+          &.list-border {
+            border-top-color: var(--bew-border-color);
+          }
+
+          .close {
+            color: var(--bew-text-3);
+          }
+        }
+
+        .bili-share div {
+          color: var(--bew-text-2);
+        }
+
+        // 保留二维码浅色底，确保可扫码
+        .song-qrcode,
+        .list-qrcode {
+          background-color: #fff;
+        }
+      }
+    }
+
+    .collection-bg,
+    .song-coin-bg,
+    .song-complain-bg,
+    .list-delete-bg {
+      background-color: rgba(0, 0, 0, 0.55);
+    }
+
+    .collection-bg {
+      .collection-board {
+        background-color: var(--bew-elevated-solid);
+        border: 1px solid var(--bew-border-color);
+        box-shadow: var(--bew-shadow-4);
+
+        .collection-close-btn {
+          color: var(--bew-text-3);
+        }
+
+        .collection-theme {
+          color: var(--bew-text-1);
+        }
+
+        .collection-list {
+          border-top-color: var(--bew-border-color);
+          border-bottom-color: var(--bew-border-color);
+
+          .collection-li {
+            .collection-checkbox {
+              color: var(--bew-text-3);
+            }
+
+            .collection-name,
+            .collection-song-number {
+              color: var(--bew-text-1);
+            }
+
+            .collection-attr {
+              color: var(--bew-text-3);
+            }
+          }
+        }
+
+        .collection-submit:not(.active) {
+          background-color: var(--bew-fill-2);
+          color: var(--bew-text-3);
+        }
+      }
+
+      .collection-m {
+        background-color: var(--bew-elevated-solid);
+        border: 1px solid var(--bew-border-color);
+        box-shadow: var(--bew-shadow-4);
+
+        .title {
+          color: var(--bew-text-1);
+          border-bottom-color: var(--bew-border-color);
+
+          .close {
+            color: var(--bew-text-3);
+          }
+        }
+
+        .content {
+          .info {
+            color: var(--bew-text-3);
+
+            .uname {
+              color: var(--bew-text-2);
+            }
+          }
+
+          .group-list {
+            ul .collection-mask {
+              background-color: rgba(0, 0, 0, 0.45);
+            }
+
+            li {
+              color: var(--bew-text-1);
+
+              label {
+                .personal,
+                .count {
+                  color: var(--bew-text-3);
+                }
+
+                &.disable,
+                &.disable:hover {
+                  color: var(--bew-text-4);
+                }
+
+                &.disable input[type='checkbox'] + .icon-disable {
+                  background-color: var(--bew-fill-2);
+                }
+              }
+
+              input[type='checkbox'] + i {
+                color: var(--bew-text-3);
+              }
+            }
+
+            .add-group {
+              .add-btn {
+                background-color: var(--bew-fill-1);
+                border-color: var(--bew-border-color);
+                color: var(--bew-text-2);
+              }
+
+              .input-group {
+                background-color: var(--bew-fill-1);
+
+                input {
+                  color: var(--bew-text-1);
+                  background-color: transparent;
+                }
+
+                .submit {
+                  background-color: var(--bew-theme-color-20);
+                }
+              }
+            }
+          }
+        }
+
+        .bottom {
+          border-top-color: var(--bew-border-color);
+
+          .btn.disable {
+            background-color: var(--bew-fill-2);
+            color: var(--bew-text-3);
+          }
+        }
+      }
+    }
+
+    .song-coin-bg .song-coin {
+      background-color: var(--bew-elevated-solid);
+      border: 1px solid var(--bew-border-color);
+      box-shadow: var(--bew-shadow-4);
+
+      .song-coin-close,
+      .song-coin-exp {
+        color: var(--bew-text-3);
+      }
+
+      .song-coin-title {
+        color: var(--bew-text-1);
+      }
+
+      .song-coin-content {
+        .song-one-coin,
+        .song-two-coin {
+          background-color: var(--bew-fill-1);
+          border-color: var(--bew-border-color);
+          color: var(--bew-text-2);
+        }
+      }
+    }
+
+    .song-complain-bg .song-complain {
+      background-color: var(--bew-elevated-solid);
+      border: 1px solid var(--bew-border-color);
+      box-shadow: var(--bew-shadow-4);
+
+      .complain-title {
+        color: var(--bew-text-1);
+        border-bottom-color: var(--bew-border-color);
+
+        .close-btn {
+          color: var(--bew-text-3);
+        }
+      }
+
+      .complain-text {
+        color: var(--bew-text-2);
+      }
+    }
+
+    .list-delete-bg .list-delete-board {
+      background-color: var(--bew-elevated-solid);
+      border: 1px solid var(--bew-border-color);
+      box-shadow: var(--bew-shadow-4);
+
+      .list-delete-close {
+        color: var(--bew-text-3);
+      }
+
+      .list-delete-theme {
+        color: var(--bew-text-1);
+        border-bottom-color: var(--bew-border-color);
+      }
+
+      .list-delete-prompt {
+        color: var(--bew-text-2);
+      }
+
+      .list-delete-cancel {
+        background-color: var(--bew-fill-1);
+        border-color: var(--bew-border-color);
+        color: var(--bew-text-1);
+
+        &:hover {
+          background-color: var(--bew-fill-2);
+        }
+      }
+    }
+    // #endregion
+
+    // #region Bottom Fixed Audio Player (#music-container.audioplayer)
+    #music-container.audioplayer {
+      background-color: var(--bew-elevated-solid);
+      border-top: 1px solid var(--bew-border-color);
+      box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.24);
+      color: var(--bew-text-3);
+
+      .ap-controller {
+        background-color: var(--bew-elevated-solid);
+
+        .ap-controller-left .ap-cover {
+          background-color: var(--bew-content-alt-solid);
+        }
+
+        .ap-controller-center {
+          .ap-name,
+          .ap-current-time {
+            color: var(--bew-text-1);
+          }
+
+          .ap-artist,
+          .ap-time {
+            color: var(--bew-text-3);
+          }
+
+          .ap-play-bar-wrap {
+            background-color: var(--bew-fill-3);
+          }
+        }
+
+        .ap-controller-right {
+          .ap-volume-bar-wrap {
+            background-color: var(--bew-fill-3);
+          }
+
+          .ap-line-draw {
+            background-color: var(--bew-border-color);
+          }
+
+          .ap-playlist-button-bg {
+            background-color: var(--bew-fill-2);
+          }
+
+          .ap-playlist-button-amount {
+            color: var(--bew-text-1);
+          }
+        }
+      }
+
+      .ap-status-inactive {
+        .ap-play-button svg {
+          background-color: var(--bew-fill-2);
+        }
+
+        .ap-controller {
+          .ap-controller-center {
+            .ap-name,
+            .ap-current-time {
+              color: var(--bew-text-3);
+            }
+          }
+
+          .ap-controller-right .ap-line-draw {
+            background-color: var(--bew-border-color);
+          }
+        }
+      }
+
+      .ap-playlist {
+        background-color: var(--bew-elevated-solid);
+        border: 1px solid var(--bew-border-color);
+        border-bottom: none;
+        box-shadow: var(--bew-shadow-3);
+        color: var(--bew-text-2);
+
+        .ap-playlist-header .ap-playlist-title {
+          color: var(--bew-text-1);
+        }
+
+        .ap-playlist-body {
+          background-color: var(--bew-content-solid);
+
+          li:hover,
+          li.ap-playlist-line-active {
+            background-color: var(--bew-fill-2);
+          }
+        }
+      }
+    }
+    // #endregion
+
+    // #region Legacy Comments (.bb-comment) polish
+    .bb-comment {
+      .comment-header .tabs-order li.on,
+      .comment-header .tabs-order li:hover {
+        color: var(--bew-theme-color);
+      }
+
+      .comment-list .list-item {
+        .text,
+        .reply-box .reply-item .text-con {
+          color: var(--bew-text-1);
+        }
+
+        .info,
+        .reply-box .reply-item .info {
+          color: var(--bew-text-3);
+        }
+      }
+
+      .operation .opera-list {
+        background-color: var(--bew-elevated-solid);
+        border-color: var(--bew-border-color);
+        color: var(--bew-text-1);
+        box-shadow: var(--bew-shadow-2);
+
+        li:hover {
+          background-color: var(--bew-fill-2);
+          color: var(--bew-theme-color);
+        }
+      }
+
+      .emoji-box {
+        background-color: var(--bew-elevated-solid);
+        border-color: var(--bew-border-color);
+        box-shadow: var(--bew-shadow-3);
+
+        .emoji-title {
+          background-color: var(--bew-elevated-solid);
+          color: var(--bew-text-1);
+        }
+
+        .emoji-tabs {
+          background-color: var(--bew-content-solid);
+          border-top-color: var(--bew-border-color);
+
+          .tab-link.on {
+            background-color: var(--bew-elevated-solid);
+          }
+        }
+      }
+
+      .paging-box-big {
+        .tcd-number,
+        .prev,
+        .next {
+          background-color: var(--bew-fill-1);
+          border-color: var(--bew-border-color);
+          color: var(--bew-text-1);
+
+          &:hover {
+            background-color: var(--bew-theme-color);
+            border-color: var(--bew-theme-color);
+            color: #fff;
+          }
+        }
+
+        .current {
+          background-color: var(--bew-theme-color);
+          border-color: var(--bew-theme-color);
+          color: #fff;
+        }
+
+        .dian,
+        .page-jump,
+        .result {
+          color: var(--bew-text-3);
+        }
+
+        .page-jump input {
+          background-color: var(--bew-fill-1);
+          border-color: var(--bew-border-color);
+          color: var(--bew-text-1);
+        }
+      }
+
+      .no-login-mask {
+        background-color: var(--bew-fill-1);
+        color: var(--bew-text-2);
+      }
+    }
+    // #endregion
+  }
+  // #endregion
+}

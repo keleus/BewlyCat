@@ -300,6 +300,8 @@ function isSupportedPages(url: string = location.href): boolean {
     ) ||
     // article page
     /https?:\/\/(?:www\.)?bilibili\.com\/read\/.*/.test(normalizedUrl) ||
+    // audio page 音乐/音频页 https://www.bilibili.com/audio/
+    /https?:\/\/(?:www\.)?bilibili\.com\/audio(?:\/|$|\?|#)/.test(normalizedUrl) ||
     // 404 page
     /^https?:\/\/(?:www\.)?bilibili\.com\/404.*$/.test(normalizedUrl) ||
     // creative center page 創作中心頁
