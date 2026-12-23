@@ -5,7 +5,8 @@ import { useStorageLocal } from '~/composables/useStorageLocal'
 import type { wallpaperItem } from '~/constants/imgs'
 import { DEFAULT_SEARCH_BAR_CHARACTER } from '~/constants/imgs'
 import type { HomeSubPage } from '~/contentScripts/views/Home/types'
-import { AppPage, VideoPageTopBarConfig } from '~/enums/appEnums'
+import type { AppPage } from '~/enums/appEnums'
+import { VideoPageTopBarConfig } from '~/enums/appEnums'
 import type {
   AmbilightDiffusionMode,
   AmbilightDiffusionQuality,
@@ -42,19 +43,16 @@ import { normalizeWheelVolumeStep } from '~/utils/wheelVolume'
 export type { AppAuthTokens } from './appAuthStorage'
 export { appAuthTokens, defaultAppAuthTokens, resetAppAuthTokens } from './appAuthStorage'
 
-export const TOP_BAR_BEWLY_PAGES = [
-  AppPage.Moments,
-  AppPage.Favorites,
-  AppPage.History,
-  AppPage.WatchLater,
-] as const
+export const TOP_BAR_ITEM_PAGE_KEYS = ['moments', 'favorites', 'history', 'watchLater'] as const
 
-export type TopBarBewlyPage = (typeof TOP_BAR_BEWLY_PAGES)[number]
+export type TopBarItemPageKey = (typeof TOP_BAR_ITEM_PAGE_KEYS)[number]
 
-export type TopBarPageUseOriginalBiliPage = Record<TopBarBewlyPage, boolean>
+export type TopBarItemPageOpenMode = 'follow' | 'bewly' | 'original'
 
-export function isTopBarBewlyPage(page: AppPage): page is TopBarBewlyPage {
-  return (TOP_BAR_BEWLY_PAGES as readonly AppPage[]).includes(page)
+export type TopBarItemPageOpenModes = Record<TopBarItemPageKey, TopBarItemPageOpenMode>
+
+export function isTopBarItemPageKey(key: string): key is TopBarItemPageKey {
+  return (TOP_BAR_ITEM_PAGE_KEYS as readonly string[]).includes(key)
 }
 
 export type VideoPageSurfaceStyle = 'seamless' | 'card'
@@ -453,8 +451,8 @@ export interface Settings {
   touchScreenOptimization: boolean
   showHomeButtonInTouchMode: boolean
   openTopBarItemsInBewly: boolean
-  /** 从顶栏打开各插件页面时分别记住的是否使用原版 Bilibili 网页偏好，与 Dock 栏设置相互独立 */
-  topBarPageUseOriginalBiliPage: TopBarPageUseOriginalBiliPage
+  /** 顶栏右上角动态、收藏、历史与稍后再看图标的页面打开方式 */
+  topBarItemPageOpenModes: TopBarItemPageOpenModes
   enableGridLayoutSwitcher: boolean
   enableHorizontalScrolling: boolean
   showIPLocation: boolean // 添加显示IP归属地设置项
@@ -898,11 +896,11 @@ export const originalSettings: Settings = {
   touchScreenOptimization: false,
   showHomeButtonInTouchMode: true,
   openTopBarItemsInBewly: true,
-  topBarPageUseOriginalBiliPage: {
-    [AppPage.Moments]: false,
-    [AppPage.Favorites]: false,
-    [AppPage.History]: false,
-    [AppPage.WatchLater]: false,
+  topBarItemPageOpenModes: {
+    moments: 'bewly',
+    favorites: 'bewly',
+    history: 'bewly',
+    watchLater: 'bewly',
   },
   enableGridLayoutSwitcher: true,
   enableHorizontalScrolling: false,
@@ -2245,30 +2243,27 @@ export const settings = useSettingsStorage(originalSettings, {
     if (typeof record.openTopBarItemsInBewly !== 'boolean')
       record.openTopBarItemsInBewly = originalSettings.openTopBarItemsInBewly
 
-    const rawTopBarPageUseOriginal =
-      record.topBarPageUseOriginalBiliPage &&
-      typeof record.topBarPageUseOriginalBiliPage === 'object' &&
-      !Array.isArray(record.topBarPageUseOriginalBiliPage)
-        ? (record.topBarPageUseOriginalBiliPage as Record<string, unknown>)
+    Reflect.deleteProperty(record, 'topBarPageUseOriginalBiliPage')
+
+    const rawTopBarItemPageOpenModes =
+      record.topBarItemPageOpenModes &&
+      typeof record.topBarItemPageOpenModes === 'object' &&
+      !Array.isArray(record.topBarItemPageOpenModes)
+        ? (record.topBarItemPageOpenModes as Record<string, unknown>)
         : {}
-    record.topBarPageUseOriginalBiliPage = {
-      [AppPage.Moments]:
-        typeof rawTopBarPageUseOriginal[AppPage.Moments] === 'boolean'
-          ? rawTopBarPageUseOriginal[AppPage.Moments]
-          : originalSettings.topBarPageUseOriginalBiliPage[AppPage.Moments],
-      [AppPage.Favorites]:
-        typeof rawTopBarPageUseOriginal[AppPage.Favorites] === 'boolean'
-          ? rawTopBarPageUseOriginal[AppPage.Favorites]
-          : originalSettings.topBarPageUseOriginalBiliPage[AppPage.Favorites],
-      [AppPage.History]:
-        typeof rawTopBarPageUseOriginal[AppPage.History] === 'boolean'
-          ? rawTopBarPageUseOriginal[AppPage.History]
-          : originalSettings.topBarPageUseOriginalBiliPage[AppPage.History],
-      [AppPage.WatchLater]:
-        typeof rawTopBarPageUseOriginal[AppPage.WatchLater] === 'boolean'
-          ? rawTopBarPageUseOriginal[AppPage.WatchLater]
-          : originalSettings.topBarPageUseOriginalBiliPage[AppPage.WatchLater],
-    }
+    const isValidTopBarItemPageOpenMode = (value: unknown): value is TopBarItemPageOpenMode =>
+      value === 'follow' || value === 'bewly' || value === 'original'
+    record.topBarItemPageOpenModes = Object.fromEntries(
+      TOP_BAR_ITEM_PAGE_KEYS.map((key) => {
+        const value = rawTopBarItemPageOpenModes[key]
+        return [
+          key,
+          isValidTopBarItemPageOpenMode(value)
+            ? value
+            : originalSettings.topBarItemPageOpenModes[key],
+        ]
+      }),
+    ) as TopBarItemPageOpenModes
 
     if (
       record.videoScreenshotAction !== 'both' &&

@@ -5,9 +5,11 @@ import { useI18n } from 'vue-i18n'
 import Empty from '~/components/Empty.vue'
 import Loading from '~/components/Loading.vue'
 import Progress from '~/components/Progress.vue'
-import { getTopBarPopViewAllHref } from '~/components/TopBar/composables/useTopBarInteraction'
+import {
+  getTopBarPopViewAllHref,
+  shouldInterceptTopBarPopViewAllClick,
+} from '~/components/TopBar/composables/useTopBarInteraction'
 import { useOptimizedScroll } from '~/composables/useOptimizedScroll'
-import { settings } from '~/logic'
 import type { HistoryResult, List as HistoryItem } from '~/models/history/history'
 import { Business } from '~/models/history/history'
 import api from '~/utils/api'
@@ -232,9 +234,7 @@ defineExpose({
       <ALink
         :href="getTopBarPopViewAllHref('history', 'https://www.bilibili.com/history')"
         type="topBar"
-        :custom-click-event="
-          settings.openTopBarItemsInBewly && !settings.useOriginalBilibiliHomepage
-        "
+        :custom-click-event="shouldInterceptTopBarPopViewAllClick('history')"
         class="bew-top-bar-pop-action"
         flex="~ items-center"
         @click="(event: MouseEvent) => emit('viewAllClick', event)"

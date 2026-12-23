@@ -1,7 +1,7 @@
 import type { SettingsMenu, SettingsNavigationTarget } from '~/composables/useAppProvider'
 import type { HomeSubPage } from '~/contentScripts/views/Home/types'
 import type { AppPage } from '~/enums/appEnums'
-import type { Settings, TopBarBewlyPage } from '~/logic'
+import type { Settings } from '~/logic'
 
 /**
  * 「本页相关」识别出的页面类型。
@@ -38,8 +38,6 @@ export interface CurrentPageContext {
   bewly: boolean
   /** 当前 Dock 项，仅在 Bewly 首页托管页面时存在；搜索结果等虚拟页面没有 Dock 项。 */
   dockPage?: AppPage
-  /** 当前处于顶栏入口打开的页面视图上下文（与 Dock 项偏好相互独立）。 */
-  topBarPage?: TopBarBewlyPage
   /** Bewly 首页当前子页。 */
   homeSubPage?: HomeSubPage
   playback?: CurrentPagePlayback
@@ -81,7 +79,6 @@ export type CurrentPageItem =
   /** 与完整分类共用的复合控件，避免在本页重复实现。 */
   | { type: 'search-results' }
   | { type: 'dock-item'; page: AppPage }
-  | { type: 'topbar-page'; page: TopBarBewlyPage }
   | { type: 'bewly-pages-toggle' }
   | { type: 'inline-control'; control: CurrentPageInlineControlId }
 

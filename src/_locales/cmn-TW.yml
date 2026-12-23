@@ -583,8 +583,13 @@ settings:
   show_home_button_in_touch_mode: 顯示 Home 按鈕
   show_home_button_in_touch_mode_desc: 在頂部列 Logo 旁顯示直接跳轉至首頁的按鈕。
   open_top_bar_items_in_bewly: 點選頂部列圖示開啟 Bewly 頁面
-  open_top_bar_items_in_bewly_desc: 未啟用觸控螢幕優化時，點選動態、收藏、歷史或稍後觀看圖示及其彈窗中的「檢視所有」，將依照「頂部列連結開啟行為」開啟對應頁面；首次預設顯示 Bewly 頁面，並在頁面內手動切換後分別記住各頁版本，不受 Dock「使用原版 Bilibili 網頁」設定影響；關閉後則開啟原版頁面。
-  topbar_item_use_original_bili_web_page_desc: 僅作用於頂部列入口開啟此頁面，與 Dock 的同類設定相互獨立。
+  open_top_bar_items_in_bewly_desc: 未啟用觸控螢幕優化時，可為動態、收藏、歷史和稍後觀看圖示及其彈窗中的「檢視所有」分別設定開啟方式；關閉後全部開啟原版頁面。
+  top_bar_item_open_modes: 頂部列圖示開啟頁面方式
+  top_bar_item_open_modes_desc: 為動態、收藏、歷史和稍後觀看分別選擇開啟目標；「Bewly 頁面」與「原版頁面」獨立於 Dock 設定，「跟隨設定」將與 Dock 及頁面切換器保持一致。
+  top_bar_item_open_mode_opt:
+    follow: 跟隨設定
+    bewly: Bewly 頁面
+    original: 原版頁面
   show_bewly_or_bili_page_switcher_desc: 在首頁 Logo 旁顯示切換器，用於在 BewlyCat 頁面與 Bilibili 原版頁面之間切換。
   show_bewly_or_bili_page_switcher_on_more_pages_desc: 在動態、搜尋、番劇、收藏、歷史和稍後觀看等 Bilibili 原版頁面顯示切換器；切換到 BewlyCat 時會開啟對應的 Bewly 頁面。
   show_lv6_last_login_location_in_top_bar_user_pop: 顯示 LV6 等級最後登入資訊

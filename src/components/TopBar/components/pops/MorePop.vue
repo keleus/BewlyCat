@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
-import { getTopBarItemHref } from '~/components/TopBar/composables/useTopBarInteraction'
-import { settings } from '~/logic'
+import {
+  getTopBarItemHref,
+  shouldInterceptTopBarItemClick,
+} from '~/components/TopBar/composables/useTopBarInteraction'
 import { buildNativeFavlistUrl } from '~/utils/favoriteFolderUrl'
 import { getUserID } from '~/utils/main'
 
@@ -66,12 +68,7 @@ const list = computed((): { name: string; url: string; icon: string; bewlyKey?: 
       :key="item.name"
       :href="item.bewlyKey ? getTopBarItemHref(item.bewlyKey, item.url) : item.url"
       type="topBar"
-      :custom-click-event="
-        !!item.bewlyKey &&
-        !settings.touchScreenOptimization &&
-        settings.openTopBarItemsInBewly &&
-        !settings.useOriginalBilibiliHomepage
-      "
+      :custom-click-event="!!item.bewlyKey && shouldInterceptTopBarItemClick(item.bewlyKey)"
       pos="relative"
       p="x-5 y-2"
       hover:bg="$bew-fill-2"

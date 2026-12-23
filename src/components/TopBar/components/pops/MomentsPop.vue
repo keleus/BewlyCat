@@ -3,7 +3,10 @@ import { useI18n } from 'vue-i18n'
 
 import Empty from '~/components/Empty.vue'
 import Loading from '~/components/Loading.vue'
-import { getTopBarPopViewAllHref } from '~/components/TopBar/composables/useTopBarInteraction'
+import {
+  getTopBarPopViewAllHref,
+  shouldInterceptTopBarPopViewAllClick,
+} from '~/components/TopBar/composables/useTopBarInteraction'
 import WatchLaterCoverButton from '~/components/WatchLaterCoverButton.vue'
 import { useOptimizedScroll } from '~/composables/useOptimizedScroll'
 import { settings } from '~/logic'
@@ -265,9 +268,7 @@ defineExpose({
         <ALink
           :href="getTopBarPopViewAllHref('moments', 'https://t.bilibili.com/')"
           type="topBar"
-          :custom-click-event="
-            settings.openTopBarItemsInBewly && !settings.useOriginalBilibiliHomepage
-          "
+          :custom-click-event="shouldInterceptTopBarPopViewAllClick('moments')"
           class="bew-top-bar-pop-action"
           flex="~ items-center"
           @click="(event: MouseEvent) => emit('viewAllClick', event)"

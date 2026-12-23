@@ -1,7 +1,6 @@
 import { isOriginalMomentsFeed } from '~/contentScripts/features/originalMomentsFeed'
 import type { HomeSubPage } from '~/contentScripts/views/Home/types'
 import { AppPage } from '~/enums/appEnums'
-import { isTopBarBewlyPage } from '~/logic'
 import { stripBilibiliLocalePathname } from '~/utils/bilibiliLocale'
 import {
   isCheesePlaybackPage,
@@ -16,10 +15,8 @@ export interface CurrentPageInput {
   pageUrl: string
   activatedPage: AppPage
   homeActivatedPage: HomeSubPage
-  /** App 计算的「当前页面以原版 iframe 呈现」。 */
+  /** App 计算的「当前 Dock 页以原版 iframe 呈现」。 */
   usingOriginalPage: boolean
-  /** 当前页面是否由顶栏入口打开（独立于 Dock 原版设置）。 */
-  isTopBarView?: boolean
   /** 关闭 Bewly 页面模块后，首页直接显示 B 站原版首页。 */
   useOriginalBilibiliHomepage: boolean
   /** Dock 项是否有对应的 Bewly 页面；没有时 Dock 项的原版开关无意义。 */
@@ -57,7 +54,6 @@ function detectHostedPage(input: CurrentPageInput): CurrentPageContext {
     kind,
     bewly,
     dockPage: page !== AppPage.SearchResults && input.hasBewlyPage(page) ? page : undefined,
-    topBarPage: input.isTopBarView && isTopBarBewlyPage(page) ? page : undefined,
     homeSubPage: kind === 'home' && bewly ? input.homeActivatedPage : undefined,
   }
 }

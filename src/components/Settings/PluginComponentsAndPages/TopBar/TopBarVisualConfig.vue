@@ -5,8 +5,8 @@ import bilibiliBrandLogoUrl from '~/assets/branding/bilibili-wordmark.png'
 import Button from '~/components/Button.vue'
 import Select from '~/components/Select.vue'
 import { VideoPageTopBarConfig } from '~/enums/appEnums'
-import { settings } from '~/logic'
-import type { TopBarStyle } from '~/logic/storage'
+import { originalSettings, settings } from '~/logic'
+import type { TopBarItemPageKey, TopBarItemPageOpenMode, TopBarStyle } from '~/logic/storage'
 import type { NotificationBadgeSettings } from '~/utils/notificationBadge'
 
 import SettingsControlList from '../../components/SettingsControlList.vue'
@@ -15,6 +15,7 @@ import SettingsGrid from '../../components/SettingsGrid.vue'
 import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
 import SettingsItemSubgroup from '../../components/SettingsItemSubgroup.vue'
+import SettingsSelectRow from '../../components/SettingsSelectRow.vue'
 import SettingsSwitch from '../../components/SettingsSwitch.vue'
 import PinnedChannelsManager from './PinnedChannelsManager.vue'
 import VideoPageTopBarControl from './VideoPageTopBarControl.vue'
@@ -132,6 +133,40 @@ const topBarModeOptions = computed(() => [
   { label: t('settings.top_bar_mode_opt.original'), value: true },
 ])
 
+const topBarPageOpenModeItems: { key: TopBarItemPageKey; i18nKey: string; icon: string }[] = [
+  { key: 'moments', i18nKey: 'topbar.moments', icon: 'i-tabler:windmill' },
+  { key: 'favorites', i18nKey: 'topbar.favorites', icon: 'i-mingcute:star-line' },
+  { key: 'history', i18nKey: 'topbar.history', icon: 'i-mingcute:time-line' },
+  { key: 'watchLater', i18nKey: 'topbar.watch_later', icon: 'i-mingcute:carplay-line' },
+]
+
+const topBarItemOpenModeOptions = computed<{ label: string; value: TopBarItemPageOpenMode }[]>(
+  () => [
+    { label: t('settings.top_bar_item_open_mode_opt.follow'), value: 'follow' },
+    { label: t('settings.top_bar_item_open_mode_opt.bewly'), value: 'bewly' },
+    { label: t('settings.top_bar_item_open_mode_opt.original'), value: 'original' },
+  ],
+)
+
+const isDefaultTopBarItemOpenModes = computed(() =>
+  topBarPageOpenModeItems.every(
+    (item) =>
+      settings.value.topBarItemPageOpenModes[item.key] ===
+      originalSettings.topBarItemPageOpenModes[item.key],
+  ),
+)
+
+function setTopBarItemOpenMode(key: TopBarItemPageKey, mode: TopBarItemPageOpenMode) {
+  settings.value.topBarItemPageOpenModes = {
+    ...settings.value.topBarItemPageOpenModes,
+    [key]: mode,
+  }
+}
+
+function resetTopBarItemOpenModes() {
+  settings.value.topBarItemPageOpenModes = { ...originalSettings.topBarItemPageOpenModes }
+}
+
 function createDefaultComponentConfig(component: TopBarComponent) {
   return {
     key: component.key,
@@ -223,6 +258,35 @@ ensureTopBarComponentsConfig()
         :desc="$t('settings.open_top_bar_items_in_bewly_desc')"
         v-model="settings.openTopBarItemsInBewly"
       />
+      <SettingsItemSubgroup
+        v-if="!settings.touchScreenOptimization && settings.openTopBarItemsInBewly"
+        :title="$t('settings.top_bar_item_open_modes')"
+        :desc="$t('settings.top_bar_item_open_modes_desc')"
+      >
+        <template #action>
+          <Button
+            size="small"
+            type="secondary"
+            :disabled="isDefaultTopBarItemOpenModes"
+            @click="resetTopBarItemOpenModes"
+          >
+            <template #left>
+              <div i-mingcute:back-line />
+            </template>
+            {{ $t('common.operation.reset') }}
+          </Button>
+        </template>
+
+        <SettingsSelectRow
+          v-for="item in topBarPageOpenModeItems"
+          :key="item.key"
+          :icon="item.icon"
+          :title="$t(item.i18nKey)"
+          :model-value="settings.topBarItemPageOpenModes[item.key]"
+          :options="topBarItemOpenModeOptions"
+          @update:model-value="setTopBarItemOpenMode(item.key, $event as TopBarItemPageOpenMode)"
+        />
+      </SettingsItemSubgroup>
     </SettingsItemGroup>
 
     <SettingsItemGroup

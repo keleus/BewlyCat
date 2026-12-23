@@ -681,6 +681,9 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
   ),
 
   ...createEntries(topBarRoute, ['settings.plugin.topbar', ...topBarGlobalTitleKeys]),
+  ...createEntries(topBarRoute, ['settings.top_bar_item_open_modes'], {
+    keywordKeys: ['settings.top_bar_item_open_mode_opt'],
+  }),
   ...createEntries(topBarRoute, ['settings.top_bar_mode'], {
     keywordKeys: ['settings.top_bar_mode_opt', 'settings.use_original_bilibili_topbar'],
   }),
@@ -1291,6 +1294,7 @@ const fallbackTargetKeysByTitleKey: Record<string, string> = {
   'settings.local_loudness.target': 'settings.local_loudness.enable',
   'settings.min_videos_for_random': 'settings.enable_random_play',
   'settings.open_top_bar_items_in_bewly': 'settings.topbar_display_settings',
+  'settings.top_bar_item_open_modes': 'settings.open_top_bar_items_in_bewly',
   'settings.random_play_mode': 'settings.enable_random_play',
   'settings.recommendation_mode_switcher_options': 'settings.show_recommendation_mode_switcher',
   'settings.remember_no_cookie_recommendation_state': 'settings.recommendation_mode',

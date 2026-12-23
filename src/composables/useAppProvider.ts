@@ -3,7 +3,6 @@ import { inject } from 'vue'
 
 import type { HomeSubPage } from '~/contentScripts/views/Home/types'
 import type { AppPage } from '~/enums/appEnums'
-import type { TopBarBewlyPage } from '~/logic/storage'
 
 // 定义撤销/前进按钮的状态枚举
 export enum UndoForwardState {
@@ -35,19 +34,15 @@ export interface SettingsNavigationTarget {
   targetTitleKey?: string
 }
 
-export type PageViewOverride = 'bewly' | 'bili' | null
+export type PageViewOverride = 'bewly' | null
 
 export interface BewlyAppProvider {
   activatedPage: Ref<AppPage>
-  /** 当前页面是否以原版 Bilibili iframe 呈现（已计入顶栏视图上下文） */
+  /** 当前页面是否以原版 Bilibili iframe 呈现（已计入顶栏临时 Bewly 视图覆盖） */
   isCurrentPageUsingOriginalBiliPage: ComputedRef<boolean>
-  /** 当前页面是否处于顶栏入口打开的视图上下文（与 Dock 栏偏好相互独立） */
-  isCurrentPageTopBarView: ComputedRef<boolean>
-  /** 在当前首页按顶栏入口记住的视图偏好打开指定页面，独立于对应 Dock 项的原版页面设置 */
-  openTopBarPage: (page: AppPage) => void
-  /** 更新指定页面在顶栏入口中的原版/Bewly 偏好；若当前正处于该页的顶栏视图上下文则立即切换 */
-  setTopBarPageUseOriginalBiliPage: (page: TopBarBewlyPage, useOriginalBiliPage: boolean) => void
-  /** 清除顶栏触发的页面视图覆盖，恢复遵循 Dock 项设置 */
+  /** 在当前首页打开指定页面；默认以 Bewly 视图打开，传 forceBewly=false 时清除覆盖并跟随 Dock 设置 */
+  openBewlyPage: (page: AppPage, options?: { forceBewly?: boolean }) => void
+  /** 清除顶栏触发的临时页面视图覆盖，恢复遵循 Dock 项设置 */
   clearPageViewOverride: () => void
   // 添加Home页面的子页面状态
   homeActivatedPage: Ref<HomeSubPage>

@@ -4,7 +4,10 @@ import { storeToRefs } from 'pinia'
 import Empty from '~/components/Empty.vue'
 import Loading from '~/components/Loading.vue'
 import Progress from '~/components/Progress.vue'
-import { getTopBarPopViewAllHref } from '~/components/TopBar/composables/useTopBarInteraction'
+import {
+  getTopBarPopViewAllHref,
+  shouldInterceptTopBarPopViewAllClick,
+} from '~/components/TopBar/composables/useTopBarInteraction'
 import { getAuthorJumpUrl } from '~/components/VideoCard/utils'
 import WatchLaterRemovedMask from '~/components/WatchLaterRemovedMask.vue'
 import { useOptimizedScroll } from '~/composables/useOptimizedScroll'
@@ -245,9 +248,7 @@ async function handleOpenVideoPageAndRemove(index: number, aid: number, bvid: st
         <ALink
           :href="viewAllUrl"
           type="topBar"
-          :custom-click-event="
-            settings.openTopBarItemsInBewly && !settings.useOriginalBilibiliHomepage
-          "
+          :custom-click-event="shouldInterceptTopBarPopViewAllClick('watchLater')"
           class="watch-later-header-action bew-top-bar-pop-action"
           @click="(event: MouseEvent) => emit('viewAllClick', event)"
         >

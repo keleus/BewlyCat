@@ -21,19 +21,13 @@ import {
 } from './CurrentPage'
 import CurrentPageBewlyPagesControl from './CurrentPage/CurrentPageBewlyPagesControl.vue'
 import CurrentPageDockItemControls from './CurrentPage/CurrentPageDockItemControls.vue'
-import CurrentPageTopBarItemControls from './CurrentPage/CurrentPageTopBarItemControls.vue'
 import SearchResultControls from './PluginComponentsAndPages/SearchPage/SearchResultControls.vue'
 
 const props = defineProps<{ pageUrl: string }>()
 
 const { t } = useI18n()
-const {
-  activatedPage,
-  homeActivatedPage,
-  isCurrentPageUsingOriginalBiliPage,
-  isCurrentPageTopBarView,
-  openSettings,
-} = useBewlyApp()
+const { activatedPage, homeActivatedPage, isCurrentPageUsingOriginalBiliPage, openSettings } =
+  useBewlyApp()
 const mainStore = useMainStore()
 const focusSettingsSearch = inject<(() => void) | undefined>('focusSettingsSearch', undefined)
 
@@ -43,7 +37,6 @@ const pageContext = computed(() =>
     activatedPage: activatedPage.value,
     homeActivatedPage: homeActivatedPage.value,
     usingOriginalPage: isCurrentPageUsingOriginalBiliPage.value,
-    isTopBarView: isCurrentPageTopBarView.value,
     useOriginalBilibiliHomepage: settings.value.useOriginalBilibiliHomepage,
     hasBewlyPage: (page) => Boolean(mainStore.getDockItemByPage(page)?.hasBewlyPage),
   }),
@@ -53,7 +46,6 @@ const pageIdentity = computed(() =>
   [
     pageContext.value.kind,
     pageContext.value.bewly ? 'bewly' : 'original',
-    pageContext.value.topBarPage ? 'topbar' : 'default',
     pageContext.value.homeSubPage ?? '',
     pageContext.value.playback ?? '',
   ].join(':'),
@@ -223,10 +215,6 @@ function openGeneralModules() {
               <SearchResultControls v-if="item.type === 'search-results'" />
               <CurrentPageDockItemControls
                 v-else-if="item.type === 'dock-item'"
-                :page="item.page"
-              />
-              <CurrentPageTopBarItemControls
-                v-else-if="item.type === 'topbar-page'"
                 :page="item.page"
               />
               <CurrentPageBewlyPagesControl v-else-if="item.type === 'bewly-pages-toggle'" />

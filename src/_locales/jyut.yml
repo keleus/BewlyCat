@@ -612,8 +612,13 @@ settings:
   show_home_button_in_touch_mode: 顯示 Home 掣
   show_home_button_in_touch_mode_desc: 喺頂欄 Logo 隔籬顯示直接跳去主頁嘅掣。
   open_top_bar_items_in_bewly: 撳頂欄圖示打開 Bewly 頁面
-  open_top_bar_items_in_bewly_desc: 未啟用觸控螢幕優化嗰陣，撳動態、收藏、歷史或者稍後再睇圖示，同埋彈窗入面嘅「睇晒佢哋」，會跟「頂欄連結開啟行為」打開對應頁面；首次預設顯示 Bewly 頁面，喺頁面入面手動切換後會分別記住各頁版本，唔受 Dock「用返原本嘅 Bilibili 網頁」設定影響；閂咗就會打開原版頁面。
-  topbar_item_use_original_bili_web_page_desc: 淨係作用於頂欄入口打開呢個頁面，同 Dock 嘅同類設定相互獨立。
+  open_top_bar_items_in_bewly_desc: 未啟用觸控螢幕優化嗰陣，可以為動態、收藏、歷史同稍後再睇圖示，同埋彈窗入面嘅「睇晒佢哋」分別設定打開方式；閂咗之後全部打開原版頁面。
+  top_bar_item_open_modes: 頂欄圖示打開頁面方式
+  top_bar_item_open_modes_desc: 為動態、收藏、歷史同稍後再睇分別揀打開目標；「Bewly 頁面」同「原版頁面」獨立於 Dock 設定，「跟隨設定」會同 Dock 同頁面切換掣保持一致。
+  top_bar_item_open_mode_opt:
+    follow: 跟隨設定
+    bewly: Bewly 頁面
+    original: 原版頁面
   show_bewly_or_bili_page_switcher_desc: 喺主頁 Logo 隔籬顯示切換掣，用嚟喺 BewlyCat 頁面同 Bilibili 原版頁面之間切換。
   show_bewly_or_bili_page_switcher_on_more_pages_desc: 喺動態、搜尋、番劇、收藏、歷史同稍後再睇等 Bilibili 原版頁面顯示切換掣；切換到 BewlyCat 時會開啟對應嘅 Bewly 頁面。
   show_lv6_last_login_location_in_top_bar_user_pop: 顯示 LV6 等級最後登入資訊

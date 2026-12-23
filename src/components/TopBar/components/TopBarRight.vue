@@ -72,6 +72,7 @@ const {
   setupTopBarItemHoverEvent,
   setupTopBarItemTransformer,
   getTopBarItemHref,
+  shouldInterceptTopBarItemClick,
   forceWhiteIcon,
 } = useTopBarInteraction()
 const { isLayoutEditing } = useLayoutEditMode()
@@ -323,12 +324,7 @@ const shouldShowDivider = computed(() => {
                 :href="getTopBarItemHref('moments', 'https://t.bilibili.com')"
                 :title="$t('topbar.moments')"
                 type="topBar"
-                :custom-click-event="
-                  isLayoutEditing ||
-                  (!settings.touchScreenOptimization &&
-                    settings.openTopBarItemsInBewly &&
-                    !settings.useOriginalBilibiliHomepage)
-                "
+                :custom-click-event="isLayoutEditing || shouldInterceptTopBarItemClick('moments')"
                 @click="(event: MouseEvent) => handleTopBarItemClick(event, 'moments')"
               >
                 <div i-tabler:windmill />
@@ -363,12 +359,7 @@ const shouldShowDivider = computed(() => {
                 :href="getTopBarItemHref('favorites', buildNativeFavlistUrl(mid))"
                 :title="$t('topbar.favorites')"
                 type="topBar"
-                :custom-click-event="
-                  isLayoutEditing ||
-                  (!settings.touchScreenOptimization &&
-                    settings.openTopBarItemsInBewly &&
-                    !settings.useOriginalBilibiliHomepage)
-                "
+                :custom-click-event="isLayoutEditing || shouldInterceptTopBarItemClick('favorites')"
                 @click="(event: MouseEvent) => handleTopBarItemClick(event, 'favorites')"
               >
                 <div i-mingcute:star-line />
@@ -404,12 +395,7 @@ const shouldShowDivider = computed(() => {
                 :href="getTopBarItemHref('history', 'https://www.bilibili.com/history')"
                 :title="$t('topbar.history')"
                 type="topBar"
-                :custom-click-event="
-                  isLayoutEditing ||
-                  (!settings.touchScreenOptimization &&
-                    settings.openTopBarItemsInBewly &&
-                    !settings.useOriginalBilibiliHomepage)
-                "
+                :custom-click-event="isLayoutEditing || shouldInterceptTopBarItemClick('history')"
                 @click="(event: MouseEvent) => handleTopBarItemClick(event, 'history')"
               >
                 <div i-mingcute:time-line />
@@ -450,10 +436,7 @@ const shouldShowDivider = computed(() => {
                 :title="$t('topbar.watch_later')"
                 type="topBar"
                 :custom-click-event="
-                  isLayoutEditing ||
-                  (!settings.touchScreenOptimization &&
-                    settings.openTopBarItemsInBewly &&
-                    !settings.useOriginalBilibiliHomepage)
+                  isLayoutEditing || shouldInterceptTopBarItemClick('watchLater')
                 "
                 @click="(event: MouseEvent) => handleTopBarItemClick(event, 'watchLater')"
               >
