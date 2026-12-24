@@ -9,6 +9,7 @@ import WarningNotice from '~/components/WarningNotice.vue'
 import { useUserRelationStore } from '~/stores/userRelationStore'
 import api from '~/utils/api'
 import type { FollowingGroup, FollowingGroupsResult } from '~/utils/followingGroups'
+import { getValidFollowingGroupIds, normalizeFollowingGroupIds } from '~/utils/followingGroups'
 import { getCSRF } from '~/utils/main'
 
 interface Uploader {
@@ -16,6 +17,15 @@ interface Uploader {
   name: string
   groupIds: number[]
 }
+
+const props = withDefaults(
+  defineProps<{
+    groupsLoaded?: boolean
+  }>(),
+  {
+    groupsLoaded: false,
+  },
+)
 
 const emit = defineEmits<{
   (event: 'unfollowed', mid: number): void
@@ -97,6 +107,14 @@ async function selectAction(action: string | number) {
       if (response.code !== 0 || !Array.isArray(response.data))
         throw new Error(response.message || t('common.load_failed'))
       groups.value = response.data
+      if (target.value) {
+        const validTagIds =
+          response.data.length > 0 ? getValidFollowingGroupIds(response.data) : undefined
+        target.value = {
+          ...target.value,
+          groupIds: normalizeFollowingGroupIds(target.value.groupIds, validTagIds),
+        }
+      }
       emit('groupsLoaded', response.data)
       groupMenuVisible.value = true
     } catch (error) {
@@ -118,7 +136,8 @@ async function updateRelation(
 ) {
   const uploader = target.value
   if (!uploader || busy.value || disposed) return
-  const normalIds = uploader.groupIds.filter((id) => id >= 0)
+  let effectiveGroupIds = uploader.groupIds
+  let normalIds = effectiveGroupIds.filter((id) => id >= 0)
   if (normalIds.length === 0) normalIds.push(0)
   if (
     action === 'move' &&
@@ -127,10 +146,30 @@ async function updateRelation(
     return
   if (action === 'move' && normalIds.length === 1 && normalIds[0] === groupId) return
   busy.value = true
+  const requestRevision = revision
   const accountMid = userRelationStore.accountMid
   try {
     const csrf = getCSRF()
     if (!csrf) throw new Error(t('common.please_log_in_first'))
+    if (action === 'unspecial' && !props.groupsLoaded && normalIds.some((id) => id > 0)) {
+      try {
+        const groupsResponse: FollowingGroupsResult = await api.user.getFollowingGroups()
+        if (disposed || requestRevision !== revision) return
+        if (groupsResponse.code === 0 && Array.isArray(groupsResponse.data)) {
+          groups.value = groupsResponse.data
+          const validTagIds =
+            groupsResponse.data.length > 0
+              ? getValidFollowingGroupIds(groupsResponse.data)
+              : undefined
+          effectiveGroupIds = normalizeFollowingGroupIds(effectiveGroupIds, validTagIds)
+          normalIds = effectiveGroupIds.filter((id) => id >= 0)
+          if (normalIds.length === 0) normalIds.push(0)
+          emit('groupsLoaded', groupsResponse.data)
+        }
+      } catch {
+        // 分组列表拉取失败时保留现有分组 ID 降级执行。
+      }
+    }
     const response =
       action === 'unfollow'
         ? await api.user.relationModify({ fid: String(uploader.mid), act: 2, re_src: 11, csrf })
@@ -154,7 +193,7 @@ async function updateRelation(
           ? normalIds
           : action === 'special'
             ? [-10, ...normalIds]
-            : [...(uploader.groupIds.includes(-10) ? [-10] : []), groupId!]
+            : [...(effectiveGroupIds.includes(-10) ? [-10] : []), groupId!]
       emit('groupsChanged', uploader.mid, groupIds)
     }
     toast.success(t('home.following_action_success', { name: uploader.name }))

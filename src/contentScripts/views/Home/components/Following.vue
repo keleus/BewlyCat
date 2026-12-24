@@ -75,7 +75,13 @@ import type {
   FollowingGroupsResult,
   FollowingRelationUser,
 } from '~/utils/followingGroups'
-import { getFollowingGroupIds, groupFollowingUploaders } from '~/utils/followingGroups'
+import {
+  getFollowingGroupIds,
+  getValidFollowingGroupIds,
+  groupFollowingUploaders,
+  isSystemFollowingGroupId,
+  normalizeFollowingGroupIds,
+} from '~/utils/followingGroups'
 import { decodeHtmlEntities } from '~/utils/htmlDecode'
 import { getUserID, jumpScrollTo } from '~/utils/main'
 import emitter from '~/utils/mitt'
@@ -486,6 +492,12 @@ const displayedUploaderList = computed(() => {
   return list
 })
 
+const authoritativeGroupIds = computed<ReadonlySet<number> | undefined>(() =>
+  followingGroupsLoaded.value && followingGroups.value.length > 0
+    ? getValidFollowingGroupIds(followingGroups.value)
+    : undefined,
+)
+
 const groupedFollowingUploaders = computed(() => {
   if (!followingGroupsLoaded.value) return []
   return groupFollowingUploaders(uploaderList.value, followingGroups.value, (id) => {
@@ -564,11 +576,39 @@ function handleUploaderUnfollowed(mid: number) {
   if (selectedUploader.value === mid) selectUploader(null)
 }
 
+function reconcileUploadersWithAuthoritativeGroups(groups: FollowingGroup[]) {
+  if (groups.length === 0) return
+  const validTagIds = getValidFollowingGroupIds(groups)
+  for (const uploader of uploaderList.value) {
+    const normalized = normalizeFollowingGroupIds(uploader.groupIds, validTagIds)
+    if (
+      normalized.length !== uploader.groupIds.length ||
+      normalized.some((id, index) => id !== uploader.groupIds[index])
+    ) {
+      uploader.groupIds = normalized
+    }
+  }
+  const nextExpanded = expandedGroupIds.value.filter(
+    (id) => validTagIds.has(id) || isSystemFollowingGroupId(id),
+  )
+  if (nextExpanded.length !== expandedGroupIds.value.length) {
+    expandedGroupIds.value = nextExpanded
+  }
+  if (
+    selectedGroupId.value !== null &&
+    !validTagIds.has(selectedGroupId.value) &&
+    !isSystemFollowingGroupId(selectedGroupId.value)
+  ) {
+    selectUploader(null)
+  }
+}
+
 function handleUploaderGroupsChanged(mid: number, groupIds: number[]) {
   changedUploaderMids.add(mid)
+  const normalizedGroupIds = normalizeFollowingGroupIds(groupIds, authoritativeGroupIds.value)
   const uploader = uploaderList.value.find((uploader) => uploader.mid === mid)
-  const addedGroupIds = groupIds.filter((id) => !uploader?.groupIds.includes(id))
-  if (uploader) uploader.groupIds = groupIds
+  const addedGroupIds = normalizedGroupIds.filter((id) => !uploader?.groupIds.includes(id))
+  if (uploader) uploader.groupIds = normalizedGroupIds
   // 只展开新加入的分组；设置特别关注不应同时展开原有的普通分组。
   expandedGroupIds.value = [...new Set([...expandedGroupIds.value, ...addedGroupIds])]
 }
@@ -577,6 +617,7 @@ function handleFollowingGroupsLoaded(groups: FollowingGroup[]) {
   followingGroups.value = groups
   followingGroupsLoaded.value = true
   groupsRequestFailed.value = false
+  reconcileUploadersWithAuthoritativeGroups(groups)
 }
 
 function handleGroupCreated(group: FollowingGroup) {
@@ -591,34 +632,46 @@ function handleGroupRenamed(id: number, name: string) {
 function handleGroupDeleted(id: number) {
   followingGroups.value = followingGroups.value.filter((group) => group.tagid !== id)
   expandedGroupIds.value = expandedGroupIds.value.filter((groupId) => groupId !== id)
+  const validTagIds = authoritativeGroupIds.value
   for (const uploader of uploaderList.value) {
     if (uploader.groupIds.includes(id))
-      uploader.groupIds = getFollowingGroupIds(
+      uploader.groupIds = normalizeFollowingGroupIds(
         uploader.groupIds.filter((groupId) => groupId !== id),
-        0,
+        validTagIds,
       )
   }
   if (selectedGroupId.value === id) selectUploader(null)
 }
 
+let followingGroupsLoadPromise: Promise<void> | null = null
+
 async function loadFollowingGroups(force = false) {
-  if (!tabState.isCurrent() || groupsLoading.value || (followingGroupsLoaded.value && !force))
-    return
-  groupsLoading.value = true
-  groupsRequestFailed.value = false
-  try {
-    const response: FollowingGroupsResult = await api.user.getFollowingGroups()
-    if (!tabState.isCurrent()) return
-    if (response.code !== 0 || !Array.isArray(response.data))
-      throw new Error(response.message || 'Failed to load following groups')
-    followingGroups.value = response.data
-    followingGroupsLoaded.value = true
-  } catch (error) {
-    if (tabState.isCurrent()) groupsRequestFailed.value = true
-    console.error('[Following] Failed to load following groups:', error)
-  } finally {
-    groupsLoading.value = false
-  }
+  if (!tabState.isCurrent() || (followingGroupsLoaded.value && !force)) return
+  if (followingGroupsLoadPromise) return followingGroupsLoadPromise
+
+  let task: Promise<void> | undefined
+  task = (async () => {
+    groupsLoading.value = true
+    groupsRequestFailed.value = false
+    try {
+      const response: FollowingGroupsResult = await api.user.getFollowingGroups()
+      if (!tabState.isCurrent()) return
+      if (response.code !== 0 || !Array.isArray(response.data))
+        throw new Error(response.message || 'Failed to load following groups')
+      followingGroups.value = response.data
+      followingGroupsLoaded.value = true
+      reconcileUploadersWithAuthoritativeGroups(response.data)
+    } catch (error) {
+      if (tabState.isCurrent()) groupsRequestFailed.value = true
+      console.error('[Following] Failed to load following groups:', error)
+    } finally {
+      groupsLoading.value = false
+      if (followingGroupsLoadPromise === task) followingGroupsLoadPromise = null
+    }
+  })()
+
+  followingGroupsLoadPromise = task
+  return task
 }
 
 watch(
@@ -689,7 +742,7 @@ function mapFollowingUploader(user: FollowingRelationUser): UploaderInfo {
     hasUpdate: false, // 合并后由 updateUploaderStatus 统一计算已读状态。
     hasPostTime,
     lastUpdateTime,
-    groupIds: getFollowingGroupIds(user.tag, user.special),
+    groupIds: getFollowingGroupIds(user.tag, user.special, authoritativeGroupIds.value),
   }
 }
 
@@ -731,7 +784,14 @@ async function loadFollowingList() {
 
       const flushPendingUploaders = () => {
         if (pendingUploaders.length === 0) return
-        uploaderList.value = [...uploaderList.value, ...pendingUploaders]
+        const validTagIds = authoritativeGroupIds.value
+        const normalizedPending = validTagIds
+          ? pendingUploaders.map((uploader) => ({
+              ...uploader,
+              groupIds: normalizeFollowingGroupIds(uploader.groupIds, validTagIds),
+            }))
+          : pendingUploaders
+        uploaderList.value = [...uploaderList.value, ...normalizedPending]
         pendingUploaders.length = 0
         pagesSinceFlush = 0
         updateUploaderStatus()
@@ -1452,19 +1512,24 @@ async function loadGroupAggregateVideos(groupId: number, token: number, isInitia
 
   try {
     if (isInitial) {
-      // 依赖完整关注列表确定分组成员（含特别关注与默认分组）；若列表仍在渐进拉取则先等待完成。
+      // 依赖完整关注列表与权威分组列表确定分组成员（含特别关注与默认分组，并过滤已删除残留 tagid）。
+      await Promise.all([
+        followingListLoaded.value ? Promise.resolve() : loadFollowingList(),
+        followingGroupsLoaded.value ? Promise.resolve() : loadFollowingGroups(),
+      ])
+      if (!tabState.isCurrent() || token !== selectionToken.value) return
+      if (needToLoginFirst.value) return
       if (!followingListLoaded.value) {
-        await loadFollowingList()
-        if (!tabState.isCurrent() || token !== selectionToken.value) return
-        if (needToLoginFirst.value) return
-        if (!followingListLoaded.value) {
-          requestFailed.value = true
-          noMoreContent.value = true
-          return
-        }
+        requestFailed.value = true
+        noMoreContent.value = true
+        return
       }
+      if (selectedGroupId.value !== groupId) return
 
-      const members = uploaderList.value.filter((uploader) => uploader.groupIds.includes(groupId))
+      const validTagIds = authoritativeGroupIds.value
+      const members = uploaderList.value.filter((uploader) =>
+        normalizeFollowingGroupIds(uploader.groupIds, validTagIds).includes(groupId),
+      )
       const memberMids = new Set(members.map((uploader) => uploader.mid))
       groupAggregateState = createGroupAggregateState()
       groupAggregateState.groupId = groupId
@@ -2629,6 +2694,7 @@ function getItemKey(item: VideoElement) {
     </div>
     <FollowingUploaderMenu
       ref="uploaderMenuRef"
+      :groups-loaded="followingGroupsLoaded"
       @unfollowed="handleUploaderUnfollowed"
       @groups-changed="handleUploaderGroupsChanged"
       @groups-loaded="handleFollowingGroupsLoaded"
