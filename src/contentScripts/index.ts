@@ -1017,7 +1017,7 @@ if (isElectronEnv) {
     playerModeWaitStartedAt ??= Date.now()
 
     // 保留完整加载的优先时序，但慢图片等资源不能永久挡住已经就绪的播放器；
-    // 默认 Bewly 宽屏在播放器数据已就绪时即可进入后续头像/顶栏稳定校验，不必空等 window.load。
+    // 默认 Bewly 宽屏在播放器数据与 Vue 2 SSR 水合均已就绪时即可进入后续校验，不必空等 window.load。
     if (document.readyState === 'loading') {
       clearPlayerModeRetry()
       return

@@ -3,6 +3,7 @@ import { watch } from 'vue'
 import { settings } from '~/logic'
 import { ensureWatchLaterState, findWatchLaterEntry } from '~/logic/watchLaterState'
 import { i18n } from '~/utils/i18n'
+import { isSsrHydrationPending, SSR_HYDRATION_ATTRIBUTE } from '~/utils/ssrHydration'
 import { toggleWatchLaterTarget } from '~/utils/watchLaterActions'
 
 const BUTTON_CLASS = 'bewly-watch-later-btn'
@@ -20,13 +21,6 @@ let pendingDomContentLoadedHandler: (() => void) | undefined
 let pendingToolbarResolve: ((mounted: boolean) => void) | undefined
 let hoverStyleInjected = false
 let stopButtonStateWatch: (() => void) | undefined
-
-function isSsrHydrationPending(moreButton?: Element | null): boolean {
-  if (document.readyState === 'loading') return true
-  if (document.querySelector('#app[data-server-rendered]')) return true
-  if (moreButton?.closest('[data-server-rendered]')) return true
-  return false
-}
 
 export interface VideoIds {
   bvid?: string
@@ -389,7 +383,7 @@ export function mountWatchLaterButtonWhenToolbarReady(): Promise<boolean> {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['data-server-rendered'],
+      attributeFilter: [SSR_HYDRATION_ATTRIBUTE],
     })
 
     pendingToolbarTimer = setTimeout(() => {
