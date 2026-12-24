@@ -292,8 +292,9 @@ function refreshLayoutGeometryCache() {
   }
 }
 const gridRef = ref<HTMLElement | null>(null)
-const gridGap = computed(() => layout.value.gap || 20)
-const gridRowGap = computed(() => layout.value.gap || 16)
+const sectionGap = computed(() => layout.value.sectionGap)
+const gridGap = computed(() => layout.value.cardColumnGap)
+const gridRowGap = computed(() => layout.value.cardRowGap)
 const CARD_MIN_WIDTH = 360
 const gridColumnCount = ref(1)
 const gridCardWidth = ref(defaultCardWidths[1])
@@ -2258,7 +2259,7 @@ function appendMoments(items: DisplayMoment[]) {
 const momentsGridStyle = computed(() => ({
   gridTemplateColumns: `repeat(${Math.max(1, gridColumnCount.value)}, ${gridCardWidth.value}px)`,
   justifyContent: 'center',
-  gap: `${gridGap.value}px`,
+  columnGap: `${gridGap.value}px`,
   width: '100%',
 }))
 
@@ -2270,8 +2271,7 @@ const momentsContentWidth = computed(
 const layoutStyle = computed(() => ({
   maxWidth: `${layout.value.pageMaxWidth}px`,
   '--moments-sidebar-width': `${layout.value.sidebarWidth}px`,
-  '--moments-gap': `${layout.value.gap || 24}px`,
-  '--moments-widget-gap': `${gridGap.value}px`,
+  '--moments-section-gap': `${sectionGap.value}px`,
   '--moments-row-gap': `${gridRowGap.value}px`,
   '--moments-center-width': momentsContentWidth.value,
 }))
@@ -2710,7 +2710,7 @@ function updateVirtualColumns(fromScroll = false, knownScrollTop?: number, force
  */
 function getVirtualTopPad(headOffset: number, start: number, topPad: number) {
   if (headOffset <= 0) return topPad
-  return start > 0 ? headOffset + topPad : headOffset - gridRowGap.value
+  return start > 0 ? headOffset + topPad : Math.max(0, headOffset - gridRowGap.value)
 }
 
 function scheduleHeadTrim() {
@@ -4581,7 +4581,9 @@ watch(liveEnabled, reloadSidebarLive)
 watch(
   [
     () => settings.value.momentsGridColumns,
-    () => layout.value.gap,
+    () => layout.value.sectionGap,
+    () => layout.value.cardColumnGap,
+    () => layout.value.cardRowGap,
     () => layout.value.cardMaxWidth,
     () => layout.value.sidebarWidth,
     () => layout.value.pageMaxWidth,
@@ -4591,7 +4593,7 @@ watch(
     updateGridColumnCount()
     refreshLayoutGeometryCache()
     rebuildColumnMetrics()
-    updateVirtualColumns()
+    updateVirtualColumns(false, readViewportScrollTop(), true)
   },
 )
 
@@ -5271,13 +5273,13 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
 
 <style scoped lang="scss">
 .moments-page {
-  padding: var(--bew-space-2) var(--bew-space-5) var(--bew-space-12);
+  padding: 0 var(--bew-space-3) var(--bew-space-10);
 }
 .moments-layout {
   display: grid;
   justify-content: center;
   align-items: start;
-  gap: var(--moments-gap);
+  gap: var(--moments-section-gap);
   width: 100%;
   margin-inline: auto;
   grid-template-columns: var(--moments-center-width);

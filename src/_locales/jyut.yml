@@ -580,6 +580,10 @@ settings:
   moments_page_max_width: 頁面最大闊度
   moments_card_max_width: 動態卡片最大闊度
   moments_layout_gap: 版面同卡片間距
+  moments_layout_gap_desc: 分別調節側欄、元件同動態卡片之間嘅間距。
+  moments_section_gap: 欄同元件間距
+  moments_card_column_gap: 卡片欄間距
+  moments_card_row_gap: 卡片行間距
   moments_size_auto: 自動
   moments_show_pinned_users: 顯示置頂 UP 主
   moments_show_pinned_groups: 顯示關注分組

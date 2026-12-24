@@ -552,6 +552,10 @@ settings:
   moments_page_max_width: 页面最大宽度
   moments_card_max_width: 动态卡片最大宽度
   moments_layout_gap: 布局与卡片间距
+  moments_layout_gap_desc: 分别调节侧栏、组件与动态卡片之间的间距。
+  moments_section_gap: 栏与组件间距
+  moments_card_column_gap: 卡片列间距
+  moments_card_row_gap: 卡片行间距
   moments_size_auto: 自动
   moments_show_pinned_users: 显示置顶 UP 主
   moments_show_pinned_groups: 显示关注分组

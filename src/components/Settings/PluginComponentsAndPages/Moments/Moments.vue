@@ -10,6 +10,7 @@ import { momentsPresets, momentsSizeLimits } from '~/utils/momentsLayout'
 
 import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
+import SettingsItemSubgroup from '../../components/SettingsItemSubgroup.vue'
 import SettingsSearchContainer from '../../components/SettingsSearchContainer.vue'
 import SettingsSelectRow from '../../components/SettingsSelectRow.vue'
 import SettingsSwitch from '../../components/SettingsSwitch.vue'
@@ -121,11 +122,20 @@ const sizeOptions = computed(
       { key: 'pageMaxWidth', label: t('settings.moments_page_max_width') },
     ] as const,
 )
+const spacingOptions = computed(
+  () =>
+    [
+      { key: 'sectionGap', label: t('settings.moments_section_gap') },
+      { key: 'cardColumnGap', label: t('settings.moments_card_column_gap') },
+      { key: 'cardRowGap', label: t('settings.moments_card_row_gap') },
+    ] as const,
+)
 
-function pixelOptions(key: 'cardMaxWidth' | 'gap', step: number) {
-  const { min, max } = momentsSizeLimits[key]
+const cardWidthOptions = computed(() => {
+  const { min, max } = momentsSizeLimits.cardMaxWidth
+  const step = 40
   const values = new Set(Array.from({ length: (max - min) / step + 1 }, (_, i) => min + i * step))
-  const current = settings.value.momentsLayout[key]
+  const current = settings.value.momentsLayout.cardMaxWidth
   if (current) values.add(current)
   return [
     { label: t('settings.moments_size_auto'), value: 0 },
@@ -133,9 +143,7 @@ function pixelOptions(key: 'cardMaxWidth' | 'gap', step: number) {
       .sort((a, b) => a - b)
       .map((value) => ({ label: `${value} px`, value })),
   ]
-}
-const cardWidthOptions = computed(() => pixelOptions('cardMaxWidth', 40))
-const gapOptions = computed(() => pixelOptions('gap', momentsSizeLimits.gap.step))
+})
 
 const openModeOptions = computed(() => [
   {
@@ -243,7 +251,8 @@ const momentsTabsPositionOptions = computed<{ label: string; value: TabsPosition
               <SettingsToggleTag
                 v-for="option in pluginComponentOptions"
                 :key="option.setting"
-                v-model="settings[option.setting]"
+                :model-value="settings[option.setting] ?? settings.momentsShowUpList"
+                @update:model-value="settings[option.setting] = $event"
                 :label="t(option.labelKey)"
                 :icon="option.icon"
                 :data-settings-key="option.labelKey"
@@ -283,14 +292,20 @@ const momentsTabsPositionOptions = computed<{ label: string; value: TabsPosition
             w="160px"
           />
         </SettingsItem>
-        <SettingsItem :title="$t('settings.moments_layout_gap')" right-width="auto">
-          <Select
-            v-model="settings.momentsLayout.gap"
-            :aria-label="$t('settings.moments_layout_gap')"
-            :options="gapOptions"
-            w="160px"
-          />
-        </SettingsItem>
+        <SettingsItemSubgroup
+          :title="$t('settings.moments_layout_gap')"
+          :desc="$t('settings.moments_layout_gap_desc')"
+        >
+          <SettingsItem v-for="item in spacingOptions" :key="item.key" :title="item.label">
+            <Slider
+              v-model="settings.momentsLayout[item.key]"
+              v-bind="momentsSizeLimits[item.key]"
+              :aria-label="item.label"
+              editable
+              unit="px"
+            />
+          </SettingsItem>
+        </SettingsItemSubgroup>
         <SettingsItem :title="$t('settings.moments_tabs_position')" right-width="auto">
           <Select
             v-model="settings.momentsTabsPosition"
@@ -354,9 +369,8 @@ const momentsTabsPositionOptions = computed<{ label: string; value: TabsPosition
             <SettingsToggleTag
               v-for="option in originalComponentOptions"
               :key="option.setting"
-              :model-value="settings[option.setting] ?? settings.momentsShowUpList"
-              @update:model-value="settings[option.setting] = $event"
-              :label="t(option.labelKey)"
+              v-model="settings[option.setting]"
+              :label="option.label"
               :icon="option.icon"
               :data-settings-key="option.labelKey"
               :search-key="option.labelKey"

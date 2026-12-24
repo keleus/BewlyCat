@@ -112,8 +112,8 @@ const blocks = computed(() => {
 .moments-top {
   display: flex;
   flex-direction: column;
-  gap: var(--moments-row-gap);
-  padding-bottom: var(--moments-row-gap);
+  gap: var(--moments-section-gap);
+  padding-bottom: var(--moments-section-gap);
   min-width: 0;
 }
 .moments-sidebar {
@@ -121,11 +121,11 @@ const blocks = computed(() => {
   width: 100%;
   max-width: 100%;
   flex-direction: column;
-  gap: var(--moments-widget-gap);
+  gap: var(--moments-section-gap);
   min-width: 0;
 }
 .moments-sidebar-skeleton {
-  padding: var(--bew-space-4);
+  padding: var(--bew-space-3) var(--bew-space-4);
   overflow: hidden;
   border: 0;
   border-radius: var(--bew-panel-radius);
@@ -150,8 +150,8 @@ const blocks = computed(() => {
 .moments-sidebar-skeleton__stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: var(--bew-space-4);
-  margin-top: var(--bew-space-5);
+  gap: var(--bew-space-3);
+  margin-top: var(--bew-space-3);
 }
 .moments-sidebar-skeleton__stats > span {
   height: 34px;
@@ -159,7 +159,7 @@ const blocks = computed(() => {
 }
 .moments-sidebar-skeleton__button {
   display: block;
-  height: 44px;
+  height: 40px;
   border-radius: var(--bew-radius-lg);
 }
 .moments-sidebar-skeleton__live {
@@ -175,7 +175,7 @@ const blocks = computed(() => {
 }
 /* 与 .moments-live-card__list > a 的尺寸和圆角一致，加载完成后不跳动。 */
 .moments-sidebar-skeleton__live > span {
-  height: 72px;
+  height: 64px;
   border-radius: var(--bew-interactive-radius);
 }
 </style>

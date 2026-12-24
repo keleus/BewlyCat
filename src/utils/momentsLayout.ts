@@ -20,12 +20,19 @@ const defaultContainers: MomentsContainers = {
   top: ['groups', 'frequent', 'pinned'],
   right: ['hotSearch'],
 }
+export const defaultMomentsSpacing = {
+  sectionGap: 12,
+  cardColumnGap: 12,
+  cardRowGap: 12,
+} as const
 export const momentsSizeLimits = {
   sidebarWidth: { min: 208, max: 360, step: 4 },
   cardMaxWidth: { min: 360, max: 960, step: 4 },
   pageMaxWidth: { min: 720, max: 3840, step: 8 },
-  gap: { min: 8, max: 40, step: 4 },
-}
+  sectionGap: { min: 4, max: 32, step: 2 },
+  cardColumnGap: { min: 4, max: 32, step: 2 },
+  cardRowGap: { min: 4, max: 32, step: 2 },
+} as const
 export interface MomentsLayout {
   preset: MomentsPreset
   containers: MomentsContainers
@@ -33,8 +40,12 @@ export interface MomentsLayout {
   /** 0 保留按实际列数计算的卡片宽度上限。 */
   cardMaxWidth: number
   pageMaxWidth: number
-  /** 0 保留原有栏间距、列间距和卡片行距。 */
-  gap: number
+  /** 侧栏与中间流、顶部分类栏与内容以及侧栏/顶部组件块之间的间距（px）。 */
+  sectionGap: number
+  /** 多列动态卡片之间的水平间距（px）。 */
+  cardColumnGap: number
+  /** 同列动态卡片之间的纵向间距（px）。 */
+  cardRowGap: number
 }
 
 export function acceptsMomentsWidget(container: MomentsContainer, widget: MomentsWidget) {
@@ -73,7 +84,9 @@ export function moveMomentsWidget(
 }
 
 export function normalizeMomentsLayout(value?: unknown): MomentsLayout {
-  const raw = (value && typeof value === 'object' ? value : {}) as Partial<MomentsLayout>
+  const raw = (value && typeof value === 'object' ? value : {}) as Partial<MomentsLayout> & {
+    gap?: unknown
+  }
   const containers: MomentsContainers = { left: [], top: [], right: [] }
   const seen = new Set<MomentsWidget>()
   function append(key: MomentsContainer, widgets: MomentsWidget[]) {
@@ -96,11 +109,17 @@ export function normalizeMomentsLayout(value?: unknown): MomentsLayout {
   // 隐藏由显示开关决定，缺失或非法的位置回到默认容器。
   for (const key of momentsContainers) append(key, defaultContainers[key])
 
-  function size(key: keyof typeof momentsSizeLimits, fallback: number) {
+  // 兼容旧版单一 gap 字段：正数平滑迁移到三个独立间距，0 或缺省使用新版紧凑默认值。
+  const legacyGap =
+    typeof raw.gap === 'number' && Number.isFinite(raw.gap) && raw.gap > 0 ? raw.gap : undefined
+
+  function size(key: keyof typeof momentsSizeLimits, fallback: number, legacyFallback?: number) {
     const input = raw[key]
-    if (typeof input !== 'number' || !Number.isFinite(input) || input === 0) return fallback
+    const resolved =
+      typeof input === 'number' && Number.isFinite(input) && input !== 0 ? input : legacyFallback
+    if (resolved === undefined) return fallback
     const { min, max, step } = momentsSizeLimits[key]
-    return Math.min(max, Math.max(min, Math.round(input / step) * step))
+    return Math.min(max, Math.max(min, Math.round(resolved / step) * step))
   }
   return {
     preset: momentsPresets.find((p) => p === raw.preset) ?? 'double',
@@ -108,7 +127,9 @@ export function normalizeMomentsLayout(value?: unknown): MomentsLayout {
     sidebarWidth: size('sidebarWidth', 248),
     cardMaxWidth: size('cardMaxWidth', 0),
     pageMaxWidth: size('pageMaxWidth', 2560),
-    gap: size('gap', 0),
+    sectionGap: size('sectionGap', defaultMomentsSpacing.sectionGap, legacyGap),
+    cardColumnGap: size('cardColumnGap', defaultMomentsSpacing.cardColumnGap, legacyGap),
+    cardRowGap: size('cardRowGap', defaultMomentsSpacing.cardRowGap, legacyGap),
   }
 }
 
@@ -153,8 +174,8 @@ export function calculateMomentsGrid(
 ) {
   const available = Math.max(1, Math.min(Math.floor(width), layout.pageMaxWidth))
   const preferred = ['1', '2', '3', '4'].includes(columns) ? Number(columns) : 2
-  const sidebar = layout.sidebarWidth + (layout.gap || 24)
-  const gap = layout.gap || 20
+  const sidebar = layout.sidebarWidth + layout.sectionGap
+  const gap = layout.cardColumnGap
   const wantLeft = containers.left.length > 0
   const wantRight = containers.right.length > 0
   // 与旧布局一致，先减少列数，再依次收起右、左栏。

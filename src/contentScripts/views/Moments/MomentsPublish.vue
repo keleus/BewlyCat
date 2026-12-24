@@ -20,7 +20,7 @@
   display: flex;
   align-items: center;
   gap: var(--bew-space-2);
-  min-height: 44px;
+  min-height: 40px;
   padding: 0 var(--bew-space-4);
   border: 0;
   border-radius: var(--bew-panel-radius);

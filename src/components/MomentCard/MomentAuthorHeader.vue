@@ -111,7 +111,7 @@ const authorUrl = computed(() => getMomentAuthorUrl(author))
   display: flex;
   align-items: center;
   gap: var(--bew-space-3);
-  padding: var(--bew-space-4);
+  padding: var(--bew-space-3) var(--bew-space-4);
 }
 
 .moment-card__permalink {

@@ -90,7 +90,7 @@ onMounted(loadHotSearch)
 .moments-hot-search {
   overflow: auto;
   overscroll-behavior: contain;
-  padding: var(--bew-space-4);
+  padding: var(--bew-space-3) var(--bew-space-4);
   border-radius: var(--bew-panel-radius);
   background: var(--bew-elevated);
   scrollbar-width: thin;
@@ -100,7 +100,7 @@ onMounted(loadHotSearch)
   display: flex;
   align-items: center;
   gap: var(--bew-space-2);
-  margin-bottom: var(--bew-space-3);
+  margin-bottom: var(--bew-space-2);
   color: var(--bew-text-1);
 }
 

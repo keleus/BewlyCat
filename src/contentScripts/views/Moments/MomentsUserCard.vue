@@ -84,7 +84,7 @@ const { t } = useI18n()
   overflow: hidden;
   border-radius: var(--bew-panel-radius);
   background: var(--bew-elevated);
-  padding: var(--bew-space-4);
+  padding: var(--bew-space-3) var(--bew-space-4);
 }
 .moments-sidebar-editor-placeholder {
   display: flex;
@@ -160,7 +160,7 @@ const { t } = useI18n()
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: var(--bew-space-2);
-  margin-top: var(--bew-space-4);
+  margin-top: var(--bew-space-3);
 }
 .moments-user-card__stat {
   display: flex;

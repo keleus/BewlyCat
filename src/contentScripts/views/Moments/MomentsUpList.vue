@@ -341,7 +341,7 @@ watch(
   gap: 0;
   overflow-x: auto;
   scrollbar-width: thin;
-  padding: var(--bew-space-4);
+  padding: var(--bew-space-3);
   border-radius: var(--bew-card-radius);
   background: var(--bew-elevated);
   box-shadow: none;

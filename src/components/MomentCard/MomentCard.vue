@@ -1058,7 +1058,7 @@ function handleAdditionalClick(event: MouseEvent) {
 
 .moment-card__main {
   position: relative;
-  padding: 0 var(--bew-space-4) var(--bew-space-4);
+  padding: 0 var(--bew-space-4) var(--bew-space-3);
 }
 
 // 留白区链接只铺在 main 内，只有 main 里的链接与按钮需要抬到它之上。
@@ -1090,10 +1090,6 @@ function handleAdditionalClick(event: MouseEvent) {
 .moment-card__body {
   min-width: 0;
   padding: 0;
-}
-
-.moment-card--text .moment-card__body {
-  padding-top: var(--bew-space-4);
 }
 
 /* 纯文字卡高度随内容自适应，不设最小高度，避免短动态下方留出大块空白 */
@@ -1128,7 +1124,7 @@ function handleAdditionalClick(event: MouseEvent) {
 .moment-card__main--live {
   display: flex;
   flex-direction: column;
-  gap: var(--bew-space-4);
+  gap: var(--bew-space-3);
 }
 
 .moment-card__main--live .moment-card__body {

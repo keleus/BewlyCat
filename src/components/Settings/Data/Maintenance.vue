@@ -30,6 +30,7 @@ import {
   localWallpapersLoaded,
   restoreLocalWallpapers,
 } from '~/utils/localWallpaper'
+import { normalizeMomentsLayout } from '~/utils/momentsLayout'
 import {
   applyPendingSettingsMigrations,
   formatSettingsMigrationConfirmMessage,
@@ -205,6 +206,11 @@ function normalizeImportedValue(
       return compatible ? { compatible: true, value: imported } : { compatible: false }
     }
     return imported === null ? { compatible: true, value: null } : { compatible: false }
+  }
+
+  if (key === 'momentsLayout') {
+    if (!isRecord(imported)) return { compatible: false }
+    return { compatible: true, value: normalizeMomentsLayout(imported) }
   }
 
   if (isRecord(current)) {

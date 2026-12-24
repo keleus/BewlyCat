@@ -118,11 +118,11 @@ useResizeObserver(sidebarLiveViewportRef, checkViewport)
 <style scoped lang="scss">
 .moments-live-card {
   display: flex;
-  min-height: 128px;
+  min-height: 120px;
   border-radius: var(--bew-panel-radius);
   background: var(--bew-elevated);
   flex-direction: column;
-  padding: var(--bew-space-4) 0 var(--bew-space-3);
+  padding: var(--bew-space-3) 0 var(--bew-space-2);
 }
 .moments-live-card > header {
   flex-shrink: 0;
@@ -149,7 +149,7 @@ useResizeObserver(sidebarLiveViewportRef, checkViewport)
   overflow-anchor: none;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  padding-inline: var(--bew-space-4);
+  padding-inline: var(--bew-space-3);
 }
 .moments-live-card__status {
   flex-shrink: 0;
@@ -164,9 +164,9 @@ useResizeObserver(sidebarLiveViewportRef, checkViewport)
   display: flex;
   align-items: center;
   gap: var(--bew-space-3);
-  height: 72px;
+  height: 64px;
   min-width: 0;
-  flex: 0 0 72px;
+  flex: 0 0 64px;
   padding: var(--bew-space-2);
   border-radius: var(--bew-interactive-radius);
   color: inherit;
