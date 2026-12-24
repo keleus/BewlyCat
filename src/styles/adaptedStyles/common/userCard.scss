@@ -2,12 +2,15 @@
   // #region new user card styles
 
   // #region theme color adaption part
-  .bili-user-profile-view__info__button.follow:hover {
-    background-color: var(--bew-theme-color-80);
-  }
+  &:not(.bewly-video-dark-only) {
+    // 传入评论区等 Shadow DOM 内的 bili-user-profile，覆盖原站硬编码的 #00b8f6 关注按钮悬停色；
+    // 视频页仅暗色模式（bewly-video-dark-only）下不声明该变量，自然回落到原站蓝色。
+    --bew-user-profile-follow-hover-bg: var(--bew-theme-color-80);
 
-  .bili-user-profile-view__info__button.follow:hover {
-    border-color: var(--bew-theme-color-80);
+    .bili-user-profile-view__info__button.follow:not(.checked):hover {
+      background-color: var(--bew-theme-color-80);
+      border-color: var(--bew-theme-color-80);
+    }
   }
   // #endregion
 

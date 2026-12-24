@@ -1,4 +1,5 @@
-// bili-comments-vote-card 的样式通过 inject/index.ts 注入到 Shadow DOM 内部
+// bili-comments-vote-card、bili-user-profile 等 Shadow DOM 样式通过 inject/index.ts 注入；
+// bili-rich-text 链接颜色通过继承 hostVariables.scss 的 --Lb6 / --brand_blue 生效，无需在宿主文档重复声明无效的 :host(bili-rich-text)。
 // 这里的 :host() 选择器无法直接生效，因为样式不在 Shadow DOM 内
 
 :host(bili-comment-user-info) {
@@ -16,17 +17,5 @@
   #body.dark .tag[style] {
     --bili-comment-tag-color: var(--bew-text-2);
     --bili-comment-tag-bg: var(--bew-fill-1);
-  }
-}
-
-:host(bili-rich-text) {
-  --bili-rich-text-link-color: var(--bew-theme-color) !important;
-  --bili-rich-text-link-color-hover: var(--bew-theme-color-80) !important;
-
-  #contents
-    img[src*='https://i0.hdslb.com/bfs/activity-plat/static/20201110/4c8b2dbaded282e67c9a31daa4297c3c/AeQJlYP7e.png'],
-  #contents
-    img[src*='https://i0.hdslb.com/bfs/reply/9f3ad0659e84c96a711b88dd33f4bc2e945045e0.png'] {
-    filter: var(--bew-filter-icon-glow);
   }
 }

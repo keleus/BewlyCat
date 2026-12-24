@@ -1140,6 +1140,15 @@ if (isElectronEnv) {
         }
       `,
     },
+    'bili-user-profile': {
+      id: 'bewly-user-profile-style',
+      css: `
+        #action button#follow:not(.active):hover {
+          background-color: var(--bew-user-profile-follow-hover-bg, #00b8f6) !important;
+          border-color: var(--bew-user-profile-follow-hover-bg, #00b8f6) !important;
+        }
+      `,
+    },
   }
 
   function ensureCommentShadowStyle(root: ShadowRoot, id: string, css: string) {

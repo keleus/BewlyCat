@@ -1,160 +1,6 @@
 // 仅作用于 B 站宿主文档（light DOM）的样式变量覆写与原站调色板，不打包入 Shadow DOM 与独立设置页。
-
-// CSS 自定义属性天然继承，原站仅在 :root / html 声明以下变量；
-// 仅写在 :root 上即可覆盖并继承给全页，避免 :root.bewly-design * 在大 DOM 树上逐元素重算 color-mix（#1606）。
-:root.bewly-design {
-  --brand_pink: var(--bew-theme-color);
-  --brand_pink_thin: var(--bew-theme-color-20);
-  --brand_blue: var(--bew-theme-color);
-  --brand_blue_thin: var(--bew-theme-color-20);
-
-  --brand_pink_hover: var(--bew-theme-color-80);
-  --brand_pink_active: var(--bew-theme-color);
-  --brand_pink_disabled: var(--bew-theme-color-60);
-  --brand_blue_hover: var(--bew-theme-color-80);
-  --brand_blue_active: var(--bew-theme-color);
-  --brand_blue_disabled: var(--bew-theme-color-60);
-
-  --text_link: var(--bew-theme-color-80);
-
-  --bpx-fn-color: var(--bew-theme-color);
-  --bpx-primary-color: var(--bew-theme-color);
-  --bpx-fn-hover-color: var(--bew-theme-color-80);
-
-  --bpx-box-shadow: rgba(0, 0, 0, 0.15);
-  --bpx-toast-fn-color: var(--bew-theme-color);
-  --bpx-toast-fn-hover-color: var(--bew-theme-color-80);
-  --bpx-primary-color: var(--bew-theme-color);
-
-  --Lb0: color-mix(in oklab, var(--bew-theme-color), white 75%);
-  --Lb1: color-mix(in oklab, var(--bew-theme-color), white 60%);
-  --Lb2: color-mix(in oklab, var(--bew-theme-color), white 45%);
-  --Lb3: color-mix(in oklab, var(--bew-theme-color), white 30%);
-  --Lb4: color-mix(in oklab, var(--bew-theme-color), white 15%);
-  --Lb5: var(--bew-theme-color);
-  --Lb6: color-mix(in oklab, var(--bew-theme-color), black 15%);
-  --Lb7: color-mix(in oklab, var(--bew-theme-color), black 30%);
-  --Lb8: color-mix(in oklab, var(--bew-theme-color), black 45%);
-  --Lb9: color-mix(in oklab, var(--bew-theme-color), black 60%);
-  --Lb10: color-mix(in oklab, var(--bew-theme-color), black 75%);
-}
-
-:root.dark.bewly-design {
-  --stress_red: var(--Re5);
-  --stress_red_thin: var(--Re1);
-  --success_green: var(--Gr5);
-  --success_green_thin: var(--Gr1);
-  --operate_orange: var(--Or5);
-  --operate_orange_thin: var(--Or1);
-  --pay_yellow: var(--Ye5);
-  --pay_yellow_thin: var(--Ye1);
-  --bg1: var(--bew-bg);
-  --bg2: var(--bew-content-solid);
-  --bg3: var(--bew-content-alt-solid);
-  --bg1_float: var(--bew-elevated-solid);
-  --bg2_float: var(--bew-elevated-solid);
-  // --graph_white: var(--bew-bg);
-  --graph_bg_thin: color-mix(in oklab, var(--bew-content-solid), black 15%);
-  --graph_bg_regular: var(--bew-content-solid);
-  --graph_bg_thick: color-mix(in oklab, var(--bew-content-solid), white 15%);
-  --graph_weak: color-mix(in oklab, var(--bew-content-solid), white 30%);
-  --graph_medium: color-mix(in oklab, var(--bew-content-solid), white 45%);
-  --graph_bold: color-mix(in oklab, var(--bew-content-solid), white 60%);
-  --graph_icon: color-mix(in oklab, var(--bew-content-solid), white 75%);
-  --shadow: var(--Ba0);
-  --text_white: var(--Wh0_u);
-  --text1: var(--bew-text-1);
-  --text2: var(--bew-text-2);
-  --text3: var(--bew-text-3);
-  --text4: var(--bew-text-4);
-  // --text_link: var(--bew-theme-color);
-  --text_notice: var(--Ye6);
-  --line_light: var(--bew-fill-1);
-  --line_regular: var(--bew-fill-2);
-  --line_bold: var(--bew-fill-3);
-
-  --graph_bg_thin_rgb: 13, 14, 17;
-
-  --bpx-aux-header-bg: var(--bew-content-solid);
-  --bpx-aux-header-icon: var(--bew-text-2);
-  --bpx-aux-header-font: var(--bew-text-1);
-  --bpx-aux-content-bg: var(--bew-bg);
-  --bpx-aux-content-font1: var(--bew-text-1);
-  --bpx-aux-content-font2: var(--bew-text-2);
-  --bpx-aux-footer-bg: var(--bew-content-solid);
-  --bpx-aux-footer-font: var(--bew-text-3);
-  --bpx-aux-footer-font-hover: var(--bew-text-1);
-  --bpx-dmsend-main-bg: var(--bew-content-solid);
-  --bpx-dmsend-input-bg: var(--bew-fill-1);
-  --bpx-dmsend-info-font: var(--bew-text-1);
-  --bpx-dmsend-switch-icon: var(--bew-text-2);
-  --bpx-dmsend-border: var(--bew-border-color);
-  --bpx-dmsend-input-font: var(--bew-text-1);
-  --bg1_rgb: 9, 9, 11;
-
-  --Lb0: color-mix(in oklab, var(--bew-theme-color), black 75%);
-  --Lb1: color-mix(in oklab, var(--bew-theme-color), black 60%);
-  --Lb2: color-mix(in oklab, var(--bew-theme-color), black 45%);
-  --Lb3: color-mix(in oklab, var(--bew-theme-color), black 30%);
-  --Lb4: color-mix(in oklab, var(--bew-theme-color), black 15%);
-  --Lb5: var(--bew-theme-color);
-  --Lb6: color-mix(in oklab, var(--bew-theme-color), white 15%);
-  --Lb7: color-mix(in oklab, var(--bew-theme-color), white 30%);
-  --Lb8: color-mix(in oklab, var(--bew-theme-color), white 45%);
-  --Lb9: color-mix(in oklab, var(--bew-theme-color), white 60%);
-  --Lb10: color-mix(in oklab, var(--bew-theme-color), white 75%);
-}
-
-:root.bewly-video-dark-only {
-  --brand_pink: #ff6699;
-  --brand_pink_thin: #ffecf1;
-  --brand_blue: #00aeec;
-  --brand_blue_thin: #dff6fd;
-
-  --brand_pink_hover: #e84b85;
-  --brand_pink_active: #e84b85;
-  --brand_pink_disabled: #ffb3ca;
-  --brand_blue_hover: #008ac5;
-  --brand_blue_active: #008ac5;
-  --brand_blue_disabled: #80daf6;
-
-  --text_link: #00699d;
-
-  --bpx-fn-color: #00aeec;
-  --bpx-primary-color: #00aeec;
-  --bpx-fn-hover-color: #008ac5;
-  --bpx-toast-fn-color: #00aeec;
-  --bpx-toast-fn-hover-color: #008ac5;
-}
-
-:root.dark.bewly-video-dark-only {
-  --brand_pink: #d44e7d;
-  --brand_pink_thin: #2f1a22;
-  --brand_blue: #0087bd;
-  --brand_blue_thin: #0b202a;
-
-  --brand_pink_hover: #dc6d94;
-  --brand_pink_active: #dc6d94;
-  --brand_pink_disabled: #76304b;
-  --brand_blue_hover: #2c9cc8;
-  --brand_blue_active: #2c9cc8;
-  --brand_blue_disabled: #064a69;
-
-  --text_link: #58b1d4;
-
-  --bpx-fn-color: #0087bd;
-  --bpx-primary-color: #0087bd;
-  --bpx-fn-hover-color: #2c9cc8;
-  --bpx-toast-fn-color: #0087bd;
-  --bpx-toast-fn-hover-color: #2c9cc8;
-
-  --bpx-dmsend-main-bg: var(--Ga0);
-  --bpx-dmsend-input-bg: var(--Ga1_s);
-  --bpx-dmsend-info-font: var(--Ga7);
-  --bpx-dmsend-switch-icon: var(--Ga7);
-  --bpx-dmsend-border: var(--Ga2);
-  --bpx-dmsend-input-font: var(--Ga10);
-}
+// 规则顺序必须为：原站基础调色板 -> Bewly 主题色/暗色覆写 -> 视频页仅暗色模式恢复，
+// 避免同选择器后置的原站变量把主题色计算出的 --Lb0~--Lb10 覆写回原版蓝色（#1615）。
 
 // #region Bilibili original css variables
 :root.bewly-design {
@@ -607,5 +453,190 @@
   --Lb5_rgb: 0, 135, 189;
   --Lb7_rgb: 88, 177, 212;
 }
-
 // #endregion
+
+// CSS 自定义属性天然继承，仅在 :root 及极少数带有 .dark 类的容器（如 body.dark）上声明，
+// 既可覆盖视频页等原站内联 `.dark { --brand_blue: #0087bd; ... }` 局部声明，
+// 又避免 :root.bewly-design * 在大 DOM 树上逐元素重算 color-mix（#1606 / #1615）。
+:root.bewly-design,
+:root.bewly-design .dark {
+  --brand_pink: var(--bew-theme-color);
+  --brand_pink_thin: var(--bew-theme-color-20);
+  --brand_blue: var(--bew-theme-color);
+  --brand_blue_thin: var(--bew-theme-color-20);
+
+  --brand_pink_hover: var(--bew-theme-color-80);
+  --brand_pink_active: var(--bew-theme-color);
+  --brand_pink_disabled: var(--bew-theme-color-60);
+  --brand_blue_hover: var(--bew-theme-color-80);
+  --brand_blue_active: var(--bew-theme-color);
+  --brand_blue_disabled: var(--bew-theme-color-60);
+
+  --text_link: var(--bew-theme-color-80);
+
+  --bpx-fn-color: var(--bew-theme-color);
+  --bpx-primary-color: var(--bew-theme-color);
+  --bpx-fn-hover-color: var(--bew-theme-color-80);
+
+  --bpx-box-shadow: rgba(0, 0, 0, 0.15);
+  --bpx-toast-fn-color: var(--bew-theme-color);
+  --bpx-toast-fn-hover-color: var(--bew-theme-color-80);
+}
+
+:root.bewly-design {
+  --Lb0: color-mix(in oklab, var(--bew-theme-color), white 75%);
+  --Lb1: color-mix(in oklab, var(--bew-theme-color), white 60%);
+  --Lb2: color-mix(in oklab, var(--bew-theme-color), white 45%);
+  --Lb3: color-mix(in oklab, var(--bew-theme-color), white 30%);
+  --Lb4: color-mix(in oklab, var(--bew-theme-color), white 15%);
+  --Lb5: var(--bew-theme-color);
+  --Lb6: color-mix(in oklab, var(--bew-theme-color), black 15%);
+  --Lb7: color-mix(in oklab, var(--bew-theme-color), black 30%);
+  --Lb8: color-mix(in oklab, var(--bew-theme-color), black 45%);
+  --Lb9: color-mix(in oklab, var(--bew-theme-color), black 60%);
+  --Lb10: color-mix(in oklab, var(--bew-theme-color), black 75%);
+}
+
+:root.dark.bewly-design,
+:root.dark.bewly-design .dark {
+  --stress_red: var(--Re5);
+  --stress_red_thin: var(--Re1);
+  --success_green: var(--Gr5);
+  --success_green_thin: var(--Gr1);
+  --operate_orange: var(--Or5);
+  --operate_orange_thin: var(--Or1);
+  --pay_yellow: var(--Ye5);
+  --pay_yellow_thin: var(--Ye1);
+  --bg1: var(--bew-bg);
+  --bg2: var(--bew-content-solid);
+  --bg3: var(--bew-content-alt-solid);
+  --bg1_float: var(--bew-elevated-solid);
+  --bg2_float: var(--bew-elevated-solid);
+  // --graph_white: var(--bew-bg);
+  --graph_bg_thin: color-mix(in oklab, var(--bew-content-solid), black 15%);
+  --graph_bg_regular: var(--bew-content-solid);
+  --graph_bg_thick: color-mix(in oklab, var(--bew-content-solid), white 15%);
+  --graph_weak: color-mix(in oklab, var(--bew-content-solid), white 30%);
+  --graph_medium: color-mix(in oklab, var(--bew-content-solid), white 45%);
+  --graph_bold: color-mix(in oklab, var(--bew-content-solid), white 60%);
+  --graph_icon: color-mix(in oklab, var(--bew-content-solid), white 75%);
+  --shadow: var(--Ba0);
+  --text_white: var(--Wh0_u);
+  --text1: var(--bew-text-1);
+  --text2: var(--bew-text-2);
+  --text3: var(--bew-text-3);
+  --text4: var(--bew-text-4);
+  // --text_link: var(--bew-theme-color);
+  --text_notice: var(--Ye6);
+  --line_light: var(--bew-fill-1);
+  --line_regular: var(--bew-fill-2);
+  --line_bold: var(--bew-fill-3);
+
+  --graph_bg_thin_rgb: 13, 14, 17;
+
+  --bpx-aux-header-bg: var(--bew-content-solid);
+  --bpx-aux-header-icon: var(--bew-text-2);
+  --bpx-aux-header-font: var(--bew-text-1);
+  --bpx-aux-content-bg: var(--bew-bg);
+  --bpx-aux-content-font1: var(--bew-text-1);
+  --bpx-aux-content-font2: var(--bew-text-2);
+  --bpx-aux-footer-bg: var(--bew-content-solid);
+  --bpx-aux-footer-font: var(--bew-text-3);
+  --bpx-aux-footer-font-hover: var(--bew-text-1);
+  --bpx-dmsend-main-bg: var(--bew-content-solid);
+  --bpx-dmsend-input-bg: var(--bew-fill-1);
+  --bpx-dmsend-info-font: var(--bew-text-1);
+  --bpx-dmsend-switch-icon: var(--bew-text-2);
+  --bpx-dmsend-border: var(--bew-border-color);
+  --bpx-dmsend-input-font: var(--bew-text-1);
+  --bg1_rgb: 9, 9, 11;
+
+  --Lb0: color-mix(in oklab, var(--bew-theme-color), black 75%);
+  --Lb1: color-mix(in oklab, var(--bew-theme-color), black 60%);
+  --Lb2: color-mix(in oklab, var(--bew-theme-color), black 45%);
+  --Lb3: color-mix(in oklab, var(--bew-theme-color), black 30%);
+  --Lb4: color-mix(in oklab, var(--bew-theme-color), black 15%);
+  --Lb5: var(--bew-theme-color);
+  --Lb6: color-mix(in oklab, var(--bew-theme-color), white 15%);
+  --Lb7: color-mix(in oklab, var(--bew-theme-color), white 30%);
+  --Lb8: color-mix(in oklab, var(--bew-theme-color), white 45%);
+  --Lb9: color-mix(in oklab, var(--bew-theme-color), white 60%);
+  --Lb10: color-mix(in oklab, var(--bew-theme-color), white 75%);
+}
+
+:root.bewly-video-dark-only,
+:root.bewly-video-dark-only .dark {
+  --brand_pink: #ff6699;
+  --brand_pink_thin: #ffecf1;
+  --brand_blue: #00aeec;
+  --brand_blue_thin: #dff6fd;
+
+  --brand_pink_hover: #e84b85;
+  --brand_pink_active: #e84b85;
+  --brand_pink_disabled: #ffb3ca;
+  --brand_blue_hover: #008ac5;
+  --brand_blue_active: #008ac5;
+  --brand_blue_disabled: #80daf6;
+
+  --text_link: #00699d;
+
+  --bpx-fn-color: #00aeec;
+  --bpx-primary-color: #00aeec;
+  --bpx-fn-hover-color: #008ac5;
+  --bpx-toast-fn-color: #00aeec;
+  --bpx-toast-fn-hover-color: #008ac5;
+
+  --Lb0: #ecfafe;
+  --Lb1: #dff6fd;
+  --Lb2: #bfedfa;
+  --Lb3: #80daf6;
+  --Lb4: #40c5f1;
+  --Lb5: #00aeec;
+  --Lb6: #008ac5;
+  --Lb7: #00699d;
+  --Lb8: #004b76;
+  --Lb9: #002f4f;
+  --Lb10: #001627;
+}
+
+:root.dark.bewly-video-dark-only,
+:root.dark.bewly-video-dark-only .dark {
+  --brand_pink: #d44e7d;
+  --brand_pink_thin: #2f1a22;
+  --brand_blue: #0087bd;
+  --brand_blue_thin: #0b202a;
+
+  --brand_pink_hover: #dc6d94;
+  --brand_pink_active: #dc6d94;
+  --brand_pink_disabled: #76304b;
+  --brand_blue_hover: #2c9cc8;
+  --brand_blue_active: #2c9cc8;
+  --brand_blue_disabled: #064a69;
+
+  --text_link: #58b1d4;
+
+  --bpx-fn-color: #0087bd;
+  --bpx-primary-color: #0087bd;
+  --bpx-fn-hover-color: #2c9cc8;
+  --bpx-toast-fn-color: #0087bd;
+  --bpx-toast-fn-hover-color: #2c9cc8;
+
+  --bpx-dmsend-main-bg: var(--Ga0);
+  --bpx-dmsend-input-bg: var(--Ga1_s);
+  --bpx-dmsend-info-font: var(--Ga7);
+  --bpx-dmsend-switch-icon: var(--Ga7);
+  --bpx-dmsend-border: var(--Ga2);
+  --bpx-dmsend-input-font: var(--Ga10);
+
+  --Lb0: #0a1b23;
+  --Lb1: #0b202a;
+  --Lb2: #082d40;
+  --Lb3: #064a69;
+  --Lb4: #006996;
+  --Lb5: #0087bd;
+  --Lb6: #2c9cc8;
+  --Lb7: #58b1d4;
+  --Lb8: #84c5df;
+  --Lb9: #b1dbeb;
+  --Lb10: #ddeff6;
+}
