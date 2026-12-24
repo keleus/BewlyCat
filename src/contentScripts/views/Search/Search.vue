@@ -6,6 +6,8 @@ import { useToast } from 'vue-toastification'
 
 import type { QuickSettingsMenuItem } from '~/components/QuickSettingsMenu.vue'
 import QuickSettingsMenu from '~/components/QuickSettingsMenu.vue'
+import { useBewlyApp } from '~/composables/useAppProvider'
+import { AppPage } from '~/enums/appEnums'
 import { settings } from '~/logic'
 import { useTopBarStore } from '~/stores/topBarStore'
 import {
@@ -17,6 +19,7 @@ import {
 const searchInput = ref<string>('')
 const topBarStore = useTopBarStore()
 const { searchKeyword: topBarSearchKeyword } = storeToRefs(topBarStore)
+const { activatedPage } = useBewlyApp()
 
 // 页面卸载时清空顶栏搜索框（真正离开搜索页面）
 onUnmounted(() => {
@@ -29,7 +32,10 @@ function handleSearch(keyword: string) {
 
   searchInput.value = normalized
   topBarSearchKeyword.value = normalized
-  navigateToPluginSearchResults(normalized)
+  // 就地切换后同步激活搜索结果页，避免 pushstate 异步链路竞态导致回落首页。
+  navigateToPluginSearchResults(normalized, () => {
+    activatedPage.value = AppPage.SearchResults
+  })
 }
 
 // Logo 右键快捷菜单直接读写原设置字段；隐藏 Logo 后入口随之消失，可在设置中恢复。

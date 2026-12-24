@@ -1374,7 +1374,10 @@ useEventListener(window, 'message', ({ data, source, origin }) => {
     return
   }
 
-  navigateToPluginSearchResults(data.keyword)
+  navigateToPluginSearchResults(data.keyword, () => {
+    // iframe 抽屉搜索：父页面直接同步激活搜索结果页，避免异步 pushstate 链路竞态回落首页。
+    activatedPage.value = AppPage.SearchResults
+  })
 })
 useEventListener(window, 'message', ({ data, source }) => {
   if (typeof data !== 'string') return

@@ -476,8 +476,12 @@ async function navigateToSearchResultPage(rawKeyword: string) {
   // 插件搜索结果页的顶栏始终原地更新结果；其他入口遵循「搜索栏链接打开行为」。
   const isSearchResultsTopBar =
     props.topBarMode && isHomePage() && bewlyApp?.activatedPage.value === AppPage.SearchResults
+  // 首页就地切换后同步激活搜索结果页，消除 pushstate 异步链路竞态导致的回落首页。
+  const activateSearchResults = () => {
+    if (bewlyApp) bewlyApp.activatedPage.value = AppPage.SearchResults
+  }
   const didNavigate = isSearchResultsTopBar
-    ? navigateToPluginSearchResults(normalized)
+    ? navigateToPluginSearchResults(normalized, activateSearchResults)
     : navigateToPluginSearchResultsInPlace(normalized)
 
   if (didNavigate) {

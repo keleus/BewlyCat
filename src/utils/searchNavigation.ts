@@ -67,8 +67,13 @@ const PLUGIN_SEARCH_RESET_PARAMS = [
 /**
  * 开启插件搜索结果页时，在当前插件首页就地切到搜索结果，
  * 或从其他 B 站页面跳到插件搜索结果。返回 true 表示已接管导航。
+ *
+ * @param onActivated 首页就地切换后的同步兜底回调。pushState 只会改写地址栏，
+ *   activatedPage 的更新依赖 App 对 pushstate 事件的异步监听，存在时序竞态
+ *   （版本更新后内容脚本重注入时更易触发），导致 page 参数未被及时解析而回落首页。
+ *   传入此回调可在 pushState 后立即同步激活 SearchResults 页，消除该竞态。
  */
-export function navigateToPluginSearchResults(keyword: string): boolean {
+export function navigateToPluginSearchResults(keyword: string, onActivated?: () => void): boolean {
   if (!shouldUsePluginSearchResultsPage()) return false
 
   const normalized = keyword.trim()
@@ -93,6 +98,8 @@ export function navigateToPluginSearchResults(keyword: string): boolean {
   for (const key of PLUGIN_SEARCH_RESET_PARAMS) params.delete(key)
 
   window.history.pushState({}, '', `${window.location.pathname}?${params.toString()}`)
+  // 同步兜底：立即激活搜索结果页，避免异步事件链路竞态导致回落首页。
+  onActivated?.()
   window.dispatchEvent(new Event('pushstate'))
   return true
 }
@@ -129,7 +136,10 @@ export function openSearchResults(keyword: string): void {
  * 新标签页 / 后台标签页模式返回 false，交由调用方按「搜索栏链接打开行为」处理，
  * 调用方构建的链接同样经 buildKeywordSearchUrl 指向插件搜索结果页。
  */
-export function navigateToPluginSearchResultsInPlace(keyword: string): boolean {
+export function navigateToPluginSearchResultsInPlace(
+  keyword: string,
+  onActivated?: () => void,
+): boolean {
   const mode = settings.value.searchBarLinkOpenMode
   if (
     mode === 'newTab' ||
@@ -141,7 +151,7 @@ export function navigateToPluginSearchResultsInPlace(keyword: string): boolean {
     return false
   }
 
-  return navigateToPluginSearchResults(keyword)
+  return navigateToPluginSearchResults(keyword, onActivated)
 }
 
 /**

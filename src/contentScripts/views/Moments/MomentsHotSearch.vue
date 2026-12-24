@@ -2,6 +2,8 @@
 import { storeToRefs } from 'pinia'
 
 import ALink from '~/components/ALink.vue'
+import { useBewlyApp } from '~/composables/useAppProvider'
+import { AppPage } from '~/enums/appEnums'
 import { useTopBarStore } from '~/stores/topBarStore'
 import api from '~/utils/api'
 import {
@@ -20,13 +22,20 @@ const list = ref<HotSearchItem[]>([])
 const isLoading = ref(false)
 const topBarStore = useTopBarStore()
 const { searchKeyword } = storeToRefs(topBarStore)
+const { activatedPage } = useBewlyApp()
 
 function handleHotSearchClick(keyword: string) {
   const normalized = keyword.trim()
   if (!normalized) return
 
   searchKeyword.value = normalized
-  if (navigateToPluginSearchResultsInPlace(normalized)) return
+  // 就地切换后同步激活搜索结果页，避免 pushstate 异步链路竞态导致回落首页。
+  if (
+    navigateToPluginSearchResultsInPlace(normalized, () => {
+      activatedPage.value = AppPage.SearchResults
+    })
+  )
+    return
 
   openSearchResults(normalized)
 }
