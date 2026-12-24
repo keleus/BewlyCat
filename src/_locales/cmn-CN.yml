@@ -273,6 +273,9 @@ settings:
     located: 已定位到此设置
     results_title: 搜索结果
     results_count: 找到 {count} 个设置
+    quick_jump: 直达菜单与页面
+    pages_count: 找到 {count} 个页面
+    go_to_page: 前往该页面
   category_general_desc: 配置语言和交互方式，并按需启用扩展的各个部分，可以只保留评论、大会员等单项功能。
   category_appearance_desc: 配置视觉效果、主题颜色、页面样式、壁纸、字体和自定义样式。
   category_appearance_theme_desc: 配置全局与视频页主题、颜色、视觉效果和视频页样式。
@@ -441,7 +444,9 @@ settings:
   topbar_switchers_desc: 控制 BewlyCat 与 Bilibili 原版页面切换器是否显示。
   topbar_actions: 功能图标与通知
   topbar_action_icon: 功能图标
-  topbar_actions_desc: 设置右侧功能图标的显隐、角标样式、通知类型、动态下拉与用户菜单。
+  topbar_action_click_target: 点击跳转页面
+  topbar_action_click_target_disabled_hint: 需先启用「Bewly 页面」并开启「点击顶栏图标打开 Bewly 页面」后生效。
+  topbar_actions_desc: 设置右侧功能图标的显隐、点击跳转页面（「跟随设置」与 Dock 和页面切换器保持一致，「Bewly 页面」与「原版页面」独立生效）、角标样式、通知类型、动态下拉与用户菜单。
   topbar_user_menu: 顶栏用户菜单
   topbar_display_settings: 模式与显示
   topbar_display_settings_desc: 选择顶栏模式，并调整顶栏在不同页面下的显示时机与点击行为。
@@ -584,9 +589,7 @@ settings:
   show_home_button_in_touch_mode: 显示 Home 按钮
   show_home_button_in_touch_mode_desc: 在顶栏 Logo 旁显示直接跳转首页的按钮。
   open_top_bar_items_in_bewly: 点击顶栏图标打开 Bewly 页面
-  open_top_bar_items_in_bewly_desc: 未启用触屏优化时，可为动态、收藏、历史和稍后再看图标及其弹窗中的「查看更多」分别设置打开方式；关闭后全部打开原版页面。
-  top_bar_item_open_modes: 顶栏图标打开页面方式
-  top_bar_item_open_modes_desc: 为动态、收藏、历史和稍后再看分别选择打开目标；「Bewly 页面」与「原版页面」独立于 Dock 设置，「跟随设置」将与 Dock 和页面切换器保持一致。
+  open_top_bar_items_in_bewly_desc: 启用后，可在下方「功能图标与通知 → 点击跳转页面」中为动态、收藏、历史和稍后再看图标及其弹窗中的「查看更多」分别选择「跟随设置」「Bewly 页面」或「原版页面」；关闭后全部打开原版页面。
   top_bar_item_open_mode_opt:
     follow: 跟随设置
     bewly: Bewly 页面

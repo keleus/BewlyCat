@@ -273,6 +273,9 @@ settings:
     located: 已定位到呢個設定
     results_title: 搵嘢結果
     results_count: 搵到 {count} 個設定
+    quick_jump: 直達選單同頁面
+    pages_count: 搵到 {count} 個頁面
+    go_to_page: 前往呢一頁
   category_general_desc: 設定語言同互動方式，並按需要啟用擴充功能嘅各個部分，可以淨係保留留言、大會員等單項功能。
   category_appearance_desc: 設定視覺效果、主題顏色、頁面樣式、桌布、字型同自訂樣式。
   category_appearance_theme_desc: 設定全域同影片頁主題、顏色、視覺效果同影片頁樣式。
@@ -470,7 +473,9 @@ settings:
   topbar_switchers_desc: 控制 BewlyCat 同 Bilibili 原版頁面切換掣係咪顯示。
   topbar_actions: 功能圖示同通知
   topbar_action_icon: 功能圖示
-  topbar_actions_desc: 設定右邊功能圖示嘅顯示狀態、角標樣式、通知類型、動態下拉同用戶選單。
+  topbar_action_click_target: 撳掣跳轉頁面
+  topbar_action_click_target_disabled_hint: 要先啟用「Bewly 頁面」同開啟「撳頂欄圖示打開 Bewly 頁面」先會生效。
+  topbar_actions_desc: 設定右邊功能圖示嘅顯示狀態、撳掣跳轉頁面（「跟隨設定」會同 Dock 同頁面切換掣保持一致，「Bewly 頁面」同「原版頁面」獨立生效）、角標樣式、通知類型、動態下拉同用戶選單。
   topbar_user_menu: 頂欄用戶選單
   topbar_display_settings: 模式同顯示
   topbar_display_settings_desc: 揀頂欄模式，並調整頂欄喺唔同頁面嘅顯示時機同撳擊行為。
@@ -612,9 +617,7 @@ settings:
   show_home_button_in_touch_mode: 顯示 Home 掣
   show_home_button_in_touch_mode_desc: 喺頂欄 Logo 隔籬顯示直接跳去主頁嘅掣。
   open_top_bar_items_in_bewly: 撳頂欄圖示打開 Bewly 頁面
-  open_top_bar_items_in_bewly_desc: 未啟用觸控螢幕優化嗰陣，可以為動態、收藏、歷史同稍後再睇圖示，同埋彈窗入面嘅「睇晒佢哋」分別設定打開方式；閂咗之後全部打開原版頁面。
-  top_bar_item_open_modes: 頂欄圖示打開頁面方式
-  top_bar_item_open_modes_desc: 為動態、收藏、歷史同稍後再睇分別揀打開目標；「Bewly 頁面」同「原版頁面」獨立於 Dock 設定，「跟隨設定」會同 Dock 同頁面切換掣保持一致。
+  open_top_bar_items_in_bewly_desc: 啟用之後，可以喺下面「功能圖示同通知 → 撳掣跳轉頁面」為動態、收藏、歷史同稍後再睇圖示，同埋彈窗入面嘅「睇晒佢哋」分別揀「跟隨設定」、「Bewly 頁面」或者「原版頁面」；閂咗之後全部打開原版頁面。
   top_bar_item_open_mode_opt:
     follow: 跟隨設定
     bewly: Bewly 頁面

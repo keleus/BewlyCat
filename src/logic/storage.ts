@@ -51,6 +51,13 @@ export type TopBarItemPageOpenMode = 'follow' | 'bewly' | 'original'
 
 export type TopBarItemPageOpenModes = Record<TopBarItemPageKey, TopBarItemPageOpenMode>
 
+export const DEFAULT_TOP_BAR_ITEM_PAGE_OPEN_MODES: TopBarItemPageOpenModes = {
+  moments: 'follow',
+  favorites: 'follow',
+  history: 'follow',
+  watchLater: 'follow',
+}
+
 export function isTopBarItemPageKey(key: string): key is TopBarItemPageKey {
   return (TOP_BAR_ITEM_PAGE_KEYS as readonly string[]).includes(key)
 }
@@ -894,12 +901,7 @@ export const originalSettings: Settings = {
   touchScreenOptimization: false,
   showHomeButtonInTouchMode: true,
   openTopBarItemsInBewly: true,
-  topBarItemPageOpenModes: {
-    moments: 'bewly',
-    favorites: 'bewly',
-    history: 'bewly',
-    watchLater: 'bewly',
-  },
+  topBarItemPageOpenModes: { ...DEFAULT_TOP_BAR_ITEM_PAGE_OPEN_MODES },
   enableGridLayoutSwitcher: true,
   enableHorizontalScrolling: false,
   showIPLocation: true, // 默认启用IP归属地显示

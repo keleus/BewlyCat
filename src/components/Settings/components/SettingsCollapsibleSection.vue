@@ -9,7 +9,7 @@ import {
 const props = defineProps<{
   /** 折叠栏显示标题。 */
   title: string
-  /** 折叠区自身作为独立可搜索设置项时传入；内部包含多个 SettingsItem 时留空。 */
+  /** 折叠区自身作为独立可搜索设置项时可覆盖搜索标题；未传时默认按 title 参与搜索。 */
   searchTitle?: string
   icon?: string
 }>()
@@ -17,7 +17,7 @@ const props = defineProps<{
 const expanded = ref(false)
 const searchFilter = inject(settingsSearchFilterKey, null)
 const isSearchActive = computed(() => Boolean(searchFilter?.active.value))
-const { visible, selfMatch } = useSettingsSearchNode(() => props.searchTitle)
+const { visible, selfMatch } = useSettingsSearchNode(() => props.searchTitle ?? props.title)
 
 // 非搜索态默认折叠不挂载；搜索态挂载子项以参与匹配，未命中时整块由 visible 自动隐藏。
 const showBody = computed(() => expanded.value || selfMatch.value || isSearchActive.value)
@@ -28,7 +28,7 @@ const showBody = computed(() => expanded.value || selfMatch.value || isSearchAct
     v-show="visible"
     class="settings-collapsible"
     :class="{ 'settings-search-match': selfMatch }"
-    :data-settings-title="searchTitle"
+    :data-settings-title="searchTitle ?? title"
   >
     <button
       type="button"

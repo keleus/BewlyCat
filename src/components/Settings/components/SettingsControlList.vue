@@ -1,18 +1,27 @@
 <script setup lang="ts">
 import SettingsSearchContainer from './SettingsSearchContainer.vue'
 
-defineProps<{
+const props = defineProps<{
   title: string
   fieldTitle: string
+  secondaryFieldTitle?: string
   switchTitle: string
 }>()
+
+const hasSecondaryField = computed(() => Boolean(props.secondaryFieldTitle))
 </script>
 
 <template>
-  <SettingsSearchContainer class="control-list" role="group" :aria-label="title">
+  <SettingsSearchContainer
+    class="control-list"
+    :class="{ 'control-list--two-fields': hasSecondaryField }"
+    role="group"
+    :aria-label="title"
+  >
     <div class="control-list__head" aria-hidden="true">
       <span>{{ title }}</span>
       <span>{{ fieldTitle }}</span>
+      <span v-if="hasSecondaryField">{{ secondaryFieldTitle }}</span>
       <span>{{ switchTitle }}</span>
     </div>
     <slot />
@@ -23,6 +32,10 @@ defineProps<{
 .control-list {
   container-type: inline-size;
   --control-list-columns: minmax(0, 1fr) 160px 44px;
+}
+
+.control-list--two-fields {
+  --control-list-columns: minmax(0, 1fr) 160px 148px 44px;
 }
 
 .control-list__head {
@@ -41,8 +54,14 @@ defineProps<{
   }
 }
 
+@container (width < 560px) {
+  .control-list--two-fields .control-list__head {
+    display: none;
+  }
+}
+
 @container (width < 420px) {
-  .control-list__head {
+  .control-list:not(.control-list--two-fields) .control-list__head {
     display: none;
   }
 }

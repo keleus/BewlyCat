@@ -15,7 +15,7 @@ import { useDelayedHover } from '~/composables/useDelayedHover'
 import { AppPage } from '~/enums/appEnums'
 import type { TopBarItemPageOpenMode } from '~/logic'
 import { isTopBarItemPageKey, settings } from '~/logic'
-import { experimentalTopBarStyles } from '~/logic/storage'
+import { DEFAULT_TOP_BAR_ITEM_PAGE_OPEN_MODES, experimentalTopBarStyles } from '~/logic/storage'
 import { useTopBarStore } from '~/stores/topBarStore'
 import { isActualHomepage, isHomePage } from '~/utils/main'
 import { shouldUsePluginSearchResultsPage } from '~/utils/searchNavigation'
@@ -46,7 +46,7 @@ export function getEffectiveTopBarItemPageOpenMode(key: string): TopBarItemPageO
 
   if (!isTopBarItemPageKey(key)) return 'original'
 
-  return settings.value.topBarItemPageOpenModes[key] ?? 'bewly'
+  return settings.value.topBarItemPageOpenModes[key] ?? DEFAULT_TOP_BAR_ITEM_PAGE_OPEN_MODES[key]
 }
 
 export function shouldInterceptTopBarItemClick(key: string): boolean {

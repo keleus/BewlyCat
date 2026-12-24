@@ -98,9 +98,10 @@ const {
 } = search
 
 provideSettingsSearchFilter(isSearching, matchedSearchTitles, matchedSearchKeys)
-const { searchResultSections } = useSettingsSearchResults({
+const { searchResultMenuShortcuts, searchResultSections } = useSettingsSearchResults({
   visibleMenus,
   isSearching,
+  searchQuery,
   searchResults,
   getSearchEntrySecondaryPage,
 })
@@ -170,6 +171,10 @@ watch(selectedMenuId, () => {
   scrollViewportRef.value?.scrollTo({ top: 0 })
 })
 
+watch(isSearching, () => {
+  scrollViewportRef.value?.scrollTo({ top: 0 })
+})
+
 watch(
   () => props.pendingNavigation,
   (request) => {
@@ -232,6 +237,19 @@ function changeMenuItem(menuItem: MenuType | 'current-page') {
   searchQuery.value = ''
   showCurrentPage.value = menuItem === 'current-page'
   if (menuItem !== 'current-page') activatedMenuItem.value = menuItem
+}
+
+function navigateToMenuTarget(target: { menu: MenuType; secondaryPage?: string }) {
+  searchNavigation.cancelSearchNavigation()
+  searchQuery.value = ''
+  showCurrentPage.value = false
+  activateSettingsTarget({
+    menu: target.menu,
+    secondaryPage: target.secondaryPage,
+  })
+  nextTick(() => {
+    scrollViewportRef.value?.scrollTo({ top: 0 })
+  })
 }
 
 onBeforeUnmount(() => {
@@ -374,8 +392,8 @@ onBeforeUnmount(() => {
           <nav class="settings-breadcrumb" :aria-label="$t('settings.breadcrumb')">
             <span>{{ $t('settings.title') }}</span>
             <i class="bew-control-icon i-tabler-chevron-right" aria-hidden="true" />
-            <strong>{{ title }}</strong>
-            <template v-if="!showCurrentPage && breadcrumbDetail">
+            <strong>{{ isSearching ? $t('settings.search.results_title') : title }}</strong>
+            <template v-if="!isSearching && !showCurrentPage && breadcrumbDetail">
               <i class="bew-control-icon i-tabler-chevron-right" aria-hidden="true" />
               <strong>{{ breadcrumbDetail }}</strong>
             </template>
@@ -482,7 +500,9 @@ onBeforeUnmount(() => {
             <template v-if="isSearching">
               <SettingsSearchResults
                 :sections="searchResultSections"
+                :menu-shortcuts="searchResultMenuShortcuts"
                 :summary="searchResultsSummary"
+                @navigate="navigateToMenuTarget"
               />
             </template>
             <Transition v-else name="page-fade">

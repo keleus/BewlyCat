@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import { useSettingsSearchNode } from '../composables/useSettingsSearchFilter'
 
-defineProps<{
+const props = defineProps<{
   title: string
   desc?: string
 }>()
 
-const { visible } = useSettingsSearchNode(() => undefined)
+const { visible, selfMatch } = useSettingsSearchNode(() => props.title)
 </script>
 
 <template>
-  <section v-show="visible" class="settings-item-subgroup" :data-settings-title="title">
+  <section
+    v-show="visible"
+    class="settings-item-subgroup"
+    :class="{ 'settings-search-match': selfMatch }"
+    :data-settings-title="title"
+  >
     <header class="subgroup-heading">
       <div class="subgroup-heading-main">
         <div class="subgroup-title">

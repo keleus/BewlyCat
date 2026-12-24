@@ -16,7 +16,6 @@ import SettingsGrid from '../../components/SettingsGrid.vue'
 import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
 import SettingsItemSubgroup from '../../components/SettingsItemSubgroup.vue'
-import SettingsSelectRow from '../../components/SettingsSelectRow.vue'
 import SettingsSwitch from '../../components/SettingsSwitch.vue'
 import PinnedChannelsManager from './PinnedChannelsManager.vue'
 import VideoPageTopBarControl from './VideoPageTopBarControl.vue'
@@ -46,6 +45,7 @@ interface TopBarComponent {
   i18nKey: string
   icon: string
   supportsBadge: boolean
+  pageOpenModeKey?: TopBarItemPageKey
 }
 
 const topBarComponents: TopBarComponent[] = [
@@ -54,24 +54,28 @@ const topBarComponents: TopBarComponent[] = [
     i18nKey: 'topbar.moments',
     icon: 'i-tabler:windmill',
     supportsBadge: true,
+    pageOpenModeKey: 'moments',
   },
   {
     key: 'favorites',
     i18nKey: 'topbar.favorites',
     icon: 'i-mingcute:star-line',
     supportsBadge: false,
+    pageOpenModeKey: 'favorites',
   },
   {
     key: 'history',
     i18nKey: 'topbar.history',
     icon: 'i-mingcute:time-line',
     supportsBadge: false,
+    pageOpenModeKey: 'history',
   },
   {
     key: 'watchLater',
     i18nKey: 'topbar.watch_later',
     icon: 'i-mingcute:carplay-line',
     supportsBadge: true,
+    pageOpenModeKey: 'watchLater',
   },
   {
     key: 'creatorCenter',
@@ -134,13 +138,6 @@ const topBarModeOptions = computed(() => [
   { label: t('settings.top_bar_mode_opt.original'), value: true },
 ])
 
-const topBarPageOpenModeItems: { key: TopBarItemPageKey; i18nKey: string; icon: string }[] = [
-  { key: 'moments', i18nKey: 'topbar.moments', icon: 'i-tabler:windmill' },
-  { key: 'favorites', i18nKey: 'topbar.favorites', icon: 'i-mingcute:star-line' },
-  { key: 'history', i18nKey: 'topbar.history', icon: 'i-mingcute:time-line' },
-  { key: 'watchLater', i18nKey: 'topbar.watch_later', icon: 'i-mingcute:carplay-line' },
-]
-
 const topBarItemOpenModeOptions = computed<{ label: string; value: TopBarItemPageOpenMode }[]>(
   () => [
     { label: t('settings.top_bar_item_open_mode_opt.follow'), value: 'follow' },
@@ -149,23 +146,28 @@ const topBarItemOpenModeOptions = computed<{ label: string; value: TopBarItemPag
   ],
 )
 
-const isDefaultTopBarItemOpenModes = computed(() =>
-  topBarPageOpenModeItems.every(
-    (item) =>
-      settings.value.topBarItemPageOpenModes[item.key] ===
-      originalSettings.topBarItemPageOpenModes[item.key],
-  ),
+const isTopBarPageOpenModeGloballyDisabled = computed(
+  () => !settings.value.openTopBarItemsInBewly || settings.value.useOriginalBilibiliHomepage,
 )
+
+const topBarPageOpenModeDisabledReason = computed(() =>
+  isTopBarPageOpenModeGloballyDisabled.value
+    ? t('settings.topbar_action_click_target_disabled_hint')
+    : undefined,
+)
+
+function isPageOpenModeDisabled(componentKey: string) {
+  return (
+    isTopBarPageOpenModeGloballyDisabled.value ||
+    !(getComponentConfig(componentKey)?.visible ?? true)
+  )
+}
 
 function setTopBarItemOpenMode(key: TopBarItemPageKey, mode: TopBarItemPageOpenMode) {
   settings.value.topBarItemPageOpenModes = {
     ...settings.value.topBarItemPageOpenModes,
     [key]: mode,
   }
-}
-
-function resetTopBarItemOpenModes() {
-  settings.value.topBarItemPageOpenModes = { ...originalSettings.topBarItemPageOpenModes }
 }
 
 function createDefaultComponentConfig(component: TopBarComponent) {
@@ -190,6 +192,7 @@ function resetTopBarComponents() {
     ...topBarComponents.map(createDefaultComponentConfig),
     ...others,
   ]
+  settings.value.topBarItemPageOpenModes = { ...originalSettings.topBarItemPageOpenModes }
 }
 
 function ensureTopBarComponentsConfig() {
@@ -259,35 +262,6 @@ ensureTopBarComponentsConfig()
         :desc="$t('settings.open_top_bar_items_in_bewly_desc')"
         v-model="settings.openTopBarItemsInBewly"
       />
-      <SettingsItemSubgroup
-        v-if="!settings.touchScreenOptimization && settings.openTopBarItemsInBewly"
-        :title="$t('settings.top_bar_item_open_modes')"
-        :desc="$t('settings.top_bar_item_open_modes_desc')"
-      >
-        <template #action>
-          <Button
-            size="small"
-            type="secondary"
-            :disabled="isDefaultTopBarItemOpenModes"
-            @click="resetTopBarItemOpenModes"
-          >
-            <template #left>
-              <div i-mingcute:back-line />
-            </template>
-            {{ $t('common.operation.reset') }}
-          </Button>
-        </template>
-
-        <SettingsSelectRow
-          v-for="item in topBarPageOpenModeItems"
-          :key="item.key"
-          :icon="item.icon"
-          :title="$t(item.i18nKey)"
-          :model-value="settings.topBarItemPageOpenModes[item.key]"
-          :options="topBarItemOpenModeOptions"
-          @update:model-value="setTopBarItemOpenMode(item.key, $event as TopBarItemPageOpenMode)"
-        />
-      </SettingsItemSubgroup>
     </SettingsItemGroup>
 
     <SettingsItemGroup
@@ -378,7 +352,8 @@ ensureTopBarComponentsConfig()
 
       <SettingsControlList
         :title="$t('settings.topbar_action_icon')"
-        :field-title="$t('settings.badge_type')"
+        :field-title="$t('settings.topbar_action_click_target')"
+        :secondary-field-title="$t('settings.badge_type')"
         :switch-title="$t('settings.visibility')"
       >
         <SettingsControlRow
@@ -386,12 +361,25 @@ ensureTopBarComponentsConfig()
           :key="component.key"
           :icon="component.icon"
           :title="$t(component.i18nKey)"
-          :field-title="$t('settings.badge_type')"
+          :field-title="$t('settings.topbar_action_click_target')"
+          :secondary-field-title="$t('settings.badge_type')"
           :switch-title="$t('settings.visibility')"
           :model-value="getComponentConfig(component.key)?.visible ?? true"
           @update:model-value="setComponentVisibility(component.key, $event)"
         >
-          <template v-if="component.supportsBadge" #default>
+          <template v-if="component.pageOpenModeKey" #default>
+            <Select
+              :aria-label="$t(component.i18nKey) + ' ' + $t('settings.topbar_action_click_target')"
+              :title="topBarPageOpenModeDisabledReason"
+              :model-value="settings.topBarItemPageOpenModes[component.pageOpenModeKey]"
+              :options="topBarItemOpenModeOptions"
+              :disabled="isPageOpenModeDisabled(component.key)"
+              @update:model-value="
+                setTopBarItemOpenMode(component.pageOpenModeKey!, $event as TopBarItemPageOpenMode)
+              "
+            />
+          </template>
+          <template v-if="component.supportsBadge" #secondary-field>
             <Select
               :aria-label="$t(component.i18nKey) + ' ' + $t('settings.badge_type')"
               :model-value="getComponentConfig(component.key)?.badgeType ?? 'number'"

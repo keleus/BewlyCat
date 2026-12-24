@@ -273,6 +273,9 @@ settings:
     located: Setting located
     results_title: Search results
     results_count: '{count} matching setting | {count} matching settings'
+    quick_jump: Jump to page
+    pages_count: '{count} matching page | {count} matching pages'
+    go_to_page: Open page
   category_general_desc: Configure language and interaction, and turn on only the parts of the extension you need, such as just comment or VIP features.
   category_appearance_desc: Configure visual effects, theme colors, page styles, wallpaper, fonts, and custom CSS.
   category_appearance_theme_desc: Configure global and video page themes, colors, visual effects, and video page styles.
@@ -441,7 +444,9 @@ settings:
   topbar_switchers_desc: Control the switcher between BewlyCat and original Bilibili pages.
   topbar_actions: Action Icons & Notifications
   topbar_action_icon: Action
-  topbar_actions_desc: Set visibility, badge style, notification types, moments dropdown, and user menu options.
+  topbar_action_click_target: Click target
+  topbar_action_click_target_disabled_hint: Requires "Bewly pages" and "Open Bewly pages from top bar icons" to be enabled.
+  topbar_actions_desc: Set visibility, click target ("Follow settings" follows Dock and the page switcher, while "Bewly page" and "Original page" override independently), badge style, notification types, moments dropdown, and user menu options.
   topbar_user_menu: Top Bar User Menu
   topbar_display_settings: Mode & Display
   topbar_display_settings_desc: Choose top bar mode and adjust how the top bar appears and behaves across pages.
@@ -588,9 +593,7 @@ settings:
   show_home_button_in_touch_mode: Show Home button
   show_home_button_in_touch_mode_desc: Show a Home button next to the top bar Logo to navigate directly to the homepage.
   open_top_bar_items_in_bewly: Open Bewly pages from top bar icons
-  open_top_bar_items_in_bewly_desc: When touch screen optimization is off, configure how the Moments, Favorites, History, and Watch Later icons (and "View ALL" in their popups) open their target pages. When disabled, all of them open original Bilibili pages.
-  top_bar_item_open_modes: Top bar icon page behavior
-  top_bar_item_open_modes_desc: Choose how Moments, Favorites, History, and Watch Later open from the top bar. "Bewly page" and "Original page" stay independent of Dock settings, while "Follow settings" follows Dock and the page switcher.
+  open_top_bar_items_in_bewly_desc: When enabled, choose "Follow settings", "Bewly page", or "Original page" for Moments, Favorites, History, and Watch Later icons (and "View ALL" in their popups) under "Action Icons & Notifications → Click target". When disabled, all of them open original Bilibili pages.
   top_bar_item_open_mode_opt:
     follow: Follow settings
     bewly: Bewly page

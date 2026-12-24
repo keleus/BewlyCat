@@ -107,9 +107,10 @@ const {
 
 provideSettingsSearchFilter(isSearching, matchedSearchTitles, matchedSearchKeys)
 
-const { searchResultSections } = useSettingsSearchResults({
+const { searchResultMenuShortcuts, searchResultSections } = useSettingsSearchResults({
   visibleMenus,
   isSearching,
+  searchQuery,
   searchResults,
   getSearchEntrySecondaryPage,
 })
@@ -163,6 +164,18 @@ function handleSidebarLinkClick(menu?: MenuType) {
   if (menu) expandedMenus.value.add(menu)
   // 侧栏导航视为离开搜索结果页。
   searchQuery.value = ''
+}
+
+function navigateToMenuTarget(target: { menu: MenuType; secondaryPage?: string }) {
+  searchNavigation.cancelSearchNavigation()
+  searchQuery.value = ''
+  navigation.activateSettingsTarget({
+    menu: target.menu,
+    secondaryPage: target.secondaryPage,
+  })
+  nextTick(() => {
+    scrollViewportRef.value?.scrollTo({ top: 0 })
+  })
 }
 
 watch(
@@ -362,7 +375,9 @@ const brandIconUrl = browser.runtime.getURL('/assets/icon-512.png')
           <template v-if="isSearching">
             <SettingsSearchResults
               :sections="searchResultSections"
+              :menu-shortcuts="searchResultMenuShortcuts"
               :summary="searchResultsSummary"
+              @navigate="navigateToMenuTarget"
             />
           </template>
           <template v-else>

@@ -1,20 +1,28 @@
 <script setup lang="ts">
-import SettingsItemGroup from '../components/SettingsItemGroup.vue'
-import { useSettingsSearchNode } from '../composables/useSettingsSearchFilter'
+import { computed, inject } from 'vue'
 
-defineProps<{
+import SettingsItemGroup from '../components/SettingsItemGroup.vue'
+import {
+  settingsSearchFilterKey,
+  useSettingsSearchNode,
+} from '../composables/useSettingsSearchFilter'
+
+const props = defineProps<{
   title: string
   defaultOpen?: boolean
 }>()
 
-const { visible } = useSettingsSearchNode(() => undefined)
+const searchFilter = inject(settingsSearchFilterKey, null)
+const isSearchActive = computed(() => Boolean(searchFilter?.active.value))
+const { visible, selfMatch } = useSettingsSearchNode(() => props.title)
 </script>
 
 <template>
   <details
     v-show="visible"
     class="shortcuts-group"
-    :open="defaultOpen"
+    :class="{ 'settings-search-match': selfMatch }"
+    :open="defaultOpen || (isSearchActive && visible)"
     :data-settings-title="title"
   >
     <summary>{{ title }}</summary>

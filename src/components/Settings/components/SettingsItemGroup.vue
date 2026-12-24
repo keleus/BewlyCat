@@ -1,18 +1,23 @@
 <script setup lang="ts">
 import { useSettingsSearchNode } from '../composables/useSettingsSearchFilter'
 
-defineProps<{
+const props = defineProps<{
   title?: string
   desc?: string
   warningDesc?: boolean
   icon?: string
 }>()
 
-const { visible } = useSettingsSearchNode(() => undefined)
+const { visible, selfMatch } = useSettingsSearchNode(() => props.title)
 </script>
 
 <template>
-  <div v-show="visible" class="b-settings-item-group" :data-settings-title="title">
+  <div
+    v-show="visible"
+    class="b-settings-item-group"
+    :class="{ 'settings-search-match': selfMatch }"
+    :data-settings-title="title"
+  >
     <template v-if="title || desc || $slots.action">
       <div class="group-heading">
         <div class="group-heading-main">
