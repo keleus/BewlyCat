@@ -216,6 +216,8 @@ onUnmounted(() => {
 const { isDark } = useDark()
 const searchFocusOverlayActive = ref(false)
 const pageWallpaperReady = ref(false)
+const pageWallpaperFailed = ref(false)
+const homeSearchWallpaperFailed = ref(false)
 const useBlendedPageControls = computed(
   () =>
     settings.value.enableFrostedGlass &&
@@ -2088,6 +2090,9 @@ watchEffect((onCleanUp) => {
 provide<BewlyAppProvider>('BEWLY_APP', {
   activatedPage,
   isCurrentPageUsingOriginalBiliPage,
+  showBewlyPage,
+  pageWallpaperFailed,
+  homeSearchWallpaperFailed,
   openBewlyPage,
   clearPageViewOverride,
   homeActivatedPage,
@@ -2294,6 +2299,7 @@ if (settings.value.cleanUrlArgument) {
       <AppBackground
         :activated-page="activatedPage"
         @wallpaper-ready="pageWallpaperReady = $event"
+        @wallpaper-failed="pageWallpaperFailed = $event"
       />
     </div>
     <div

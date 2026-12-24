@@ -210,18 +210,22 @@ export function getEffectiveGlobalWallpaper(
   settingsValue: GlobalWallpaperSettings,
   isDark: boolean,
 ): string {
-  return isDark && settingsValue.individuallySetDarkModeWallpaper
-    ? settingsValue.darkModeWallpaper
-    : settingsValue.wallpaper
+  return (
+    isDark && settingsValue.individuallySetDarkModeWallpaper
+      ? settingsValue.darkModeWallpaper
+      : settingsValue.wallpaper
+  ).trim()
 }
 
 export function getEffectiveSearchPageWallpaper(
   settingsValue: SearchPageWallpaperSettings,
   isDark: boolean,
 ): string {
-  return isDark && settingsValue.searchPageIndividuallySetDarkModeWallpaper
-    ? settingsValue.searchPageDarkModeWallpaper
-    : settingsValue.searchPageWallpaper
+  return (
+    isDark && settingsValue.searchPageIndividuallySetDarkModeWallpaper
+      ? settingsValue.searchPageDarkModeWallpaper
+      : settingsValue.searchPageWallpaper
+  ).trim()
 }
 
 async function resolveRawWallpaperUrl(

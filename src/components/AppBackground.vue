@@ -14,7 +14,10 @@ import { acquireWallpaperSource } from '~/utils/wallpaper'
 import { cleanupExpiredCache } from '~/utils/wallpaperCache'
 
 const props = defineProps<{ activatedPage: AppPage }>()
-const emit = defineEmits<{ wallpaperReady: [ready: boolean] }>()
+const emit = defineEmits<{
+  wallpaperReady: [ready: boolean]
+  wallpaperFailed: [failed: boolean]
+}>()
 
 const { isDark } = useDark()
 
@@ -92,12 +95,14 @@ function waitForWallpaperDecode(url: string, signal: AbortSignal): Promise<void>
 function useResolvedWallpaper(sourceUrl: ComputedRef<string>, cacheTime: ComputedRef<number>) {
   const resolved = ref('')
   const settled = ref(false)
+  const failedSource = ref('')
   let activeRelease: (() => void) | null = null
 
-  const commitResolved = (nextUrl: string, nextRelease: (() => void) | null) => {
+  const commitResolved = (nextUrl: string, nextRelease: (() => void) | null, failedUrl = '') => {
     const previousRelease = activeRelease
     activeRelease = nextRelease
     resolved.value = nextUrl
+    failedSource.value = failedUrl
     settled.value = true
     if (previousRelease && previousRelease !== nextRelease) {
       previousRelease()
@@ -128,11 +133,17 @@ function useResolvedWallpaper(sourceUrl: ComputedRef<string>, cacheTime: Compute
         void cleanupExpiredCache(newCacheTime, originalUrl || undefined)
       }
 
-      if (!originalUrl || !isAvailable) {
+      if (!originalUrl) {
         commitResolved('', null)
         return
       }
 
+      if (!isAvailable) {
+        commitResolved('', null, originalUrl)
+        return
+      }
+
+      failedSource.value = ''
       settled.value = false
 
       void (async () => {
@@ -144,7 +155,7 @@ function useResolvedWallpaper(sourceUrl: ComputedRef<string>, cacheTime: Compute
 
         if (!handle.url) {
           handle.release()
-          commitResolved('', null)
+          commitResolved('', null, originalUrl)
           return
         }
 
@@ -172,14 +183,16 @@ function useResolvedWallpaper(sourceUrl: ComputedRef<string>, cacheTime: Compute
             }
           }
 
-          if (!controller.signal.aborted) commitResolved('', null)
+          if (!controller.signal.aborted) commitResolved('', null, originalUrl)
         }
       })()
     },
     { immediate: true },
   )
 
-  return { resolved, settled }
+  const failed = computed(() => Boolean(sourceUrl.value) && failedSource.value === sourceUrl.value)
+
+  return { resolved, settled, failed }
 }
 
 const isSearchWallpaperActive = computed(
@@ -193,7 +206,10 @@ const activeCacheTime = computed(() =>
 )
 
 const activeLightWallpaperConfigured = computed(() =>
-  isSearchWallpaperActive.value ? settings.value.searchPageWallpaper : settings.value.wallpaper,
+  (isSearchWallpaperActive.value
+    ? settings.value.searchPageWallpaper
+    : settings.value.wallpaper
+  ).trim(),
 )
 
 const isSeparateDarkWallpaperEnabled = computed(() =>
@@ -202,16 +218,27 @@ const isSeparateDarkWallpaperEnabled = computed(() =>
     : settings.value.individuallySetDarkModeWallpaper,
 )
 
-const activeDarkWallpaperConfigured = computed(() => {
-  if (!isSeparateDarkWallpaperEnabled.value) return ''
-  const darkUrl = isSearchWallpaperActive.value
-    ? settings.value.searchPageDarkModeWallpaper
-    : settings.value.darkModeWallpaper
-  return darkUrl === activeLightWallpaperConfigured.value ? '' : darkUrl
-})
+const rawDarkWallpaperConfigured = computed(() =>
+  isSeparateDarkWallpaperEnabled.value
+    ? (isSearchWallpaperActive.value
+        ? settings.value.searchPageDarkModeWallpaper
+        : settings.value.darkModeWallpaper
+      ).trim()
+    : '',
+)
+
+const hasDistinctDarkWallpaperSetting = computed(
+  () =>
+    isSeparateDarkWallpaperEnabled.value &&
+    rawDarkWallpaperConfigured.value !== activeLightWallpaperConfigured.value,
+)
+
+const activeDarkWallpaperConfigured = computed(() =>
+  hasDistinctDarkWallpaperSetting.value ? rawDarkWallpaperConfigured.value : '',
+)
 
 const isUsingDarkWallpaperSlot = computed(
-  () => isDark.value && Boolean(activeDarkWallpaperConfigured.value),
+  () => isDark.value && hasDistinctDarkWallpaperSetting.value,
 )
 
 // 首屏仅读取与解码当前生效页及当前主题的壁纸，避免并发解析未展示壁纸拖慢 LCP；
@@ -232,7 +259,7 @@ function clearAlternatePreloadSchedule() {
 }
 
 function scheduleAlternateThemePreload() {
-  if (allowAlternateThemePreload.value || !activeDarkWallpaperConfigured.value) return
+  if (allowAlternateThemePreload.value || !hasDistinctDarkWallpaperSetting.value) return
   clearAlternatePreloadSchedule()
 
   if (typeof globalThis.requestIdleCallback === 'function') {
@@ -272,23 +299,28 @@ const darkWallpaperSource = computed(() => {
   return ''
 })
 
-const { resolved: resolvedLightWallpaper, settled: lightWallpaperSettled } = useResolvedWallpaper(
-  lightWallpaperSource,
-  activeCacheTime,
-)
-const { resolved: resolvedDarkWallpaper, settled: darkWallpaperSettled } = useResolvedWallpaper(
-  darkWallpaperSource,
-  activeCacheTime,
-)
+const {
+  resolved: resolvedLightWallpaper,
+  settled: lightWallpaperSettled,
+  failed: lightWallpaperFailed,
+} = useResolvedWallpaper(lightWallpaperSource, activeCacheTime)
+const {
+  resolved: resolvedDarkWallpaper,
+  settled: darkWallpaperSettled,
+  failed: darkWallpaperFailed,
+} = useResolvedWallpaper(darkWallpaperSource, activeCacheTime)
 
 const activeWallpaperSettled = computed(() =>
   isUsingDarkWallpaperSlot.value ? darkWallpaperSettled.value : lightWallpaperSettled.value,
 )
+const activeWallpaperFailed = computed(() =>
+  isUsingDarkWallpaperSlot.value ? darkWallpaperFailed.value : lightWallpaperFailed.value,
+)
 
 watch(
-  [activeWallpaperSettled, activeDarkWallpaperConfigured],
-  ([isSettled, darkConfigured]) => {
-    if (!darkConfigured) {
+  [activeWallpaperSettled, hasDistinctDarkWallpaperSetting],
+  ([isSettled, hasDistinctDark]) => {
+    if (!hasDistinctDark) {
       clearAlternatePreloadSchedule()
       return
     }
@@ -304,7 +336,11 @@ const currentWallpaperUrl = computed(() =>
 
 // 控件只在实际壁纸解码成功后使用融合底色，加载失败时仍保持普通页面的可读性。
 watch(currentWallpaperUrl, (url) => emit('wallpaperReady', Boolean(url)), { immediate: true })
-onBeforeUnmount(() => emit('wallpaperReady', false))
+watch(activeWallpaperFailed, (failed) => emit('wallpaperFailed', failed), { immediate: true })
+onBeforeUnmount(() => {
+  emit('wallpaperReady', false)
+  emit('wallpaperFailed', false)
+})
 
 const isSearchWallpaperMaskEnabled = computed(
   () =>

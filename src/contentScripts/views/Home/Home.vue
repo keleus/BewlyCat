@@ -43,6 +43,7 @@ const {
   handleBackToTop,
   homeActivatedPage,
   homeActivatedPageTouched,
+  homeSearchWallpaperFailed,
   isHomeTabSwitching,
   scrollViewportRef,
 } = useBewlyApp()
@@ -404,6 +405,7 @@ onUnmounted(() => {
   preserveInactiveForYouState()
   tabCache.clear()
   isHomeTabSwitching.value = false
+  homeSearchWallpaperFailed.value = false
 })
 
 // The existing Dock retention setting also applies when Home is left from
@@ -487,6 +489,8 @@ watch(
       aborted = true
     })
 
+    homeSearchWallpaperFailed.value = false
+
     if (!originalUrl) {
       resolvedSearchPageModeWallpaper.value = ''
       return
@@ -494,10 +498,14 @@ watch(
 
     void resolveWallpaperSource(originalUrl, cacheTime)
       .then((resolvedUrl) => {
-        if (!aborted) resolvedSearchPageModeWallpaper.value = resolvedUrl
+        if (aborted) return
+        resolvedSearchPageModeWallpaper.value = resolvedUrl
+        homeSearchWallpaperFailed.value = !resolvedUrl
       })
       .catch(() => {
-        if (!aborted) resolvedSearchPageModeWallpaper.value = ''
+        if (aborted) return
+        resolvedSearchPageModeWallpaper.value = ''
+        homeSearchWallpaperFailed.value = true
       })
   },
   { immediate: true },

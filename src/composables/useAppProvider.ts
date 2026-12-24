@@ -40,6 +40,12 @@ export interface BewlyAppProvider {
   activatedPage: Ref<AppPage>
   /** 当前页面是否以原版 Bilibili iframe 呈现（已计入顶栏临时 Bewly 视图覆盖） */
   isCurrentPageUsingOriginalBiliPage: ComputedRef<boolean>
+  /** 当前是否正在渲染 Bewly 页面视图（排除原版首页、原版 iframe 页及非首页） */
+  showBewlyPage: ComputedRef<boolean>
+  /** 当前 Bewly 页面背景壁纸是否已确认加载失败（用于顶栏回退，避免正常加载闪烁） */
+  pageWallpaperFailed: Ref<boolean>
+  /** 首页搜索模式独立壁纸是否已确认解析失败 */
+  homeSearchWallpaperFailed: Ref<boolean>
   /** 在当前首页打开指定页面；默认以 Bewly 视图打开，传 forceBewly=false 时清除覆盖并跟随 Dock 设置 */
   openBewlyPage: (page: AppPage, options?: { forceBewly?: boolean }) => void
   /** 清除顶栏触发的临时页面视图覆盖，恢复遵循 Dock 项设置 */

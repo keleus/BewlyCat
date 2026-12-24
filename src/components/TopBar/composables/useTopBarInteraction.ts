@@ -12,6 +12,7 @@ import {
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { useDark } from '~/composables/useDark'
 import { useDelayedHover } from '~/composables/useDelayedHover'
+import { BEWLY_IFRAME_DRAWER_HOST_CLASS } from '~/constants/globalEvents'
 import { AppPage } from '~/enums/appEnums'
 import type { TopBarItemPageOpenMode } from '~/logic'
 import { isTopBarItemPageKey, settings } from '~/logic'
@@ -97,18 +98,31 @@ export function useTopBarInteraction() {
   const handledClickEvents = new WeakSet<MouseEvent>()
 
   // 获取 App Provider
-  const { activatedPage, reachTop, openBewlyPage } = useBewlyApp()
+  const {
+    activatedPage,
+    showBewlyPage,
+    pageWallpaperFailed,
+    homeSearchWallpaperFailed,
+    reachTop,
+    openBewlyPage,
+  } = useBewlyApp()
   const { isDark } = useDark()
 
   // 监听 URL 变化，使其响应式
   const currentLocationHref = ref(window.location.href)
 
   function updateCurrentLocationHref() {
-    currentLocationHref.value = window.location.href
+    // 注入层的 pushstate/replacestate 事件在原生 history 方法执行前派发，延后读取最终地址。
+    queueMicrotask(() => {
+      if (document.documentElement.classList.contains(BEWLY_IFRAME_DRAWER_HOST_CLASS)) return
+      currentLocationHref.value = window.location.href
+    })
   }
 
   useEventListener(window, 'pushstate', updateCurrentLocationHref)
+  useEventListener(window, 'replacestate', updateCurrentLocationHref)
   useEventListener(window, 'popstate', updateCurrentLocationHref)
+  useEventListener(window, 'hashchange', updateCurrentLocationHref)
 
   // 原生搜索页与话题详情页的顶部都不用黑色阴影托底；
   // 自动档在这两类页面固定选择白雾分支。
@@ -123,36 +137,41 @@ export function useTopBarInteraction() {
   const hasPageBanner = computed((): boolean => {
     if (!settings.value) return false
 
+    const href = currentLocationHref.value
     return (
-      (isHomePage() && settings.value.useOriginalBilibiliHomepage) ||
-      (CHANNEL_PAGE_URL.test(location.href) && !VIDEO_PAGE_URL.test(location.href)) ||
-      SPACE_URL.test(location.href) ||
-      ACCOUNT_URL.test(location.href)
+      (isHomePage(href) && settings.value.useOriginalBilibiliHomepage) ||
+      (CHANNEL_PAGE_URL.test(href) && !VIDEO_PAGE_URL.test(href)) ||
+      SPACE_URL.test(href) ||
+      ACCOUNT_URL.test(href)
     )
   })
 
   // Bewly 自己的壁纸铺在顶栏底下。
   const hasWallpaper = computed((): boolean => {
-    if (!settings.value) return false
+    if (!settings.value || !settings.value.enableBackground) return false
 
-    if (!isHomePage() || !activatedPage?.value) return false
+    if (!showBewlyPage?.value || !activatedPage?.value) return false
 
     const globalWallpaper = getEffectiveGlobalWallpaper(settings.value, isDark.value)
     const searchPageWallpaper = getEffectiveSearchPageWallpaper(settings.value, isDark.value)
+    const hasAppBackgroundWallpaper = (configured: string) =>
+      Boolean(configured) && !pageWallpaperFailed?.value
 
     if (activatedPage.value === AppPage.Search) {
-      if (settings.value.individuallySetSearchPageWallpaper) return !!searchPageWallpaper
-      return !!globalWallpaper
+      const activeSearchWallpaper = settings.value.individuallySetSearchPageWallpaper
+        ? searchPageWallpaper
+        : globalWallpaper
+      return hasAppBackgroundWallpaper(activeSearchWallpaper)
     }
 
-    if (activatedPage.value === AppPage.SearchResults) return !!globalWallpaper
-
-    if (globalWallpaper) return true
+    if (hasAppBackgroundWallpaper(globalWallpaper)) return true
 
     return (
+      activatedPage.value === AppPage.Home &&
       settings.value.useSearchPageModeOnHomePage &&
       settings.value.individuallySetSearchPageWallpaper &&
-      !!searchPageWallpaper
+      Boolean(searchPageWallpaper) &&
+      !homeSearchWallpaperFailed?.value
     )
   })
 
