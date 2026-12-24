@@ -780,8 +780,8 @@ if (isElectronEnv) {
           height: var(--bew-space-6, 24px);
           margin-top: calc(var(--bew-space-6, 24px) * -1);
           box-sizing: border-box;
-          border: 2px solid color-mix(in srgb, var(--bew-theme-color, #00aeec) 25%, transparent);
-          border-top-color: var(--bew-theme-color, #00aeec);
+          border: 2px solid color-mix(in srgb, var(--bew-comment-spinner-color, var(--brand_blue, #00aeec)) 25%, transparent);
+          border-top-color: var(--bew-comment-spinner-color, var(--brand_blue, #00aeec));
           border-radius: 50%;
           animation: bewly-comment-expand-all-spin 0.8s linear infinite;
           pointer-events: none;
@@ -798,6 +798,12 @@ if (isElectronEnv) {
         @keyframes bewly-comment-expand-all-spin {
           to {
             transform: rotate(360deg);
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          :host([${COMMENT_REPLY_EXPAND_ALL_LOADING_ATTRIBUTE}]) #expander-contents::after {
+            animation-duration: 1.6s;
           }
         }
 
@@ -1067,6 +1073,53 @@ if (isElectronEnv) {
         }
       `,
     },
+    'bili-comments-spinner': {
+      id: 'bewly-comments-spinner-style',
+      css: `
+        :host {
+          display: block;
+          --_bew-comment-spinner-color: var(--bew-comment-spinner-color, var(--brand_blue, #00aeec));
+        }
+
+        #spinner {
+          display: flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          gap: var(--bew-space-2, 8px) !important;
+          box-sizing: border-box;
+          line-height: 20px;
+        }
+
+        #spinner img {
+          display: none !important;
+        }
+
+        #spinner::before {
+          content: '';
+          flex-shrink: 0;
+          width: 20px;
+          height: 20px;
+          box-sizing: border-box;
+          border: 2px solid color-mix(in srgb, var(--_bew-comment-spinner-color) 25%, transparent);
+          border-top-color: var(--_bew-comment-spinner-color);
+          border-radius: 50%;
+          animation: bewly-comments-spinner-spin 0.8s linear infinite;
+          pointer-events: none;
+        }
+
+        @keyframes bewly-comments-spinner-spin {
+          to {
+            transform: rotate(360deg);
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          #spinner::before {
+            animation-duration: 1.6s;
+          }
+        }
+      `,
+    },
     'bili-comments-vote-card': {
       id: 'bewly-vote-card-style',
       css: `
@@ -1096,6 +1149,32 @@ if (isElectronEnv) {
     style.id = id
     style.textContent = css
     root.appendChild(style)
+  }
+
+  function patchMountedCommentSpinners(root: ParentNode = document) {
+    const spinnerPatch = COMMENT_SHADOW_STYLE_PATCHES['bili-comments-spinner']
+    if (!spinnerPatch) return
+
+    const visitedRoots = new Set<ParentNode>()
+    const patchTree = (currentRoot: ParentNode | null | undefined) => {
+      if (!currentRoot || visitedRoots.has(currentRoot)) return
+      visitedRoots.add(currentRoot)
+
+      currentRoot.querySelectorAll('bili-comments-spinner').forEach((spinner) => {
+        if (spinner.shadowRoot)
+          ensureCommentShadowStyle(spinner.shadowRoot, spinnerPatch.id, spinnerPatch.css)
+      })
+
+      currentRoot
+        .querySelectorAll(
+          'bili-comments, bili-comment-thread-renderer, bili-comment-replies-renderer, bili-comments-webview',
+        )
+        .forEach((host) => {
+          if (host.shadowRoot) patchTree(host.shadowRoot)
+        })
+    }
+
+    patchTree(root)
   }
 
   function updateWidescreenCommentEmojiOverflow(component: HTMLElement, root: ShadowRoot) {
@@ -1149,7 +1228,7 @@ if (isElectronEnv) {
     name: string,
     classConstructor: any,
     enhance: (component: any) => void,
-    options?: { silent?: boolean },
+    options?: { silent?: boolean; immediate?: boolean },
   ) {
     const prototype = classConstructor?.prototype as object | undefined
     if (!prototype) {
@@ -1159,6 +1238,14 @@ if (isElectronEnv) {
     }
 
     if ((prototype as any)[COMMENT_COMPONENT_PATCHED]) return true
+
+    const runImmediateEnhance = (instance: any) => {
+      try {
+        enhance(instance)
+      } catch (error) {
+        console.warn(`[BewlyCat] Failed to enhance ${name}.`, error)
+      }
+    }
 
     const scheduleEnhance = (instance: any) => {
       // Do not run BewlyCat DOM work inside Bilibili's render lifecycle.
@@ -1206,7 +1293,8 @@ if (isElectronEnv) {
     const boundOriginal = originalMethod
     const patched = function (this: any, ...updateArgs: any[]) {
       const result = Reflect.apply(boundOriginal, this, updateArgs)
-      scheduleEnhance(this)
+      if (options?.immediate) runImmediateEnhance(this)
+      else scheduleEnhance(this)
       return result
     }
 
@@ -5556,62 +5644,69 @@ if (isElectronEnv) {
       const shadowStylePatch = COMMENT_SHADOW_STYLE_PATCHES[name]
       if (shadowStylePatch) {
         try {
-          patchCommentComponentUpdate(name, classConstructor, (component) => {
-            const root = component.shadowRoot
-            if (!root) return
+          patchCommentComponentUpdate(
+            name,
+            classConstructor,
+            (component) => {
+              const root = component.shadowRoot
+              if (!root) return
 
-            ensureCommentShadowStyle(root, shadowStylePatch.id, shadowStylePatch.css)
-            if (name === 'bili-comments-header-renderer') {
-              commentAiFilter.observeHeader(component)
-            }
-            if (name === 'bili-comment-box') {
-              const checkboxPatch = COMMENT_SHADOW_STYLE_PATCHES['bili-checkbox']
-              if (checkboxPatch) {
-                root.querySelectorAll('bili-checkbox').forEach((checkbox: Element) => {
-                  if (checkbox.shadowRoot)
-                    ensureCommentShadowStyle(
-                      checkbox.shadowRoot,
-                      checkboxPatch.id,
-                      checkboxPatch.css,
-                    )
-                })
+              ensureCommentShadowStyle(root, shadowStylePatch.id, shadowStylePatch.css)
+              if (name === 'bili-comments-header-renderer') {
+                commentAiFilter.observeHeader(component)
               }
-            }
-            if (name === 'bili-comment-renderer') {
-              commentAiFilter.observeRenderer(component)
-            }
-            if (name === 'bili-comment-thread-renderer') {
-              if (commentAiFilter.isEnabled()) {
-                const rootComment = root.querySelector(
-                  '#comment, bili-comment-renderer',
+              if (name === 'bili-comment-box') {
+                const checkboxPatch = COMMENT_SHADOW_STYLE_PATCHES['bili-checkbox']
+                if (checkboxPatch) {
+                  root.querySelectorAll('bili-checkbox').forEach((checkbox: Element) => {
+                    if (checkbox.shadowRoot)
+                      ensureCommentShadowStyle(
+                        checkbox.shadowRoot,
+                        checkboxPatch.id,
+                        checkboxPatch.css,
+                      )
+                  })
+                }
+              }
+              if (name === 'bili-comment-renderer') {
+                commentAiFilter.observeRenderer(component)
+              }
+              if (name === 'bili-comment-thread-renderer') {
+                if (commentAiFilter.isEnabled()) {
+                  const rootComment = root.querySelector(
+                    '#comment, bili-comment-renderer',
+                  ) as HTMLElement | null
+                  if (rootComment) commentAiFilter.observeRenderer(rootComment)
+                }
+                // 删除/屏蔽回复可能让楼层组件整体重绘，之前挂在其 shadow root
+                // 内的 SVG 线条会随渲染结果一并被移除；重绘完成后从当前回复容器恢复。
+                const repliesRenderer = root.querySelector(
+                  'bili-comment-replies-renderer',
                 ) as HTMLElement | null
-                if (rootComment) commentAiFilter.observeRenderer(rootComment)
-              }
-              // 删除/屏蔽回复可能让楼层组件整体重绘，之前挂在其 shadow root
-              // 内的 SVG 线条会随渲染结果一并被移除；重绘完成后从当前回复容器恢复。
-              const repliesRenderer = root.querySelector(
-                'bili-comment-replies-renderer',
-              ) as HTMLElement | null
-              if (repliesRenderer) {
-                scheduleCommentReplyTreeLayoutUpdate(repliesRenderer)
+                if (repliesRenderer) {
+                  scheduleCommentReplyTreeLayoutUpdate(repliesRenderer)
+                  if (getCommentReplyDeepLinkId()) scheduleCommentReplyDeepLinkSettlement('hash')
+                }
+              } else if (name === 'bili-comment-replies-renderer') {
+                patchMountedCommentSpinners(root)
+                scheduleCommentReplyTreeLayoutUpdate(component)
+                // 深链目标楼中楼刚挂载/更新时再结算一次
                 if (getCommentReplyDeepLinkId()) scheduleCommentReplyDeepLinkSettlement('hash')
+              } else if (name === 'bili-comment-box') {
+                updateWidescreenCommentEmojiOverflow(component, root)
+              } else if (name === 'bili-comment-reply-renderer') {
+                commentAiFilter.observeRenderer(component)
+                const rootNode = component.getRootNode?.()
+                const repliesRenderer = rootNode instanceof ShadowRoot ? rootNode.host : null
+                if (repliesRenderer?.localName === 'bili-comment-replies-renderer') {
+                  scheduleCommentReplyTreeLayoutUpdate(repliesRenderer)
+                  if (getCommentReplyDeepLinkId()) scheduleCommentReplyDeepLinkSettlement('hash')
+                }
               }
-            } else if (name === 'bili-comment-replies-renderer') {
-              scheduleCommentReplyTreeLayoutUpdate(component)
-              // 深链目标楼中楼刚挂载/更新时再结算一次
-              if (getCommentReplyDeepLinkId()) scheduleCommentReplyDeepLinkSettlement('hash')
-            } else if (name === 'bili-comment-box') {
-              updateWidescreenCommentEmojiOverflow(component, root)
-            } else if (name === 'bili-comment-reply-renderer') {
-              commentAiFilter.observeRenderer(component)
-              const rootNode = component.getRootNode?.()
-              const repliesRenderer = rootNode instanceof ShadowRoot ? rootNode.host : null
-              if (repliesRenderer?.localName === 'bili-comment-replies-renderer') {
-                scheduleCommentReplyTreeLayoutUpdate(repliesRenderer)
-                if (getCommentReplyDeepLinkId()) scheduleCommentReplyDeepLinkSettlement('hash')
-              }
-            }
-          })
+            },
+            name === 'bili-comments-spinner' ? { immediate: true } : undefined,
+          )
+          if (name === 'bili-comments-spinner') patchMountedCommentSpinners()
         } catch (error) {
           console.warn(`[BewlyCat] Failed to patch ${name}.`, error)
         }
