@@ -465,9 +465,9 @@ export function isSearchResultsPage(url: string = location.href): boolean {
   if (/https?:\/\/search\.bilibili\.com\/.*/.test(url)) {
     return true
   }
-  // 检查是否是插件搜索结果页（URL 中带 page=Search 参数）
+  // 检查是否是插件搜索结果页（URL 中带 page=SearchResults 参数）
   const urlObj = new URL(url)
-  if (urlObj.searchParams.get('page') === 'Search') {
+  if (urlObj.searchParams.get('page') === 'SearchResults') {
     return true
   }
   return false

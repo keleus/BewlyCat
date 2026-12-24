@@ -61,8 +61,30 @@ const PLUGIN_SEARCH_RESET_PARAMS = [
   'search_type',
   'live_room_order',
   'live_user_order',
+  'tab',
   'view',
 ] as const
+
+interface CommittedHistoryEventDetail {
+  committed: true
+}
+
+export function isCommittedHistoryNavigationEvent(event: Event): boolean {
+  return (
+    event instanceof CustomEvent &&
+    typeof event.detail === 'object' &&
+    event.detail !== null &&
+    (event.detail as Partial<CommittedHistoryEventDetail>).committed === true
+  )
+}
+
+export function dispatchCommittedPushStateEvent(): void {
+  window.dispatchEvent(
+    new CustomEvent<CommittedHistoryEventDetail>('pushstate', {
+      detail: { committed: true },
+    }),
+  )
+}
 
 /**
  * 开启插件搜索结果页时，在当前插件首页就地切到搜索结果，
@@ -93,7 +115,7 @@ export function navigateToPluginSearchResults(keyword: string): boolean {
   for (const key of PLUGIN_SEARCH_RESET_PARAMS) params.delete(key)
 
   window.history.pushState({}, '', `${window.location.pathname}?${params.toString()}`)
-  window.dispatchEvent(new Event('pushstate'))
+  dispatchCommittedPushStateEvent()
   return true
 }
 

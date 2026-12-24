@@ -10,6 +10,7 @@ import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { settings } from '~/logic'
 import { useTopBarStore } from '~/stores/topBarStore'
+import { dispatchCommittedPushStateEvent } from '~/utils/searchNavigation'
 
 import SearchCategoryTabs from './components/SearchCategoryTabs.vue'
 import SearchLiveFilters from './components/SearchLiveFilters.vue'
@@ -441,8 +442,8 @@ function initPageAction() {
     const urlParams = new URLSearchParams(window.location.search)
     const keyword = urlParams.get('keyword')
     if (keyword) {
-      // 触发 pushstate 事件通知组件重新加载
-      window.dispatchEvent(new Event('pushstate'))
+      // 触发已提交的 pushstate 事件通知组件重新加载
+      dispatchCommittedPushStateEvent()
     } else {
       window.location.reload()
     }

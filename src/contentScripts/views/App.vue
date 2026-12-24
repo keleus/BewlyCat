@@ -76,7 +76,10 @@ import {
   scrollToTop,
 } from '~/utils/main'
 import emitter from '~/utils/mitt'
-import { navigateToPluginSearchResults } from '~/utils/searchNavigation'
+import {
+  isCommittedHistoryNavigationEvent,
+  navigateToPluginSearchResults,
+} from '~/utils/searchNavigation'
 import {
   applyPendingSettingsMigrations,
   formatSettingsMigrationConfirmMessage,
@@ -335,34 +338,34 @@ const pageControlWallpaperMask = computed(() => {
 
 // 清理搜索相关的URL参数（仅在首页生效）
 function clearSearchParamsFromUrl() {
-  // 只在首页清理搜索参数，避免影响其他B站页面（如搜索结果页）
-  if (!isHomePage() || isSearchResultsPage()) {
+  // 只在首页清理搜索参数，避免影响搜索结果页等其他B站页面
+  if (!isHomePage() || activatedPage.value === AppPage.SearchResults || isSearchResultsPage()) {
     return
   }
 
-  const urlParams = new URLSearchParams(window.location.search)
-  const hasSearchParams =
-    urlParams.has('keyword') ||
-    urlParams.has('category') ||
-    urlParams.has('user_order') ||
-    urlParams.has('user_type') ||
-    urlParams.has('search_type') ||
-    urlParams.has('live_room_order') ||
-    urlParams.has('live_user_order') ||
-    urlParams.has('pn')
+  const url = new URL(window.location.href)
+  const searchParamKeys = [
+    'keyword',
+    'category',
+    'user_order',
+    'user_type',
+    'search_type',
+    'live_room_order',
+    'live_user_order',
+    'pn',
+  ] as const
+
+  let hasSearchParams = false
+  for (const key of searchParamKeys) {
+    if (url.searchParams.has(key)) {
+      url.searchParams.delete(key)
+      hasSearchParams = true
+    }
+  }
 
   if (hasSearchParams) {
-    urlParams.delete('keyword')
-    urlParams.delete('category')
-    urlParams.delete('user_order')
-    urlParams.delete('user_type')
-    urlParams.delete('search_type')
-    urlParams.delete('live_room_order')
-    urlParams.delete('live_user_order')
-    urlParams.delete('pn')
     // 注意：不要删除 'page' 参数，它用于 dock 的页面切换
-    const newUrl = `${window.location.pathname}?${urlParams.toString()}`
-    window.history.replaceState({}, '', newUrl)
+    window.history.replaceState(window.history.state, '', url.href)
   }
 }
 
@@ -409,23 +412,39 @@ const homeActivatedPage = ref<HomeSubPage>(
 const homeActivatedPageTouched = ref<boolean>(initialHomeTab !== null)
 const isHomeTabSwitching = ref<boolean>(false)
 
-function syncNavigationFromUrl() {
-  // 注入层的 pushstate 事件在原生方法执行前派发，延后读取最终地址。
-  queueMicrotask(() => {
-    // 抽屉打开期间会临时改写地址栏，宿主文档本身并未跳转，避免将首页误判为视频页。
-    if (document.documentElement.classList.contains(BEWLY_IFRAME_DRAWER_HOST_CLASS)) return
-    currentPageUrl.value = window.location.href
-    if (!isCurrentHomePage.value) return
-    const page = getPageParam()
-    if (page) activatedPage.value = page
-    pageViewOverride.value = getPageViewOverrideParam()
-    if (page === AppPage.Home) {
-      const tab = getHomeTabParam()
-      homeActivatedPage.value =
-        tab ?? getDefaultHomeSubPage(settings.value.homePageTabVisibilityList)
-      homeActivatedPageTouched.value = tab !== null
-    }
-  })
+function applyNavigationFromUrl() {
+  // 抽屉打开期间会临时改写地址栏，宿主文档本身并未跳转，避免将首页误判为视频页。
+  if (document.documentElement.classList.contains(BEWLY_IFRAME_DRAWER_HOST_CLASS)) return
+  currentPageUrl.value = window.location.href
+  if (!isCurrentHomePage.value) return
+  const page = getPageParam()
+  const resolvedPage = page ?? getDefaultAppPage()
+  activatedPage.value = resolvedPage
+  pageViewOverride.value = getPageViewOverrideParam()
+  if (resolvedPage === AppPage.Home) {
+    const tab = getHomeTabParam()
+    homeActivatedPage.value = tab ?? getDefaultHomeSubPage(settings.value.homePageTabVisibilityList)
+    homeActivatedPageTouched.value = tab !== null
+  }
+  if (resolvedPage !== AppPage.Search && resolvedPage !== AppPage.SearchResults) {
+    topBarStore.searchKeyword = ''
+  }
+}
+
+function syncNavigationFromUrl(event?: Event) {
+  // popstate / hashchange 与插件已提交的 pushState 均在地址更新后派发，同步更新页面状态，
+  // 避免微任务窗口内 syncNavigationUrl 按旧 activatedPage 删掉 ?page=SearchResults。
+  // 注入层的 pushstate / replacestate 事件在原生方法执行前派发，延后读取最终地址。
+  if (
+    !event ||
+    event.type === 'popstate' ||
+    event.type === 'hashchange' ||
+    isCommittedHistoryNavigationEvent(event)
+  ) {
+    applyNavigationFromUrl()
+    return
+  }
+  queueMicrotask(applyNavigationFromUrl)
 }
 useEventListener(window, 'pushstate', syncNavigationFromUrl)
 useEventListener(window, 'replacestate', syncNavigationFromUrl)
@@ -1655,6 +1674,7 @@ function focusScrollViewport(options: { force?: boolean } = {}) {
 const isFirstTimeActivatedPageChange = ref<boolean>(true)
 function syncNavigationUrl() {
   if (!isHomePage() || settings.value.useOriginalBilibiliHomepage) return
+  if (document.documentElement.classList.contains(BEWLY_IFRAME_DRAWER_HOST_CLASS)) return
 
   const url = new URL(window.location.href)
   // 停留在默认首页及默认标签时不写入参数，切换后再记录 page/tab；顶栏强制 Bewly 视图时一并保留 view 参数。
@@ -1832,6 +1852,7 @@ function handleDockItemClick(dockItem: DockItem) {
   if (dockItem.openInNewTab) {
     openLinkToNewTab(`https://www.bilibili.com/?page=${dockItem.page}`)
   } else {
+    const previousPage = activatedPage.value
     const hadPageViewOverride = pageViewOverride.value !== null
     pageViewOverride.value = null
 
@@ -1853,20 +1874,12 @@ function handleDockItemClick(dockItem: DockItem) {
 
     // When not opened in a new tab, change the `activatedPage`
     activatedPage.value = dockItem.page
-    if (hadPageViewOverride) syncNavigationUrl()
+    if (previousPage !== dockItem.page || hadPageViewOverride) syncNavigationUrl()
 
     // Clear search keyword and URL params when switching to/from search pages (only on homepage)
-    if (isHomePage() && !isSearchResultsPage()) {
-      // 从 SearchResults 返回 Search 页面时清理搜索参数
-      if (dockItem.page === AppPage.Search) {
-        topBarStore.searchKeyword = ''
-        clearSearchParamsFromUrl()
-      }
-      // 从 Search/SearchResults 切换到其他页面时清理搜索参数
-      else if (dockItem.page !== AppPage.SearchResults) {
-        topBarStore.searchKeyword = ''
-        clearSearchParamsFromUrl()
-      }
+    if (isHomePage() && !isSearchResultsPage() && dockItem.page !== AppPage.SearchResults) {
+      topBarStore.searchKeyword = ''
+      clearSearchParamsFromUrl()
     }
   }
 }
