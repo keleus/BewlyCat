@@ -814,14 +814,81 @@ function isAppVerticalVideo(item: AppVideoItem): boolean {
   return getAppRcmdReasons(item).includes('竖屏') || (!!item.uri && isVerticalVideo(item.uri))
 }
 
-function getAppBangumiUrl(uri?: string): string {
-  if (!uri) return ''
-  if (/^https?:\/\//.test(uri)) return uri
+const APP_FEED_STRIPPED_QUERY_PARAMS = new Set([
+  'player_preload',
+  'report_flow_data',
+  'trackid',
+  'player_width',
+  'player_height',
+  'player_rotate',
+  'player_net',
+])
+const APP_FEED_MAX_QUERY_PARAM_LENGTH = 512
 
-  // bilibili://pgc/season/ep/123456 或 bilibili://pgc/season/123456
-  const match = uri.match(/^bilibili:\/\/pgc\/season\/(ep\/)?(\d+)/)
-  if (!match) return ''
-  return `https://www.bilibili.com/bangumi/play/${match[1] ? 'ep' : 'ss'}${match[2]}`
+/**
+ * 归一化 APP 推荐流中番剧/漫剧（card_goto === 'bangumi'）的跳转地址。
+ * APP 推荐接口返回的 https://...bangumi/play/... uri 常携带 player_preload 等超长
+ * 预加载参数（可达十余 KB），直接跳转到网页端会触发 HTTP 431 Request Header Fields Too Large。
+ */
+function getAppBangumiUrl(uri?: string, param?: string): string {
+  const trimmedUri = uri?.trim()
+  if (trimmedUri) {
+    if (/^https?:\/\//i.test(trimmedUri)) {
+      try {
+        const parsedUrl = new URL(trimmedUri)
+        const hostname = parsedUrl.hostname.toLowerCase()
+        if (hostname === 'bilibili.com' || hostname.endsWith('.bilibili.com')) {
+          const playMatch = parsedUrl.pathname.match(
+            /(?:^|\/)(bangumi|cheese)\/play\/(ep|ss)(\d+)(?:\/|$)/i,
+          )
+          if (playMatch) {
+            return `https://www.bilibili.com/${playMatch[1].toLowerCase()}/play/${playMatch[2].toLowerCase()}${playMatch[3]}`
+          }
+        }
+
+        const keysToDelete: string[] = []
+        for (const [key, value] of parsedUrl.searchParams.entries()) {
+          const lowerKey = key.toLowerCase()
+          if (
+            APP_FEED_STRIPPED_QUERY_PARAMS.has(lowerKey) ||
+            lowerKey.startsWith('player_') ||
+            lowerKey.startsWith('report_') ||
+            value.length >= APP_FEED_MAX_QUERY_PARAM_LENGTH
+          ) {
+            keysToDelete.push(key)
+          }
+        }
+        for (const key of keysToDelete) {
+          parsedUrl.searchParams.delete(key)
+        }
+        return parsedUrl.toString()
+      } catch {
+        const fallbackMatch = trimmedUri.match(/\/(bangumi|cheese)\/play\/(ep|ss)(\d+)/i)
+        if (fallbackMatch) {
+          return `https://www.bilibili.com/${fallbackMatch[1].toLowerCase()}/play/${fallbackMatch[2].toLowerCase()}${fallbackMatch[3]}`
+        }
+      }
+    }
+
+    // bilibili://pgc/season/ep/123456 或 bilibili://pgc/season/123456
+    const pgcMatch = trimmedUri.match(/^bilibili:\/\/pgc\/season\/(ep\/)?(\d+)/i)
+    if (pgcMatch) {
+      return `https://www.bilibili.com/bangumi/play/${pgcMatch[1] ? 'ep' : 'ss'}${pgcMatch[2]}`
+    }
+
+    // bilibili://bangumi/episode/123456 或 bilibili://bangumi/season/123456
+    const bangumiSchemeMatch = trimmedUri.match(/^bilibili:\/\/bangumi\/(episode|season)\/(\d+)/i)
+    if (bangumiSchemeMatch) {
+      return `https://www.bilibili.com/bangumi/play/${bangumiSchemeMatch[1].toLowerCase() === 'episode' ? 'ep' : 'ss'}${bangumiSchemeMatch[2]}`
+    }
+  }
+
+  const trimmedParam = param?.trim()
+  if (trimmedParam && /^\d+$/.test(trimmedParam)) {
+    return `https://www.bilibili.com/bangumi/play/ep${trimmedParam}`
+  }
+
+  return ''
 }
 
 /**
@@ -907,7 +974,7 @@ function transformAppVideo(item: AppVideoItem): VideoCardDisplayData {
     goto: item.card_goto,
     param: item?.param,
     trackId: item?.track_id,
-    url: item.card_goto === 'bangumi' ? getAppBangumiUrl(item.uri) : '',
+    url: item.card_goto === 'bangumi' ? getAppBangumiUrl(item.uri, item.param) : '',
     type,
     threePointV2: item?.three_point_v2 || [],
   }
