@@ -67,6 +67,7 @@ import type { MomentsWidget } from '~/utils/momentsLayout'
 import {
   calculateMomentsGrid,
   defaultCardWidths,
+  MOMENTS_LAYOUT_GAP,
   resolveMomentsContainers,
 } from '~/utils/momentsLayout'
 import { createMomentsScrollIntent } from '~/utils/momentsScroll'
@@ -292,9 +293,6 @@ function refreshLayoutGeometryCache() {
   }
 }
 const gridRef = ref<HTMLElement | null>(null)
-const sectionGap = computed(() => layout.value.sectionGap)
-const gridGap = computed(() => layout.value.cardColumnGap)
-const gridRowGap = computed(() => layout.value.cardRowGap)
 const CARD_MIN_WIDTH = 360
 const gridColumnCount = ref(1)
 const gridCardWidth = ref(defaultCardWidths[1])
@@ -1846,7 +1844,7 @@ function getCardHeight(moment: DisplayMoment) {
 function getColumnStackHeight(column: DisplayMoment[]) {
   if (!column.length) return 0
   return column.reduce((sum, moment, index) => {
-    return sum + getCardHeight(moment) + (index > 0 ? gridRowGap.value : 0)
+    return sum + getCardHeight(moment) + (index > 0 ? MOMENTS_LAYOUT_GAP : 0)
   }, 0)
 }
 
@@ -1857,7 +1855,7 @@ function getColumnHeadOffset(columnIndex: number) {
 /** 列底部在网格内的位置，包含顶部已回收区域 */
 function getColumnBottom(column: DisplayMoment[], columnIndex: number) {
   const headOffset = getColumnHeadOffset(columnIndex)
-  if (!column.length) return Math.max(0, headOffset - gridRowGap.value)
+  if (!column.length) return Math.max(0, headOffset - MOMENTS_LAYOUT_GAP)
   return headOffset + getColumnStackHeight(column)
 }
 
@@ -1908,9 +1906,9 @@ function balanceColumnBottoms(columns: DisplayMoment[][]) {
           if (targetIndex === sourceIndex) return
 
           const candidateHeights = [...heights]
-          candidateHeights[sourceIndex] -= itemHeight + gridRowGap.value
+          candidateHeights[sourceIndex] -= itemHeight + MOMENTS_LAYOUT_GAP
           candidateHeights[targetIndex] +=
-            itemHeight + (heights[targetIndex] > 0 ? gridRowGap.value : 0)
+            itemHeight + (heights[targetIndex] > 0 ? MOMENTS_LAYOUT_GAP : 0)
           const spread = Math.max(...candidateHeights) - Math.min(...candidateHeights)
           if (spread >= currentSpread - 4 || (bestMove && spread >= bestMove.spread)) return
 
@@ -1940,7 +1938,8 @@ function redistributeColumns() {
   moments.value.forEach((item) => {
     const columnIndex = findShortestColumnIndex(next, heights)
     next[columnIndex].push(item)
-    heights[columnIndex] += (heights[columnIndex] > 0 ? gridRowGap.value : 0) + getCardHeight(item)
+    heights[columnIndex] +=
+      (heights[columnIndex] > 0 ? MOMENTS_LAYOUT_GAP : 0) + getCardHeight(item)
   })
 
   // 整体重排从网格顶部开始，已回收区域不再保留
@@ -2202,11 +2201,11 @@ function prependMoments(items: DisplayMoment[]) {
     const columnIndex = findShortestColumnIndex(prefixColumns, prefixHeights)
     prefixColumns[columnIndex].push(item)
     prefixHeights[columnIndex] +=
-      (prefixHeights[columnIndex] > 0 ? gridRowGap.value : 0) + getCardHeight(item)
+      (prefixHeights[columnIndex] > 0 ? MOMENTS_LAYOUT_GAP : 0) + getCardHeight(item)
     prependedCardIds.add(item.id)
   })
   const shifts = prefixColumns.map((column, index) =>
-    column.length ? prefixHeights[index] + gridRowGap.value : 0,
+    column.length ? prefixHeights[index] + MOMENTS_LAYOUT_GAP : 0,
   )
 
   moments.value = [...fresh, ...moments.value]
@@ -2239,7 +2238,7 @@ function appendMoments(items: DisplayMoment[]) {
     appended.push(item)
     baseColumns[columnIndex].push(item)
     columnHeights[columnIndex] +=
-      (columnHeights[columnIndex] > 0 ? gridRowGap.value : 0) + getCardHeight(item)
+      (columnHeights[columnIndex] > 0 ? MOMENTS_LAYOUT_GAP : 0) + getCardHeight(item)
     existingIds.add(item.id)
   })
   if (appended.length > 0) {
@@ -2259,20 +2258,21 @@ function appendMoments(items: DisplayMoment[]) {
 const momentsGridStyle = computed(() => ({
   gridTemplateColumns: `repeat(${Math.max(1, gridColumnCount.value)}, ${gridCardWidth.value}px)`,
   justifyContent: 'center',
-  columnGap: `${gridGap.value}px`,
+  columnGap: `${MOMENTS_LAYOUT_GAP}px`,
   width: '100%',
 }))
 
 const momentsContentWidth = computed(
   () =>
-    `${Math.max(1, gridColumnCount.value) * gridCardWidth.value + Math.max(0, gridColumnCount.value - 1) * gridGap.value}px`,
+    `${Math.max(1, gridColumnCount.value) * gridCardWidth.value + Math.max(0, gridColumnCount.value - 1) * MOMENTS_LAYOUT_GAP}px`,
 )
 
 const layoutStyle = computed(() => ({
   maxWidth: `${layout.value.pageMaxWidth}px`,
   '--moments-sidebar-width': `${layout.value.sidebarWidth}px`,
-  '--moments-section-gap': `${sectionGap.value}px`,
-  '--moments-row-gap': `${gridRowGap.value}px`,
+  '--moments-gap': `${MOMENTS_LAYOUT_GAP}px`,
+  '--moments-widget-gap': `${MOMENTS_LAYOUT_GAP}px`,
+  '--moments-row-gap': `${MOMENTS_LAYOUT_GAP}px`,
   '--moments-center-width': momentsContentWidth.value,
 }))
 
@@ -2563,7 +2563,7 @@ function rebuildColumnMetrics() {
         cardMetricPositions.set(moment.id, { column: columnIndex, index })
         return getCardHeight(moment)
       }),
-      gridRowGap.value,
+      MOMENTS_LAYOUT_GAP,
     )
     return metrics
   })
@@ -2629,7 +2629,7 @@ function updateVirtualColumns(fromScroll = false, knownScrollTop?: number, force
       const expectedTopPad = getVirtualTopPad(
         headOffset,
         mounted.start,
-        Math.max(0, metrics.offsetOf(mounted.start) - gridRowGap.value),
+        Math.max(0, metrics.offsetOf(mounted.start) - MOMENTS_LAYOUT_GAP),
       )
       if (
         mounted.start > required.start ||
@@ -2710,7 +2710,7 @@ function updateVirtualColumns(fromScroll = false, knownScrollTop?: number, force
  */
 function getVirtualTopPad(headOffset: number, start: number, topPad: number) {
   if (headOffset <= 0) return topPad
-  return start > 0 ? headOffset + topPad : Math.max(0, headOffset - gridRowGap.value)
+  return start > 0 ? headOffset + topPad : Math.max(0, headOffset - MOMENTS_LAYOUT_GAP)
 }
 
 function scheduleHeadTrim() {
@@ -2815,8 +2815,10 @@ function trimMomentsHead() {
 
   // 剩余回收高度要么为 0，要么大于行间距，否则 spacer 无法表达该位置。
   let collapse = Math.min(...nextOffsets)
-  if (nextOffsets.some((offset) => offset - collapse > 0 && offset - collapse <= gridRowGap.value))
-    collapse = Math.max(0, collapse - gridRowGap.value * 2)
+  if (
+    nextOffsets.some((offset) => offset - collapse > 0 && offset - collapse <= MOMENTS_LAYOUT_GAP)
+  )
+    collapse = Math.max(0, collapse - MOMENTS_LAYOUT_GAP * 2)
 
   columnHeadOffsets = nextOffsets.map((offset) => offset - collapse)
   momentColumns.value = columns.map((column, columnIndex) =>
@@ -4581,9 +4583,6 @@ watch(liveEnabled, reloadSidebarLive)
 watch(
   [
     () => settings.value.momentsGridColumns,
-    () => layout.value.sectionGap,
-    () => layout.value.cardColumnGap,
-    () => layout.value.cardRowGap,
     () => layout.value.cardMaxWidth,
     () => layout.value.sidebarWidth,
     () => layout.value.pageMaxWidth,
@@ -5279,7 +5278,7 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
   display: grid;
   justify-content: center;
   align-items: start;
-  gap: var(--moments-section-gap);
+  gap: var(--moments-gap);
   width: 100%;
   margin-inline: auto;
   grid-template-columns: var(--moments-center-width);

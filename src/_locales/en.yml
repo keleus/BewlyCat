@@ -102,7 +102,7 @@ layout_editor:
   moments_move_down: Move down
   moments_empty: Drop a widget here
   moments_reset: Restore default layout
-  moments_reset_hint: Saving will reset the preset, widget positions and visibility, sizes, spacing and column count. Pinned uploaders and following groups will be kept.
+  moments_reset_hint: Saving will reset the preset, widget positions and visibility, sizes and column count. Pinned uploaders and following groups will be kept.
   moments_save: Save layout
   moments_filter_content: How to filter unwanted Moments
   moments_preview: How to configure Moments video previews
@@ -553,11 +553,6 @@ settings:
   moments_sidebar_width: Sidebar width
   moments_page_max_width: Maximum page width
   moments_card_max_width: Maximum post width
-  moments_layout_gap: Layout and card spacing
-  moments_layout_gap_desc: Adjust sidebar, widget, and card spacing independently.
-  moments_section_gap: Sidebar and widget spacing
-  moments_card_column_gap: Card column spacing
-  moments_card_row_gap: Card row spacing
   moments_size_auto: Automatic
   moments_show_pinned_users: Show pinned uploaders
   moments_show_pinned_groups: Show following groups

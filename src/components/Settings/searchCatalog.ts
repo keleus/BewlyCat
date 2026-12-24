@@ -497,10 +497,6 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
       'settings.moments_sidebar_width',
       'settings.moments_page_max_width',
       'settings.moments_card_max_width',
-      'settings.moments_layout_gap',
-      'settings.moments_section_gap',
-      'settings.moments_card_column_gap',
-      'settings.moments_card_row_gap',
       'settings.moments_show_pinned_users',
       'settings.moments_show_pinned_groups',
       'settings.moments_grid_columns',
@@ -524,9 +520,6 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     {
       available: isBewlyPagesEnabled,
       keywordKeysByTitleKey: {
-        'settings.moments_section_gap': ['settings.moments_layout_gap'],
-        'settings.moments_card_column_gap': ['settings.moments_layout_gap'],
-        'settings.moments_card_row_gap': ['settings.moments_layout_gap'],
         'settings.moments_card_open_mode': ['settings.moments_card_opening'],
         'settings.moments_video_card_open_mode': ['settings.moments_card_opening'],
       },

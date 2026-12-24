@@ -102,7 +102,7 @@ layout_editor:
   moments_move_down: 向下移
   moments_empty: 拖到呢度加組件
   moments_reset: 還原預設佈局
-  moments_reset_hint: 儲存後會重設佈局、組件位置同顯示狀態、尺寸、間距同欄數。置頂 UP 主同關注分組會保留。
+  moments_reset_hint: 儲存後會重設佈局、組件位置同顯示狀態、尺寸同欄數。置頂 UP 主同關注分組會保留。
   moments_save: 儲存佈局
   moments_filter_content: 點樣過濾唔想睇嘅動態
   moments_preview: 點樣設定動態影片預覽
@@ -579,11 +579,6 @@ settings:
   moments_sidebar_width: 側欄闊度
   moments_page_max_width: 頁面最大闊度
   moments_card_max_width: 動態卡片最大闊度
-  moments_layout_gap: 版面同卡片間距
-  moments_layout_gap_desc: 分別調節側欄、元件同動態卡片之間嘅間距。
-  moments_section_gap: 欄同元件間距
-  moments_card_column_gap: 卡片欄間距
-  moments_card_row_gap: 卡片行間距
   moments_size_auto: 自動
   moments_show_pinned_users: 顯示置頂 UP 主
   moments_show_pinned_groups: 顯示關注分組

@@ -102,7 +102,7 @@ layout_editor:
   moments_move_down: 下移
   moments_empty: 拖到这里添加组件
   moments_reset: 恢复默认布局
-  moments_reset_hint: 保存后将重置预设、组件位置与显示状态、尺寸、间距和列数。置顶 UP 主和关注分组会保留。
+  moments_reset_hint: 保存后将重置预设、组件位置与显示状态、尺寸和列数。置顶 UP 主和关注分组会保留。
   moments_save: 保存布局
   moments_filter_content: 如何过滤不想看的动态
   moments_preview: 如何设置动态视频预览
@@ -551,11 +551,6 @@ settings:
   moments_sidebar_width: 侧栏宽度
   moments_page_max_width: 页面最大宽度
   moments_card_max_width: 动态卡片最大宽度
-  moments_layout_gap: 布局与卡片间距
-  moments_layout_gap_desc: 分别调节侧栏、组件与动态卡片之间的间距。
-  moments_section_gap: 栏与组件间距
-  moments_card_column_gap: 卡片列间距
-  moments_card_row_gap: 卡片行间距
   moments_size_auto: 自动
   moments_show_pinned_users: 显示置顶 UP 主
   moments_show_pinned_groups: 显示关注分组

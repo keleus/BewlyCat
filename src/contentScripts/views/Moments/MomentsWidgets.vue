@@ -112,8 +112,8 @@ const blocks = computed(() => {
 .moments-top {
   display: flex;
   flex-direction: column;
-  gap: var(--moments-section-gap);
-  padding-bottom: var(--moments-section-gap);
+  gap: var(--moments-row-gap);
+  padding-bottom: var(--moments-row-gap);
   min-width: 0;
 }
 .moments-sidebar {
@@ -121,7 +121,7 @@ const blocks = computed(() => {
   width: 100%;
   max-width: 100%;
   flex-direction: column;
-  gap: var(--moments-section-gap);
+  gap: var(--moments-widget-gap);
   min-width: 0;
 }
 .moments-sidebar-skeleton {

@@ -10,7 +10,6 @@ import { momentsPresets, momentsSizeLimits } from '~/utils/momentsLayout'
 
 import SettingsItem from '../../components/SettingsItem.vue'
 import SettingsItemGroup from '../../components/SettingsItemGroup.vue'
-import SettingsItemSubgroup from '../../components/SettingsItemSubgroup.vue'
 import SettingsSearchContainer from '../../components/SettingsSearchContainer.vue'
 import SettingsSelectRow from '../../components/SettingsSelectRow.vue'
 import SettingsSwitch from '../../components/SettingsSwitch.vue'
@@ -120,14 +119,6 @@ const sizeOptions = computed(
     [
       { key: 'sidebarWidth', label: t('settings.moments_sidebar_width') },
       { key: 'pageMaxWidth', label: t('settings.moments_page_max_width') },
-    ] as const,
-)
-const spacingOptions = computed(
-  () =>
-    [
-      { key: 'sectionGap', label: t('settings.moments_section_gap') },
-      { key: 'cardColumnGap', label: t('settings.moments_card_column_gap') },
-      { key: 'cardRowGap', label: t('settings.moments_card_row_gap') },
     ] as const,
 )
 
@@ -292,20 +283,6 @@ const momentsTabsPositionOptions = computed<{ label: string; value: TabsPosition
             w="160px"
           />
         </SettingsItem>
-        <SettingsItemSubgroup
-          :title="$t('settings.moments_layout_gap')"
-          :desc="$t('settings.moments_layout_gap_desc')"
-        >
-          <SettingsItem v-for="item in spacingOptions" :key="item.key" :title="item.label">
-            <Slider
-              v-model="settings.momentsLayout[item.key]"
-              v-bind="momentsSizeLimits[item.key]"
-              :aria-label="item.label"
-              editable
-              unit="px"
-            />
-          </SettingsItem>
-        </SettingsItemSubgroup>
         <SettingsItem :title="$t('settings.moments_tabs_position')" right-width="auto">
           <Select
             v-model="settings.momentsTabsPosition"
