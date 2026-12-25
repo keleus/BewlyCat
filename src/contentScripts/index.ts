@@ -2039,6 +2039,8 @@ if (isElectronEnv) {
     () => {
       if (settings.value.useOriginalBilibiliHomepage) pageLoading?.revealHomepage()
       if (!isSupportedPages() && !isSupportedIframePages()) pageLoading?.dispose()
+      // 仅顶层自定义首页可抢在 DOMContentLoaded 前挂载，后续增强仍等待 DOM 解析完成。
+      if (isCustomHomepageTarget()) void mountBewlyUiOnce()
     },
     () => pageLoading?.dispose(),
   )
@@ -2048,6 +2050,22 @@ if (isElectronEnv) {
 
   function isCustomHomepageTarget(): boolean {
     return !isInIframe() && !settings.value.useOriginalBilibiliHomepage && isHomePage()
+  }
+
+  function waitForDocumentBody(): Promise<void> {
+    if (document.body) return Promise.resolve()
+    return new Promise((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (!document.body) return
+        observer.disconnect()
+        resolve()
+      })
+      // document_start 可能早于根节点，body 出现后立即停止观察。
+      observer.observe(document.documentElement ?? document, {
+        childList: true,
+        subtree: !document.documentElement,
+      })
+    })
   }
 
   function rollbackCustomHomepageTakeover() {
@@ -2125,6 +2143,7 @@ if (isElectronEnv) {
     appMountPromise = (async () => {
       try {
         await localeReady
+        await waitForDocumentBody()
         if (isSupportedPages() || isSupportedIframePages()) await injectApp()
         return true
       } catch (error) {
@@ -2142,7 +2161,7 @@ if (isElectronEnv) {
     const mounted = await mountBewlyUiOnce()
     if (!mounted) return
 
-    // 挂载成功后再处理原站顶栏和脚本。
+    // 若自定义首页已在 DOMContentLoaded 前提前挂载，此处补齐依赖原站 DOM 解析完成的顶栏捕获与清理。
     if (isCustomHomepageTarget()) {
       captureOriginalBilibiliTopBar(document)
       cleanupBilibiliScripts()

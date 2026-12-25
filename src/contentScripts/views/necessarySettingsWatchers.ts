@@ -274,12 +274,19 @@ export function setupNecessarySettingsWatchers() {
       () => settings.value.enableTopBar,
       () => settings.value.useOriginalBilibiliTopBar,
     ],
-    () => {
-      applyOuterTopBarPolicy()
-      syncTopBarPreferenceToIframes()
-    },
+    syncTopBarPolicy,
     { immediate: true },
   )
+
+  function syncTopBarPolicy() {
+    applyOuterTopBarPolicy()
+    syncTopBarPreferenceToIframes()
+  }
+
+  if (document.readyState === 'loading' && !isInIframe() && isHomePage()) {
+    document.addEventListener('DOMContentLoaded', syncTopBarPolicy, { once: true })
+    onScopeDispose(() => document.removeEventListener('DOMContentLoaded', syncTopBarPolicy))
+  }
 
   function getShadowIframes(): HTMLCollectionOf<HTMLIFrameElement> | null {
     if (cachedWrapperEl?.isConnected && cachedShadowIframes) return cachedShadowIframes
@@ -484,15 +491,15 @@ export function setupNecessarySettingsWatchers() {
       const shouldHideOuterBiliTopBar = hasBiliIframePage()
       lastHasBiliIframe = shouldHideOuterBiliTopBar
       const shouldShowOriginal = isOriginalTopBarEnabled()
+      applyDocumentTopBarClasses(document, !shouldShowOriginal || shouldHideOuterBiliTopBar)
+      // 提前挂载时只设置显隐。原站 DOM 解析完毕后再按当前 iframe 状态处理顶栏。
+      if (document.readyState === 'loading') return
 
       // 自定义首页下原版顶栏只挂在 body，不再回填 #app 做保活。
       // 切回 Bewly 顶栏时用 remove-top-bar 隐藏即可，避免重新点亮原站首页 Vue 树。
       if (shouldShowOriginal && !shouldHideOuterBiliTopBar)
         ensureOriginalBilibiliTopBarAppended(document)
       else detachOriginalBilibiliTopBar(document)
-
-      const shouldApplyRemoveTopBar = !shouldShowOriginal || shouldHideOuterBiliTopBar
-      applyDocumentTopBarClasses(document, shouldApplyRemoveTopBar)
 
       if (shouldShowOriginal && !shouldHideOuterBiliTopBar)
         resetBilibiliTopBarInlineStyles(document)
