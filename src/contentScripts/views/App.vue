@@ -110,13 +110,39 @@ const { t } = useI18n()
 // Track overlay state on #bewly for shortcut isolation and to raise the fixed
 // homepage viewport host above the teleported native top bar; non-homepage
 // pages leave #bewly without a stacking context so video glass backgrounds stay behind native content.
+// Keep `settings-open` until the modal leave transition finishes so the fading-out
+// overlay does not drop behind the teleported native top bar.
+const settingsOverlayInDom = ref(false)
+
+function syncSettingsOpenHostClass(open: boolean) {
+  document.getElementById('bewly')?.classList.toggle('settings-open', open)
+}
+
 watch(
   settingsOverlayVisible,
   (visible) => {
-    document.getElementById('bewly')?.classList.toggle('settings-open', visible)
+    if (visible || !settingsOverlayInDom.value) {
+      syncSettingsOpenHostClass(visible)
+    }
   },
   { immediate: true },
 )
+
+function handleSettingsOverlayBeforeEnter() {
+  settingsOverlayInDom.value = true
+  syncSettingsOpenHostClass(true)
+}
+
+function handleSettingsOverlayAfterLeave() {
+  settingsOverlayInDom.value = false
+  if (!settingsOverlayVisible.value) {
+    syncSettingsOpenHostClass(false)
+  }
+}
+
+onUnmounted(() => {
+  syncSettingsOpenHostClass(false)
+})
 
 // `useDark()` 负责区分「插件 UI 暗色」与「原站宿主文档暗色」；App 始终读取插件自身 UI 的有效明暗状态。
 const currentPageUrl = ref(window.location.href)
@@ -2658,16 +2684,22 @@ if (settings.value.cleanUrlArgument) {
       @close="activeApiErrorSource = null"
     />
 
-    <KeepAlive>
-      <SettingsOverlay
-        v-if="settingsOverlayVisible"
-        style="z-index: var(--bew-z-settings)"
-        :page-url="currentPageUrl"
-        :pending-navigation="settingsOverlayTarget"
-        @update:pending-navigation="settingsOverlayTarget = $event"
-        @close="settingsOverlayVisible = false"
-      />
-    </KeepAlive>
+    <Transition
+      name="modal"
+      @before-enter="handleSettingsOverlayBeforeEnter"
+      @after-leave="handleSettingsOverlayAfterLeave"
+    >
+      <KeepAlive>
+        <SettingsOverlay
+          v-if="settingsOverlayVisible"
+          style="z-index: var(--bew-z-settings)"
+          :page-url="currentPageUrl"
+          :pending-navigation="settingsOverlayTarget"
+          @update:pending-navigation="settingsOverlayTarget = $event"
+          @close="settingsOverlayVisible = false"
+        />
+      </KeepAlive>
+    </Transition>
 
     <!-- Static confirm overlay: no Transition/Teleport (see useConfirmDialogHost). -->
     <ConfirmDialogOverlay

@@ -8,6 +8,7 @@
 - **分段与紧凑控件**：胶囊、标签栏、分段选择器和图标切换器复用 `src/styles/segmentControl.scss` 的 `.bew-segment-control` / `.bew-segment-control__item`（页面主标签加 `--wide`，纯图标项加 `--icon`）。多选一分段切换控件统一接入滑动指示器，选项带 `data-segment-item`，激活项带 `data-active="true"`；仅单个操作按钮或非互斥工具栏才加 `.bew-segment-control--static`。
 - **滑动指示器**：统一使用 `src/components/SegmentIndicator.vue`（通过 `active-key` 驱动，必要时调用 ref 的 `updateIndicator(true)`），不要在页面里直接调 `useSegmentIndicator` 或手写 `.bew-segment-indicator` DOM。
 - **浮层与菜单**：锚定浮层复用 `.bew-popover-surface`，下拉/右键菜单复用 `src/styles/menu.scss`（`.bew-menu`）；不要在组件内重复维护背景、边框、圆角、阴影和毛玻璃参数。
+- **弹窗顶部图标按钮**：对话框、确认框与设置浮层顶部的方形图标按钮（关闭、新标签页打开等）统一复用 `.bew-modal-icon-button`（关闭毛玻璃时附加 `.bew-modal-icon-button--no-glass`）与 `bew-control-icon` 图标，不要在单个弹窗里手写 `rounded-8` 或独立按钮样式。
 - **标题与状态**：页面主标题复用 `.bew-page-heading`；警告提示复用 `src/components/WarningNotice.vue` 或 `.bew-warning-badge`。
 
 ## 易踩坑约束

@@ -661,6 +661,68 @@ html.dark.bewly-design {
   }
 }
 
+// 弹窗/浮层顶部的方形图标按钮（关闭、在新标签页打开等）共用一套外观与状态反馈。
+.bew-modal-icon-button {
+  --bew-modal-icon-button-bg: var(--bew-elevated);
+  --bew-modal-icon-button-backdrop: var(--bew-filter-glass-1);
+
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  color: var(--bew-text-1);
+  font-size: var(--bew-control-icon-size);
+  line-height: 1;
+  background: var(--bew-modal-icon-button-bg);
+  border: 1px solid var(--bew-border-color);
+  border-radius: var(--bew-interactive-radius);
+  box-shadow: var(--bew-shadow-edge-glow-1), var(--bew-shadow-2);
+  backdrop-filter: var(--bew-modal-icon-button-backdrop);
+  cursor: pointer;
+  transition:
+    color var(--bew-duration-moderate) var(--bew-ease-standard),
+    background-color var(--bew-duration-moderate) var(--bew-ease-standard),
+    border-color var(--bew-duration-moderate) var(--bew-ease-standard),
+    box-shadow var(--bew-duration-moderate) var(--bew-ease-standard),
+    opacity var(--bew-duration-fast) var(--bew-ease-standard);
+
+  &:hover:not(:disabled) {
+    color: var(--bew-theme-color);
+    background: var(--bew-theme-color-30);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--bew-theme-color-40);
+    outline-offset: var(--bew-space-0-5);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
+.bew-modal-icon-button--no-glass {
+  --bew-modal-icon-button-bg: var(--bew-elevated-solid);
+  --bew-modal-icon-button-backdrop: none;
+}
+
+.bewly-wrapper.dark .bew-modal-icon-button {
+  --bew-modal-icon-button-bg: var(--bew-fill-1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bew-modal-icon-button {
+    transition: none;
+  }
+}
+
 // 浮层/面板内的轻量幽灵按钮：透明底，悬停浅填充并染主题色，按下加深，禁用半透明。
 // 工具图标仍用 bew-segment-control__item，主操作仍用 Button 组件，三者构成统一按钮词汇。
 .bew-ghost-button {

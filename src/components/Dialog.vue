@@ -282,27 +282,14 @@ defineExpose({ close: handleClose })
 
             <button
               type="button"
-              aria-label="Close"
+              :aria-label="$t('common.operation.close')"
+              :title="$t('common.operation.close')"
               :disabled="loading && preventCloseWhenLoading"
-              class="dialog__close"
-              style="
-                backdrop-filter: var(--bew-filter-glass-1);
-                box-shadow: var(--bew-shadow-edge-glow-1), var(--bew-shadow-2);
-              "
-              text="!16px hover:$bew-theme-color"
-              w="32px"
-              h="32px"
-              flex="~ items-center justify-center shrink-0"
-              bg="$bew-elevated dark:$bew-fill-1 hover:$bew-theme-color-30"
-              ml-8
-              rounded="$bew-interactive-radius"
-              cursor="pointer"
-              border="1 $bew-border-color"
-              box-border
-              duration-300
+              class="bew-modal-icon-button dialog__close"
+              :class="{ 'bew-modal-icon-button--no-glass': !frostedGlassEnabled }"
               @click="handleClose"
             >
-              <div i-ic-baseline-clear />
+              <div class="bew-control-icon i-tabler-x" aria-hidden="true" />
             </button>
           </header>
 
@@ -390,18 +377,7 @@ defineExpose({ close: handleClose })
 }
 
 .dialog__close {
-  appearance: none;
-  padding: 0;
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--bew-theme-color-40);
-    outline-offset: var(--bew-space-0-5);
-  }
+  margin-left: var(--bew-space-8);
 }
 
 .moments-dialog-enter-active,
@@ -412,5 +388,16 @@ defineExpose({ close: handleClose })
 .moments-dialog-enter-from,
 .moments-dialog-leave-to {
   opacity: 0;
+}
+
+.moments-dialog-leave-active {
+  pointer-events: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moments-dialog-enter-active,
+  .moments-dialog-leave-active {
+    transition: none;
+  }
 }
 </style>

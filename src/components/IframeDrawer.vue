@@ -634,11 +634,21 @@ if (!isInIframe()) {
 
 .drawer-enter-active,
 .drawer-leave-active {
-  transition: transform 0.3s;
+  transition: transform var(--bew-duration-moderate, 300ms) var(--bew-ease-standard, ease);
 }
 
 .drawer-enter-from,
 .drawer-leave-to {
   transform: translateY(100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer-enter-active,
+  .drawer-leave-active,
+  .drawer-enter-from,
+  .drawer-leave-to {
+    transition: none;
+    transform: none;
+  }
 }
 </style>

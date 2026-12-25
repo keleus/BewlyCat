@@ -91,6 +91,16 @@
 .modal-leave-to {
   --uno: 'opacity-0';
 }
+.modal-leave-active {
+  pointer-events: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-enter-active,
+  .modal-leave-active {
+    transition: none;
+  }
+}
 
 .dropdown-enter-active,
 .dropdown-leave-active {

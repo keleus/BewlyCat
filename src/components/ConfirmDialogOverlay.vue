@@ -37,11 +37,13 @@ const panelStyle = computed(() => {
         </p>
         <button
           type="button"
-          class="bew-confirm-dialog__close"
-          :aria-label="$t('common.operation.cancel')"
+          class="bew-modal-icon-button bew-confirm-dialog__close"
+          :class="{ 'bew-modal-icon-button--no-glass': !settings.enableFrostedGlass }"
+          :aria-label="$t('common.operation.close')"
+          :title="$t('common.operation.close')"
           @click="emit('finish', false)"
         >
-          <div i-ic-baseline-clear />
+          <div class="bew-control-icon i-tabler-x" aria-hidden="true" />
         </button>
       </header>
       <div class="bew-confirm-dialog__body">
@@ -81,6 +83,24 @@ const panelStyle = computed(() => {
   inset: 0;
   z-index: var(--bew-z-confirm-dialog);
   pointer-events: auto;
+  animation: bew-confirm-dialog-enter var(--bew-duration-moderate, 300ms)
+    var(--bew-ease-standard, ease) both;
+}
+
+@keyframes bew-confirm-dialog-enter {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bew-confirm-dialog {
+    animation: none;
+  }
 }
 
 .bew-confirm-dialog__backdrop {
@@ -118,33 +138,6 @@ const panelStyle = computed(() => {
   font-size: var(--bew-font-size-title);
   font-weight: var(--bew-font-weight-semibold);
   line-height: var(--bew-line-height-title);
-}
-
-.bew-confirm-dialog__close {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  appearance: none;
-  color: inherit;
-  cursor: pointer;
-  background: var(--bew-elevated);
-  border: 1px solid var(--bew-border-color);
-  border-radius: var(--bew-interactive-radius);
-  box-shadow: var(--bew-shadow-edge-glow-1), var(--bew-shadow-2);
-
-  &:hover {
-    color: var(--bew-theme-color);
-    background: var(--bew-theme-color-30);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--bew-theme-color-40);
-    outline-offset: var(--bew-space-0-5);
-  }
 }
 
 .bew-confirm-dialog__body {
