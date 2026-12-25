@@ -3869,6 +3869,7 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     skipLastSeenOnce = false
     selectedHostMid.value = ''
     selectedGroupId.value = null
+    reloadMomentsSidebar()
   }
   // 低保留率类型过滤或分组空扫保护触发时，只允许按钮触发后续批次，避免滚动自动连刷。
   if (!reset && requiresManualMomentPaging() && !manualPaging) return
@@ -4327,13 +4328,25 @@ function reloadSidebarLive() {
   void loadSidebarLivePage()
 }
 
+function reloadMomentsSidebar() {
+  void loadMomentsPortal()
+  void syncPinnedGroupNames()
+  reloadSidebarLive()
+}
+
 async function loadSidebarLivePage() {
-  let currentPage: number | undefined = nextSidebarLivePage.value
+  if (isMomentsDisposed) return
   const account = getCurrentMomentsAccountId()
+  if (feedAccountId.value !== account) {
+    // Cookie 先于顶栏切号时走统一切号入口，清空旧账号列表与分页游标后再加载新账号。
+    void loadMoments(true)
+    return
+  }
+
+  let currentPage: number | undefined = nextSidebarLivePage.value
   if (
     currentPage === undefined ||
     account === undefined ||
-    isMomentsDisposed ||
     !liveEnabled.value ||
     isSidebarLiveLoading.value
   ) {
@@ -4353,7 +4366,12 @@ async function loadSidebarLivePage() {
         },
         { signal: request.signal },
       )
-      if (request.signal.aborted || account !== getCurrentMomentsAccountId()) return
+      if (
+        request.signal.aborted ||
+        account !== getCurrentMomentsAccountId() ||
+        feedAccountId.value !== account
+      )
+        return
 
       if (response?.code === -101) {
         supplementLiveUsers.value = []
@@ -4410,10 +4428,9 @@ async function loadSidebarLivePage() {
 function refresh() {
   groupMemberMidsCache.clear()
   isInitialLoading.value = moments.value.length === 0
+  const accountChanged = feedAccountId.value !== getCurrentMomentsAccountId()
   void loadMoments(true)
-  void loadMomentsPortal()
-  void syncPinnedGroupNames()
-  reloadSidebarLive()
+  if (!accountChanged) reloadMomentsSidebar()
   void ensureWatchLaterState()
 }
 
@@ -4580,9 +4597,6 @@ watch([upNavTargets, isLayoutEditing, isPortalLoading], () => {
 
 watch(momentsAccount, (account) => {
   if (feedAccountId.value !== account) void loadMoments(true)
-  void loadMomentsPortal()
-  void syncPinnedGroupNames()
-  reloadSidebarLive()
 })
 
 watch(liveEnabled, reloadSidebarLive)
