@@ -73,6 +73,7 @@ import {
 } from '~/utils/localWallpaper'
 import {
   getCookie,
+  getVideoNavigationKey,
   injectCSS,
   isCreativeCenterStyleOnlyIframe,
   isElectron,
@@ -991,8 +992,11 @@ if (isElectronEnv) {
 
     if (playerModeApplicationPending) return
 
-    let targetPlayerMode = resolveNavigationPlayerMode()
-    if (isFestivalPage() && targetPlayerMode === 'bewlyWidescreen') targetPlayerMode = 'widescreen'
+    const resolveEffectivePlayerMode = (): DefaultVideoPlayerMode => {
+      const mode = resolveNavigationPlayerMode()
+      return isFestivalPage() && mode === 'bewlyWidescreen' ? 'widescreen' : mode
+    }
+    const targetPlayerMode = resolveEffectivePlayerMode()
 
     const isInFullscreen = !!(
       document.fullscreenElement || (document as any).webkitFullscreenElement
@@ -1097,8 +1101,11 @@ if (isElectronEnv) {
       onSettled: () => {
         if (playerModeApplicationController === controller) playerModeApplicationPending = false
       },
+      // 手动切换后仍要让后续视频的 default 任务初始化弹幕、字幕和倍速。
       shouldApply: () =>
         !controller.signal.aborted &&
+        settings.value.enablePlayerEnhancements &&
+        resolveEffectivePlayerMode() === targetPlayerMode &&
         getVideoNavigationKey(location.href) === currentNavigationKey &&
         lastAppliedPlayerModeNavigationKey !== currentNavigationKey &&
         document.visibilityState === 'visible' &&
@@ -1248,27 +1255,6 @@ if (isElectronEnv) {
     // 只在视频页面初始化随机播放功能
     if (isCustomPlayPage() && settings.value.enableRandomPlay) {
       initRandomPlay()
-    }
-  }
-
-  function getVideoNavigationKey(url: string) {
-    try {
-      const urlObj = new URL(url)
-      if (!isPlayerModePage(urlObj.href)) return ''
-
-      const semanticParams = ['avid', 'bvid', 'cid', 'ep_id', 'oid', 'p', 'page', 'season_id']
-      const params = new URLSearchParams()
-
-      for (const param of semanticParams) {
-        const value = urlObj.searchParams.get(param)
-        if (value !== null) params.set(param, value)
-      }
-
-      const normalizedPathname = urlObj.pathname.replace(/\/+$/, '') || '/'
-      const query = params.toString()
-      return `${urlObj.origin}${normalizedPathname}${query ? `?${query}` : ''}`
-    } catch {
-      return url.split('?')[0].split('#')[0]
     }
   }
 

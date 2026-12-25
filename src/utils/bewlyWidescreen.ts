@@ -10,7 +10,7 @@ import {
 } from '~/logic'
 import { i18n } from '~/utils/i18n'
 
-import { injectCSS, isCheesePlaybackPage } from './main'
+import { getVideoNavigationKey, injectCSS, isCheesePlaybackPage } from './main'
 import { isPhotoViewerOpen } from './photoViewer'
 import type { PlayerModeApplication } from './player'
 import { getVideoElement, isPlayerShowingEndingRecommendation } from './player'
@@ -75,7 +75,6 @@ interface BewlyWidescreenState {
   syncIdleProgress?: () => void
   sidebarResizeCleanup?: () => void
   descriptionCleanup?: () => void
-  escapeKeyCleanup?: () => void
   followMenuObserver?: MutationObserver
   detailsHeight: number
   descriptionExpanded: boolean
@@ -196,7 +195,6 @@ let loadingFadeTimer: ReturnType<typeof setTimeout> | undefined
 let loadingPlayingDismissTimer: ReturnType<typeof setTimeout> | undefined
 let loadingPlayingStartedAt: number | undefined
 let loadingPlaybackCleanup: (() => void) | undefined
-let loadingEscapeCleanup: (() => void) | undefined
 let loadingPreparationFallbackTimer: ReturnType<typeof setTimeout> | undefined
 let loadingSuppressedUntilExit = false
 let switchHint: HTMLElement | null = null
@@ -209,6 +207,7 @@ let readyScreenObservedContainer: HTMLElement | null = null
 let readySsrObserver: MutationObserver | undefined
 let readySsrObservedRoot: HTMLElement | null = null
 let readySsrDeferredTimer: ReturnType<typeof setTimeout> | undefined
+let ssrHydrationLoadingTimer: ReturnType<typeof setTimeout> | undefined
 let playerScreenWaitStartedAt: number | undefined
 let ssrHydrationWaitStartedAt: number | undefined
 let loadFallbackTimer: ReturnType<typeof setTimeout> | undefined
@@ -216,9 +215,11 @@ let sidebarRefreshTimer: ReturnType<typeof setTimeout> | undefined
 let pageLoadHandler: (() => void) | undefined
 let readyRetryCount = 0
 let waitingForLoad = false
+let waitingForReady = false
 let pendingSidebarPosition: 'left' | 'right' = 'right'
 let pendingApplication: PlayerModeApplication | undefined
 let pendingApplicationAbortCleanup: (() => void) | undefined
+let pendingEntryNavigationKey: string | undefined
 let nativePlayerModeGuardInstalled = false
 
 const selectors = {
@@ -548,6 +549,7 @@ function moveNode(
   allowInsideLayout = false,
 ) {
   if (!node || (!allowInsideLayout && node.closest(`#${ROOT_ID}`))) return false
+  if (isSsrHydrationPending(node)) return false
 
   if (target.contains(node)) return false
 
@@ -1161,20 +1163,6 @@ function showWidescreenLoading() {
     document.removeEventListener('playing', handlePlaying, true)
     loadingPlaybackCleanup = undefined
   }
-
-  const handleEscapeKey = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape') return
-    if (isPhotoViewerOpen()) return
-
-    event.preventDefault()
-    event.stopPropagation()
-    exitBewlyWidescreen({ userInitiated: true })
-  }
-  document.addEventListener('keydown', handleEscapeKey, true)
-  loadingEscapeCleanup = () => {
-    document.removeEventListener('keydown', handleEscapeKey, true)
-    loadingEscapeCleanup = undefined
-  }
 }
 
 function schedulePlayingLoadingDismiss(delay?: number) {
@@ -1204,7 +1192,6 @@ function schedulePlayingLoadingDismiss(delay?: number) {
 
 function removeWidescreenLoading(immediate = false) {
   loadingPlaybackCleanup?.()
-  loadingEscapeCleanup?.()
   loadingLocaleWatchStop?.()
   loadingLocaleWatchStop = undefined
   loadingPlayingStartedAt = undefined
@@ -1221,6 +1208,7 @@ function removeWidescreenLoading(immediate = false) {
   }
 
   if (loadingFadeTimer) {
+    if (!immediate) return
     clearTimeout(loadingFadeTimer)
     loadingFadeTimer = undefined
   }
@@ -1251,7 +1239,7 @@ export function isBewlyWidescreenLoading() {
 }
 
 export function isBewlyWidescreenEngaged() {
-  return !!state || waitingForLoad || !!readyRetryTimer || !!loadingIndicator
+  return !!state || waitingForLoad || waitingForReady || !!readyRetryTimer || !!loadingIndicator
 }
 
 function findNativePlayerModeButton(event: Event) {
@@ -1309,6 +1297,18 @@ export function ensureNativePlayerModeGuard() {
 
   nativePlayerModeGuardInstalled = true
   document.addEventListener('click', handleNativePlayerModeInteraction, true)
+  // 等待水合时遮罩可能已撤掉，或手动进入时根本没有遮罩。整个等待和激活期间均可取消。
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key !== 'Escape' || !isBewlyWidescreenEngaged() || isPhotoViewerOpen()) return
+
+      event.preventDefault()
+      event.stopPropagation()
+      exitBewlyWidescreen({ userInitiated: true })
+    },
+    true,
+  )
 }
 
 // 宽屏激活期间监听相关设置，改动即时生效（与侧栏位置不同：后者需重新进入宽屏）。
@@ -5338,7 +5338,6 @@ function shortenCommentTimes(panel: HTMLElement) {
 }
 
 function cleanupState(currentState: BewlyWidescreenState) {
-  currentState.escapeKeyCleanup?.()
   currentState.sidebarInteractionCleanup?.()
   currentState.sidebarToggleAutoHideCleanup?.()
   currentState.idleProgressCleanup?.()
@@ -5403,18 +5402,70 @@ function findUnsettledBpxPlayerContainer(player: HTMLElement): HTMLElement | nul
   return container
 }
 
-function isSsrHydrationReady(target?: Element | null, trackWait = false): boolean {
-  if (!isSsrHydrationPending(target)) {
+function isPendingWidescreenApply() {
+  return !state && (waitingForLoad || waitingForReady)
+}
+
+function isNativeFullscreenOrWebFullscreenActive() {
+  const doc = document as Document & { webkitFullscreenElement?: Element | null }
+  if (doc.fullscreenElement || doc.webkitFullscreenElement) return true
+  return Boolean(
+    document.querySelector(
+      '[data-screen="web"], [data-screen="full"], .bpx-player-ctrl-web.bpx-state-entered, .bilibili-player-video-web-fullscreen.bpx-state-entered, .squirtle-video-pagefullscreen.bpx-state-entered',
+    ),
+  )
+}
+
+function clearSsrHydrationLoadingTimer() {
+  if (ssrHydrationLoadingTimer) {
+    clearTimeout(ssrHydrationLoadingTimer)
+    ssrHydrationLoadingTimer = undefined
+  }
+}
+
+function dismissWidescreenLoadingForSsrTimeout() {
+  // 水合超时只撤遮罩并保留原生布局，绝不凭时长放行 DOM 搬运。
+  if (loadingSuppressedUntilExit) return
+  loadingSuppressedUntilExit = true
+  removeWidescreenLoading()
+}
+
+function scheduleSsrHydrationLoadingTimeout() {
+  if (ssrHydrationLoadingTimer || ssrHydrationWaitStartedAt === undefined) return
+  const remaining = Math.max(
+    0,
+    ssrHydrationWaitStartedAt + SSR_HYDRATION_READY_TIMEOUT - Date.now(),
+  )
+  ssrHydrationLoadingTimer = setTimeout(() => {
+    ssrHydrationLoadingTimer = undefined
+    if (!isPendingWidescreenApply()) return
+    if (!isSsrHydrationPending(findMovable(selectors.player))) return
+    dismissWidescreenLoadingForSsrTimeout()
+  }, remaining)
+}
+
+function trackPendingSsrHydrationWait(ssrPending: boolean, trackWait: boolean) {
+  if (!ssrPending) {
     ssrHydrationWaitStartedAt = undefined
-    return true
+    clearSsrHydrationLoadingTimer()
+    return
   }
 
-  if (document.readyState === 'loading') return false
-  if (!trackWait) return false
+  if (!trackWait || document.readyState === 'loading') return
 
-  const now = Date.now()
-  ssrHydrationWaitStartedAt ??= now
-  return now - ssrHydrationWaitStartedAt >= SSR_HYDRATION_READY_TIMEOUT
+  ssrHydrationWaitStartedAt ??= Date.now()
+  if (Date.now() - ssrHydrationWaitStartedAt >= SSR_HYDRATION_READY_TIMEOUT) {
+    clearSsrHydrationLoadingTimer()
+    dismissWidescreenLoadingForSsrTimeout()
+  } else {
+    scheduleSsrHydrationLoadingTimeout()
+  }
+}
+
+function isSsrHydrationReady(target?: Element | null, trackWait = false): boolean {
+  const ssrPending = isSsrHydrationPending(target)
+  trackPendingSsrHydrationWait(ssrPending, trackWait)
+  return !ssrPending
 }
 
 function isReadyForLayout(trackWait = false) {
@@ -5440,17 +5491,21 @@ export function isBewlyWidescreenReadyForLayout() {
 }
 
 function applyNow(sidebarPosition: 'left' | 'right' = 'right') {
+  if (!canApplyPendingLayout()) return false
   const player = findMovable(selectors.player)
   if (!player) return false
   if (!isSsrHydrationReady(player, true)) return false
 
   clearReadyRetryTimer()
   clearReadyMediaListeners()
+  clearSsrHydrationLoadingTimer()
   playerScreenWaitStartedAt = undefined
   ssrHydrationWaitStartedAt = undefined
   clearLoadFallbackTimer()
   clearPageLoadHandler()
   waitingForLoad = false
+  waitingForReady = false
+  pendingEntryNavigationKey = undefined
 
   const {
     root,
@@ -5510,17 +5565,6 @@ function applyNow(sidebarPosition: 'left' | 'right' = 'right') {
   document.body.classList.add(BODY_CLASS)
   root.dataset.sidebarResizable = String(settings.value.enableBewlyWidescreenSidebarResize)
 
-  const handleEscapeKey = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape') return
-    if (isPhotoViewerOpen()) return
-
-    event.preventDefault()
-    event.stopPropagation()
-    exitBewlyWidescreen({ userInitiated: true })
-  }
-  document.addEventListener('keydown', handleEscapeKey, true)
-  nextState.escapeKeyCleanup = () => document.removeEventListener('keydown', handleEscapeKey, true)
-
   applyCustomSidebarWidth(
     settings.value.enableBewlyWidescreenSidebarResize
       ? localSettings.value.bewlyWidescreenSidebarWidth
@@ -5570,7 +5614,7 @@ function clearReadyScreenObserver() {
 }
 
 function syncReadyScreenObserver() {
-  if (state || (!waitingForLoad && !readyRetryTimer)) {
+  if (!isPendingWidescreenApply()) {
     clearReadyScreenObserver()
     return
   }
@@ -5586,7 +5630,7 @@ function syncReadyScreenObserver() {
   clearReadyScreenObserver()
   readyScreenObservedContainer = unsettledContainer
   readyScreenObserver = new MutationObserver(() => {
-    if (state || (!waitingForLoad && !readyRetryTimer)) {
+    if (!isPendingWidescreenApply()) {
       clearReadyScreenObserver()
       return
     }
@@ -5607,14 +5651,17 @@ function clearReadySsrObserver(clearDeferred = false) {
   readySsrObserver?.disconnect()
   readySsrObserver = undefined
   readySsrObservedRoot = null
-  if (clearDeferred && readySsrDeferredTimer) {
-    clearTimeout(readySsrDeferredTimer)
-    readySsrDeferredTimer = undefined
+  if (clearDeferred) {
+    clearSsrHydrationLoadingTimer()
+    if (readySsrDeferredTimer) {
+      clearTimeout(readySsrDeferredTimer)
+      readySsrDeferredTimer = undefined
+    }
   }
 }
 
 function syncReadySsrObserver() {
-  if (state || (!waitingForLoad && !readyRetryTimer)) {
+  if (!isPendingWidescreenApply()) {
     clearReadySsrObserver(true)
     return
   }
@@ -5623,28 +5670,33 @@ function syncReadySsrObserver() {
   const ssrRoot = findPendingSsrRoot(player)
   if (!ssrRoot) {
     clearReadySsrObserver(false)
+    if (document.readyState !== 'loading') clearSsrHydrationLoadingTimer()
     return
   }
 
-  if (document.readyState !== 'loading') ssrHydrationWaitStartedAt ??= Date.now()
-  if (readySsrObservedRoot === ssrRoot && readySsrObserver) return
+  trackPendingSsrHydrationWait(true, true)
+  if (readySsrObservedRoot === ssrRoot && readySsrObservedRoot.isConnected && readySsrObserver)
+    return
 
   clearReadySsrObserver(false)
   readySsrObservedRoot = ssrRoot
   readySsrObserver = new MutationObserver(() => {
-    if (state || (!waitingForLoad && !readyRetryTimer)) {
+    if (!isPendingWidescreenApply()) {
       clearReadySsrObserver(true)
       return
     }
     if (isSsrHydrationPending(findMovable(selectors.player))) return
 
     clearReadySsrObserver(false)
+    clearSsrHydrationLoadingTimer()
     // Vue 2 在 patch 开始时移除 data-server-rendered，随后同步执行 hydrate()；
     // 推迟到下一宏任务可确保同步水合及首轮微任务更新完成后再搬运 DOM（#1613）。
     if (readySsrDeferredTimer) return
     readySsrDeferredTimer = setTimeout(() => {
       readySsrDeferredTimer = undefined
-      if (state || (!waitingForLoad && !readyRetryTimer)) return
+      if (!isPendingWidescreenApply()) return
+      // 下一宏任务复核导航、可见性、用户选择及当前节点，确认无误后再接管。
+      if (!canApplyPendingLayout()) return
       if (!isReadyForLayout(true)) {
         syncReadyScreenObserver()
         syncReadySsrObserver()
@@ -5673,7 +5725,7 @@ function installReadyMediaListeners() {
   if (readyMediaCleanup) return
 
   const onMediaReady = (event: Event) => {
-    if (state || (!waitingForLoad && !readyRetryTimer)) return
+    if (!isPendingWidescreenApply()) return
     const video = getVideoElement()
     if (video && event.target !== video) return
     if (!isReadyForLayout(true)) {
@@ -5726,7 +5778,7 @@ function scheduleReadyRetry(delay = READY_RETRY_INTERVAL) {
   readyRetryTimer = setTimeout(() => {
     readyRetryTimer = undefined
 
-    if (state) return
+    if (state || !isPendingWidescreenApply()) return
 
     if (!canApplyPendingLayout()) return
 
@@ -5740,15 +5792,20 @@ function scheduleReadyRetry(delay = READY_RETRY_INTERVAL) {
 }
 
 function canApplyPendingLayout() {
+  // 手动和自动任务都可能跨越切集、切后台或切换全屏。手动任务没有上层的导航控制器。
+  const stale = pendingApplication
+    ? pendingApplication.signal?.aborted || !pendingApplication.shouldApply()
+    : pendingEntryNavigationKey !== getVideoNavigationKey(location.href)
   if (
-    !pendingApplication ||
-    (!pendingApplication.signal?.aborted && pendingApplication.shouldApply())
-  )
-    return true
+    stale ||
+    document.visibilityState !== 'visible' ||
+    isNativeFullscreenOrWebFullscreenActive()
+  ) {
+    exitBewlyWidescreen()
+    return false
+  }
 
-  // 自动进页任务可能跨越视频结束、后台恢复或 SPA 切集；在搬 DOM 前取消。
-  exitBewlyWidescreen()
-  return false
+  return true
 }
 
 function startAfterPageLoad(sidebarPosition: 'left' | 'right' = 'right') {
@@ -5757,6 +5814,7 @@ function startAfterPageLoad(sidebarPosition: 'left' | 'right' = 'right') {
   if (!canApplyPendingLayout()) return
 
   waitingForLoad = false
+  waitingForReady = true
   clearPageLoadHandler()
   clearLoadFallbackTimer()
   readyRetryCount = 0
@@ -5785,9 +5843,13 @@ export function applyBewlyWidescreen(
 ) {
   ensureNativePlayerModeGuard()
   installSettingsWatchers()
-  if (state || waitingForLoad || readyRetryTimer) return
+  if (state || waitingForLoad || waitingForReady || readyRetryTimer) {
+    application?.onSettled?.()
+    return
+  }
 
   pendingApplication = application
+  pendingEntryNavigationKey = application ? undefined : getVideoNavigationKey(location.href)
   if (!canApplyPendingLayout()) return
 
   if (application?.signal) {
@@ -5840,6 +5902,7 @@ export function refreshBewlyWidescreenForNavigation() {
 export function exitBewlyWidescreen(options: { userInitiated?: boolean } = {}) {
   clearReadyRetryTimer()
   clearReadyMediaListeners()
+  clearSsrHydrationLoadingTimer()
   playerScreenWaitStartedAt = undefined
   ssrHydrationWaitStartedAt = undefined
   clearLoadFallbackTimer()
@@ -5848,6 +5911,8 @@ export function exitBewlyWidescreen(options: { userInitiated?: boolean } = {}) {
   removeSwitchHint(true)
   removeWidescreenLoading(true)
   waitingForLoad = false
+  waitingForReady = false
+  pendingEntryNavigationKey = undefined
   pendingApplicationAbortCleanup?.()
   pendingApplicationAbortCleanup = undefined
   const application = pendingApplication
