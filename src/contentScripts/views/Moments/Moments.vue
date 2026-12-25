@@ -3978,44 +3978,34 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
         return
       }
 
-      if (groupAggregateState.strategy === 'small') {
-        const result = await loadSmallGroupMomentsBatch(requestType, isCurrent)
-        if (!isCurrent()) return
-        if (!reset) preservedPaginationScrollTop = scrollViewportRef.value?.scrollTop ?? null
-        if (!reset) suppressBottomRebalanceUntil = Date.now() + 1500
-        if (result.items.length > 0) appendMoments(result.items)
-        if (reset) {
-          await nextTick()
-          await new Promise<void>((resolve) =>
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-          )
-        }
-        groupLoadFailed.value = result.failed
-        groupLoadMorePaused.value = result.paused
-        noMoreContent.value = result.exhausted || (result.failed && moments.value.length === 0)
-        pageApplied = true
-      } else {
-        const result = await loadLargeGroupMomentsBatch(requestType, isCurrent)
-        if (!isCurrent()) return
-        if (!reset) preservedPaginationScrollTop = scrollViewportRef.value?.scrollTop ?? null
-        if (!reset) suppressBottomRebalanceUntil = Date.now() + 1500
-        if (result.items.length > 0) {
-          groupEmptyScanCount.value = 0
-          appendMoments(result.items)
-        } else if (result.emptyScanCount > 0) {
-          groupEmptyScanCount.value += result.emptyScanCount
-        }
-        if (reset) {
-          await nextTick()
-          await new Promise<void>((resolve) =>
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-          )
-        }
-        groupLoadFailed.value = result.failed
-        groupLoadMorePaused.value = result.paused
-        noMoreContent.value = result.exhausted || (result.failed && moments.value.length === 0)
-        pageApplied = true
+      const result =
+        groupAggregateState.strategy === 'small'
+          ? { ...(await loadSmallGroupMomentsBatch(requestType, isCurrent)), emptyScanCount: 0 }
+          : await loadLargeGroupMomentsBatch(requestType, isCurrent)
+      if (!isCurrent()) return
+      if (!reset) {
+        preservedPaginationScrollTop = scrollViewportRef.value?.scrollTop ?? null
+        suppressBottomRebalanceUntil = Date.now() + 1500
       }
+      if (result.items.length > 0) {
+        groupEmptyScanCount.value = 0
+        appendMoments(result.items)
+      } else if (result.emptyScanCount > 0) {
+        groupEmptyScanCount.value += result.emptyScanCount
+      }
+
+      if (reset) {
+        await nextTick()
+        if (!isCurrent()) return
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        )
+        if (!isCurrent()) return
+      }
+      groupLoadFailed.value = result.failed
+      groupLoadMorePaused.value = result.paused
+      noMoreContent.value = result.exhausted || (result.failed && moments.value.length === 0)
+      pageApplied = true
     } else {
       let rawItems: DataItem[] = []
       let hasMore = false
@@ -4208,6 +4198,7 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     pendingPaginationScrollRestores += 1
     try {
       await nextTick()
+      if (!isCurrent()) return
       updateVirtualColumns()
       await new Promise<void>((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
@@ -4251,10 +4242,12 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
   }
 
   await nextTick()
+  if (!isCurrent()) return
   updateVirtualColumns()
   await new Promise<void>((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
   )
+  if (!isCurrent()) return
   const viewport = scrollViewportRef.value
   if (!viewport) return
   const distanceFromBottom = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight
