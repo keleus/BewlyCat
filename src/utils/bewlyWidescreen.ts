@@ -147,6 +147,7 @@ const SWITCH_HINT_FADE_DURATION = 180
 const SWITCH_HINT_TIMEOUT = 6000
 const PREPARED_LOADING_TIMEOUT = 15_000
 const READY_RETRY_INTERVAL = 100
+const READY_SSR_FALLBACK_INTERVAL = 1000
 const READY_RETRY_MAX = 100
 const PLAYER_SCREEN_READY_TIMEOUT = 800
 const SSR_HYDRATION_READY_TIMEOUT = 6000
@@ -1181,7 +1182,7 @@ function schedulePlayingLoadingDismiss(delay?: number) {
     if (isSsrHydrationPending() && loadingPlayingStartedAt !== undefined) {
       const ssrRemaining = loadingPlayingStartedAt + PLAYING_LOADING_SSR_DISMISS_DELAY - Date.now()
       if (ssrRemaining > 0) {
-        schedulePlayingLoadingDismiss(Math.min(READY_RETRY_INTERVAL, ssrRemaining))
+        schedulePlayingLoadingDismiss(Math.min(READY_SSR_FALLBACK_INTERVAL, ssrRemaining))
         return
       }
     }
@@ -5444,6 +5445,22 @@ function scheduleSsrHydrationLoadingTimeout() {
   }, remaining)
 }
 
+interface LayoutReadinessSnapshot {
+  player: HTMLElement | null
+  ssrRoot: HTMLElement | null
+  ssrPending: boolean
+  unsettledScreenContainer: HTMLElement | null
+  ready: boolean
+}
+
+function isObservingPendingSsrRoot() {
+  return Boolean(
+    readySsrObserver &&
+    readySsrObservedRoot?.isConnected &&
+    readySsrObservedRoot.hasAttribute(SSR_HYDRATION_ATTRIBUTE),
+  )
+}
+
 function trackPendingSsrHydrationWait(ssrPending: boolean, trackWait: boolean) {
   if (!ssrPending) {
     ssrHydrationWaitStartedAt = undefined
@@ -5462,39 +5479,36 @@ function trackPendingSsrHydrationWait(ssrPending: boolean, trackWait: boolean) {
   }
 }
 
-function isSsrHydrationReady(target?: Element | null, trackWait = false): boolean {
-  const ssrPending = isSsrHydrationPending(target)
-  trackPendingSsrHydrationWait(ssrPending, trackWait)
-  return !ssrPending
-}
-
-function isReadyForLayout(trackWait = false) {
+function inspectLayoutReadiness(trackWait = false): LayoutReadinessSnapshot {
   const player = findMovable(selectors.player)
-  if (!player || !hasMediaReadyForLayout(player)) return false
-  if (!isSsrHydrationReady(player, trackWait)) return false
+  const ssrRoot = document.readyState === 'loading' ? null : findPendingSsrRoot(player)
+  const ssrPending = document.readyState === 'loading' || !!ssrRoot
+  trackPendingSsrHydrationWait(ssrPending, trackWait)
 
-  const unsettledContainer = findUnsettledBpxPlayerContainer(player)
-  if (!unsettledContainer) {
+  const snapshot = { player, ssrRoot, ssrPending, unsettledScreenContainer: null, ready: false }
+  if (ssrPending || !player || !hasMediaReadyForLayout(player)) return snapshot
+
+  const unsettledScreenContainer = findUnsettledBpxPlayerContainer(player)
+  if (!unsettledScreenContainer) {
     playerScreenWaitStartedAt = undefined
-    return true
+    return { ...snapshot, ready: true }
   }
 
-  if (!trackWait) return false
-
-  const now = Date.now()
-  playerScreenWaitStartedAt ??= now
-  return now - playerScreenWaitStartedAt >= PLAYER_SCREEN_READY_TIMEOUT
+  if (trackWait) playerScreenWaitStartedAt ??= Date.now()
+  const ready =
+    trackWait &&
+    playerScreenWaitStartedAt !== undefined &&
+    Date.now() - playerScreenWaitStartedAt >= PLAYER_SCREEN_READY_TIMEOUT
+  return { ...snapshot, unsettledScreenContainer, ready }
 }
 
 export function isBewlyWidescreenReadyForLayout() {
-  return isReadyForLayout(false)
+  return inspectLayoutReadiness().ready
 }
 
-function applyNow(sidebarPosition: 'left' | 'right' = 'right') {
-  if (!canApplyPendingLayout()) return false
-  const player = findMovable(selectors.player)
-  if (!player) return false
-  if (!isSsrHydrationReady(player, true)) return false
+function applyNow(sidebarPosition: 'left' | 'right', player: HTMLElement | null) {
+  if (!canApplyPendingLayout() || !player?.isConnected || isSsrHydrationPending(player))
+    return false
 
   clearReadyRetryTimer()
   clearReadyMediaListeners()
@@ -5613,19 +5627,17 @@ function clearReadyScreenObserver() {
   readyScreenObservedContainer = null
 }
 
-function syncReadyScreenObserver() {
-  if (!isPendingWidescreenApply()) {
-    clearReadyScreenObserver()
-    return
-  }
-
-  const player = findMovable(selectors.player)
-  const unsettledContainer = player ? findUnsettledBpxPlayerContainer(player) : null
+function syncReadyScreenObserver(unsettledContainer: HTMLElement | null) {
   if (!unsettledContainer) {
     clearReadyScreenObserver()
     return
   }
-  if (readyScreenObservedContainer === unsettledContainer && readyScreenObserver) return
+  if (
+    readyScreenObservedContainer === unsettledContainer &&
+    readyScreenObservedContainer.isConnected &&
+    readyScreenObserver
+  )
+    return
 
   clearReadyScreenObserver()
   readyScreenObservedContainer = unsettledContainer
@@ -5634,17 +5646,24 @@ function syncReadyScreenObserver() {
       clearReadyScreenObserver()
       return
     }
-    if (!isReadyForLayout(true)) {
-      syncReadySsrObserver()
+    if (
+      readyScreenObservedContainer?.isConnected &&
+      !readyScreenObservedContainer.hasAttribute('data-screen')
+    )
       return
-    }
 
-    startAfterPageLoad(pendingSidebarPosition)
+    recheckPendingLayout()
   })
   readyScreenObserver.observe(unsettledContainer, {
     attributes: true,
     attributeFilter: ['data-screen'],
   })
+  // 同步监听直接父节点以捕获播放器容器被整树替换的场景。
+  if (unsettledContainer.parentNode) {
+    readyScreenObserver.observe(unsettledContainer.parentNode, {
+      childList: true,
+    })
+  }
 }
 
 function clearReadySsrObserver(clearDeferred = false) {
@@ -5660,21 +5679,13 @@ function clearReadySsrObserver(clearDeferred = false) {
   }
 }
 
-function syncReadySsrObserver() {
-  if (!isPendingWidescreenApply()) {
-    clearReadySsrObserver(true)
-    return
-  }
-
-  const player = findMovable(selectors.player)
-  const ssrRoot = findPendingSsrRoot(player)
+function syncReadySsrObserver(ssrRoot: HTMLElement | null) {
   if (!ssrRoot) {
     clearReadySsrObserver(false)
     if (document.readyState !== 'loading') clearSsrHydrationLoadingTimer()
     return
   }
 
-  trackPendingSsrHydrationWait(true, true)
   if (readySsrObservedRoot === ssrRoot && readySsrObservedRoot.isConnected && readySsrObserver)
     return
 
@@ -5685,7 +5696,8 @@ function syncReadySsrObserver() {
       clearReadySsrObserver(true)
       return
     }
-    if (isSsrHydrationPending(findMovable(selectors.player))) return
+    // 仍在监听且原节点未脱离、未移除属性时跳过无关的兄弟节点变更，避免重复查 DOM。
+    if (isObservingPendingSsrRoot()) return
 
     clearReadySsrObserver(false)
     clearSsrHydrationLoadingTimer()
@@ -5695,21 +5707,20 @@ function syncReadySsrObserver() {
     readySsrDeferredTimer = setTimeout(() => {
       readySsrDeferredTimer = undefined
       if (!isPendingWidescreenApply()) return
-      // 下一宏任务复核导航、可见性、用户选择及当前节点，确认无误后再接管。
-      if (!canApplyPendingLayout()) return
-      if (!isReadyForLayout(true)) {
-        syncReadyScreenObserver()
-        syncReadySsrObserver()
-        return
-      }
-
-      startAfterPageLoad(pendingSidebarPosition)
+      // 重新定位播放器及根节点，整树替换时转而观察新节点。
+      recheckPendingLayout()
     }, 0)
   })
   readySsrObserver.observe(ssrRoot, {
     attributes: true,
     attributeFilter: [SSR_HYDRATION_ATTRIBUTE],
   })
+  // 同步监听直接父节点以捕获 #app 被替换的场景。
+  if (ssrRoot.parentNode) {
+    readySsrObserver.observe(ssrRoot.parentNode, {
+      childList: true,
+    })
+  }
 }
 
 function clearReadyMediaListeners() {
@@ -5719,29 +5730,38 @@ function clearReadyMediaListeners() {
   clearReadySsrObserver(true)
 }
 
-function installReadyMediaListeners() {
-  syncReadyScreenObserver()
-  syncReadySsrObserver()
+function recheckPendingLayout() {
+  if (!isPendingWidescreenApply() || !canApplyPendingLayout()) return
+  const snapshot = inspectLayoutReadiness(true)
+  if (snapshot.ready) {
+    startAfterPageLoad(pendingSidebarPosition, snapshot)
+    return
+  }
+
+  syncReadySsrObserver(snapshot.ssrRoot)
+  syncReadyScreenObserver(snapshot.unsettledScreenContainer)
+}
+
+function installReadyMediaListeners(snapshot: LayoutReadinessSnapshot) {
+  syncReadySsrObserver(snapshot.ssrRoot)
+  syncReadyScreenObserver(snapshot.unsettledScreenContainer)
   if (readyMediaCleanup) return
 
   const onMediaReady = (event: Event) => {
-    if (!isPendingWidescreenApply()) return
+    if (!isPendingWidescreenApply() || isObservingPendingSsrRoot()) return
     const video = getVideoElement()
     if (video && event.target !== video) return
-    if (!isReadyForLayout(true)) {
-      syncReadyScreenObserver()
-      syncReadySsrObserver()
-      return
-    }
-
-    startAfterPageLoad(pendingSidebarPosition)
+    recheckPendingLayout()
   }
 
   for (const eventName of READY_MEDIA_EVENTS)
     document.addEventListener(eventName, onMediaReady, true)
+  if (document.readyState === 'loading')
+    document.addEventListener('DOMContentLoaded', recheckPendingLayout, { once: true })
   readyMediaCleanup = () => {
     for (const eventName of READY_MEDIA_EVENTS)
       document.removeEventListener(eventName, onMediaReady, true)
+    document.removeEventListener('DOMContentLoaded', recheckPendingLayout)
   }
 }
 
@@ -5773,22 +5793,33 @@ function clearSidebarRefreshTimer() {
   }
 }
 
-function scheduleReadyRetry(delay = READY_RETRY_INTERVAL) {
+function resolveReadyRetryDelay(snapshot: LayoutReadinessSnapshot): number {
+  if (snapshot.ssrPending) return READY_SSR_FALLBACK_INTERVAL
+  if (snapshot.unsettledScreenContainer && readyScreenObserver) {
+    const remaining =
+      (playerScreenWaitStartedAt ?? Date.now()) + PLAYER_SCREEN_READY_TIMEOUT - Date.now()
+    return Math.max(READY_RETRY_INTERVAL, Math.min(PLAYER_SCREEN_READY_TIMEOUT, remaining))
+  }
+  return READY_RETRY_INTERVAL
+}
+
+function scheduleReadyRetry(snapshot: LayoutReadinessSnapshot) {
+  if (!isPendingWidescreenApply()) return
+  installReadyMediaListeners(snapshot)
   clearReadyRetryTimer()
   readyRetryTimer = setTimeout(() => {
     readyRetryTimer = undefined
+    if (!isPendingWidescreenApply() || !canApplyPendingLayout()) return
 
-    if (state || !isPendingWidescreenApply()) return
+    // 低频重新定位，覆盖祖先整树替换、旧根仍连接但已不再包含播放器的情况。
+    const nextSnapshot = inspectLayoutReadiness(true)
+    if (nextSnapshot.ready && applyNow(pendingSidebarPosition, nextSnapshot.player)) return
 
-    if (!canApplyPendingLayout()) return
-
-    if (isReadyForLayout(true) && applyNow(pendingSidebarPosition)) return
-
-    readyRetryCount++
-    if (readyRetryCount <= READY_RETRY_MAX) scheduleReadyRetry()
+    // 水合由观察器唤醒，不消耗普通就绪重试预算。
+    if (nextSnapshot.ssrPending || ++readyRetryCount <= READY_RETRY_MAX)
+      scheduleReadyRetry(nextSnapshot)
     else exitBewlyWidescreen()
-  }, delay)
-  installReadyMediaListeners()
+  }, resolveReadyRetryDelay(snapshot))
 }
 
 function canApplyPendingLayout() {
@@ -5808,7 +5839,10 @@ function canApplyPendingLayout() {
   return true
 }
 
-function startAfterPageLoad(sidebarPosition: 'left' | 'right' = 'right') {
+function startAfterPageLoad(
+  sidebarPosition: 'left' | 'right' = 'right',
+  initialSnapshot?: LayoutReadinessSnapshot,
+) {
   if (state) return
 
   if (!canApplyPendingLayout()) return
@@ -5819,9 +5853,10 @@ function startAfterPageLoad(sidebarPosition: 'left' | 'right' = 'right') {
   clearLoadFallbackTimer()
   readyRetryCount = 0
   pendingSidebarPosition = sidebarPosition
-  if (isReadyForLayout(true) && applyNow(sidebarPosition)) return
+  const snapshot = initialSnapshot ?? inspectLayoutReadiness(true)
+  if (snapshot.ready && applyNow(sidebarPosition, snapshot.player)) return
 
-  scheduleReadyRetry()
+  scheduleReadyRetry(snapshot)
 }
 
 function scheduleSidebarRefresh() {
@@ -5866,15 +5901,20 @@ export function applyBewlyWidescreen(
   }
 
   // 慢图片等非关键资源不应阻塞宽屏；播放器数据就绪即可开始布局。
-  if (document.readyState === 'complete' || isReadyForLayout(false)) {
+  if (document.readyState === 'complete') {
     startAfterPageLoad(sidebarPosition)
+    return
+  }
+  const initialSnapshot = inspectLayoutReadiness(true)
+  if (initialSnapshot.ready) {
+    startAfterPageLoad(sidebarPosition, initialSnapshot)
     return
   }
 
   waitingForLoad = true
   pageLoadHandler = () => startAfterPageLoad(sidebarPosition)
   window.addEventListener('load', pageLoadHandler, { once: true })
-  installReadyMediaListeners()
+  installReadyMediaListeners(initialSnapshot)
 
   clearLoadFallbackTimer()
   loadFallbackTimer = setTimeout(() => {

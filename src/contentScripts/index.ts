@@ -129,6 +129,7 @@ import {
 } from '~/utils/searchNavigation'
 import { mountShadowStyles } from '~/utils/shadowStyles'
 import { installShortcutListener, setupShortcutHandlers } from '~/utils/shortcuts'
+import { findPendingSsrRoot, SSR_HYDRATION_ATTRIBUTE } from '~/utils/ssrHydration'
 import { loadSvgIcons } from '~/utils/svgIconsLoader'
 import { openLinkInBackground } from '~/utils/tabs'
 import { initVerticalVideoZoom, resetVerticalVideoZoom } from '~/utils/verticalVideoZoom'
@@ -492,6 +493,9 @@ if (isElectronEnv) {
   let playerModeWaitStartedAt: number | undefined
   let playerModeReadyAfter: number | undefined
   let playerModeRetryTimer: ReturnType<typeof setTimeout> | undefined
+  let playerModeSsrObserver: MutationObserver | undefined
+  let playerModeSsrObservedRoot: HTMLElement | null = null
+  let playerModeSsrDeferredTimer: ReturnType<typeof setTimeout> | undefined
   let playerModeApplicationController: AbortController | undefined
   let playerModeApplicationPending = false
   let playbackBehaviorTimer: ReturnType<typeof setTimeout> | undefined
@@ -1035,17 +1039,28 @@ if (isElectronEnv) {
       clearPlayerModeRetry()
       return
     }
+    const pendingSsrRoot =
+      targetPlayerMode === 'bewlyWidescreen' && document.readyState !== 'complete'
+        ? findPendingSsrRoot()
+        : null
     const isWidescreenReadyEarly =
-      targetPlayerMode === 'bewlyWidescreen' && isBewlyWidescreenReadyForLayout()
+      targetPlayerMode === 'bewlyWidescreen' && !pendingSsrRoot && isBewlyWidescreenReadyForLayout()
     const loadWaitRemaining = playerModeWaitStartedAt + playerModeLoadFallbackTimeout - Date.now()
     if (!isWidescreenReadyEarly && document.readyState !== 'complete' && loadWaitRemaining > 0) {
-      schedulePlayerModeRetry(
-        targetPlayerMode === 'bewlyWidescreen'
-          ? Math.min(widescreenReadinessRetryInterval, loadWaitRemaining)
-          : loadWaitRemaining,
-      )
+      if (pendingSsrRoot) {
+        observePlayerModePendingSsr(pendingSsrRoot)
+        schedulePlayerModeRetry(Math.min(1000, loadWaitRemaining))
+      } else {
+        clearPlayerModeSsrObserver()
+        schedulePlayerModeRetry(
+          targetPlayerMode === 'bewlyWidescreen'
+            ? Math.min(widescreenReadinessRetryInterval, loadWaitRemaining)
+            : loadWaitRemaining,
+        )
+      }
       return
     }
+    clearPlayerModeSsrObserver()
 
     playerModeReadyAfter ??= playerModeWaitStartedAt + playerModeLoadSettleDelay
     videoOwnerAvatarReadyDeadline ??= playerModeWaitStartedAt + videoOwnerAvatarReadyTimeout
@@ -1168,11 +1183,53 @@ if (isElectronEnv) {
     true,
   )
 
+  function clearPlayerModeSsrObserver() {
+    playerModeSsrObserver?.disconnect()
+    playerModeSsrObserver = undefined
+    playerModeSsrObservedRoot = null
+    if (playerModeSsrDeferredTimer) {
+      clearTimeout(playerModeSsrDeferredTimer)
+      playerModeSsrDeferredTimer = undefined
+    }
+  }
+
+  function observePlayerModePendingSsr(ssrRoot: HTMLElement) {
+    if (playerModeSsrObservedRoot === ssrRoot && ssrRoot.isConnected && playerModeSsrObserver)
+      return
+
+    clearPlayerModeSsrObserver()
+    playerModeSsrObservedRoot = ssrRoot
+    playerModeSsrObserver = new MutationObserver(() => {
+      if (
+        playerModeSsrObservedRoot?.isConnected &&
+        playerModeSsrObservedRoot.hasAttribute(SSR_HYDRATION_ATTRIBUTE)
+      )
+        return
+
+      clearPlayerModeSsrObserver()
+      playerModeSsrDeferredTimer = setTimeout(() => {
+        playerModeSsrDeferredTimer = undefined
+        clearPlayerModeRetry()
+        applyDefaultPlayerMode()
+      }, 0)
+    })
+    playerModeSsrObserver.observe(ssrRoot, {
+      attributes: true,
+      attributeFilter: [SSR_HYDRATION_ATTRIBUTE],
+    })
+    if (ssrRoot.parentNode) {
+      playerModeSsrObserver.observe(ssrRoot.parentNode, {
+        childList: true,
+      })
+    }
+  }
+
   function clearPlayerModeRetry() {
     if (playerModeRetryTimer) {
       clearTimeout(playerModeRetryTimer)
       playerModeRetryTimer = undefined
     }
+    clearPlayerModeSsrObserver()
   }
 
   function schedulePlayerModeRetry(delay?: number) {
