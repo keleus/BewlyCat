@@ -1,9 +1,27 @@
 // 创作中心通用外壳（顶栏、侧栏、弹窗、Element/BCC/VUI/Bili UI 公共控件）原生暗色与主题色适配
 // 严禁对 img/video/canvas/iframe 使用 filter: invert(...) 或 hue-rotate(...)
 .bewly-design.creativeCenterPage {
+  // AI 创作助手（/askb iframe）CSS 变量主题色映射（保留彩色头像与发送图标原色）
+  --user-bubble-bg: var(--bew-theme-color);
+  --bili-blue: var(--bew-theme-color);
+  --bili-blue-soft: var(--bew-theme-color-10);
+  --sem-achievement: var(--bew-theme-color);
+  --sem-achievement-bg: var(--bew-theme-color-10);
+  --sem-achievement-border: var(--bew-theme-color-40);
+  --sem-achievement-badge: var(--bew-theme-color-20);
+  --border-focus: var(--bew-theme-color-50);
+  --composer-border-focus: var(--bew-theme-color-40);
+  --composer-shadow-focus: 0 14px 38px rgb(15 23 42 / 10%), 0 0 0 3px var(--bew-theme-color-10);
+  --shadow-glow-pink: 0 0 0 3px var(--bew-theme-color-20);
+
   // #region theme color adaption part
   // 使用 :not(foobar) 提升选择器权重，减少 !important 的使用
   :not(foobar) {
+    // 左上角「bilibili 创作中心」Logo 跟随主题色（保留其他多色品牌图标原色）
+    #icon-headerV2-logo path[fill='#00AEEC' i] {
+      fill: var(--bew-theme-color);
+    }
+
     // 文字主题色
     a.cc-header-v2__main-site:hover,
     .cc-header-v2__icon-btn:hover,
@@ -28,17 +46,22 @@
     .new-link-top-container .txt-item.current a,
     .new-link-top-container a.current,
     .bcc-button--text,
+    .bcc-button--blueLine,
     .bcc-button--default:not(.is-disabled):hover,
     .bcc-select-item.is-selected,
     .bcc-select-item.selected,
     .bcc-select-item.active,
     .bcc-option.selected,
     .bcc-option.selected .bcc-iconfont,
-    .bcc-pagination-item:not(.bcc-pagination-item-active):not(.active):not(
+    .bcc-nav-slider-sub-menu__wrap .bcc-nav-slider-sub-menu.is-active,
+    .bcc-nav-slider-item__wrap.is-active,
+    .bcc-dialog__header .bcc-dialog__close:hover,
+    .bcc-pagination-item:not(.bcc-pagination-item-active):not(.active):not(.selected):not(
         .bcc-pagination-disabled
       ):hover,
     .bcc-pagination-prev:not(.bcc-pagination-disabled):hover,
     .bcc-pagination-next:not(.bcc-pagination-disabled):hover,
+    .el-button--text,
     .el-dropdown-menu__item:not(.is-disabled):hover,
     .el-dropdown-menu__item:not(.is-disabled):focus,
     .el-select-dropdown__item.selected,
@@ -57,12 +80,17 @@
     .vui_tabs--nav-text:hover,
     .vui_tabs--nav-text.vui_tabs--nav-text-active,
     .vui_pagenation--btn:not(.vui_button--disabled):not(.vui_button--active):hover,
-    .bili-btn:not(.disabled):hover,
-    .more-btn:not(.disabled):hover {
+    .bili-btn:not(.disabled):not(.ok):hover,
+    .bili-button:hover,
+    .bili-button.primary.plain,
+    .bili-radio.checked .bili-radio__label,
+    .more-btn:not(.disabled):hover,
+    .text-bili-blue {
       color: var(--bew-theme-color);
     }
 
-    .bcc-button--text:hover {
+    .bcc-button--text:hover,
+    .el-button--text:hover {
       color: var(--bew-theme-color-80);
     }
 
@@ -73,11 +101,15 @@
     .bcc-button--primary,
     .bcc-pagination-item-active,
     .bcc-pagination-item.active,
+    .bcc-pagination-item.selected,
+    .el-button--primary,
     .el-date-table td.current:not(.disabled) span,
     .el-date-table td.start-date span,
     .el-date-table td.end-date span,
     .vui_button--blue,
-    .vui_pagenation--btn.vui_button--active {
+    .vui_pagenation--btn.vui_button--active,
+    .bili-btn.ok,
+    .bili-button.primary:not(.plain) {
       color: #fff;
     }
 
@@ -88,17 +120,30 @@
     .bcc-button--primary,
     .bcc-checkbox-checkbox.is-checked,
     .bcc-checkbox-wrapper.is-checked .bcc-checkbox-checkbox,
+    .bcc-checkbox-checked .bcc-checkbox-checkbox,
+    .bcc-checkbox-indeterminate .bcc-checkbox-checkbox,
     .bcc-checkbox-input:checked + .bcc-checkbox-checkbox,
+    .bcc-radio-checked .bcc-radio-input .bcc-radio-inner,
+    .bcc-switch-checked,
     .bcc-pagination-item-active,
     .bcc-pagination-item.active,
+    .bcc-pagination-item.selected,
+    .el-button--primary,
     .el-date-table td.current:not(.disabled) span,
     .el-date-table td.start-date span,
     .el-date-table td.end-date span,
     .vui_button--blue,
     .vui_pagenation--btn.vui_button--active,
+    .bili-btn.ok,
+    .bili-button.primary:not(.plain),
+    .bili-checkbox.is-checked .bili-checkbox__inner,
+    .bili-radio__inner::after,
+    .bili-switcher.checked,
     .bili-switcher.is-checked,
     .bili-switcher.bili-switcher-checked,
-    .bili-switcher.active {
+    .bili-switcher.active,
+    .bg-user-bubble-bg,
+    .bg-bili-blue {
       background-color: var(--bew-theme-color);
     }
 
@@ -110,7 +155,11 @@
     // 主题色悬停态
     .cc-nav-v2__upload:hover,
     .bcc-button--primary:not(.is-disabled):hover,
-    .vui_button--blue:not(.vui_button--disabled):hover {
+    .el-button--primary:not(.is-disabled):hover,
+    .el-button--primary:not(.is-disabled):focus,
+    .vui_button--blue:not(.vui_button--disabled):hover,
+    .bili-btn.ok:not(.disabled):hover,
+    .bili-button.primary:not(.plain):hover {
       background-color: var(--bew-theme-color-80);
     }
 
@@ -119,7 +168,8 @@
     .bcc-select-item.is-selected,
     .bcc-select-item.selected,
     .bcc-select-item.active,
-    .bcc-option.selected {
+    .bcc-option.selected,
+    .bg-bili-blue-soft {
       background-color: var(--bew-theme-color-10);
     }
 
@@ -144,30 +194,55 @@
     .bcc-select-input-wrap:focus-within,
     .bcc-select-input-inner:focus,
     .bcc-button--primary,
+    .bcc-button--blueLine,
     .bcc-button--default:not(.is-disabled):hover,
     .bcc-checkbox-checkbox.is-checked,
     .bcc-checkbox-wrapper.is-checked .bcc-checkbox-checkbox,
+    .bcc-checkbox-checked .bcc-checkbox-checkbox,
+    .bcc-checkbox-indeterminate .bcc-checkbox-checkbox,
     .bcc-checkbox-input:checked + .bcc-checkbox-checkbox,
+    .bcc-radio-checked .bcc-radio-input,
     .bcc-pagination-item:not(.bcc-pagination-disabled):hover,
     .bcc-pagination-item-active,
     .bcc-pagination-item.active,
+    .bcc-pagination-item.selected,
     .bcc-pagination-prev:not(.bcc-pagination-disabled):hover,
     .bcc-pagination-next:not(.bcc-pagination-disabled):hover,
     .bcc-pagination-elevator input:focus,
+    .el-button--primary,
     .el-input__inner:focus,
     .el-textarea__inner:focus,
     .vui_input-wrapper:focus-within,
     .vui_pagenation--btn:not(.vui_button--disabled):hover,
     .vui_pagenation--btn.vui_button--active,
+    .bili-btn.ok,
     .bili-btn:not(.disabled):hover,
+    .bili-button:hover,
+    .bili-button.primary,
+    .bili-checkbox.is-checked .bili-checkbox__inner,
+    .bili-checkbox:not(.is-checked):hover .bili-checkbox__inner,
+    .bili-radio.checked .bili-radio__inner,
+    .bili-switcher.checked,
+    .bili-switcher.is-checked,
+    .bili-switcher.bili-switcher-checked,
+    .bili-switcher.active,
     .more-btn:not(.disabled):hover,
-    input.ui-input:focus {
+    input.ui-input:focus,
+    .border-bili-blue {
       border-color: var(--bew-theme-color);
+    }
+
+    .bcc-switch::before {
+      border-left-color: var(--bew-theme-color);
     }
 
     .cc-nav-v2__upload:hover,
     .bcc-button--primary:not(.is-disabled):hover,
-    .vui_button--blue:not(.vui_button--disabled):hover {
+    .el-button--primary:not(.is-disabled):hover,
+    .el-button--primary:not(.is-disabled):focus,
+    .vui_button--blue:not(.vui_button--disabled):hover,
+    .bili-btn.ok:not(.disabled):hover,
+    .bili-button.primary:hover {
       border-color: var(--bew-theme-color-80);
     }
   }
@@ -180,6 +255,52 @@
     background-color: var(--bew-bg);
     background-image: none;
     color: var(--bew-text-1);
+
+    // AI 创作助手（/askb iframe）暗色变量映射（与原站 [data-theme=dark] 语义对齐）
+    &:has(.bg-page-bg) {
+      --page-bg: var(--bew-bg);
+      --page-bg-clear: transparent;
+      --bg-base: var(--bew-bg);
+      --bg-gradient: none;
+      --bg-elevated: var(--bew-elevated-solid);
+      --bg-elevated-clear: transparent;
+      --bg-surface: var(--bew-fill-1);
+      --bg-surface-hover: var(--bew-fill-2);
+      --bg-card: var(--bew-content-solid);
+      --bg-card-hover: var(--bew-content-solid-hover);
+      --bg-subtle: var(--bew-fill-1);
+      --glass-bg: color-mix(in oklab, var(--bew-elevated-solid) 86%, transparent);
+      --glass-border: var(--bew-border-color);
+      --sidebar-bg: var(--bew-content-solid);
+      --sidebar-panel-bg: color-mix(in oklab, var(--bew-content-solid) 90%, transparent);
+      --sidebar-panel-border: var(--bew-border-color);
+      --bg-session-hover: var(--bew-fill-2);
+      --text-primary: var(--bew-text-1);
+      --text-body: var(--bew-text-1);
+      --text-secondary: var(--bew-text-2);
+      --text-tertiary: var(--bew-text-3);
+      --text-quaternary: var(--bew-text-4);
+      --border-subtle: var(--bew-border-color);
+      --border-default: var(--bew-border-color);
+      --line-light: var(--bew-border-color);
+      --line-regular: var(--bew-border-color);
+      --input-card-border: var(--bew-border-color);
+      --data-card-border: var(--bew-border-color);
+      --data-card-text-muted: var(--bew-text-3);
+      --pill-bg: var(--bew-fill-1);
+      --pill-hover: var(--bew-fill-2);
+      --pa-bubble-bg: var(--bew-elevated-solid);
+      --task-text-primary: var(--bew-text-1);
+      --task-text-secondary: var(--bew-text-2);
+      --task-text-tertiary: var(--bew-text-3);
+      --task-cta-bg: var(--bew-fill-3);
+      --pa-cta-bg: var(--bew-fill-3);
+      --task-secondary-btn-bg: var(--bew-fill-1);
+      --task-showcase-bg: var(--bew-fill-1);
+      --task-showcase-border: var(--bew-border-color);
+      --user-bubble-bg: var(--bew-theme-color);
+      --user-bubble-text: #fff;
+    }
 
     // #region 文字层级
     body,
@@ -212,7 +333,7 @@
     .bcc-select-input-inner,
     .bcc-select-item,
     .bcc-option,
-    .bcc-button:not(.bcc-button--primary):not(.bcc-button--text),
+    .bcc-button:not(.bcc-button--primary):not(.bcc-button--text):not(.bcc-button--blueLine),
     .bcc-button--default,
     .bcc-checkbox-label,
     .bcc-checkbox-text,
@@ -222,7 +343,7 @@
     .bcc-table__wrap table,
     .bcc-table__wrap td,
     .bcc-table__cell,
-    .bcc-pagination-item:not(.bcc-pagination-item-active):not(.active),
+    .bcc-pagination-item:not(.bcc-pagination-item-active):not(.active):not(.selected),
     .bcc-pagination-prev,
     .bcc-pagination-next,
     .bcc-pagination-elevator input,
@@ -258,7 +379,7 @@
     .vui_pagenation--btn:not(.vui_button--active),
     .vui_dialog,
     .vui_dialog--title,
-    .bili-btn,
+    .bili-btn:not(.ok),
     input.ui-input {
       color: var(--bew-text-1);
     }
@@ -517,7 +638,7 @@
     .bcc-textarea-inner,
     .bcc-select-input-wrap,
     .bcc-select-input-inner,
-    .bcc-button:not(.bcc-button--primary):not(.bcc-button--text),
+    .bcc-button:not(.bcc-button--primary):not(.bcc-button--text):not(.bcc-button--blueLine),
     .bcc-button--default,
     .bcc-button.is-disabled,
     .bcc-button--default.is-disabled,
@@ -530,7 +651,7 @@
     .bcc-table__wrap th,
     .bcc-table__wrap thead th,
     .bcc-table__wrap tbody tr:hover > td,
-    .bcc-pagination-item:not(.bcc-pagination-item-active):not(.active),
+    .bcc-pagination-item:not(.bcc-pagination-item-active):not(.active):not(.selected),
     .bcc-pagination-prev,
     .bcc-pagination-next,
     .bcc-pagination-elevator input,
@@ -550,7 +671,7 @@
     .vui_button--tab:hover,
     .vui_input-wrapper,
     .vui_pagenation--btn:not(.vui_button--active),
-    .bili-btn,
+    .bili-btn:not(.ok),
     .more-btn,
     input.ui-input {
       background-color: var(--bew-fill-1);
@@ -569,7 +690,7 @@
     .el-dropdown-menu__item:not(.is-disabled):focus,
     .el-select-dropdown__item.hover,
     .el-select-dropdown__item:hover,
-    .bili-btn:not(.disabled):hover,
+    .bili-btn:not(.disabled):not(.ok):hover,
     .more-btn:not(.disabled):hover {
       background-color: var(--bew-fill-2);
     }
@@ -613,6 +734,7 @@
     .nav-item.cc-header-v2__message .i-frame,
     .bcc-option.is-disabled:hover,
     .bcc-button--text,
+    .bcc-button--blueLine,
     .vui_button--plain,
     .vui_button--tab,
     .vui_input-wrapper input,
@@ -642,7 +764,7 @@
     .bcc-select-input-wrap,
     .bcc-select-input-inner,
     .bcc-select-list-wrap,
-    .bcc-button:not(.bcc-button--primary):not(.bcc-button--text),
+    .bcc-button:not(.bcc-button--primary):not(.bcc-button--text):not(.bcc-button--blueLine),
     .bcc-button--default,
     .bcc-button.is-disabled,
     .bcc-button--default.is-disabled,
@@ -656,7 +778,7 @@
     .bcc-table__wrap th,
     .bcc-table__wrap td,
     .bcc-table__row-selection,
-    .bcc-pagination-item:not(.bcc-pagination-item-active):not(.active),
+    .bcc-pagination-item:not(.bcc-pagination-item-active):not(.active):not(.selected),
     .bcc-pagination-prev,
     .bcc-pagination-next,
     .bcc-pagination-elevator input,
@@ -695,7 +817,7 @@
     .vui_pagenation--btn:not(.vui_button--active),
     .vui_popover,
     .vui_dialog,
-    .bili-btn,
+    .bili-btn:not(.ok),
     .more-btn,
     .bili-popover,
     .bili-dropdown,

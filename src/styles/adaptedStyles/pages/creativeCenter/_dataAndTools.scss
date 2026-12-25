@@ -7,6 +7,13 @@
     .cell.item-cell.active .num,
     .cell.item-cell.active .value,
     .data-center .highlight,
+    .data-center .header-nav .item.selected,
+    .data-center .header-nav .item:hover,
+    .data-center .export,
+    .data-center .export span,
+    .data-center .left-button.blue,
+    .data-center .left-button.blue .left-button-text,
+    .data-center .left-button.blue .left-button-icon,
     .pop-menu-wrapper .item.selected,
     .pop-menu-wrapper .item:hover,
     .arc-compare .arc-comp-title:hover,
@@ -14,22 +21,129 @@
     .data-center .arc-comp-col-toggler:hover,
     .comment_wrap .title_wrap a.active,
     .comment_wrap .title_wrap a:hover,
+    .comment_wrap .comment_content .operate_wrap .operate_right .operate-txt.active,
+    .comment_wrap .comment_content .operate_wrap .operate_right .operate-txt:hover,
     .comment_wrap .operate-txt.active,
     .comment_wrap .operate-txt:hover,
+    .comment_wrap .comment-list-item .ci-title .show-parent,
+    .comment_wrap .comment-list-item .ci-title .show-parent span,
     .comment_wrap .article-wrap .name:hover,
     .interActive-wrap .button_wrap:not(.disabled):hover,
     .fans_wrap .title-tip a,
+    .fans_wrap .page-tip a.help,
+    .fans_wrap .nike a,
+    .fans_wrap .nike a .n,
     .cc-content-body > .medal .title-tip a,
+    .cc-content-body > .medal .page-tip a.help,
+    .cc-content-body > .medal .nike a,
+    .cc-content-body > .medal .nike a .n,
     micro-app[name='allowance-incomeCenter'] .income-tab.income-tab-color-highlight,
     micro-app[name='allowance-incomeCenter'] .income-tab:hover,
     micro-app[name='allowance-incomeCenter'] .tab-item.active,
     micro-app[name='allowance-incomeCenter'] .tab-item:hover,
+    micro-app[name='allowance-incomeCenter'] .income-grow-amount,
+    micro-app[name='allowance-incomeCenter'] .equity-card .info .text .highlight,
+    micro-app[name='allowance-incomeCenter'] .equity-card .btn,
+    micro-app[name='allowance-incomeCenter'] .rec-activity-card .info .desc,
+    micro-app[name='allowance-incomeCenter'] .rec-activity-card .btn,
+    micro-app[name='allowance-excitation'] .signment-tab .tab-item.item-active,
+    micro-app[name='allowance-excitation'] .signment-tab .tab-item.item-active > div,
+    micro-app[name='allowance-excitation'] .signment-tab .tab-item:hover,
+    micro-app[name='allowance-excitation'] .mission-card .highlights,
+    micro-app[name='allowance-excitation'] .mission-card .btn,
+    micro-app[name='upower-manage'] .charge-num__count,
+    micro-app[name='upower-manage'] .share-wrap .share,
+    micro-app[name='upower-manage'] .share-wrap .share span,
+    micro-app[name='upower-manage'] .my-income .my-income__content .content-item .value .action,
+    micro-app[name='upower-manage']
+      .diagnosis-entry
+      .no-suggestions
+      .no-suggestions-title
+      .emphasis,
+    micro-app[name='upower-manage'] .diagnosis-entry .no-suggestions .no-suggestions-button,
+    #cc-body micro-app[name='upower-manage'] .filter-period .filter-box .fliter-item.avtive,
+    #cc-body micro-app[name='upower-manage'] .filter-period .filter-box .fliter-item.avtive span,
+    micro-app[name='upower-manage'] .action-list .action,
     .setting_box .section-operate a,
-    .setting_box .section-operate .btn-text {
+    .setting_box a.section-operate,
+    .setting_box .section-operate .btn-text,
+    .setting_box .section-edit,
+    .setting_box .section-edit span,
+    .setting_box .setting-card-open,
+    .applyPage-container .protect-appeal a {
       color: var(--bew-theme-color);
     }
 
-    // 背景主题色
+    // 单色 SVG 图标跟随主题色
+    .data-center .left-button.blue svg,
+    .data-center .left-button.blue svg path[fill]:not([fill='none']),
+    .data-center .label-and-sort svg path[fill='#00AEEC' i],
+    .data-center .label-and-sort svg path[fill='#00A1D6' i],
+    micro-app[name='allowance-incomeCenter'] .equity-card .info .text .highlight svg,
+    micro-app[name='upower-manage'] .share-wrap .share svg {
+      fill: var(--bew-theme-color);
+    }
+
+    .data-center .left-button.blue svg path[stroke]:not([stroke='none']) {
+      stroke: var(--bew-theme-color);
+    }
+
+    // 主按钮、激活下划线与进度条实底主题色
+    .data-center .header-nav .item.selected::after,
+    .fans_wrap .bili-btn.ok,
+    .cc-content-body > .medal .bili-btn.ok,
+    micro-app[name='allowance-incomeCenter'] .withdraw-btn,
+    micro-app[name='allowance-incomeCenter'] .rec-activity-tab .tab-item.active::after,
+    micro-app[name='allowance-incomeCenter'] .college-tab .tab-item.active::after,
+    micro-app[name='allowance-excitation'] .signment-tab .tab-item.item-active::after,
+    micro-app[name='allowance-excitation'] .Flow-pagin .Flow-pagin-progress,
+    micro-app[name='upower-manage'] .upower-tabs .el-menu-item.is-active .name::after,
+    micro-app[name='upower-manage'] .upower-data-tabs .tab-item.active::after,
+    micro-app[name='upower-manage'] .data-overview__right .look_more,
+    micro-app[name='upower-manage'] .set-entry_general-right .btn,
+    micro-app[name='upower-manage']
+      #rightsWrapper
+      .right-wrap
+      .list
+      .level-right
+      .el-button.el-button--primary,
+    .applyPage-container .protect-entry .bcc-button.entry-button {
+      background-color: var(--bew-theme-color);
+    }
+
+    .fans_wrap .bili-btn.ok,
+    .cc-content-body > .medal .bili-btn.ok,
+    micro-app[name='allowance-incomeCenter'] .withdraw-btn,
+    micro-app[name='upower-manage'] .data-overview__right .look_more,
+    micro-app[name='upower-manage'] .set-entry_general-right .btn,
+    micro-app[name='upower-manage']
+      #rightsWrapper
+      .right-wrap
+      .list
+      .level-right
+      .el-button.el-button--primary,
+    .applyPage-container .protect-entry .bcc-button.entry-button {
+      color: #fff;
+      border-color: var(--bew-theme-color);
+    }
+
+    .fans_wrap .bili-btn.ok:hover,
+    .cc-content-body > .medal .bili-btn.ok:hover,
+    micro-app[name='allowance-incomeCenter'] .withdraw-btn:hover,
+    micro-app[name='upower-manage'] .data-overview__right .look_more:hover,
+    micro-app[name='upower-manage'] .set-entry_general-right .btn:hover,
+    micro-app[name='upower-manage']
+      #rightsWrapper
+      .right-wrap
+      .list
+      .level-right
+      .el-button.el-button--primary:hover,
+    .applyPage-container .protect-entry .bcc-button.entry-button:hover {
+      background-color: var(--bew-theme-color-80);
+      border-color: var(--bew-theme-color-80);
+    }
+
+    // 背景主题色浅底
     .cell.item-cell.active,
     .pop-menu-wrapper .item.selected,
     micro-app[name='allowance-incomeCenter'] .income-tab.income-tab-color-highlight {
@@ -39,8 +153,21 @@
     .cell.item-cell:not(.active):hover,
     .pop-menu-wrapper .item:not(.selected):hover,
     .comment_wrap .title_wrap a.active,
-    micro-app[name='allowance-incomeCenter'] .tab-item.active {
+    micro-app[name='allowance-incomeCenter'] .tab-item.active,
+    micro-app[name='allowance-incomeCenter'] .equity-card .btn:hover,
+    micro-app[name='allowance-incomeCenter'] .rec-activity-card .btn:hover,
+    micro-app[name='allowance-excitation'] .mission-card .btn:hover,
+    #cc-body micro-app[name='upower-manage'] .filter-period .filter-box .fliter-item.avtive {
       background-color: var(--bew-theme-color-10);
+    }
+
+    // 充电计划诊断卡浅色柔和主题色渐变（暗色由下方 dark 区块清除）
+    micro-app[name='upower-manage'] .diagnosis-entry {
+      background-image: linear-gradient(
+        126.04deg,
+        var(--bew-content-solid) 42.27%,
+        var(--bew-theme-color-10) 109.16%
+      );
     }
 
     // 边框主题色
@@ -48,7 +175,11 @@
     .interActive-wrap .button_wrap:not(.disabled):hover,
     .comment_wrap .check-box:hover,
     micro-app[name='allowance-incomeCenter'] .income-tab.income-tab-color-highlight,
-    micro-app[name='allowance-incomeCenter'] .tab-item.active {
+    micro-app[name='allowance-incomeCenter'] .tab-item.active,
+    micro-app[name='allowance-incomeCenter'] .equity-card .btn,
+    micro-app[name='allowance-incomeCenter'] .rec-activity-card .btn,
+    micro-app[name='allowance-excitation'] .mission-card .btn,
+    micro-app[name='upower-manage'] .set-entry_general-right .schedule .node {
       border-color: var(--bew-theme-color);
     }
 
@@ -140,9 +271,8 @@
     .setting_box,
     .setting_box .setting-title,
     .setting_box .section-title,
-    .setting_box .section-operate,
+    .setting_box .section-operate:not(a),
     .setting_box .setting-card-switch,
-    .setting_box .setting-card-open,
     .setting_box .note-setting-wrp {
       color: var(--bew-text-1);
     }
@@ -251,6 +381,7 @@
         [class*='-box']:not(button),
         [class*='-panel']
       ),
+    micro-app[name='upower-manage'] .diagnosis-entry,
     .setting_box,
     .setting_box .watermark-setting,
     .setting_box .public-setting,
@@ -259,6 +390,11 @@
     .setting_box .setting-card-open,
     .setting_box .note-setting-wrp {
       background-color: var(--bew-content-solid);
+    }
+
+    // 充电计划诊断卡暗色清除浅色渐变
+    micro-app[name='upower-manage'] .diagnosis-entry {
+      background-image: none;
     }
 
     // 浮层 / 弹窗容器底色
