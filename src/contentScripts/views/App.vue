@@ -92,6 +92,7 @@ import { isVideoPageGlassStyleEnabled } from '~/utils/videoPageDesign'
 
 import { setupNecessarySettingsWatchers } from './necessarySettingsWatchers'
 
+const emit = defineEmits<{ homepageReady: [] }>()
 const mainStore = useMainStore()
 const settingsStore = useSettingsStore()
 const topBarStore = useTopBarStore()
@@ -2569,7 +2570,11 @@ if (settings.value.cleanUrlArgument) {
                 @mousedown.self="handlePageBackgroundMouseDown"
               >
                 <Transition name="page-fade">
-                  <Component :is="pages[activatedPage]" :key="activatedPage" />
+                  <Component
+                    :is="pages[activatedPage]"
+                    :key="activatedPage"
+                    @vue:mounted="emit('homepageReady')"
+                  />
                 </Transition>
 
                 <!-- ✅ IntersectionObserver 哨兵：用于检测滚动到底部，避免在 RAF 中读取 scrollHeight -->
@@ -2585,6 +2590,7 @@ if (settings.value.cleanUrlArgument) {
           <IframePage
             ref="iframePageRef"
             :url="iframePageURL"
+            @vue:mounted="emit('homepageReady')"
             @scroll="topBarRef?.handleScroll($event)"
             @scrollbar-gutter="iframeScrollbarGutter = $event"
           />

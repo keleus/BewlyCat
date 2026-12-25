@@ -1,8 +1,8 @@
-import { BEWLY_MOUNTED } from '../constants/globalEvents'
 import { isInBilibiliLiveContext } from '../utils/bilibiliLive'
 import { stripBilibiliLocalePathname } from '../utils/bilibiliLocale'
 
 export interface PageLoadingGuard {
+  readonly timeoutSignal: AbortSignal
   revealHomepage: () => void
   dispose: () => void
 }
@@ -30,6 +30,7 @@ if (
   headerStyle.textContent =
     '.bili-header, #biliMainHeader, .header-channel, .bili-header-channel-panel { visibility: hidden !important; }'
 
+  const deadline = new AbortController()
   let disposed = false
   let homepageRevealed = false
   let timeout: ReturnType<typeof setTimeout>
@@ -47,10 +48,10 @@ if (
     homepageStyle.remove()
     headerStyle.remove()
     clearTimeout(timeout)
-    window.removeEventListener(BEWLY_MOUNTED, dispose)
   }
 
   loadingGlobal.__BEWLYCAT_PAGE_LOADING__ = {
+    timeoutSignal: deadline.signal,
     revealHomepage: () => {
       homepageRevealed = true
       homepageStyle.remove()
@@ -58,8 +59,11 @@ if (
     dispose,
   }
   // 主包、设置读取或挂载失败时自动恢复原站，避免永久白屏。
-  timeout = setTimeout(dispose, 8000)
-  window.addEventListener(BEWLY_MOUNTED, dispose, { once: true })
+  // 外层应用挂载时，异步首页可能还未加载。由主入口在首屏成功后主动释放。
+  timeout = setTimeout(() => {
+    deadline.abort()
+    dispose()
+  }, 8000)
   observer.observe(document, { childList: true })
   attachStyles()
 }
