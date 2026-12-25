@@ -90,6 +90,7 @@ import { initNativeFavoriteSeasonPlayAllIntercept } from '~/utils/nativeFavorite
 import { createPageSettingsPayload, writePageBootSnapshot } from '~/utils/pageSettingsProtocol'
 import { resolvePgcEpisodeVideoIds } from '~/utils/pgcEpisode'
 import { isPhotoViewerOpen } from '~/utils/photoViewer'
+import type { PlayerModeApplication } from '~/utils/player'
 import {
   applyAutoPlayByVideoType,
   applyDefaultCaptionState,
@@ -98,6 +99,7 @@ import {
   defaultMode,
   getVideoElement,
   handleVideoPageNavigation,
+  isNativeFullscreenOrWebFullscreenActive,
   isPlayerDisplayModeReady,
   isPlayerShowingEndingRecommendation,
   isVideoPage,
@@ -942,6 +944,13 @@ if (isElectronEnv) {
     scheduleAddWatchLaterButton()
   }
 
+  function finishPlayerModeInitialization(navigationKey: string) {
+    applyPlayerModeCompanionSettings()
+    lastAppliedPlayerModeNavigationKey = navigationKey
+    autoContinuationNavigationKey = undefined
+    lastVideoEndedAt = 0
+  }
+
   function applyDefaultPlayerMode() {
     // iframe 抽屉会把父页面地址栏临时替换成视频 URL。父文档没有播放器，
     // 不能在这里准备宽屏 loading；真正的播放器模式由 iframe 自己负责。
@@ -998,8 +1007,7 @@ if (isElectronEnv) {
     if (isBewlyWidescreenActive()) {
       clearPlayerModeRetry()
       if (!visible) return
-      applyPlayerModeCompanionSettings()
-      lastAppliedPlayerModeNavigationKey = currentNavigationKey
+      finishPlayerModeInitialization(currentNavigationKey)
       return
     }
 
@@ -1011,15 +1019,9 @@ if (isElectronEnv) {
     }
     const targetPlayerMode = resolveEffectivePlayerMode()
 
-    const isInFullscreen = !!(
-      document.fullscreenElement || (document as any).webkitFullscreenElement
-    )
-    const webFullscreenBtn = document.querySelector(
-      '.bpx-player-ctrl-web,.bilibili-player-video-web-fullscreen',
-    ) as HTMLElement
-    const isInWebFullscreen = webFullscreenBtn?.classList.contains('bpx-state-entered')
+    const isInNativeFullscreen = isNativeFullscreenOrWebFullscreenActive()
 
-    if (targetPlayerMode === 'bewlyWidescreen' && !isInFullscreen && !isInWebFullscreen) {
+    if (targetPlayerMode === 'bewlyWidescreen' && !isInNativeFullscreen) {
       // 后台新标签页先盖住原生布局，切回的第一帧就不必先显示原生播放器。
       prepareBewlyWidescreenLoading()
     } else if (!isBewlyWidescreenActive()) {
@@ -1083,11 +1085,9 @@ if (isElectronEnv) {
     }
 
     // 如果播放器已经在全屏状态，跳过应用模式（避免互动视频退出全屏）
-    if (isInFullscreen || isInWebFullscreen) {
+    if (isInNativeFullscreen) {
       exitBewlyWidescreen()
-      autoContinuationNavigationKey = undefined
-      applyPlayerModeCompanionSettings()
-      lastAppliedPlayerModeNavigationKey = currentNavigationKey
+      finishPlayerModeInitialization(currentNavigationKey)
       return
     }
 
@@ -1120,31 +1120,33 @@ if (isElectronEnv) {
     const controller = new AbortController()
     playerModeApplicationController = controller
     playerModeApplicationPending = true
-    const application = {
+    const isCurrentApplicationValid = () =>
+      !controller.signal.aborted &&
+      settings.value.enablePlayerEnhancements &&
+      getVideoNavigationKey(location.href) === currentNavigationKey &&
+      lastAppliedPlayerModeNavigationKey !== currentNavigationKey &&
+      document.visibilityState === 'visible' &&
+      !document.documentElement.classList.contains(BEWLY_IFRAME_DRAWER_HOST_CLASS) &&
+      !isPlayerShowingEndingRecommendation()
+    const application: PlayerModeApplication = {
       signal: controller.signal,
       onSettled: () => {
         if (playerModeApplicationController === controller) playerModeApplicationPending = false
       },
       // 手动切换后仍要让后续视频的 default 任务初始化弹幕、字幕和倍速。
       shouldApply: () =>
-        !controller.signal.aborted &&
-        settings.value.enablePlayerEnhancements &&
-        resolveEffectivePlayerMode() === targetPlayerMode &&
-        getVideoNavigationKey(location.href) === currentNavigationKey &&
-        lastAppliedPlayerModeNavigationKey !== currentNavigationKey &&
-        document.visibilityState === 'visible' &&
-        !document.documentElement.classList.contains(BEWLY_IFRAME_DRAWER_HOST_CLASS) &&
-        !isPlayerShowingEndingRecommendation(),
+        isCurrentApplicationValid() && resolveEffectivePlayerMode() === targetPlayerMode,
       onApplied: () => {
         if (
           controller.signal.aborted ||
           getVideoNavigationKey(location.href) !== currentNavigationKey
         )
           return
-        applyPlayerModeCompanionSettings()
-        lastAppliedPlayerModeNavigationKey = currentNavigationKey
-        autoContinuationNavigationKey = undefined
-        lastVideoEndedAt = 0
+        finishPlayerModeInitialization(currentNavigationKey)
+      },
+      onFallback: () => {
+        if (!isCurrentApplicationValid()) return
+        finishPlayerModeInitialization(currentNavigationKey)
       },
     }
 

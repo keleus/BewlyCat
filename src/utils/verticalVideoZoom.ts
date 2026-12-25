@@ -1,6 +1,7 @@
 import { i18n } from './i18n'
 import { injectCSS } from './main'
 import { getVideoElement } from './player'
+import { findPendingSsrRoot, isSsrHydrationPending, SSR_HYDRATION_ATTRIBUTE } from './ssrHydration'
 
 function t(key: string) {
   return String(i18n.global.t(key))
@@ -25,6 +26,7 @@ const MAP_CLASS = 'bewly-vertical-video-zoom-map'
 const CANVAS_CLASS = 'bewly-vertical-video-zoom-canvas'
 const VIEWPORT_CLASS = 'bewly-vertical-video-zoom-viewport'
 const MAX_REFRESH_ATTEMPTS = 40
+const SSR_READY_TIMEOUT = 15000
 const DEFAULT_ZOOM_POSITION_Y = 50
 const MAP_HEIGHT = 160
 const MINIMAP_FRAME_REFRESH_INTERVAL = 30000
@@ -40,6 +42,11 @@ let currentHost: HTMLElement | null = null
 let observedVideo: HTMLVideoElement | null = null
 let metadataListener: (() => void) | null = null
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
+let ssrObserver: MutationObserver | null = null
+let ssrObservedRoot: HTMLElement | null = null
+let ssrDeferredTimer: ReturnType<typeof setTimeout> | null = null
+let ssrTimeoutTimer: ReturnType<typeof setTimeout> | null = null
+let domContentLoadedHandler: (() => void) | null = null
 let minimapRenderTimer: ReturnType<typeof setTimeout> | null = null
 let controlsHideTimer: ReturnType<typeof setTimeout> | null = null
 let hostActivityCleanup: (() => void) | null = null
@@ -347,6 +354,8 @@ function resetZoomPosition() {
 }
 
 function ensureButton(host: HTMLElement) {
+  if (isSsrHydrationPending(host)) return
+
   if (!button) {
     button = document.createElement('button')
     button.type = 'button'
@@ -370,6 +379,8 @@ function ensureButton(host: HTMLElement) {
 }
 
 function ensureControl(host: HTMLElement) {
+  if (isSsrHydrationPending(host)) return
+
   if (!control) {
     control = document.createElement('div')
     control.className = CONTROL_CLASS
@@ -608,6 +619,81 @@ function bindVideoMetadata(video: HTMLVideoElement | null) {
   }
 }
 
+function clearSsrWait() {
+  ssrObserver?.disconnect()
+  ssrObserver = null
+  ssrObservedRoot = null
+  if (ssrDeferredTimer) {
+    clearTimeout(ssrDeferredTimer)
+    ssrDeferredTimer = null
+  }
+  if (ssrTimeoutTimer) {
+    clearTimeout(ssrTimeoutTimer)
+    ssrTimeoutTimer = null
+  }
+  if (domContentLoadedHandler) {
+    document.removeEventListener('DOMContentLoaded', domContentLoadedHandler)
+    domContentLoadedHandler = null
+  }
+}
+
+function waitForSsrHydration(host: HTMLElement | null) {
+  const scheduleDeferredRefresh = () => {
+    if (ssrDeferredTimer) return
+    ssrDeferredTimer = setTimeout(() => {
+      ssrDeferredTimer = null
+      refreshVerticalVideoZoom()
+    }, 0)
+  }
+
+  if (document.readyState === 'loading') {
+    if (!domContentLoadedHandler) {
+      domContentLoadedHandler = () => {
+        domContentLoadedHandler = null
+        refreshVerticalVideoZoom()
+      }
+      document.addEventListener('DOMContentLoaded', domContentLoadedHandler, { once: true })
+    }
+    return
+  }
+
+  const ssrRoot = findPendingSsrRoot(host)
+  if (!ssrRoot) {
+    scheduleDeferredRefresh()
+    return
+  }
+
+  if (!ssrTimeoutTimer) {
+    ssrTimeoutTimer = setTimeout(() => {
+      clearSsrWait()
+    }, SSR_READY_TIMEOUT)
+  }
+
+  if (ssrObservedRoot === ssrRoot && ssrRoot.isConnected && ssrObserver) return
+
+  ssrObserver?.disconnect()
+  ssrObservedRoot = ssrRoot
+  ssrObserver = new MutationObserver(() => {
+    if (ssrObservedRoot?.isConnected && ssrObservedRoot.hasAttribute(SSR_HYDRATION_ATTRIBUTE))
+      return
+
+    ssrObserver?.disconnect()
+    ssrObserver = null
+    ssrObservedRoot = null
+    // 推迟到下一宏任务，等待 Vue 2 同步 hydrate() 完成后再向宿主注入竖屏缩放控件。
+    scheduleDeferredRefresh()
+  })
+  ssrObserver.observe(ssrRoot, {
+    attributes: true,
+    attributeFilter: [SSR_HYDRATION_ATTRIBUTE],
+  })
+  if (ssrRoot.parentNode) {
+    ssrObserver.observe(ssrRoot.parentNode, {
+      childList: true,
+    })
+  }
+}
+
 function scheduleRefresh(delay = 300) {
   if (refreshTimer) clearTimeout(refreshTimer)
 
@@ -619,6 +705,12 @@ function scheduleRefresh(delay = 300) {
 
 function refreshVerticalVideoZoom() {
   const host = findPlayerHost()
+  if (isSsrHydrationPending(host)) {
+    waitForSsrHydration(host)
+    return
+  }
+  clearSsrWait()
+
   const video = getVideoElement()
 
   if (!host || !video) {
@@ -658,6 +750,7 @@ export function initVerticalVideoZoom() {
 }
 
 export function resetVerticalVideoZoom() {
+  clearSsrWait()
   if (refreshTimer) {
     clearTimeout(refreshTimer)
     refreshTimer = null

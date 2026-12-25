@@ -147,6 +147,21 @@ export function getVideoElement(doc: Document = document): HTMLVideoElement | nu
   return doc.querySelector(_videoClassTag.video)
 }
 
+const NATIVE_FULLSCREEN_OR_WEB_FULLSCREEN_SELECTOR = [
+  '[data-screen="web"]',
+  '[data-screen="full"]',
+  '.bpx-player-ctrl-web.bpx-state-entered',
+  '.bilibili-player-video-web-fullscreen.bpx-state-entered',
+  '.squirtle-video-pagefullscreen.bpx-state-entered',
+  '.squirtle-video-fullscreen.bpx-state-entered',
+].join(', ')
+
+export function isNativeFullscreenOrWebFullscreenActive(doc: Document = document): boolean {
+  const compatDoc = doc as Document & { webkitFullscreenElement?: Element | null }
+  if (compatDoc.fullscreenElement || compatDoc.webkitFullscreenElement) return true
+  return Boolean(doc.querySelector(NATIVE_FULLSCREEN_OR_WEB_FULLSCREEN_SELECTOR))
+}
+
 export function isPlayerDisplayModeReady(mode: DefaultVideoPlayerMode): boolean {
   if (mode === 'bewlyWidescreen') {
     return !!(
@@ -234,6 +249,7 @@ export function fullscreen() {
 export interface PlayerModeApplication {
   shouldApply: () => boolean
   onApplied: () => void
+  onFallback?: () => void
   signal?: AbortSignal
   onSettled?: () => void
 }

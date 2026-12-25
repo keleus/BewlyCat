@@ -19,11 +19,18 @@ import {
   supportsCustomPlaybackForVideoType,
   VideoType,
 } from './player'
+import { findPendingSsrRoot, isSsrHydrationPending, SSR_HYDRATION_ATTRIBUTE } from './ssrHydration'
 
 // 随机播放状态管理
+const RANDOM_PLAY_SSR_READY_TIMEOUT = 15000
 let isRandomPlayEnabled = false
 let isRandomPlayInitialized = false
 let randomPlayInitTimer: ReturnType<typeof setTimeout> | null = null
+let randomPlaySsrObserver: MutationObserver | null = null
+let randomPlaySsrObservedRoot: HTMLElement | null = null
+let randomPlaySsrDeferredTimer: ReturnType<typeof setTimeout> | null = null
+let randomPlaySsrTimeoutTimer: ReturnType<typeof setTimeout> | null = null
+let randomPlayDomContentLoadedHandler: (() => void) | null = null
 const visitedEpisodes = new Set<string>()
 let originalEndedListener: ((event: Event) => void) | null = null
 let originalDurationListener: (() => void) | null = null
@@ -819,7 +826,7 @@ function toggleNativePlaylistEditing(button: HTMLButtonElement): void {
 // 创建随机播放UI
 export function createRandomPlayUI(): HTMLElement | null {
   const controlsHost = findCustomPlayControlsHost()
-  if (!controlsHost) return null
+  if (!controlsHost || isSsrHydrationPending(controlsHost)) return null
 
   // 检查是否已存在随机播放按钮
   const existingRandomPlay = document.querySelector<HTMLElement>('.random-play')
@@ -974,6 +981,8 @@ export function createRandomPlayUI(): HTMLElement | null {
 }
 
 function mountCustomPlayControls(controls: HTMLElement, host: HTMLElement): void {
+  if (isSsrHydrationPending(host)) return
+
   const isHeader = host.matches('.video-pod__header')
   controls.style.justifyContent = isHeader ? 'flex-end' : ''
   controls.style.marginLeft = isHeader ? '0' : 'var(--bew-space-3, 12px)'
@@ -1256,6 +1265,92 @@ export function syncRandomPlayUI(): void {
   }
 }
 
+function clearRandomPlaySsrWait(): void {
+  randomPlaySsrObserver?.disconnect()
+  randomPlaySsrObserver = null
+  randomPlaySsrObservedRoot = null
+  if (randomPlaySsrDeferredTimer !== null) {
+    clearTimeout(randomPlaySsrDeferredTimer)
+    randomPlaySsrDeferredTimer = null
+  }
+  if (randomPlaySsrTimeoutTimer !== null) {
+    clearTimeout(randomPlaySsrTimeoutTimer)
+    randomPlaySsrTimeoutTimer = null
+  }
+  if (randomPlayDomContentLoadedHandler) {
+    document.removeEventListener('DOMContentLoaded', randomPlayDomContentLoadedHandler)
+    randomPlayDomContentLoadedHandler = null
+  }
+}
+
+function waitForRandomPlaySsrHydration(
+  controlsHost: HTMLElement | null,
+  generation: number,
+  onReady: () => void,
+): void {
+  const scheduleDeferred = () => {
+    if (randomPlaySsrDeferredTimer !== null) return
+    randomPlaySsrDeferredTimer = setTimeout(() => {
+      randomPlaySsrDeferredTimer = null
+      if (generation !== randomPlayInitGeneration) return
+      onReady()
+    }, 0)
+  }
+
+  if (document.readyState === 'loading') {
+    if (!randomPlayDomContentLoadedHandler) {
+      randomPlayDomContentLoadedHandler = () => {
+        randomPlayDomContentLoadedHandler = null
+        if (generation !== randomPlayInitGeneration) return
+        onReady()
+      }
+      document.addEventListener('DOMContentLoaded', randomPlayDomContentLoadedHandler, {
+        once: true,
+      })
+    }
+    return
+  }
+
+  const ssrRoot = findPendingSsrRoot(controlsHost)
+  if (!ssrRoot) {
+    scheduleDeferred()
+    return
+  }
+
+  if (randomPlaySsrTimeoutTimer === null) {
+    randomPlaySsrTimeoutTimer = setTimeout(() => {
+      clearRandomPlaySsrWait()
+    }, RANDOM_PLAY_SSR_READY_TIMEOUT)
+  }
+
+  if (randomPlaySsrObservedRoot === ssrRoot && ssrRoot.isConnected && randomPlaySsrObserver) return
+
+  randomPlaySsrObserver?.disconnect()
+  randomPlaySsrObservedRoot = ssrRoot
+  randomPlaySsrObserver = new MutationObserver(() => {
+    if (
+      randomPlaySsrObservedRoot?.isConnected &&
+      randomPlaySsrObservedRoot.hasAttribute(SSR_HYDRATION_ATTRIBUTE)
+    )
+      return
+
+    randomPlaySsrObserver?.disconnect()
+    randomPlaySsrObserver = null
+    randomPlaySsrObservedRoot = null
+    // 等待 Vue 2 同步 hydrate() 完成后再挂载播放顺序控件。
+    scheduleDeferred()
+  })
+  randomPlaySsrObserver.observe(ssrRoot, {
+    attributes: true,
+    attributeFilter: [SSR_HYDRATION_ATTRIBUTE],
+  })
+  if (ssrRoot.parentNode) {
+    randomPlaySsrObserver.observe(ssrRoot.parentNode, {
+      childList: true,
+    })
+  }
+}
+
 // 在视频页面初始化随机播放
 export function initRandomPlayOnVideoPage(): void {
   if (
@@ -1279,10 +1374,17 @@ export function initRandomPlayOnVideoPage(): void {
       !isCustomPlayPage() ||
       !settings.value.enableRandomPlay
     ) {
+      clearRandomPlaySsrWait()
       return
     }
 
     const controlsHost = findCustomPlayControlsHost()
+    if (isSsrHydrationPending(controlsHost)) {
+      waitForRandomPlaySsrHydration(controlsHost, generation, checkAndInit)
+      return
+    }
+    clearRandomPlaySsrWait()
+
     if (controlsHost) {
       // 只要启用了随机播放功能就创建UI（基于扩展设置）
       if (settings.value.enableRandomPlay) {
@@ -1301,6 +1403,7 @@ export function initRandomPlayOnVideoPage(): void {
 }
 
 function clearRandomPlayInitTimer(): void {
+  clearRandomPlaySsrWait()
   if (randomPlayInitTimer !== null) {
     clearTimeout(randomPlayInitTimer)
     randomPlayInitTimer = null
