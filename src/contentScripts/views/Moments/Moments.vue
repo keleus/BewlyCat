@@ -1946,12 +1946,21 @@ function redistributeColumns() {
   // 整体重排从网格顶部开始，已回收区域不再保留
   columnHeadOffsets = []
   momentColumns.value = balanceColumnBottoms(next).columns
-  rebuildColumnMetrics()
-  updateVirtualColumns()
+}
+
+let gridLayoutSyncRaf: number | undefined
+let gridMetricsInvalidated = false
+
+/** 同一帧只读一次最终配置，设置变化要求的索引重建不会被后到的尺寸通知覆盖。 */
+function scheduleGridLayoutSync() {
+  if (isMomentsDisposed || gridLayoutSyncRaf !== undefined) return
+  gridLayoutSyncRaf = requestAnimationFrame(syncGridLayout)
 }
 
 /** 列宽是上限。设置要求显示左右栏时，先给侧栏留位，再把卡片从上限往下缩。 */
-function updateGridColumnCount() {
+function syncGridLayout() {
+  gridLayoutSyncRaf = undefined
+  if (isMomentsDisposed) return
   const width = layoutRef.value?.clientWidth || window.innerWidth
   const {
     left,
@@ -1979,12 +1988,13 @@ function updateGridColumnCount() {
   gridColumnCount.value = nextCols
   gridCardWidth.value = nextCardWidth
 
-  if (colsChanged || needInitColumns) {
-    redistributeColumns()
-  } else if (widthChanged) {
+  if (colsChanged || needInitColumns) redistributeColumns()
+  refreshLayoutGeometryCache()
+  if (gridMetricsInvalidated || colsChanged || needInitColumns || widthChanged) {
+    gridMetricsInvalidated = false
     rebuildColumnMetrics()
-    updateVirtualColumns()
   }
+  updateVirtualColumns()
 }
 
 /** 上次看到的位置：已加载动态中比最旧未读更旧的第一条 */
@@ -4462,22 +4472,19 @@ onMounted(() => {
       }
     }
     if (!widthChanged) return
-    updateGridColumnCount()
-    refreshLayoutGeometryCache()
-    updateVirtualColumns()
+    scheduleGridLayoutSync()
   })
   nextTick(() => {
+    if (isMomentsDisposed) return
     if (layoutRef.value) gridObserver?.observe(layoutRef.value)
     if (gridRef.value) gridObserver?.observe(gridRef.value)
-    updateGridColumnCount()
-    refreshLayoutGeometryCache()
     attachViewportScroll()
     setupVirtualObservers()
-    updateVirtualColumns()
+    scheduleGridLayoutSync()
   })
   window.addEventListener('message', handleDetailFrameMessage)
   window.addEventListener('resize', syncDetailFrameViewport)
-  window.addEventListener('resize', refreshLayoutGeometryCache, { passive: true })
+  window.addEventListener('resize', scheduleGridLayoutSync, { passive: true })
   window.addEventListener('keydown', handleUpNavKeydown)
   window.addEventListener('pointerdown', handleViewportPointerDown, { passive: true })
   window.addEventListener('keydown', handleUserScrollKeydown)
@@ -4523,9 +4530,10 @@ onBeforeUnmount(() => {
     cancelAnimationFrame(virtualRaf)
     virtualRaf = 0
   }
+  if (gridLayoutSyncRaf !== undefined) cancelAnimationFrame(gridLayoutSyncRaf)
   window.removeEventListener('message', handleDetailFrameMessage)
   window.removeEventListener('resize', syncDetailFrameViewport)
-  window.removeEventListener('resize', refreshLayoutGeometryCache)
+  window.removeEventListener('resize', scheduleGridLayoutSync)
   window.removeEventListener('keydown', handleUpNavKeydown)
   window.removeEventListener('pointerdown', handleViewportPointerDown)
   window.removeEventListener('keydown', handleUserScrollKeydown)
@@ -4540,8 +4548,7 @@ watch(
     detachViewportScroll()
     attachViewportScroll()
     setupVirtualObservers()
-    refreshLayoutGeometryCache()
-    updateVirtualColumns()
+    scheduleGridLayoutSync()
   },
 )
 
@@ -4551,28 +4558,18 @@ watch(gridRef, (el, prev) => {
   if (el && gridObserver) {
     lastObservedGridWidth = el.clientWidth
     gridObserver.observe(el)
-    updateGridColumnCount()
-    refreshLayoutGeometryCache()
-    updateVirtualColumns()
+    scheduleGridLayoutSync()
   }
 })
 
-// 骨架屏退出后网格位置会变化，立即按真实位置重算首屏虚拟窗口
-watch(isInitialLoading, async (loading) => {
-  if (loading) return
-  await nextTick()
-  updateGridColumnCount()
-  refreshLayoutGeometryCache()
-  updateVirtualColumns()
+// 骨架屏退出后用真实网格位置重算首屏虚拟窗口。
+watch(isInitialLoading, (loading) => {
+  if (!loading) scheduleGridLayoutSync()
 })
-
-watch(availableWidgets, updateGridColumnCount, { flush: 'post' })
+watch(availableWidgets, scheduleGridLayoutSync, { flush: 'post' })
 
 const topWidgetsRef = ref<HTMLElement | null>(null)
-useResizeObserver(topWidgetsRef, () => {
-  refreshLayoutGeometryCache()
-  updateVirtualColumns()
-})
+useResizeObserver(topWidgetsRef, scheduleGridLayoutSync)
 
 watch([upNavTargets, isLayoutEditing, isPortalLoading], () => {
   if (isLayoutEditing.value || isPortalLoading.value) return
@@ -4597,12 +4594,9 @@ watch(
     () => layout.value.sidebarWidth,
     () => layout.value.pageMaxWidth,
   ],
-  async () => {
-    await nextTick()
-    updateGridColumnCount()
-    refreshLayoutGeometryCache()
-    rebuildColumnMetrics()
-    updateVirtualColumns(false, readViewportScrollTop(), true)
+  () => {
+    gridMetricsInvalidated = true
+    scheduleGridLayoutSync()
   },
 )
 

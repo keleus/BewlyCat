@@ -184,7 +184,7 @@ export function useSettingsStorage<T extends object>(
     if (isSettingsStoragePatchEmpty(patch)) return
     queuedPatch = mergeSettingsStoragePatches(queuedPatch, patch)
 
-    // 只延后滑块的持久化；界面和页面注入仍即时预览。普通修改会一起立即提交。
+    // 只延后连续调整的持久化；界面和页面注入仍即时预览。普通修改会一起立即提交。
     cancelWriteTimer()
     const debouncedKeys = options.debouncedKeys
     if (
@@ -299,6 +299,7 @@ export function useSettingsStorage<T extends object>(
         request,
         generation,
       )
+      if (inFlightPatch !== patch) return
       if (!isPatchResponse(response)) throw new TypeError('Invalid settings storage response')
       if (generation !== storageGeneration) return
       if (!response.accepted || response.epoch !== currentEpoch) {
@@ -314,6 +315,7 @@ export function useSettingsStorage<T extends object>(
       if (!applyCanonicalValue(response.storedValue, response.revision)) renderCanonicalValue()
       void flushQueuedPatch()
     } catch (error) {
+      if (inFlightPatch !== patch) return
       if (error instanceof StaleStorageGenerationError || generation !== storageGeneration) return
 
       queuedPatch = mergeSettingsStoragePatches(patch, queuedPatch)
@@ -439,9 +441,15 @@ export function useSettingsStorage<T extends object>(
     void flushQueuedPatch()
   }
 
-  function flushBeforeLeave() {
+  function flushBeforeLeave(event?: Event) {
     writeLocalValue(state)
     cancelWriteTimer()
+    // pagehide 后当前上下文可能直接销毁，不能等上一笔回执才发送最后一次修改。
+    // 新操作包含尚未确认的字段，后台按同一客户端递增的 operationId 去重。
+    if (event?.type === 'pagehide' && inFlightPatch && !isSettingsStoragePatchEmpty(queuedPatch)) {
+      queuedPatch = mergeSettingsStoragePatches(inFlightPatch, queuedPatch)
+      inFlightPatch = null
+    }
     void flushQueuedPatch()
   }
   function onVisibilityChange() {

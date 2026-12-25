@@ -1606,6 +1606,7 @@ export const settings = useSettingsStorage(originalSettings, {
     'videoCardCoverRatioTwoColumns',
     'commentReplyTreeContainerHeight',
     'commentAiFilterBatchSize',
+    'momentsLayout',
   ]),
   normalize: (value) => {
     const record = value as Record<string, any>
