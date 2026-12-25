@@ -22,12 +22,14 @@ import type {
 } from '~/utils/settingsStorageProtocol'
 import {
   applySettingsStoragePatch,
+  createEmptySettingsStoragePatch,
   createTopLevelSettingsStoragePatch,
   hasLegacyCloudSyncMeta,
   isCompactSettingsCloudSyncMeta,
   isCompactSettingsStorageWriteMeta,
   isSettingsStorageOperationProcessed,
   isSettingsStoragePatchEmpty,
+  mergeSettingsStoragePatches,
   normalizeSettingsCloudSyncMeta,
   normalizeSettingsStorageImportRequest,
   normalizeSettingsStoragePatchRequest,
@@ -233,7 +235,12 @@ async function applyPatch(value: unknown): Promise<SettingsStoragePatchResponse>
     }
   }
 
-  if (isSettingsStorageOperationProcessed(writeMeta, request.clientId, request.operationId)) {
+  const pendingOperations = request.operations.filter(
+    (operation) =>
+      !isSettingsStorageOperationProcessed(writeMeta, request.clientId, operation.operationId),
+  )
+
+  if (pendingOperations.length === 0) {
     return {
       accepted: true,
       epoch: writeMeta.epoch,
@@ -242,7 +249,14 @@ async function applyPatch(value: unknown): Promise<SettingsStoragePatchResponse>
     }
   }
 
-  const nextValue = applySettingsStoragePatch(currentValue, request.patch)
+  let mergedPatch = createEmptySettingsStoragePatch()
+  let highestOperationId = 0
+  for (const operation of pendingOperations) {
+    mergedPatch = mergeSettingsStoragePatches(mergedPatch, operation.patch)
+    highestOperationId = Math.max(highestOperationId, operation.operationId)
+  }
+
+  const nextValue = applySettingsStoragePatch(currentValue, mergedPatch)
   const serializedValue = JSON.stringify(nextValue)
   const actualPatch = createTopLevelSettingsStoragePatch(currentValue, nextValue)
   const settingsChanged = !isSettingsStoragePatchEmpty(actualPatch)
@@ -263,7 +277,7 @@ async function applyPatch(value: unknown): Promise<SettingsStoragePatchResponse>
     }
   }
 
-  recordSettingsStorageClientOperation(writeMeta, request.clientId, request.operationId)
+  recordSettingsStorageClientOperation(writeMeta, request.clientId, highestOperationId)
 
   const updates: Record<string, unknown> = {
     [SETTINGS_STORAGE_META_KEY]: serializeSettingsStorageWriteMeta(writeMeta),

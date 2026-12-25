@@ -13,11 +13,28 @@ export const SETTINGS_STORAGE_IMPORT_MESSAGE = 'importSettingsStorage'
 export const SETTINGS_STORAGE_META_FORMAT_VERSION = 2
 export const SETTINGS_STORAGE_RECENT_CLIENT_LIMIT = 64
 
-export interface SettingsStoragePatchRequest {
-  clientId: string
-  epoch: string
+export interface SettingsStoragePatchOperation {
   operationId: number
   patch: SettingsStoragePatch
+}
+
+export type SettingsStoragePatchRequest =
+  | {
+      clientId: string
+      epoch: string
+      operationId: number
+      patch: SettingsStoragePatch
+    }
+  | {
+      clientId: string
+      epoch: string
+      operations: SettingsStoragePatchOperation[]
+    }
+
+export interface NormalizedSettingsStoragePatchRequest {
+  clientId: string
+  epoch: string
+  operations: SettingsStoragePatchOperation[]
 }
 
 export interface SettingsStoragePatch {
@@ -263,29 +280,72 @@ export function normalizeSettingsStorageImportRequest(
   return Object.keys(settings).length > 0 ? { settings } : null
 }
 
-export function normalizeSettingsStoragePatchRequest(
+function normalizeSettingsStoragePatchOperation(
   value: unknown,
-): SettingsStoragePatchRequest | null {
+): SettingsStoragePatchOperation | null {
   if (!isPlainObject(value)) return null
 
-  const candidate = value as Partial<SettingsStoragePatchRequest>
+  const candidate = value as Partial<SettingsStoragePatchOperation>
   const patch = normalizeSettingsStoragePatch(candidate.patch)
-  if (
-    !patch ||
-    typeof candidate.clientId !== 'string' ||
-    !isValidClientId(candidate.clientId) ||
-    !isValidStorageId(candidate.epoch) ||
-    !Number.isSafeInteger(candidate.operationId) ||
-    candidate.operationId! < 1
-  ) {
+  if (!patch || !Number.isSafeInteger(candidate.operationId) || candidate.operationId! < 1) {
     return null
   }
 
   return {
-    clientId: candidate.clientId,
-    epoch: candidate.epoch,
     operationId: candidate.operationId!,
     patch,
+  }
+}
+
+export function normalizeSettingsStoragePatchRequest(
+  value: unknown,
+): NormalizedSettingsStoragePatchRequest | null {
+  if (!isPlainObject(value)) return null
+
+  const candidate = value as {
+    clientId?: unknown
+    epoch?: unknown
+    operationId?: unknown
+    patch?: unknown
+    operations?: unknown
+  }
+  if (
+    typeof candidate.clientId !== 'string' ||
+    !isValidClientId(candidate.clientId) ||
+    !isValidStorageId(candidate.epoch)
+  ) {
+    return null
+  }
+
+  if (Array.isArray(candidate.operations)) {
+    if (candidate.operations.length === 0) return null
+
+    const operations: SettingsStoragePatchOperation[] = []
+    let previousOperationId = 0
+    for (const rawOperation of candidate.operations) {
+      const operation = normalizeSettingsStoragePatchOperation(rawOperation)
+      if (!operation || operation.operationId <= previousOperationId) return null
+      previousOperationId = operation.operationId
+      operations.push(operation)
+    }
+
+    return {
+      clientId: candidate.clientId,
+      epoch: candidate.epoch,
+      operations,
+    }
+  }
+
+  const singleOperation = normalizeSettingsStoragePatchOperation({
+    operationId: candidate.operationId,
+    patch: candidate.patch,
+  })
+  if (!singleOperation) return null
+
+  return {
+    clientId: candidate.clientId,
+    epoch: candidate.epoch,
+    operations: [singleOperation],
   }
 }
 
