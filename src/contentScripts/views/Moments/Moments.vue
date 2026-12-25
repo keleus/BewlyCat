@@ -51,7 +51,7 @@ import { useUserRelationStore } from '~/stores/userRelationStore'
 import api from '~/utils/api'
 import { subscribeDocumentScroll } from '~/utils/documentScroll'
 import type { FollowingGroupsResult } from '~/utils/followingGroups'
-import { getCSRF, getUserID, isProgrammaticScrollActive, scrollToTop } from '~/utils/main'
+import { getCSRF, isProgrammaticScrollActive, scrollToTop } from '~/utils/main'
 import { MasonryColumnMetrics } from '~/utils/masonryColumnMetrics'
 import emitter from '~/utils/mitt'
 import { resolveMomentAuthor } from '~/utils/momentAuthor'
@@ -207,9 +207,7 @@ const nextSidebarLivePage = ref<number>()
 const sidebarLiveLoadFailed = ref(false)
 const sidebarLiveRequest = shallowRef<AbortController>()
 const isSidebarLiveLoading = computed(() => Boolean(sidebarLiveRequest.value))
-const sidebarLiveAccount = computed(() =>
-  topBarStore.isLogin ? (topBarStore.userInfo.mid ?? parseDedeUserID(document.cookie)) : undefined,
-)
+const momentsAccount = computed(getCurrentMomentsAccountId)
 // 保留动态 portal 接口的常看排序，再用顶栏直播接口去重补全其余开播项。
 const sidebarLiveUsers = computed<MomentsSidebarLiveUser[]>(
   () => mergeSidebarLiveUsers(portalLiveUsers.value, supplementLiveUsers.value, false).users,
@@ -242,6 +240,7 @@ let groupAggregateState: MomentsGroupAggregateState = createMomentsGroupAggregat
 const groupMemberMidsCache = new Map<number, number[]>()
 let pinnedGroupsSyncToken = 0
 const isPortalLoading = ref(true)
+let portalAccountId: number | undefined
 const showMomentsSidebar = ref(true)
 const showMomentsRightbar = ref(true)
 const momentColumns = shallowRef<DisplayMoment[][]>([])
@@ -530,9 +529,11 @@ function handlePageScrollInput(event: WheelEvent | TouchEvent) {
 }
 
 function getCurrentMomentsAccountId(): number | undefined {
-  const cookieMid = parseDedeUserID(document.cookie)
-  if (cookieMid !== undefined) return cookieMid
-  return topBarStore.isLogin ? topBarStore.userInfo.mid : undefined
+  // nav 明确登出后 Cookie 可能仍未清除。登录期间优先识别切号后的新 Cookie，
+  // 同时读取响应式 mid，让顶栏清空或补齐用户资料时重新核对账号。
+  if (!topBarStore.isLogin) return undefined
+  const storeMid = topBarStore.userInfo.mid
+  return parseDedeUserID(document.cookie) ?? storeMid
 }
 
 function handleViewportPointerDown(event: PointerEvent) {
@@ -3427,12 +3428,9 @@ function handleDocumentVisibilityChange() {
 }
 
 async function resolveCurrentUserMid(): Promise<number> {
-  const storeMid = Number(topBarStore.userInfo.mid || 0)
-  if (Number.isInteger(storeMid) && storeMid > 0) return storeMid
-  const portalMid = Number(portalUser.value?.mid || 0)
-  if (Number.isInteger(portalMid) && portalMid > 0) return portalMid
-  const cookieMid = Number(getUserID() || 0)
-  if (Number.isInteger(cookieMid) && cookieMid > 0) return cookieMid
+  if (!topBarStore.isLogin) return 0
+  const currentMid = getCurrentMomentsAccountId()
+  if (currentMid) return currentMid
 
   try {
     const response = await api.user.getUserInfo()
@@ -3813,11 +3811,17 @@ async function loadLargeGroupMomentsBatch(
 }
 
 async function syncPinnedGroupNames() {
-  if (!visiblePinnedGroups.value.length) return
+  const account = getCurrentMomentsAccountId()
+  if (account === undefined || !visiblePinnedGroups.value.length) return
   const token = ++pinnedGroupsSyncToken
   try {
     const response = (await api.user.getFollowingGroups()) as FollowingGroupsResult
-    if (token !== pinnedGroupsSyncToken || response.code !== 0 || !Array.isArray(response.data))
+    if (
+      token !== pinnedGroupsSyncToken ||
+      account !== getCurrentMomentsAccountId() ||
+      response.code !== 0 ||
+      !Array.isArray(response.data)
+    )
       return
     const nameById = new Map(response.data.map((group) => [group.tagid, group.name]))
     let changed = false
@@ -3839,7 +3843,18 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
   const requestAccountId = getCurrentMomentsAccountId()
   if (feedAccountId.value !== requestAccountId) {
     reset = true
+    if (feedAccountId.value !== undefined) {
+      closeMomentDetail()
+      resetMomentsScroll()
+    }
     feedAccountId.value = requestAccountId
+    // 请求入口也要处理 Cookie 先于顶栏变化的情况，旧分组与 Portal 不能沿用。
+    portalRequestToken++
+    pinnedGroupsSyncToken++
+    groupMemberMidsCache.clear()
+    clearMomentsPortalState()
+    clearSidebarLiveState()
+    isPortalLoading.value = false
     pendingLastSeenIds = null
     skipLastSeenOnce = false
     selectedHostMid.value = ''
@@ -4247,6 +4262,7 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
 }
 
 function clearMomentsPortalState() {
+  portalAccountId = undefined
   portalUser.value = null
   portalLiveUsers.value = []
   portalLiveCount.value = undefined
@@ -4255,16 +4271,24 @@ function clearMomentsPortalState() {
 
 async function loadMomentsPortal() {
   const requestToken = ++portalRequestToken
-  isPortalLoading.value = true
+  const account = getCurrentMomentsAccountId()
+  // 刷新期间保留同账号缓存，瞬态失败不改变导航。成功的空结果则正常覆盖旧列表。
+  if (account === undefined || account !== portalAccountId) clearMomentsPortalState()
+  isPortalLoading.value = account !== undefined
+  if (account === undefined) return
+
   try {
     const response = (await api.moment.getMomentsPortal()) as MomentsPortalResult
-    if (requestToken !== portalRequestToken) return
-
-    if (response.code !== 0) {
+    if (requestToken !== portalRequestToken || account !== getCurrentMomentsAccountId()) return
+    if (response.code === -101) {
       clearMomentsPortalState()
       return
     }
+    if (response.code !== 0) return
 
+    const responseMid = Number(response.data?.my_info?.mid)
+    if (Number.isInteger(responseMid) && responseMid > 0 && responseMid !== account) return
+    portalAccountId = account
     portalUser.value = response.data?.my_info || null
     const normalizedLiveUsers = normalizePortalLiveUsers(response.data?.live_users?.items)
     portalLiveUsers.value = normalizedLiveUsers
@@ -4277,25 +4301,32 @@ async function loadMomentsPortal() {
           : undefined
     portalUpList.value = normalizePortalUpList(response.data)
   } catch {
-    if (requestToken === portalRequestToken) clearMomentsPortalState()
+    // 与非零状态码一样，网络异常不代表服务端返回了空列表。
   } finally {
-    if (requestToken === portalRequestToken) isPortalLoading.value = false
+    if (requestToken === portalRequestToken) {
+      if (account !== getCurrentMomentsAccountId()) clearMomentsPortalState()
+      isPortalLoading.value = false
+    }
   }
 }
 
-function reloadSidebarLive() {
+function clearSidebarLiveState() {
   sidebarLiveRequest.value?.abort()
   sidebarLiveRequest.value = undefined
   supplementLiveUsers.value = []
   supplementLiveTotal.value = undefined
   sidebarLiveLoadFailed.value = false
   nextSidebarLivePage.value = 1
+}
+
+function reloadSidebarLive() {
+  clearSidebarLiveState()
   void loadSidebarLivePage()
 }
 
 async function loadSidebarLivePage() {
   let currentPage: number | undefined = nextSidebarLivePage.value
-  const account = sidebarLiveAccount.value
+  const account = getCurrentMomentsAccountId()
   if (
     currentPage === undefined ||
     account === undefined ||
@@ -4319,7 +4350,7 @@ async function loadSidebarLivePage() {
         },
         { signal: request.signal },
       )
-      if (request.signal.aborted || account !== sidebarLiveAccount.value) return
+      if (request.signal.aborted || account !== getCurrentMomentsAccountId()) return
 
       if (response?.code === -101) {
         supplementLiveUsers.value = []
@@ -4366,7 +4397,7 @@ async function loadSidebarLivePage() {
       currentPage = nextPage
     }
   } catch {
-    if (!request.signal.aborted && account === sidebarLiveAccount.value)
+    if (!request.signal.aborted && account === getCurrentMomentsAccountId())
       sidebarLiveLoadFailed.value = true
   } finally {
     if (sidebarLiveRequest.value === request) sidebarLiveRequest.value = undefined
@@ -4469,6 +4500,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   isMomentsDisposed = true
   feedRequestToken += 1
+  portalRequestToken++
+  pinnedGroupsSyncToken++
   sidebarLiveRequest.value?.abort()
   gridObserver?.disconnect()
   cardMeasureObserver?.disconnect()
@@ -4548,33 +4581,17 @@ useResizeObserver(topWidgetsRef, () => {
   updateVirtualColumns()
 })
 
-watch([navigationOrder, isLayoutEditing, isPortalLoading], () => {
+watch([upNavTargets, isLayoutEditing, isPortalLoading], () => {
   if (isLayoutEditing.value || isPortalLoading.value) return
-  if (selectedGroupId.value !== null && !navigationOrder.value.includes('groups'))
-    handleUpFilterChange('')
-  if (
-    selectedHostMid.value &&
-    !upNavTargets.value.some((item) => item.key === activeUpNavKey.value)
-  )
+  // 包括移除固定 UP、隐藏导航、成功返回空列表。失败保留的同账号选项仍在目标列表中。
+  if (!upNavTargets.value.some((item) => item.key === activeUpNavKey.value))
     handleUpFilterChange('')
 })
 
-watch(sidebarLiveAccount, (account, prevAccount) => {
-  if (account === prevAccount) return
-  groupMemberMidsCache.clear()
-  portalRequestToken++
-  pinnedGroupsSyncToken++
-  isPortalLoading.value = false
-  clearMomentsPortalState()
-  if (feedAccountId.value !== getCurrentMomentsAccountId()) {
-    closeMomentDetail()
-    resetMomentsScroll()
-    void loadMoments(true)
-  }
-  if (account !== undefined) {
-    void loadMomentsPortal()
-    void syncPinnedGroupNames()
-  }
+watch(momentsAccount, (account) => {
+  if (feedAccountId.value !== account) void loadMoments(true)
+  void loadMomentsPortal()
+  void syncPinnedGroupNames()
   reloadSidebarLive()
 })
 
