@@ -574,7 +574,7 @@ onBeforeUnmount(() => {
   width: 100%;
   height: var(--settings-primary-nav-item-size);
   align-items: center;
-  overflow-x: hidden;
+  overflow: clip;
   border-radius: var(--bew-space-5); // Half of the collapsed 40px item.
   transition:
     border-radius var(--bew-duration-moderate) var(--bew-ease-standard),
@@ -591,6 +591,18 @@ onBeforeUnmount(() => {
   }
 }
 
+// 收起态按钮与图标外边距同宽（40px），标签紧贴裁切边缘；
+// 默认隐藏绘制，避免缩放、亚像素或字形左溢在收起态右缘露出文字残影。
+.settings-primary-navigation__label {
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--bew-duration-fast) var(--bew-ease-standard),
+    visibility 0s linear var(--bew-duration-fast);
+}
+
 .settings-primary-navigation:hover {
   .settings-primary-navigation__list {
     width: calc(
@@ -599,6 +611,14 @@ onBeforeUnmount(() => {
     );
     border-radius: var(--bew-radius-2xl);
     transform: scale(1.05);
+  }
+
+  .settings-primary-navigation__label {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity var(--bew-duration-normal) var(--bew-ease-standard),
+      visibility 0s linear 0s;
   }
 }
 
