@@ -7,7 +7,7 @@ import {
   useThrottleFn,
 } from '@vueuse/core'
 import type { Ref } from 'vue'
-import { provide, ref, shallowRef, watch } from 'vue'
+import { onScopeDispose, provide, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ConfirmDialogOverlay from '~/components/ConfirmDialogOverlay.vue'
@@ -93,6 +93,12 @@ import { isVideoPageGlassStyleEnabled } from '~/utils/videoPageDesign'
 import { setupNecessarySettingsWatchers } from './necessarySettingsWatchers'
 
 const emit = defineEmits<{ homepageReady: [] }>()
+
+function handlePageComponentMounted(page: AppPage) {
+  // Home.vue 内部还有二级异步栏目组件，待当前活跃栏目挂载后再通知首屏就绪。
+  if (page === AppPage.Home) return
+  emit('homepageReady')
+}
 const mainStore = useMainStore()
 const settingsStore = useSettingsStore()
 const topBarStore = useTopBarStore()
@@ -476,7 +482,7 @@ const pages = {
   [AppPage.Anime]: defineAsyncComponent(() => import('./Anime/Anime.vue')),
   [AppPage.History]: defineAsyncComponent(() => import('./History/History.vue')),
   [AppPage.WatchLater]: defineAsyncComponent(() => import('./WatchLater/WatchLater.vue')),
-  [AppPage.Favorites]: defineAsyncComponent(() => import('./Favorites/Favorites.vue')),
+  [AppPage.Favorites]: defineAsyncComponent(() => import('./Favorites/FavoritesPage.vue')),
   [AppPage.Moments]: defineAsyncComponent(() => import('./Moments/Moments.vue')),
 }
 const activeApiErrorSource = useActiveApiErrorSource()
@@ -1764,6 +1770,20 @@ watch(
   { immediate: true, flush: 'post' },
 )
 
+let managedBiliHeaderVisibility: {
+  element: HTMLElement
+  value: string
+  priority: string
+} | null = null
+
+function restoreManagedBiliHeaderVisibility() {
+  if (!managedBiliHeaderVisibility) return
+  const { element, value, priority } = managedBiliHeaderVisibility
+  managedBiliHeaderVisibility = null
+  if (value) element.style.setProperty('visibility', value, priority)
+  else element.style.removeProperty('visibility')
+}
+
 watch(
   [
     () => showTopBar.value,
@@ -1773,20 +1793,36 @@ watch(
   () => {
     // Remove the original Bilibili top bar when using original bilibili page to avoid two top bars showing
     const biliHeader = document.querySelector('.bili-header') as HTMLElement | null
-    if (biliHeader && isHomePage()) {
-      if (
-        isCurrentPageUsingOriginalBiliPage.value &&
-        !isInIframe() &&
-        !settings.value.useOriginalBilibiliHomepage
-      ) {
-        biliHeader.style.visibility = 'hidden'
-      } else {
-        biliHeader.style.visibility = 'visible'
+    const shouldHideBiliHeader = Boolean(
+      biliHeader &&
+      isHomePage() &&
+      isCurrentPageUsingOriginalBiliPage.value &&
+      !isInIframe() &&
+      !settings.value.useOriginalBilibiliHomepage,
+    )
+
+    if (
+      managedBiliHeaderVisibility &&
+      (!shouldHideBiliHeader || managedBiliHeaderVisibility.element !== biliHeader)
+    ) {
+      restoreManagedBiliHeaderVisibility()
+    }
+
+    if (shouldHideBiliHeader && biliHeader) {
+      if (!managedBiliHeaderVisibility) {
+        managedBiliHeaderVisibility = {
+          element: biliHeader,
+          value: biliHeader.style.getPropertyValue('visibility'),
+          priority: biliHeader.style.getPropertyPriority('visibility'),
+        }
       }
+      biliHeader.style.visibility = 'hidden'
     }
   },
   { immediate: true },
 )
+
+onScopeDispose(restoreManagedBiliHeaderVisibility)
 
 // Setup necessary settings watchers
 setupNecessarySettingsWatchers()
@@ -2573,7 +2609,12 @@ if (settings.value.cleanUrlArgument) {
                   <Component
                     :is="pages[activatedPage]"
                     :key="activatedPage"
-                    @vue:mounted="emit('homepageReady')"
+                    @vue:mounted="handlePageComponentMounted(activatedPage)"
+                    v-on="
+                      activatedPage === AppPage.Home
+                        ? { homepageReady: () => emit('homepageReady') }
+                        : {}
+                    "
                   />
                 </Transition>
 

@@ -33,6 +33,15 @@ import { getHomeContentScrollTop, isWithinHomeContentStart } from './homeScroll'
 import type { GridLayoutIcon } from './types'
 import { HomeSubPage } from './types'
 
+const emit = defineEmits<{ homepageReady: [] }>()
+let hasEmittedHomepageReady = false
+
+function handleSubPageMounted() {
+  if (hasEmittedHomepageReady) return
+  hasEmittedHomepageReady = true
+  emit('homepageReady')
+}
+
 const mainStore = useMainStore()
 const topBarStore = useTopBarStore()
 const forYouStore = useForYouStore()
@@ -782,6 +791,7 @@ function toggleTabContentLoading(loading: boolean) {
           ref="tabPageRef"
           :grid-layout="gridLayout.home"
           :top-bar-visibility="activeSubPageNeedsTopBarVisibility ? topBarVisibility : undefined"
+          @vue:mounted="handleSubPageMounted"
           @before-loading="toggleTabContentLoading(true)"
           @after-loading="toggleTabContentLoading(false)"
         />
