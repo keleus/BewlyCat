@@ -62,12 +62,13 @@ function handleClick(evt: MouseEvent) {
   --b-button-shadow-hover: var(--b-button-shadow);
   --b-button-shadow-active: var(--b-button-shadow);
 
-  --uno: 'bg-$b-button-color hover:bg-$b-button-color-hover box-border';
-  --uno: 'rounded-$b-button-radius p-x-$b-button-padding active:scale-95';
+  --uno: 'box-border rounded-$b-button-radius p-x-$b-button-padding';
   --uno: 'flex items-center gap-$bew-space-2 text-size-$b-button-font-size';
   --uno: 'text-$b-button-text-color lh-$b-button-line-height h-$b-button-height';
   --uno: 'border-solid border-width-$b-button-border-width border-$b-button-border-color';
-  --uno: 'shadow-$b-button-shadow hover:shadow-$b-button-shadow-hover active:shadow-$b-button-shadow-active';
+
+  background-color: var(--b-button-color);
+  box-shadow: var(--b-button-shadow);
 
   appearance: none;
   font-weight: var(--b-button-font-weight);
@@ -80,7 +81,26 @@ function handleClick(evt: MouseEvent) {
     border-color var(--bew-duration-fast) var(--bew-ease-standard),
     box-shadow var(--bew-duration-fast) var(--bew-ease-standard),
     opacity var(--bew-duration-fast) var(--bew-ease-standard),
-    transform var(--bew-duration-fast) var(--bew-ease-emphasized);
+    scale var(--bew-duration-fast) var(--bew-ease-emphasized);
+
+  &:enabled:hover {
+    background-color: var(--b-button-color-hover);
+    box-shadow: var(--b-button-shadow-hover);
+  }
+
+  &:enabled:active {
+    box-shadow: var(--b-button-shadow-active);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &:enabled:active {
+      scale: 0.97;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
 
   &:focus-visible {
     outline: 2px solid var(--bew-theme-color-40);
@@ -96,8 +116,15 @@ function handleClick(evt: MouseEvent) {
     --uno: 'text-size-$b-button-icon-size';
   }
 
-  // &--type-default {
-  // }
+  &--type-default {
+    --b-button-color: var(--bew-elevated);
+    --b-button-color-hover: var(--bew-control-action-hover);
+    --b-button-shadow: var(--bew-control-action-edge);
+  }
+
+  &.bew-floating-action {
+    backdrop-filter: var(--bew-filter-glass-1);
+  }
 
   &--type-primary {
     --b-button-color: var(--bew-theme-color);
@@ -139,8 +166,8 @@ function handleClick(evt: MouseEvent) {
     --b-button-height: 40px;
   }
 
-  &--custom-color {
-    --uno: 'hover:opacity-70';
+  &--custom-color:enabled:hover {
+    opacity: 0.7;
   }
 
   &--strong {

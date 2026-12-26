@@ -350,7 +350,11 @@ function refreshSearchContent() {
       :style="{ transform: `translateX(${searchOffset}px)` }"
     >
       <div class="top-bar-header__search-content" data-top-bar-search-content>
-        <div v-if="showTopBarSearchEditor" class="top-bar-header__search-control">
+        <div
+          v-if="showTopBarSearchEditor"
+          class="top-bar-header__search-control"
+          :class="{ 'top-bar-header__search-control--shared-glass': !useLegacyRendering }"
+        >
           <TopBarItemEditor
             component-key="search"
             :title="$t('settings.show_hot_search_in_top_bar')"
@@ -473,6 +477,11 @@ function refreshSearchContent() {
   justify-content: center;
   width: 100%;
   min-width: 0;
+}
+
+// 实验顶栏已有常驻模糊层；旧版顶栏在页顶或阴影档下需要搜索框自身提供模糊。
+.top-bar-header__search-control--shared-glass {
+  --b-search-bar-glass: none;
 }
 
 .top-bar-header__search--transition-enabled {

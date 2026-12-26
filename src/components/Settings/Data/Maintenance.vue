@@ -558,7 +558,7 @@ async function handleResetSettings() {
 </template>
 
 <style lang="scss" scoped>
-.danger-button {
-  color: var(--bew-error-color);
+.b-button.danger-button {
+  --b-button-text-color: var(--bew-error-color);
 }
 </style>

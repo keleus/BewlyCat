@@ -5,6 +5,7 @@ import { useToast } from 'vue-toastification'
 
 import Button from '~/components/Button.vue'
 import Dialog from '~/components/Dialog.vue'
+import FrameDialogActions from '~/components/FrameDialogActions.vue'
 import { mapMoment as mapMomentItem } from '~/components/MomentCard/mapMoment'
 import MomentCard from '~/components/MomentCard/MomentCard.vue'
 import MomentLotteryDialog from '~/components/MomentCard/MomentLotteryDialog.vue'
@@ -5609,40 +5610,16 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
       @close="closeMomentDetail"
     >
       <template #floating-actions>
-        <div
-          class="moment-detail-actions"
-          :style="{
-            width: detailDialogWidth,
-            height: detailDialogHeight,
-          }"
-        >
-          <div class="moment-detail-actions__bar">
-            <a
-              class="moment-detail-actions__open"
-              :class="{ 'is-hidden': detailPlayerImmersive }"
-              :href="detailExternalUrl"
-              :aria-hidden="detailPlayerImmersive ? 'true' : undefined"
-              :tabindex="detailPlayerImmersive ? -1 : 0"
-              target="_blank"
-              rel="noopener noreferrer"
-              @pointerdown="syncDetailExternalUrl"
-              @focus="syncDetailExternalUrl"
-              @contextmenu="syncDetailExternalUrl"
-              @click.prevent.stop="openDetailFrameInNewTab"
-            >
-              {{ t('moments.new_tab') }}
-              <span i-tabler-external-link />
-            </a>
-            <button
-              type="button"
-              class="moment-detail-actions__close"
-              :aria-label="t('moments.close')"
-              @click="closeMomentDetail"
-            >
-              <span i-tabler-x />
-            </button>
-          </div>
-        </div>
+        <FrameDialogActions
+          :style="{ width: detailDialogWidth, height: detailDialogHeight }"
+          :url="detailExternalUrl"
+          :immersive="detailPlayerImmersive"
+          :open-label="t('moments.new_tab')"
+          :close-label="t('moments.close')"
+          @sync-url="syncDetailExternalUrl"
+          @open="openDetailFrameInNewTab"
+          @close="closeMomentDetail"
+        />
       </template>
       <div
         class="moment-detail-frame"
@@ -5872,6 +5849,7 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
   border: 1px solid var(--bew-border-color);
   border-radius: var(--bew-badge-radius);
   background-color: var(--bew-elevated);
+  backdrop-filter: var(--bew-filter-glass-1);
   color: var(--bew-text-1);
   font-size: var(--bew-font-size-caption);
   font-weight: var(--bew-font-weight-medium);
@@ -5881,7 +5859,7 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
   transition: background-color var(--bew-duration-fast, 150ms) var(--bew-ease-standard, ease);
 }
 .moments-newer-bar__button:hover:not(:disabled) {
-  background-color: var(--bew-fill-2);
+  background-color: var(--bew-control-action-hover);
 }
 .moments-newer-bar__button:disabled {
   cursor: wait;
@@ -6171,7 +6149,8 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
   border: 1px solid var(--bew-border-color);
   border-radius: var(--bew-radius-full);
   color: var(--bew-text-1);
-  background: var(--bew-elevated);
+  background: var(--bew-control-surface-background);
+  backdrop-filter: var(--bew-control-surface-filter);
   font: inherit;
   font-size: var(--bew-font-size-control);
   font-weight: var(--bew-font-weight-semibold);
@@ -6184,9 +6163,14 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
     opacity var(--bew-duration-normal) var(--bew-ease-standard);
 }
 .moments-load-more:hover {
-  color: #fff;
-  border-color: var(--bew-theme-color);
-  background: var(--bew-theme-color);
+  border-color: var(--bew-theme-color-40);
+  background: var(--bew-control-surface-active);
+}
+@media (prefers-reduced-motion: reduce) {
+  .moments-newer-bar__button,
+  .moments-load-more {
+    transition: none;
+  }
 }
 .moments-page__empty {
   min-height: 280px;
@@ -6260,70 +6244,6 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
   background: var(--bew-bg);
   // 允许 iframe 文档内部滚动（视频评论区、直播简介等）
   overflow: auto;
-}
-.moment-detail-actions {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  z-index: 3;
-  pointer-events: none;
-  transform: translate(-50%, -50%);
-}
-.moment-detail-actions__bar {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--bew-space-2);
-  pointer-events: auto;
-  transform: translateY(calc(100% + var(--bew-space-3)));
-}
-.moment-detail-actions__close {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: var(--bew-radius-full);
-  place-items: center;
-  color: var(--bew-text-1);
-  background: var(--bew-elevated-solid);
-  box-shadow: var(--bew-shadow-2);
-  cursor: pointer;
-  font-size: var(--bew-icon-size-md);
-}
-.moment-detail-actions__close:hover {
-  background: var(--bew-elevated-solid-hover);
-}
-.moment-detail-actions__close:focus-visible {
-  outline: 2px solid var(--bew-theme-color);
-  outline-offset: 2px;
-}
-.moment-detail-actions__open {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--bew-space-1);
-  min-height: var(--bew-control-height);
-  padding: 0 var(--bew-space-3);
-  border: 0;
-  border-radius: var(--bew-radius-full);
-  color: var(--bew-text-1);
-  background: var(--bew-elevated-solid);
-  box-shadow: var(--bew-shadow-2);
-  text-decoration: none;
-  font-size: var(--bew-font-size-control);
-  font-weight: var(--bew-font-weight-semibold);
-  line-height: var(--bew-line-height-control);
-  opacity: 0.92;
-  transition: opacity var(--bew-duration-fast) var(--bew-ease-standard);
-}
-.moment-detail-actions__open:hover {
-  opacity: 1;
-}
-.moment-detail-actions__open.is-hidden {
-  display: none;
 }
 .moment-image-viewer {
   position: fixed;

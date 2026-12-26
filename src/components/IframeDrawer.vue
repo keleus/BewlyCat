@@ -545,7 +545,7 @@ if (!isInIframe()) {
       />
     </Transition>
 
-    <Transition name="fade">
+    <Transition name="drawer-header">
       <div
         v-if="headerShow"
         pos="relative top-0"
@@ -557,14 +557,7 @@ if (!isInIframe()) {
         px-4
         pointer-events-none
       >
-        <Button
-          style="
-            --b-button-color: var(--bew-elevated-solid);
-            --b-button-color-hover: var(--bew-elevated-solid-hover);
-          "
-          pointer-events-auto
-          @click="handleOpenInNewTab"
-        >
+        <Button class="bew-floating-action" pointer-events-auto @click="handleOpenInNewTab">
           <template #left>
             <i class="bew-control-icon i-tabler-external-link" aria-hidden="true" />
           </template>
@@ -575,10 +568,7 @@ if (!isInIframe()) {
         </Button>
         <Button
           v-if="!isEscPressed"
-          style="
-            --b-button-color: var(--bew-elevated-solid);
-            --b-button-color-hover: var(--bew-elevated-solid-hover);
-          "
+          class="bew-floating-action"
           pointer-events-auto
           @click="handleClose"
         >
@@ -588,7 +578,7 @@ if (!isInIframe()) {
           {{ $t('iframe_drawer.close') }}
           <kbd v-if="settings.showDrawerEscHint">Esc</kbd>
         </Button>
-        <Button v-else type="error" @click="handleClose">
+        <Button v-else type="error" pointer-events-auto @click="handleClose">
           <template #left>
             <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
           </template>
@@ -630,6 +620,18 @@ if (!isInIframe()) {
 // 视频环境光等让 iframe 内容与底色不同时，顶部两角会出现一圈亮边
 .iframe-drawer-panel {
   clip-path: inset(0 round var(--bew-radius) var(--bew-radius) 0 0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .drawer-header-enter-active,
+  .drawer-header-leave-active {
+    transition: transform var(--bew-duration-normal) var(--bew-ease-standard);
+  }
+
+  .drawer-header-enter-from,
+  .drawer-header-leave-to {
+    transform: translateY(-100%);
+  }
 }
 
 .drawer-enter-active,

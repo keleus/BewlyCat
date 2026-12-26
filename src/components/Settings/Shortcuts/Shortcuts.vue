@@ -493,7 +493,7 @@ function undoResetAllShortcuts() {
                 <div
                   v-if="editingShortcutId === shortcutDef.id"
                   v-focus-shortcut-editor
-                  class="shortcut-edit-box border rounded px-3 py-1 text-center"
+                  class="shortcut-edit-box px-3 py-1 text-center"
                   tabindex="0"
                   @keydown="handleKeyDown($event, shortcutDef.id)"
                   @keyup="handleKeyUp($event, shortcutDef.id)"
@@ -505,7 +505,7 @@ function undoResetAllShortcuts() {
                       : t('settings.shortcuts.press_keys')
                   }}
                 </div>
-                <div v-else class="shortcut-key border rounded px-3 py-1">
+                <div v-else class="shortcut-key px-3 py-1">
                   {{
                     formatShortcutKey(
                       getShortcutSetting(shortcutDef.id)?.key || shortcutDef.defaultKey,
@@ -517,22 +517,22 @@ function undoResetAllShortcuts() {
                 <div class="shortcut-actions flex gap-1">
                   <button
                     v-if="editingShortcutId !== shortcutDef.id"
-                    class="edit-btn p-1 rounded hover:bg-$bew-fill-2"
+                    type="button"
                     :title="t('settings.shortcuts.item.edit_key')"
                     @click="startEditShortcut(shortcutDef.id)"
                   >
-                    <i i-mingcute:edit-line />
+                    <i class="bew-control-icon i-mingcute:edit-line" aria-hidden="true" />
                   </button>
                   <button
                     v-if="editingShortcutId === shortcutDef.id"
-                    class="cancel-btn p-1 rounded hover:bg-$bew-fill-2"
+                    type="button"
                     :title="t('settings.shortcuts.item.cancel_edit')"
                     @click="cancelEdit"
                   >
                     <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
                   </button>
                   <button
-                    class="reset-btn p-1 rounded hover:bg-$bew-fill-2"
+                    type="button"
                     :title="t('settings.shortcuts.item.reset_default')"
                     @click="resetToDefault(shortcutDef)"
                   >
@@ -573,7 +573,7 @@ function undoResetAllShortcuts() {
         :desc="shortcut.description"
         right-width="auto"
       >
-        <div class="shortcut-key-readonly border rounded px-3 py-1">
+        <div class="shortcut-key-readonly px-3 py-1">
           {{ shortcut.key }}
         </div>
       </SettingsItem>
@@ -594,11 +594,13 @@ function undoResetAllShortcuts() {
 .shortcut-edit-box {
   font-size: var(--bew-font-size-control);
   line-height: var(--bew-line-height-control);
+  border-radius: var(--bew-interactive-radius);
+  background: var(--bew-elevated);
+  box-shadow: var(--bew-control-action-edge);
 }
 
 .shortcut-key-readonly,
 .shortcut-key {
-  background-color: var(--bew-elevated-solid);
   min-width: 60px; /* Ensure a minimum width for better alignment */
   text-align: center;
 }
@@ -619,26 +621,33 @@ function undoResetAllShortcuts() {
 
 .shortcut-edit-box {
   min-width: 120px;
-}
-
-.shortcut-edit-box {
-  background-color: var(--bew-elevated-solid);
   cursor: text;
   user-select: none;
-  outline: none;
+
   &:focus {
     outline: 2px solid var(--bew-theme-color);
   }
-  &:focus-visible {
-    outline: 2px solid var(--bew-theme-color);
-  }
 }
 
-// Ensure buttons in shortcut actions are vertically aligned
 .shortcut-actions button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
+  width: var(--bew-control-item-height);
+  height: var(--bew-control-item-height);
+  border-radius: var(--bew-interactive-radius);
+  color: var(--bew-text-2);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--bew-control-action-accent);
+    color: var(--bew-text-1);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      background-color var(--bew-duration-fast) var(--bew-ease-standard),
+      color var(--bew-duration-fast) var(--bew-ease-standard);
+  }
 }
 
 .shortcut-actions,

@@ -935,8 +935,6 @@ function handleClearKeyword() {
   @mixin card-content {
     --uno: 'text-base outline-none w-full bg-$b-search-bar-normal-color border-1 border-$bew-border-color';
     --uno: 'shadow-[var(--bew-shadow-2),var(--bew-shadow-edge-glow-1)]';
-    // --b-search-bar-glass 由外部（如顶栏的 slide-out 过渡）覆盖为恒等滤镜，
-    // 让玻璃与透明度动画同步渐变，避免 Chromium 丢弃 backdrop-filter 造成饱和度跳变
     backdrop-filter: var(--b-search-bar-glass, var(--bew-filter-glass-1));
   }
 
@@ -981,6 +979,10 @@ function handleClearKeyword() {
         box-shadow var(--bew-duration-normal) var(--bew-ease-standard),
         backdrop-filter var(--bew-duration-moderate) var(--bew-ease-standard),
         border-radius var(--bew-duration-moderate) var(--bew-ease-standard);
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
 
       &::placeholder {
         color: var(--b-search-bar-normal-placeholder-color);
@@ -1154,9 +1156,6 @@ function handleClearKeyword() {
   }
 
   &.search-wrap--top-bar {
-    // 顶栏已承担背景模糊，控件再叠 backdrop-filter 会多占合成层。
-    --b-search-bar-glass: none;
-
     @media (max-width: 767px) {
       #search-dropdown,
       #search-suggestion {

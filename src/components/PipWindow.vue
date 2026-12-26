@@ -123,14 +123,7 @@ const isEscPressed = ref<boolean>(false)
         h="$bew-top-bar-height"
         pointer-events-none
       >
-        <Button
-          style="
-            --b-button-color: var(--bew-elevated-solid);
-            --b-button-color-hover: var(--bew-elevated-solid-hover);
-          "
-          pointer-events-auto
-          @click="handleOpenInNewTab"
-        >
+        <Button class="bew-floating-action" pointer-events-auto @click="handleOpenInNewTab">
           <template #left>
             <i class="bew-control-icon i-tabler-external-link" aria-hidden="true" />
           </template>
@@ -141,10 +134,7 @@ const isEscPressed = ref<boolean>(false)
         </Button>
         <Button
           v-if="!isEscPressed"
-          style="
-            --b-button-color: var(--bew-elevated-solid);
-            --b-button-color-hover: var(--bew-elevated-solid-hover);
-          "
+          class="bew-floating-action"
           pointer-events-auto
           mr-8
           @click="handleClose"
@@ -155,7 +145,7 @@ const isEscPressed = ref<boolean>(false)
           {{ $t('iframe_drawer.close') }}
           <!-- <kbd>Esc</kbd> -->
         </Button>
-        <Button v-else type="error" @click="handleClose">
+        <Button v-else type="error" pointer-events-auto @click="handleClose">
           <template #left>
             <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
           </template>

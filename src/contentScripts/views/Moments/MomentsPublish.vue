@@ -26,7 +26,7 @@
   border-radius: var(--bew-panel-radius);
   color: var(--bew-text-1);
   background: var(--bew-elevated);
-  box-shadow: none;
+  box-shadow: var(--bew-control-action-edge);
   font-size: var(--bew-font-size-body);
   font-weight: var(--bew-font-weight-semibold);
   line-height: var(--bew-line-height-body);
@@ -41,7 +41,11 @@
   color: var(--bew-text-3);
 }
 .moments-publish-link:hover {
-  color: var(--bew-text-1);
-  background: color-mix(in oklab, var(--bew-elevated-solid) 92%, var(--bew-text-1) 8%);
+  background: var(--bew-control-action-hover);
+}
+@media (prefers-reduced-motion: reduce) {
+  .moments-publish-link {
+    transition: none;
+  }
 }
 </style>

@@ -438,30 +438,13 @@ function handleFocusDrawer(e?: Event) {
                 </div>
               </Transition>
 
-              <Button
-                style="
-                  --b-button-color: var(--bew-elevated-solid);
-                  --b-button-color-hover: var(--bew-elevated-solid-hover);
-                "
-                pointer-events-auto
-                shadow="!$bew-shadow-1"
-                @click="handleOpenInNewTab"
-              >
+              <Button pointer-events-auto @click="handleOpenInNewTab">
                 <template #left>
                   <i class="bew-control-icon i-tabler-external-link" aria-hidden="true" />
                 </template>
                 {{ $t('iframe_drawer.open_in_new_tab') }}
               </Button>
-              <Button
-                v-if="!isEscPressed"
-                style="
-                  --b-button-color: var(--bew-elevated-solid);
-                  --b-button-color-hover: var(--bew-elevated-solid-hover);
-                "
-                pointer-events-auto
-                shadow="!$bew-shadow-1"
-                @click="handleClose"
-              >
+              <Button v-if="!isEscPressed" pointer-events-auto @click="handleClose">
                 <template #left>
                   <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
                 </template>
@@ -478,7 +461,7 @@ function handleFocusDrawer(e?: Event) {
                   >Esc</kbd
                 >
               </Button>
-              <Button v-else type="error" shadow="!$bew-shadow-1" @click="handleClose">
+              <Button v-else type="error" pointer-events-auto @click="handleClose">
                 <template #left>
                   <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
                 </template>

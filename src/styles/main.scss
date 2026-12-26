@@ -504,7 +504,6 @@ html.dark.bewly-design {
   background: var(--bew-control-surface-background);
   box-shadow: var(--bew-control-surface-edge);
   backdrop-filter: var(--bew-control-surface-filter);
-  -webkit-backdrop-filter: var(--bew-control-surface-filter);
 }
 
 .bew-toolbar-controls .b-input:hover,
@@ -524,7 +523,6 @@ html.dark.bewly-design {
   --b-button-shadow: var(--bew-control-surface-edge);
 
   backdrop-filter: var(--bew-control-surface-filter);
-  -webkit-backdrop-filter: var(--bew-control-surface-filter);
 }
 
 // 同一行的输入框、选择器和按钮使用相同外框高度，边框和 padding 都计入其中。
@@ -622,9 +620,9 @@ html.dark.bewly-design {
   }
 
   &[data-active='true'] {
-    color: var(--bew-text-auto);
-    background: var(--bew-theme-color-auto);
-    box-shadow: var(--bew-shadow-2);
+    background: var(--bew-control-surface-active);
+    box-shadow: var(--bew-control-surface-edge);
+    backdrop-filter: var(--bew-control-surface-filter);
   }
 
   &:focus-visible {
@@ -635,6 +633,12 @@ html.dark.bewly-design {
   &:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bew-page-sidebar .bew-page-nav-item {
+    transition: none;
   }
 }
 

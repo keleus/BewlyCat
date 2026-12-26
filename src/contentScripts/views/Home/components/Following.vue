@@ -2959,7 +2959,7 @@ function getItemKey(item: VideoElement) {
 }
 
 .uploader-button[data-active='true'] .secondary-text {
-  color: var(--bew-text-auto);
+  color: inherit;
   opacity: 0.85;
 }
 </style>

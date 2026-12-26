@@ -133,6 +133,15 @@
   --bew-control-background: var(--bew-elevated);
   --bew-control-background-white: color-mix(in oklab, var(--bew-elevated-solid), transparent 80%);
   --bew-control-border-color: transparent;
+  // 面板内复用已有的模糊层，独立控件按所在页面决定是否采样背景。
+  --bew-control-action-hover: color-mix(in oklab, var(--bew-elevated) 90%, var(--bew-text-1));
+  --bew-control-action-edge: inset 0 0 0 1px var(--bew-border-color);
+  --bew-control-action-accent: color-mix(in oklab, var(--bew-elevated) 76%, var(--bew-theme-color));
+  --bew-control-action-accent-hover: color-mix(
+    in oklab,
+    var(--bew-elevated) 66%,
+    var(--bew-theme-color)
+  );
   // Pointer-entry zones intentionally extend beyond the visible Dock/side bar.
   --bew-edge-hit-area: 14px;
   --bew-edge-hover-area: 60px;
@@ -536,6 +545,11 @@
   );
   --bew-control-surface-border: color-mix(in oklab, var(--bew-text-1) 12%, transparent);
   --bew-control-surface-edge: inset 0 0 0 1px var(--bew-control-surface-border);
+  --bew-control-surface-active: color-mix(
+    in oklab,
+    var(--bew-control-surface-background) 74%,
+    var(--bew-theme-color)
+  );
   --bew-control-surface-filter: none;
   --bew-control-surface-muted: color-mix(in oklab, var(--bew-text-1) 90%, var(--bew-content-solid));
 }

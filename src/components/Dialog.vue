@@ -378,11 +378,6 @@ defineExpose({ close: handleClose })
     --dialog-transition-duration: var(--bew-duration-moderate, 300ms);
   }
 
-  &.moments-dialog-enter-active,
-  &.moments-dialog-leave-active {
-    --dialog-transition-duration: 140ms;
-  }
-
   &.modal-enter-from,
   &.modal-leave-to,
   &.moments-dialog-enter-from,
@@ -447,12 +442,29 @@ defineExpose({ close: handleClose })
 
 .moments-dialog-enter-active,
 .moments-dialog-leave-active {
-  transition: opacity 140ms var(--bew-ease-standard, ease);
+  --dialog-transition-duration: 140ms;
+
+  transition: opacity var(--dialog-transition-duration) var(--bew-ease-standard, ease);
 }
 
-.moments-dialog-enter-from,
-.moments-dialog-leave-to {
-  opacity: 0;
+// 动态和视频的 iframe 保持实底。仅遮罩和面板淡入，浮动按钮单独过渡玻璃，
+// 根节点保留时长供 Vue 判定离场结束。
+.dialog:not(.dialog--frosted) {
+  &.moments-dialog-enter-active,
+  &.moments-dialog-leave-active {
+    .dialog__backdrop,
+    .dialog__panel {
+      transition: inherit;
+    }
+  }
+
+  &.moments-dialog-enter-from,
+  &.moments-dialog-leave-to {
+    .dialog__backdrop,
+    .dialog__panel {
+      opacity: 0;
+    }
+  }
 }
 
 .moments-dialog-leave-active {
@@ -462,6 +474,8 @@ defineExpose({ close: handleClose })
 @media (prefers-reduced-motion: reduce) {
   .moments-dialog-enter-active,
   .moments-dialog-leave-active {
+    --dialog-transition-duration: 0ms;
+
     transition: none;
   }
 

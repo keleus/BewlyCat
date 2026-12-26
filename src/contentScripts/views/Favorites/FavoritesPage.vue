@@ -1740,9 +1740,8 @@ function transformFavoriteArticle(item: FavoriteArticle) {
           <Button
             v-else-if="favoriteView !== 'article'"
             type="secondary"
-            :color="settings.enableSidebarCoverBlur ? 'rgba(255,255,255,.35)' : undefined"
+            class="sidebar-play-all"
             block
-            :text-color="settings.enableSidebarCoverBlur ? 'white' : undefined"
             strong
             :disabled="searchScope === 'all' || isResolvingSeasonPlayAll"
             @click="handlePlayAll"
@@ -1954,11 +1953,13 @@ function transformFavoriteArticle(item: FavoriteArticle) {
   --favorites-sidebar-text-muted: var(--bew-control-surface-muted);
   --favorites-sidebar-text-subtle: var(--bew-control-surface-muted);
   --favorites-sidebar-hover: var(--bew-fill-2);
-  --favorites-sidebar-active: var(--bew-fill-2);
+  --favorites-sidebar-active: var(--bew-control-surface-active);
   --favorites-sidebar-active-text: var(--bew-text-1);
-  --favorites-sidebar-control: var(--bew-fill-1);
-  --favorites-sidebar-control-hover: var(--bew-fill-2);
-  --favorites-sidebar-control-border: var(--bew-border-color);
+  --favorites-sidebar-control: var(--bew-control-surface-background);
+  --favorites-sidebar-control-hover: var(--bew-control-surface-hover);
+  --favorites-sidebar-control-border: var(--bew-control-surface-border);
+  --favorites-sidebar-filter: var(--bew-control-surface-filter);
+  --favorites-sidebar-edge: inset 0 0 0 1px var(--favorites-sidebar-control-border);
   --favorites-sidebar-scrollbar: var(--bew-fill-3);
 }
 
@@ -1967,7 +1968,9 @@ function transformFavoriteArticle(item: FavoriteArticle) {
   --favorites-sidebar-text-muted: rgba(255, 255, 255, 0.82);
   --favorites-sidebar-text-subtle: rgba(255, 255, 255, 0.72);
   --favorites-sidebar-hover: rgba(255, 255, 255, 0.16);
-  --favorites-sidebar-active: rgba(255, 255, 255, 0.35);
+  // 封面本身已模糊，控件仅叠加底色，保持白字对比度。
+  --favorites-sidebar-filter: none;
+  --favorites-sidebar-active: var(--bew-segment-item-active-bg-white);
   --favorites-sidebar-active-text: #fff;
   --favorites-sidebar-control: rgba(255, 255, 255, 0.28);
   --favorites-sidebar-control-hover: rgba(255, 255, 255, 0.36);
@@ -2067,7 +2070,8 @@ function transformFavoriteArticle(item: FavoriteArticle) {
 
 .favorite-view-control {
   --bew-segment-surface-background: var(--favorites-sidebar-control);
-  --bew-segment-surface-shadow: none;
+  --bew-segment-surface-filter: var(--favorites-sidebar-filter);
+  --bew-segment-surface-shadow: var(--favorites-sidebar-edge);
   --bew-control-border-color: var(--favorites-sidebar-control-border);
   --bew-control-radius: var(--bew-interactive-radius);
   --bew-control-item-radius: var(--bew-radius-sm);
@@ -2077,7 +2081,7 @@ function transformFavoriteArticle(item: FavoriteArticle) {
   --bew-segment-item-focus-color: var(--favorites-sidebar-text);
   --bew-segment-item-focus-bg: var(--favorites-sidebar-hover);
   --bew-segment-item-current-color: var(--favorites-sidebar-active-text);
-  --bew-segment-item-active-bg: var(--favorites-sidebar-active);
+  --bew-segment-item-active-bg: var(--bew-theme-color-20);
   --bew-segment-item-active-shadow: none;
   --bew-segment-item-focus-ring-color: var(--bew-theme-color-80);
 
@@ -2092,8 +2096,13 @@ function transformFavoriteArticle(item: FavoriteArticle) {
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.24);
 }
 
-.favorite-view-control.bew-segment-control--solid {
-  --bew-segment-surface-background: var(--favorites-sidebar-control);
+.favorites-sidebar-panel .sidebar-play-all {
+  --b-button-color: var(--favorites-sidebar-control);
+  --b-button-color-hover: var(--favorites-sidebar-control-hover);
+  --b-button-text-color: var(--favorites-sidebar-text);
+  --b-button-shadow: var(--favorites-sidebar-edge);
+
+  backdrop-filter: var(--favorites-sidebar-filter);
 }
 
 .favorite-view-option {
@@ -2121,7 +2130,8 @@ function transformFavoriteArticle(item: FavoriteArticle) {
   border: var(--bew-control-border-width) solid var(--favorites-sidebar-control-border);
   border-radius: var(--bew-interactive-radius);
   background: var(--favorites-sidebar-control);
-  backdrop-filter: var(--bew-filter-glass-1);
+  box-shadow: var(--favorites-sidebar-edge);
+  backdrop-filter: var(--favorites-sidebar-filter);
   cursor: pointer;
   transition:
     color var(--bew-duration-fast) var(--bew-ease-standard),
@@ -2236,10 +2246,13 @@ function transformFavoriteArticle(item: FavoriteArticle) {
   background: var(--favorites-sidebar-hover);
 }
 
-.category-item.row-active {
-  background: var(--favorites-sidebar-active);
+.category-item.row-active,
+.article-nav-item {
+  backdrop-filter: var(--favorites-sidebar-filter);
+  box-shadow: var(--favorites-sidebar-edge);
 }
 
+.category-item.row-active,
 .category-item.row-selected {
   background: var(--favorites-sidebar-active);
 }
@@ -2337,6 +2350,15 @@ function transformFavoriteArticle(item: FavoriteArticle) {
 .category-nav-item:disabled {
   cursor: default;
   opacity: 0.56;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-manage-toggle,
+  .sidebar-manage-action,
+  .category-item,
+  .category-nav-item {
+    transition: none;
+  }
 }
 
 .category-icon {

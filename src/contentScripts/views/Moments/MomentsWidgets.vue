@@ -124,6 +124,11 @@ const blocks = computed(() => {
   gap: var(--moments-widget-gap);
   min-width: 0;
 }
+// 壁纸下只给独立挂件采样背景，避免给滚动列表中的每张动态卡片创建模糊层。
+.moments-top > :not(.moments-sidebar-skeleton),
+.moments-sidebar > :not(.moments-sidebar-skeleton) {
+  backdrop-filter: var(--bew-control-surface-filter);
+}
 .moments-sidebar-skeleton {
   padding: var(--bew-space-3) var(--bew-space-4);
   overflow: hidden;

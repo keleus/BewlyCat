@@ -50,6 +50,20 @@ const { visible, selfMatch } = useSettingsSearchNode(() => props.title)
 </template>
 
 <style lang="scss" scoped>
+// 主操作保留主题色，叠在设置面板上时用同一套半透明底色和边缘。
+.b-settings-item-group :deep(.b-button--type-primary) {
+  --b-button-color: var(--bew-control-action-accent);
+  --b-button-color-hover: var(--bew-control-action-accent-hover);
+  --b-button-text-color: var(--bew-text-1);
+  --b-button-shadow: var(--bew-control-action-edge);
+}
+
+.b-settings-item-group :deep(.b-button--type-secondary) {
+  --b-button-color: var(--bew-elevated);
+  --b-button-color-hover: var(--bew-control-action-hover);
+  --b-button-shadow: var(--bew-control-action-edge);
+}
+
 .b-settings-item-group + .b-settings-item-group {
   --uno: 'mt-6';
 }
