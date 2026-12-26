@@ -11,26 +11,18 @@ defineProps<{
 const emit = defineEmits<{
   finish: [confirmed: boolean]
 }>()
-
-const panelStyle = computed(() => {
-  const frostedGlass = settings.value.enableFrostedGlass
-  return {
-    backdropFilter: frostedGlass ? 'var(--bew-filter-glass-2)' : 'none',
-    WebkitBackdropFilter: frostedGlass ? 'var(--bew-filter-glass-2)' : 'none',
-    backgroundColor: frostedGlass ? 'var(--bew-elevated-alt)' : 'var(--bew-elevated-alt-solid)',
-  }
-})
 </script>
 
 <template>
   <div
     class="bew-confirm-dialog"
+    :class="{ 'bew-confirm-dialog--frosted': settings.enableFrostedGlass }"
     role="alertdialog"
     aria-modal="true"
     :aria-label="$t('common.operation.confirm')"
   >
     <div class="bew-confirm-dialog__backdrop" @click="emit('finish', false)" />
-    <div class="bew-confirm-dialog__panel" :style="panelStyle">
+    <div class="bew-confirm-dialog__panel">
       <header class="bew-confirm-dialog__header">
         <p class="bew-confirm-dialog__title">
           {{ request.title || $t('common.operation.confirm') }}
@@ -87,22 +79,6 @@ const panelStyle = computed(() => {
     var(--bew-ease-standard, ease) both;
 }
 
-@keyframes bew-confirm-dialog-enter {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bew-confirm-dialog {
-    animation: none;
-  }
-}
-
 .bew-confirm-dialog__backdrop {
   position: absolute;
   inset: 0;
@@ -118,10 +94,69 @@ const panelStyle = computed(() => {
   width: 420px;
   max-width: calc(100vw - 32px);
   overflow: hidden;
+  background-color: var(--bew-elevated-alt-solid);
   border: 1px solid var(--bew-border-color);
   border-radius: var(--bew-modal-radius);
   box-shadow: var(--bew-shadow-4), var(--bew-shadow-edge-glow-2);
+  backdrop-filter: none;
   transform: translate(-50%, -50%);
+}
+
+// 毛玻璃开启时避免在根层或面板自身做 opacity < 1 动画，防止 Chromium 跳过 backdrop-filter 而在末帧突现。
+.bew-confirm-dialog--frosted {
+  animation: none;
+
+  .bew-confirm-dialog__backdrop {
+    animation: bew-confirm-dialog-enter var(--bew-duration-moderate, 300ms)
+      var(--bew-ease-standard, ease) both;
+  }
+
+  .bew-confirm-dialog__panel {
+    background-color: var(--bew-elevated-alt);
+    backdrop-filter: var(--bew-filter-glass-2);
+    animation: bew-confirm-dialog-glass-enter var(--bew-duration-moderate, 300ms)
+      var(--bew-ease-standard, ease) both;
+  }
+
+  .bew-confirm-dialog__panel > * {
+    animation: bew-confirm-dialog-enter var(--bew-duration-moderate, 300ms)
+      var(--bew-ease-standard, ease) both;
+  }
+}
+
+@keyframes bew-confirm-dialog-enter {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes bew-confirm-dialog-glass-enter {
+  from {
+    backdrop-filter: blur(0px) saturate(100%);
+    background-color: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  to {
+    backdrop-filter: var(--bew-filter-glass-2);
+    background-color: var(--bew-elevated-alt);
+    border-color: var(--bew-border-color);
+    box-shadow: var(--bew-shadow-4), var(--bew-shadow-edge-glow-2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bew-confirm-dialog,
+  .bew-confirm-dialog--frosted .bew-confirm-dialog__backdrop,
+  .bew-confirm-dialog--frosted .bew-confirm-dialog__panel,
+  .bew-confirm-dialog--frosted .bew-confirm-dialog__panel > * {
+    animation: none;
+  }
 }
 
 .bew-confirm-dialog__header {

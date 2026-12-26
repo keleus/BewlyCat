@@ -264,7 +264,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="fixed w-full h-full top-0 left-0" data-layout-edit-control>
+  <div
+    class="settings-overlay fixed w-full h-full top-0 left-0"
+    :class="{ 'settings-overlay--frosted': settings.enableFrostedGlass }"
+    data-layout-edit-control
+  >
     <div class="fixed w-full h-full top-0 left-0" @click="handleClose" />
     <div
       id="settings-window"
@@ -287,7 +291,6 @@ onBeforeUnmount(() => {
         <ul
           ref="menuListRef"
           class="settings-primary-navigation__list"
-          style="box-shadow: var(--bew-shadow-4)"
           relative
           bg="$bew-content-alt group-hover:$bew-elevated dark:$bew-elevated dark-group-hover:$bew-elevated"
           antialiased
@@ -296,11 +299,6 @@ onBeforeUnmount(() => {
           <!-- https://github.com/BewlyBewly/BewlyBewly/issues/1162 -->
           <div
             class="settings-primary-navigation__surface"
-            :style="{
-              boxShadow: 'var(--bew-shadow-edge-glow-2)',
-              // 对齐 1.6.9：侧栏固定用 dialog 级 glass-2
-              backdropFilter: settings.enableFrostedGlass ? 'var(--bew-filter-glass-2)' : 'none',
-            }"
             z--1
             pointer-events-none
             rounded-inherit
@@ -335,22 +333,12 @@ onBeforeUnmount(() => {
 
       <div
         class="settings-content"
-        :style="{
-          '--un-shadow': 'var(--bew-shadow-4), var(--bew-shadow-edge-glow-2)',
-          // 毛玻璃使面板成为 fixed 拖拽预览的定位容器。SortableJS 只识别 transform，
-          // 用不产生位移的变换让它按面板边界换算坐标，避免重复叠加窗口偏移。
-          transform: settings.enableFrostedGlass ? 'translate(0)' : 'none',
-          backdropFilter: settings.enableFrostedGlass ? 'var(--bew-filter-glass-1)' : 'none',
-        }"
         relative
         overflow-hidden
         flex-1
         min-w-0
         h-full
-        bg="$bew-elevated-alt"
-        shadow
         rounded="$bew-modal-radius"
-        border="1 $bew-border-color"
       >
         <header
           class="settings-header"
@@ -548,6 +536,7 @@ onBeforeUnmount(() => {
   align-items: stretch;
   gap: var(--bew-space-2);
   border-radius: 28px; // 40px item + 8px padding on each side, divided by two.
+  box-shadow: var(--bew-shadow-4);
   transition:
     width var(--bew-duration-moderate) var(--bew-ease-standard),
     border-radius var(--bew-duration-moderate) var(--bew-ease-standard),
@@ -565,6 +554,113 @@ onBeforeUnmount(() => {
   inset: 0;
   box-sizing: border-box;
   border: 1px solid var(--bew-border-color);
+  box-shadow: var(--bew-shadow-edge-glow-2);
+  backdrop-filter: none;
+}
+
+.settings-content {
+  background-color: var(--bew-elevated-alt);
+  border: 1px solid var(--bew-border-color);
+  box-shadow: var(--bew-shadow-4), var(--bew-shadow-edge-glow-2);
+  backdrop-filter: none;
+}
+
+// 毛玻璃开启时，不得在含 backdrop-filter 的元素或其祖先上做 opacity < 1 过渡，
+// 否则 Chromium 在过渡全程跳过模糊并在末帧/首帧突变闪现。
+// 保持外壳不透明，改由毛玻璃壳层属性与内部前景内容分别过渡。
+.settings-overlay--frosted {
+  .settings-primary-navigation__surface {
+    // 对齐 1.6.9：侧栏固定用 dialog 级 glass-2
+    backdrop-filter: var(--bew-filter-glass-2);
+  }
+
+  .settings-content {
+    // 毛玻璃使面板成为 fixed 拖拽预览的定位容器。SortableJS 只识别 transform，
+    // 用不产生位移的变换让它按面板边界换算坐标，避免重复叠加窗口偏移。
+    transform: translate(0);
+    backdrop-filter: var(--bew-filter-glass-1);
+  }
+
+  &.modal-enter-from,
+  &.modal-leave-to {
+    opacity: 1;
+
+    .settings-content {
+      backdrop-filter: blur(0px) saturate(100%);
+      background-color: transparent;
+      border-color: transparent;
+      box-shadow: none;
+    }
+
+    .settings-content > * {
+      opacity: 0;
+    }
+
+    #settings-window .settings-primary-navigation__list {
+      background-color: transparent;
+      box-shadow: none;
+    }
+
+    .settings-primary-navigation__surface {
+      backdrop-filter: blur(0px) saturate(100%);
+      border-color: transparent;
+      box-shadow: none;
+    }
+
+    .settings-primary-navigation__list > li {
+      opacity: 0;
+    }
+  }
+
+  &.modal-enter-active,
+  &.modal-leave-active {
+    .settings-content {
+      transition:
+        backdrop-filter var(--bew-duration-moderate, 300ms) var(--bew-ease-standard, ease),
+        background-color var(--bew-duration-moderate, 300ms) var(--bew-ease-standard, ease),
+        border-color var(--bew-duration-moderate, 300ms) var(--bew-ease-standard, ease),
+        box-shadow var(--bew-duration-moderate, 300ms) var(--bew-ease-standard, ease);
+    }
+
+    .settings-content > * {
+      transition: opacity var(--bew-duration-moderate, 300ms) var(--bew-ease-standard, ease);
+    }
+
+    .settings-primary-navigation__list {
+      transition:
+        width var(--bew-duration-moderate) var(--bew-ease-standard),
+        border-radius var(--bew-duration-moderate) var(--bew-ease-standard),
+        background-color var(--bew-duration-moderate, 300ms) var(--bew-ease-standard, ease),
+        box-shadow var(--bew-duration-moderate, 300ms) var(--bew-ease-standard, ease),
+        transform var(--bew-duration-moderate) var(--bew-ease-standard);
+    }
+
+    .settings-primary-navigation__surface {
+      transition:
+        backdrop-filter var(--bew-duration-moderate, 300ms) var(--bew-ease-standard, ease),
+        border-color var(--bew-duration-moderate, 300ms) var(--bew-ease-standard, ease),
+        box-shadow var(--bew-duration-moderate, 300ms) var(--bew-ease-standard, ease);
+    }
+
+    .settings-primary-navigation__list > li {
+      transition: opacity var(--bew-duration-moderate, 300ms) var(--bew-ease-standard, ease);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-overlay--frosted {
+    &.modal-enter-active,
+    &.modal-leave-active {
+      .settings-content,
+      .settings-content > *,
+      .settings-primary-navigation__list,
+      .settings-primary-navigation__surface,
+      .settings-primary-navigation__list > li {
+        transition: none;
+      }
+    }
+  }
 }
 
 .settings-primary-navigation__item {

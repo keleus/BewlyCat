@@ -113,17 +113,7 @@ const dialogPanelStyle = computed(() => {
     top: topAligned ? dialogTopOffset.value : '50%',
     left: '50%',
     transform: topAligned ? 'translateX(-50%)' : 'translate(-50%, -50%)',
-    transition: 'transform 0.4s, width 0.4s, height 0.4s',
     overflow: topAligned ? 'visible' : 'hidden',
-    border: props.showBorder ? undefined : '0',
-    backdropFilter: frostedGlassEnabled.value ? 'var(--bew-filter-glass-2)' : 'none',
-    WebkitBackdropFilter: frostedGlassEnabled.value ? 'var(--bew-filter-glass-2)' : 'none',
-    backgroundColor: frostedGlassEnabled.value
-      ? 'var(--bew-elevated-alt)'
-      : 'var(--bew-elevated-alt-solid)',
-    boxShadow: props.showBorder
-      ? 'var(--bew-shadow-4), var(--bew-shadow-edge-glow-2)'
-      : 'var(--bew-shadow-4)',
   }
 })
 
@@ -195,6 +185,7 @@ defineExpose({ close: handleClose })
       <div
         v-if="showDialog"
         class="dialog"
+        :class="{ 'dialog--frosted': frostedGlassEnabled }"
         style="z-index: var(--bew-z-dialog)"
         pos="fixed top-0 left-0"
         w-full
@@ -202,6 +193,7 @@ defineExpose({ close: handleClose })
         pointer-events-auto
       >
         <div
+          class="dialog__backdrop"
           bg="black opacity-40 dark:opacity-40"
           pos="absolute top-0 left-0"
           w-full
@@ -214,10 +206,10 @@ defineExpose({ close: handleClose })
           :style="dialogPanelStyle"
           pos="absolute"
           rounded="$bew-modal-radius"
-          border="1 $bew-border-color"
           z-2
           antialiased
           class="dialog__panel"
+          :class="{ 'dialog__panel--borderless': !showBorder }"
         >
           <!-- loading masking -->
           <Transition name="fade">
@@ -360,6 +352,79 @@ defineExpose({ close: handleClose })
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
+  background-color: var(--bew-elevated-alt-solid);
+  border: 1px solid var(--bew-border-color);
+  box-shadow: var(--bew-shadow-4), var(--bew-shadow-edge-glow-2);
+  backdrop-filter: none;
+  transition:
+    transform 0.4s,
+    width 0.4s,
+    height 0.4s;
+}
+
+.dialog__panel--borderless {
+  border: 0;
+  box-shadow: var(--bew-shadow-4);
+}
+
+.dialog--frosted {
+  .dialog__panel {
+    background-color: var(--bew-elevated-alt);
+    backdrop-filter: var(--bew-filter-glass-2);
+  }
+
+  &.modal-enter-active,
+  &.modal-leave-active {
+    --dialog-transition-duration: var(--bew-duration-moderate, 300ms);
+  }
+
+  &.moments-dialog-enter-active,
+  &.moments-dialog-leave-active {
+    --dialog-transition-duration: 140ms;
+  }
+
+  &.modal-enter-from,
+  &.modal-leave-to,
+  &.moments-dialog-enter-from,
+  &.moments-dialog-leave-to {
+    opacity: 1;
+
+    > :not(.dialog__panel) {
+      opacity: 0;
+    }
+
+    .dialog__panel {
+      backdrop-filter: blur(0px) saturate(100%);
+      background-color: transparent;
+      border-color: transparent;
+      box-shadow: none;
+    }
+
+    .dialog__panel > * {
+      opacity: 0;
+    }
+  }
+
+  &.modal-enter-active,
+  &.modal-leave-active,
+  &.moments-dialog-enter-active,
+  &.moments-dialog-leave-active {
+    > :not(.dialog__panel),
+    .dialog__panel > * {
+      transition: opacity var(--dialog-transition-duration) var(--bew-ease-standard, ease);
+    }
+
+    .dialog__panel {
+      transition:
+        transform 0.4s,
+        width 0.4s,
+        height 0.4s,
+        backdrop-filter var(--dialog-transition-duration) var(--bew-ease-standard, ease),
+        background-color var(--dialog-transition-duration) var(--bew-ease-standard, ease),
+        border-color var(--dialog-transition-duration) var(--bew-ease-standard, ease),
+        box-shadow var(--dialog-transition-duration) var(--bew-ease-standard, ease);
+    }
+  }
 }
 
 .dialog__title {
@@ -398,6 +463,19 @@ defineExpose({ close: handleClose })
   .moments-dialog-enter-active,
   .moments-dialog-leave-active {
     transition: none;
+  }
+
+  .dialog--frosted {
+    &.modal-enter-active,
+    &.modal-leave-active,
+    &.moments-dialog-enter-active,
+    &.moments-dialog-leave-active {
+      > :not(.dialog__panel),
+      .dialog__panel,
+      .dialog__panel > * {
+        transition: none;
+      }
+    }
   }
 }
 </style>
