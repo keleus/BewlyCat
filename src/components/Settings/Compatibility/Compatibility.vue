@@ -38,6 +38,11 @@ import SettingsSwitch from '../components/SettingsSwitch.vue'
           v-model="settings.cleanShareLinkIncludeTitle"
         />
         <SettingsSwitch
+          :title="$t('settings.clean_share_link_include_cover')"
+          :help="$t('settings.clean_share_link_include_cover_desc')"
+          v-model="settings.cleanShareLinkIncludeCover"
+        />
+        <SettingsSwitch
           :title="$t('settings.clean_share_link_remove_tracking_params')"
           :help="$t('settings.clean_share_link_remove_tracking_params_desc')"
           v-model="settings.cleanShareLinkRemoveTrackingParams"

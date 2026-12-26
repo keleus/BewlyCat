@@ -543,6 +543,7 @@ export interface Settings {
   // Clean Share Link
   enableCleanShareLink: boolean
   cleanShareLinkIncludeTitle: boolean
+  cleanShareLinkIncludeCover: boolean
   cleanShareLinkRemoveTrackingParams: boolean
 
   enableVideoCtrlBarOnVideoCard: boolean
@@ -971,6 +972,7 @@ export const originalSettings: Settings = {
   // Clean Share Link
   enableCleanShareLink: false,
   cleanShareLinkIncludeTitle: false,
+  cleanShareLinkIncludeCover: false,
   cleanShareLinkRemoveTrackingParams: true,
 
   enableVideoPreview: true,

@@ -11,6 +11,7 @@ import { Type as ThreePointV2Type } from '~/models/video/appForYou'
 import { useUserRelationStore } from '~/stores/userRelationStore'
 import api from '~/utils/api'
 import { cleanBilibiliUrl, getCSRF, getUserID, openLinkToNewTab } from '~/utils/main'
+import { writeShareToClipboard } from '~/utils/shareClipboard'
 import { openLinkInBackground } from '~/utils/tabs'
 
 import type { Video } from '../types'
@@ -485,11 +486,23 @@ function handleCommonCommand(command: VideoOption) {
       break
     case VideoOption.CopyCleanVideoLink: {
       const cleanUrl = cleanBilibiliUrl(props.video.url!)
-      const text =
-        settings.value.cleanShareLinkIncludeTitle && props.video.title
-          ? `${props.video.title} ${cleanUrl}`
-          : cleanUrl
-      navigator.clipboard.writeText(text)
+      if (settings.value.cleanShareLinkIncludeCover) {
+        // 封面图片、标题、链接各占一行；卡片自带封面地址，无需再请求接口。
+        void writeShareToClipboard(
+          { title: props.video.title, url: props.video.url!, cover: props.video.cover },
+          {
+            includeTitle: settings.value.cleanShareLinkIncludeTitle,
+            includeCover: true,
+            removeTrackingParams: settings.value.cleanShareLinkRemoveTrackingParams,
+          },
+        ).catch(() => navigator.clipboard.writeText(cleanUrl))
+      } else {
+        const text =
+          settings.value.cleanShareLinkIncludeTitle && props.video.title
+            ? `${props.video.title} ${cleanUrl}`
+            : cleanUrl
+        navigator.clipboard.writeText(text)
+      }
       handleClose()
       break
     }

@@ -13,6 +13,7 @@ import {
   shouldShowOriginalBilibiliTopBar,
 } from '~/utils/bilibiliTopBar'
 import { cleanBilibiliShareText, getUserID, injectCSS, isHomePage, isInIframe } from '~/utils/main'
+import { buildShareClipboardDataSync, parseBilibiliShareText } from '~/utils/shareClipboard'
 import { applyBewlyDesignClasses } from '~/utils/videoPageDesign'
 
 export function setupNecessarySettingsWatchers() {
@@ -407,6 +408,7 @@ export function setupNecessarySettingsWatchers() {
     [
       () => settings.value.enableCleanShareLink,
       () => settings.value.cleanShareLinkIncludeTitle,
+      () => settings.value.cleanShareLinkIncludeCover,
       () => settings.value.cleanShareLinkRemoveTrackingParams,
     ],
     () => {
@@ -431,6 +433,27 @@ export function setupNecessarySettingsWatchers() {
             /https?:\/\/(?:www\.)?bilibili\.com\//.test(text) || /https?:\/\/b23\.tv\//.test(text)
 
           if (isBilibiliShare || hasBilibiliUrl) {
+            // copy 事件只能同步写剪贴板：封面从当前页面同步取得，
+            // 拿不到时回退到下面的纯文本净化。
+            if (settings.value.cleanShareLinkIncludeCover) {
+              const { title, url } = parseBilibiliShareText(text)
+              const shareData =
+                url &&
+                buildShareClipboardDataSync(
+                  { title, url },
+                  {
+                    includeTitle: settings.value.cleanShareLinkIncludeTitle,
+                    includeCover: true,
+                    removeTrackingParams: settings.value.cleanShareLinkRemoveTrackingParams,
+                  },
+                )
+              if (shareData) {
+                e.preventDefault()
+                clipboardData.setData('text/plain', shareData.plainText)
+                clipboardData.setData('text/html', shareData.html)
+                return
+              }
+            }
             const cleanedText = cleanBilibiliShareText(text, {
               includeTitle: settings.value.cleanShareLinkIncludeTitle,
               removeTrackingParams: settings.value.cleanShareLinkRemoveTrackingParams,
