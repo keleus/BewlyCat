@@ -3,12 +3,15 @@ import { stripBilibiliLocalePathname } from '~/utils/bilibiliLocale'
 /** 视口宽度不超过该值时，弹窗打开回退为新标签页。 */
 export const VIDEO_DIALOG_MIN_VIEWPORT_WIDTH = 860
 
-/** 详情弹窗预留视口四边 32px 安全边距；极矮视口由外层 min() 保证不溢出。 */
+/** 详情弹窗左右各预留 32px 安全边距。 */
 const PLAYER_DIALOG_WIDTH_SCALE = 0.92
 export const DIALOG_VIEWPORT_GUTTER = 64
 export const DIALOG_SAFE_WIDTH = `calc(100vw - ${DIALOG_VIEWPORT_GUTTER}px)`
+// 面板居中，上下对称留出 FrameDialogActions 的按钮高度、面板间距和底部安全边距。
+export const DIALOG_AVAILABLE_HEIGHT =
+  'max(0px, 100dvh - 2 * (var(--bew-modal-icon-button-size) + var(--bew-space-3) + var(--bew-space-2)))'
 const DIALOG_REFERENCE_HEIGHT = 'min(88dvh, 49.5vw)'
-export const DIALOG_SAFE_HEIGHT = `min(calc(100dvh - ${DIALOG_VIEWPORT_GUTTER}px), max(280px, ${DIALOG_REFERENCE_HEIGHT}))`
+export const DIALOG_SAFE_HEIGHT = `min(${DIALOG_AVAILABLE_HEIGHT}, max(280px, ${DIALOG_REFERENCE_HEIGHT}))`
 export const PLAYER_DIALOG_MAX_WIDTH = `min(92vw, calc(${PLAYER_DIALOG_WIDTH_SCALE * 100}dvh * 16 / 9), ${DIALOG_SAFE_WIDTH})`
 
 /** 弹窗可承载的视频地址：主站视频、番剧与列表播放页；直播等跨站页面回退为新标签页。 */

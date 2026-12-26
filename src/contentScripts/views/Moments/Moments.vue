@@ -81,6 +81,7 @@ import {
 import { loadFlvjs } from '~/utils/streamPlayers'
 import { openLinkInBackground } from '~/utils/tabs'
 import {
+  DIALOG_AVAILABLE_HEIGHT,
   DIALOG_SAFE_HEIGHT,
   DIALOG_SAFE_WIDTH,
   DIALOG_VIEWPORT_GUTTER,
@@ -479,8 +480,6 @@ const hasTrimmedHead = ref(false)
 /** 视口已接近被回收区域，显示重新加载入口 */
 const isNearTrimmedHead = ref(false)
 let headTrimTimer: ReturnType<typeof setTimeout> | null = null
-/** 分页后正在等待恢复滚动位置，此时回收会被恢复覆盖 */
-let pendingPaginationScrollRestores = 0
 const { handlePageRefresh, handleReachBottom, mainAppRef, scrollViewportRef } = useBewlyApp()
 function isDocumentScrollViewport(viewport: HTMLElement | null | undefined): boolean {
   if (!viewport || typeof document === 'undefined') return false
@@ -1039,7 +1038,7 @@ const OPUS_DETAIL_MAX_WIDTH = `min(90vw, 100vw - ${DIALOG_VIEWPORT_GUTTER}px)`
 /** 分栏图文基础宽度为两个 29vw 等宽列：左侧媒体、右侧信息。 */
 const OPUS_SPLIT_DETAIL_BASE_WIDTH = `${OPUS_DETAIL_COMMENT_PAGE_RATIO * 200}vw`
 /** 图文弹窗最大高：可用视口高度内取值，且高不大于宽（宽上限同 OPUS_DETAIL_MAX_WIDTH），避免竖屏下过度拉长 */
-const OPUS_DETAIL_MAX_HEIGHT = `min(100dvh - ${DIALOG_VIEWPORT_GUTTER}px, max(280px, 88dvh), ${OPUS_DETAIL_MAX_WIDTH})`
+const OPUS_DETAIL_MAX_HEIGHT = `min(${DIALOG_AVAILABLE_HEIGHT}, max(280px, 88dvh), ${OPUS_DETAIL_MAX_WIDTH})`
 /** 与 Bewly 宽屏模式的完整评论面板宽度一致，避免方形/竖屏视频收窄时挤压评论区。 */
 const VIDEO_DETAIL_COMMENT_WIDTH = 'clamp(480px, 32vw, 600px)'
 const selectedVideoAspectRatio = computed(() => {
@@ -2374,7 +2373,7 @@ function appendMoments(items: DisplayMoment[]) {
   })
   if (appended.length > 0) {
     moments.value = [...moments.value, ...appended]
-    // 初始布局可整体平衡；分页只追加，不能搬动用户正在查看的旧卡片
+    // 分页只追加，不搬动旧卡片，也不在渲染后写回旧 scrollTop，以免覆盖期间的滚动输入。
     const nextColumns = wasEmpty ? balanceColumnBottoms(baseColumns).columns : baseColumns
     if (lastSection) {
       momentSections.value = [
@@ -3134,15 +3133,10 @@ function scheduleHeadTrim() {
   headTrimTimer = setTimeout(() => {
     headTrimTimer = null
     if (isMomentsDisposed) return
-    // 加载、分页恢复滚动或滚动中回收都会让补偿后的位置被覆盖或打断惯性滚动。
+    // 加载或滚动中不回收，避免打断惯性滚动。
     // 后台标签页不轮询，回到前台时再安排。
     if (document.hidden) return
-    if (
-      isLoading.value ||
-      isLoadingNewerMoments.value ||
-      pendingPaginationScrollRestores > 0 ||
-      Date.now() - lastScrollAt < 480
-    ) {
+    if (isLoading.value || isLoadingNewerMoments.value || Date.now() - lastScrollAt < 480) {
       scheduleHeadTrim()
       return
     }
@@ -4408,7 +4402,6 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     isFeedRequestCurrent(requestToken, requestType, requestHostMid, requestGroupId) &&
     requestAccountId === getCurrentMomentsAccountId()
   let pageApplied = false
-  let preservedPaginationScrollTop: number | null = null
   isLoading.value = true
   if (reset) {
     offset.value = ''
@@ -4489,10 +4482,7 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
           ? { ...(await loadSmallGroupMomentsBatch(requestType, isCurrent)), emptyScanCount: 0 }
           : await loadLargeGroupMomentsBatch(requestType, isCurrent)
       if (!isCurrent()) return
-      if (!reset) {
-        preservedPaginationScrollTop = scrollViewportRef.value?.scrollTop ?? null
-        suppressBottomRebalanceUntil = Date.now() + 1500
-      }
+      if (!reset) suppressBottomRebalanceUntil = Date.now() + 1500
       if (result.items.length > 0) {
         groupEmptyScanCount.value = 0
         appendMoments(result.items)
@@ -4676,7 +4666,6 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
       }
       filterScanRawCount.value += normalizedItems.length
       filterScanKeptCount.value += items.length
-      if (!reset) preservedPaginationScrollTop = scrollViewportRef.value?.scrollTop ?? null
       if (!reset) suppressBottomRebalanceUntil = Date.now() + 1500
       appendMoments(items)
       if (reset) {
@@ -4696,26 +4685,6 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     if (requestToken === feedRequestToken) {
       isLoading.value = false
       isInitialLoading.value = false
-    }
-  }
-
-  if (preservedPaginationScrollTop !== null && isCurrent()) {
-    // 等卡片、虚拟 spacer 和底部加载提示完成更新后，恢复分页前的滚动位置
-    pendingPaginationScrollRestores += 1
-    try {
-      await nextTick()
-      if (!isCurrent()) return
-      updateVirtualColumns()
-      await new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      )
-      const viewport = scrollViewportRef.value
-      if (viewport && isCurrent() && viewport.scrollTop !== preservedPaginationScrollTop) {
-        scrollIntent.reset()
-        viewport.scrollTop = preservedPaginationScrollTop
-      }
-    } finally {
-      pendingPaginationScrollRestores -= 1
     }
   }
 
@@ -6256,8 +6225,8 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
   overflow: hidden;
   color: #fff;
   background: rgb(18 18 18 / 76%);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: var(--bew-filter-glass-blur-1);
+  -webkit-backdrop-filter: var(--bew-filter-glass-blur-1);
   touch-action: none;
 }
 .moment-image-viewer__stage {

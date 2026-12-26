@@ -29,7 +29,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'close'): void
-  (e: 'loadMore'): void
+  (e: 'loadMore', manual: boolean): void
   /** 切换到某条视频，供推荐流记录曝光与点击 */
   (e: 'play', key: string): void
 }>()
@@ -192,14 +192,28 @@ onBeforeUnmount(() => {
   clearTimeout(preloadTimer)
 })
 
+// 侧栏触底、播放结束和临近列表末尾共用一次预取机会。整页被过滤时，
+// loading 结束也不会反复请求同一列表尾；用户仍可主动切换到下一条重试。
+let requestedTail: string | null | undefined
+function requestMore(manual = false) {
+  if (props.loading || props.noMoreContent) return
+  // 空列表也允许补一页（null），与尚未发起过请求（undefined）区分。
+  const tail = props.items.at(-1)?.key ?? null
+  if (!manual && (document.hidden || tail === requestedTail)) return
+  requestedTail = tail
+  emit('loadMore', manual)
+}
+
+function preloadNearEnd() {
+  if (props.items.length - currentIndex.value <= PRELOAD_REMAINING_COUNT) requestMore()
+}
+
 watch(
-  [currentIndex, () => props.items.length, () => props.loading, () => props.noMoreContent],
-  () => {
-    if (props.loading || props.noMoreContent) return
-    if (props.items.length - currentIndex.value <= PRELOAD_REMAINING_COUNT) emit('loadMore')
-  },
+  [currentIndex, () => props.items.at(-1)?.key, () => props.loading, () => props.noMoreContent],
+  preloadNearEnd,
   { immediate: true },
 )
+useEventListener(document, 'visibilitychange', preloadNearEnd)
 
 watch(
   () => props.noMoreContent,
@@ -262,14 +276,14 @@ function goTo(key: string) {
   }
 }
 
-function goNext() {
+function goNext(manual = true) {
   if (currentIndex.value >= 0 && currentIndex.value < props.items.length - 1) {
     currentKey.value = props.items[currentIndex.value + 1].key
     return
   }
   if (props.noMoreContent) return
   pendingAdvance.value = true
-  if (!props.loading) emit('loadMore')
+  requestMore(manual)
 }
 
 function goPrevious() {
@@ -325,10 +339,10 @@ useEventListener(window, 'message', (event: MessageEvent) => {
       break
     case ImmersiveFeedMessageType.Next:
     case ImmersiveFeedMessageType.Ended:
-      goNext()
+      goNext(event.data.type === ImmersiveFeedMessageType.Next)
       break
     case ImmersiveFeedMessageType.LoadMore:
-      if (!props.loading && !props.noMoreContent) emit('loadMore')
+      requestMore()
       break
     case ImmersiveFeedMessageType.Close:
       emit('close')

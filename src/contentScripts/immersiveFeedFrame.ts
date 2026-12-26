@@ -64,7 +64,6 @@ let panel: HTMLElement | null = null
 let list: HTMLElement | null = null
 let footer: HTMLElement | null = null
 let cardEntries = new Map<string, CardEntry>()
-let renderedKeys = ''
 let renderedCurrentKey: string | undefined
 let renderedFooterText = ''
 let controlSyncQueued = false
@@ -190,24 +189,27 @@ function syncCurrentCard(force = false) {
   if (keyChanged) currentEntry?.card.scrollIntoView({ block: 'nearest' })
 }
 
-function renderPanel(hasItemsUpdate: boolean) {
+function renderPanel(previousItems: ImmersiveFeedFrameItem[]) {
   if (!list || !footer) return
 
   let listRebuilt = false
-  if (hasItemsUpdate) {
-    const keys = state.items.map((item) => item.key).join('\n')
-    if (keys !== renderedKeys) {
-      const nextEntries = new Map<string, CardEntry>()
+  if (previousItems !== state.items) {
+    // 普通分页保留原节点和焦点，仅刷新或重排时才搬动已有卡片。
+    const appendOnly = previousItems.every((item, index) => item.key === state.items[index]?.key)
+    const start = appendOnly ? previousItems.length : 0
+    if (!appendOnly || start < state.items.length) {
+      const nextEntries = appendOnly ? cardEntries : new Map<string, CardEntry>()
       const fragment = document.createDocumentFragment()
-      for (const item of state.items) {
+      for (let index = start; index < state.items.length; index++) {
+        const item = state.items[index]
         const entry = cardEntries.get(item.key) ?? createCard(item)
         nextEntries.set(item.key, entry)
         fragment.appendChild(entry.card)
       }
-      list.replaceChildren(fragment)
+      if (appendOnly) list.appendChild(fragment)
+      else list.replaceChildren(fragment)
       cardEntries = nextEntries
-      renderedKeys = keys
-      listRebuilt = true
+      listRebuilt = !appendOnly
     }
   }
   syncCurrentCard(listRebuilt)
@@ -265,24 +267,52 @@ function syncCloseButtonLabel() {
   closeButton.setAttribute('aria-label', label)
 }
 
+let controlObserver: MutationObserver | undefined
+let discoveryTimer: number | undefined
+let discoveryDeadline = 0
+
+function hasControlButtons(playButton: Element) {
+  return (
+    playButton.previousElementSibling?.classList.contains(`${CONTROL_CLASS}-previous`) &&
+    playButton.nextElementSibling?.classList.contains(`${CONTROL_CLASS}-next`)
+  )
+}
+
 function ensureControlButtons() {
   controlSyncQueued = false
+  if (!active) return
+  clearTimeout(discoveryTimer)
+  controlObserver?.disconnect()
   syncCloseButtonLabel()
   const controlBar = document.querySelector<HTMLElement>(CONTROL_BAR_SELECTOR)
   const playButton = controlBar?.querySelector<HTMLElement>(PLAY_BUTTON_SELECTOR)
-  if (!controlBar || !playButton) return
-
-  if (
-    playButton.previousElementSibling?.classList.contains(`${CONTROL_CLASS}-previous`) &&
-    playButton.nextElementSibling?.classList.contains(`${CONTROL_CLASS}-next`)
-  ) {
+  if (!controlBar || !playButton) {
+    if (Date.now() < discoveryDeadline) discoveryTimer = window.setTimeout(queueControlSync, 500)
     return
   }
 
-  controlBar.querySelectorAll(`.${CONTROL_CLASS}`).forEach((button) => button.remove())
-  playButton.before(createControlButton('previous'))
-  playButton.after(createControlButton('next'))
-  syncControlButtonState()
+  if (!hasControlButtons(playButton)) {
+    controlBar.querySelectorAll(`.${CONTROL_CLASS}`).forEach((button) => button.remove())
+    playButton.before(createControlButton('previous'))
+    playButton.after(createControlButton('next'))
+    syncControlButtonState()
+  }
+
+  // 只关心按钮或控制栏被替换，忽略进度文本、弹幕和评论子树的变化。
+  controlObserver = new MutationObserver(() => {
+    if (!playButton.isConnected || !hasControlButtons(playButton)) discoverControls()
+  })
+  let parent = playButton.parentElement
+  while (parent) {
+    controlObserver.observe(parent, { childList: true })
+    parent = parent.parentElement
+  }
+}
+
+function discoverControls() {
+  if (!active) return
+  discoveryDeadline = Date.now() + 15_000
+  queueControlSync()
 }
 
 function queueControlSync() {
@@ -416,6 +446,7 @@ function handleMediaPlaying(event: Event) {
 // 预加载页面被切换为当前视频：立即开播并通知首页撤下遮罩
 function activate() {
   active = true
+  discoverControls()
   const video = document.querySelector<HTMLVideoElement>('video')
   // 尚不可播放时交给 canplay 处理开播
   if (video && canPlay) {
@@ -443,12 +474,12 @@ function handleHostMessage(event: MessageEvent) {
   if (event.data.type !== ImmersiveFeedMessageType.State || !event.data.state) return
 
   const incoming = event.data.state
-  const hasItemsUpdate = Array.isArray(incoming.items)
+  const previousItems = state.items
   state = {
     ...incoming,
-    items: hasItemsUpdate ? incoming.items! : state.items,
+    items: Array.isArray(incoming.items) ? incoming.items : previousItems,
   }
-  renderPanel(hasItemsUpdate)
+  renderPanel(previousItems)
   syncControlButtonState()
   if (state.active && !active) activate()
   else active = state.active
@@ -608,15 +639,9 @@ export function initImmersiveFeedFrame() {
     if (active) postToHost(ImmersiveFeedMessageType.Close)
   })
 
-  const startControlObserver = () => {
-    queueControlSync()
-    new MutationObserver(queueControlSync).observe(document.body, {
-      childList: true,
-      subtree: true,
-    })
-  }
-  if (document.body) startControlObserver()
-  else document.addEventListener('DOMContentLoaded', startControlObserver, { once: true })
+  window.addEventListener(BEWLY_WIDESCREEN_APPLIED, discoverControls)
+  document.addEventListener('loadedmetadata', discoverControls, true)
+  discoverControls()
 
   postToHost(ImmersiveFeedMessageType.Ready)
 }

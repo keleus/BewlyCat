@@ -2361,11 +2361,6 @@ function closeImmersiveMode() {
   isImmersiveModeOpen.value = false
 }
 
-function handleImmersiveLoadMore() {
-  // 沉浸式由用户逐条切换驱动，等同手动加载，不受过滤分页与可见性限制
-  loadMore(true)
-}
-
 function handleImmersivePlay(key: string) {
   const element = currentVideoList.value.find((item) => item.uniqueId === key)
   if (!element) return
@@ -2476,9 +2471,9 @@ function getItemKey(item: VideoElement | AppVideoElement) {
       :items="immersiveItems"
       :initial-key="immersiveInitialKey"
       :loading="isLoading"
-      :no-more-content="noMoreContent"
+      :no-more-content="noMoreContent || needToLoginFirst"
       @close="closeImmersiveMode"
-      @load-more="handleImmersiveLoadMore"
+      @load-more="loadMore"
       @play="handleImmersivePlay"
     />
   </div>
