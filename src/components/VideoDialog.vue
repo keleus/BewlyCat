@@ -30,6 +30,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const loadingGifUrl = browser.runtime.getURL('/assets/loading.gif')
 
+const dialogRef = ref<InstanceType<typeof Dialog>>()
 const iframeRef = ref<HTMLIFrameElement | null>(null)
 const frameLoaded = ref(false)
 const playerImmersive = ref(false)
@@ -147,7 +148,7 @@ function handleFrameMessage(event: MessageEvent) {
     return
   }
   // iframe 内未被播放器消费的 ESC 会请求关闭弹窗
-  if (messageType === BEWLY_DRAWER_CLOSE_REQUEST) close()
+  if (messageType === BEWLY_DRAWER_CLOSE_REQUEST) dialogRef.value?.close()
 }
 
 useEventListener(window, 'message', handleFrameMessage)
@@ -160,6 +161,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Dialog
+    ref="dialogRef"
     append-to-bewly-body
     content-flush
     transition-name="moments-dialog"
@@ -167,7 +169,7 @@ onBeforeUnmount(() => {
     :show-border="false"
     :show-footer="false"
     :frosted-glass="false"
-    :close-on-confirm="false"
+    :confirm-on-enter="false"
     :title="t('video_dialog.title')"
     :width="PLAYER_DIALOG_MAX_WIDTH"
     :height="DIALOG_SAFE_HEIGHT"
@@ -184,7 +186,7 @@ onBeforeUnmount(() => {
         :close-label="t('video_dialog.close')"
         @sync-url="syncExternalUrl"
         @open="openInNewTab"
-        @close="close"
+        @close="dialogRef?.close()"
       />
     </template>
     <div class="video-dialog-frame" :class="{ 'is-loading': !frameLoaded }">

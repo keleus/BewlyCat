@@ -271,6 +271,7 @@ const detailFrameUrl = ref('')
 const detailExternalUrl = ref('')
 const detailFrameLoaded = ref(false)
 const lotteryDialogUrl = ref('')
+const detailDialogRef = ref<InstanceType<typeof Dialog>>()
 const detailIframeRef = ref<HTMLIFrameElement | null>(null)
 const detailPlayerImmersive = ref(false)
 const detailImageViewerRef = ref<HTMLElement | null>(null)
@@ -4959,8 +4960,9 @@ function handleDetailFrameMessage(event: MessageEvent) {
     syncDetailFrameViewport()
     return
   }
-  // iframe 内 ESC 会 post 该消息；Dialog 场景下同步关闭详情
-  if (type === BEWLY_DRAWER_CLOSE_REQUEST && selectedMoment.value) closeMomentDetail()
+  // 与遮罩和关闭按钮统一走 Dialog 退场，结束后再清理详情状态。
+  if (type === BEWLY_DRAWER_CLOSE_REQUEST && event.source === detailIframeRef.value?.contentWindow)
+    detailDialogRef.value?.close()
 }
 
 onMounted(() => {
@@ -5584,12 +5586,14 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
 
     <Dialog
       v-if="selectedMoment && detailFrameUrl"
+      ref="detailDialogRef"
       append-to-bewly-body
       content-flush
       transition-name="moments-dialog"
       :show-header="false"
       :show-border="false"
       :show-footer="false"
+      :confirm-on-enter="false"
       :frosted-glass="false"
       :title="
         selectedMoment.isLive
@@ -5618,7 +5622,7 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
           :close-label="t('moments.close')"
           @sync-url="syncDetailExternalUrl"
           @open="openDetailFrameInNewTab"
-          @close="closeMomentDetail"
+          @close="detailDialogRef?.close()"
         />
       </template>
       <div

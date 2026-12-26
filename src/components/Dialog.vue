@@ -34,9 +34,12 @@ const props = withDefaults(
     /** 执行进度由内容区展示时，可隐藏默认的加载遮罩。 */
     showLoadingOverlay?: boolean
     preventCloseWhenLoading?: boolean
+    /** 详情浮窗没有确认操作，应让链接和按钮自行响应 Enter。 */
+    confirmOnEnter?: boolean
     closeOnConfirm?: boolean
   }>(),
   {
+    confirmOnEnter: true,
     closeOnConfirm: true,
     preventCloseWhenLoading: true,
     showLoadingOverlay: true,
@@ -65,8 +68,9 @@ let isClosing = false
 let closeEmitted = false
 
 onKeyStroke('Enter', (e: KeyboardEvent) => {
+  if (!props.confirmOnEnter || !showDialog.value || isClosing) return
   e.preventDefault()
-  if (!props.loading && showDialog.value && !isClosing) handleConfirm()
+  handleConfirm()
 })
 onKeyStroke('Escape', (e: KeyboardEvent) => {
   if (!showDialog.value || isClosing) return
