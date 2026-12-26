@@ -1549,6 +1549,9 @@ settings:
   clean_share_link_include_title: Include video title in shared link
   clean_share_link_include_title_desc: >
     When sharing, the video title will be added before the link, e.g. "Video Title https://www.bilibili.com/video/BVxxx".
+  clean_share_link_include_cover: Include video cover in shared link
+  clean_share_link_include_cover_desc: >
+    When sharing, the video cover image is included above the title and link, each on its own line, ready to paste after copying.
   clean_share_link_remove_tracking_params: Remove tracking parameters from link
   clean_share_link_remove_tracking_params_desc: >
     Remove tracking parameters like spm_id_from, vd_source, share_source, etc. from the share link.

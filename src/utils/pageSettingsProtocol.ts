@@ -20,6 +20,7 @@ export interface PageSettingsPayload {
   observeTripleRequests: boolean
   adjustCommentImageHeight: boolean
   cleanShareLinkIncludeTitle: boolean
+  cleanShareLinkIncludeCover: boolean
   cleanShareLinkRemoveTrackingParams: boolean
   commentAiFilterAutoScan: boolean
   commentAiFilterBatchSize: number
@@ -109,6 +110,7 @@ export function createPageSettingsPayload(value: unknown): PageSettingsPayload |
         value.favoriteOrganizerFolders.length > 0),
     adjustCommentImageHeight: commentsEnabled && value.adjustCommentImageHeight,
     cleanShareLinkIncludeTitle: value.cleanShareLinkIncludeTitle,
+    cleanShareLinkIncludeCover: value.cleanShareLinkIncludeCover === true,
     cleanShareLinkRemoveTrackingParams: value.cleanShareLinkRemoveTrackingParams,
     commentAiFilterAutoScan: value.commentAiFilterAutoScan !== false,
     commentAiFilterBatchSize: normalizeCommentAiFilterBatchSize(value.commentAiFilterBatchSize),

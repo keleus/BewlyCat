@@ -1531,6 +1531,9 @@ settings:
   clean_share_link_include_title: 分享时包含视频标题
   clean_share_link_include_title_desc: >
     分享时在链接前添加视频标题，例如「视频标题 https://www.bilibili.com/video/BVxxx」。
+  clean_share_link_include_cover: 分享时包含视频封面
+  clean_share_link_include_cover_desc: >
+    分享时在标题与链接上方附带视频封面图片，封面、标题、链接各占一行，复制后可直接粘贴。
   clean_share_link_remove_tracking_params: 移除链接中的追踪参数
   clean_share_link_remove_tracking_params_desc: >
     移除分享链接中的追踪参数，如 spm_id_from、vd_source、share_source 等。

@@ -34,6 +34,7 @@ import {
 } from '~/utils/pageScriptIdentity'
 import type { PageSettingsPayload } from '~/utils/pageSettingsProtocol'
 import { createPageSettingsPayload, readPageBootSnapshot } from '~/utils/pageSettingsProtocol'
+import { parseBilibiliShareText, writeShareToClipboard } from '~/utils/shareClipboard'
 
 import { version } from '../../package.json'
 import { createLocalLoudnessController } from './audio/localLoudness'
@@ -6261,6 +6262,7 @@ if (isElectronEnv) {
   const clipboard = navigator.clipboard as Clipboard | undefined
   if (clipboard?.writeText) {
     const originalWriteText = clipboard.writeText.bind(clipboard)
+    const originalWrite = clipboard.write?.bind(clipboard)
     const getCleanShareText = (text: string) => {
       if (!currentSettings?.enableCleanShareLink || typeof text !== 'string') return text
 
@@ -6275,6 +6277,34 @@ if (isElectronEnv) {
     }
     try {
       clipboard.writeText = function (text: string) {
+        // 开启「分享时包含视频封面」后，点原生分享按钮复制到的内容变为
+        // 封面图片、标题、链接各占一行（富文本带图，纯文本带封面地址）。
+        try {
+          if (
+            currentSettings?.enableCleanShareLink &&
+            currentSettings.cleanShareLinkIncludeCover &&
+            typeof text === 'string'
+          ) {
+            const isBilibiliShare = /【.+?】\s*https?:\/\//.test(text)
+            const hasBilibiliUrl =
+              /https?:\/\/(?:www\.)?bilibili\.com\//.test(text) || /https?:\/\/b23\.tv\//.test(text)
+            if (isBilibiliShare || hasBilibiliUrl) {
+              const { title, url } = parseBilibiliShareText(text)
+              if (url) {
+                return writeShareToClipboard(
+                  { title, url },
+                  {
+                    includeTitle: currentSettings.cleanShareLinkIncludeTitle,
+                    includeCover: true,
+                    removeTrackingParams:
+                      currentSettings.cleanShareLinkRemoveTrackingParams !== false,
+                  },
+                  { write: originalWrite, writeText: originalWriteText },
+                )
+              }
+            }
+          }
+        } catch {}
         let finalText = text
         try {
           finalText = getCleanShareText(text)

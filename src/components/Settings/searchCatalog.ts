@@ -1137,6 +1137,7 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     'settings.group_clean_share_link',
     'settings.enable_clean_share_link',
     'settings.clean_share_link_include_title',
+    'settings.clean_share_link_include_cover',
     'settings.clean_share_link_remove_tracking_params',
   ]),
   ...createEntries(siteFeaturesRoute, [
@@ -1254,6 +1255,7 @@ const fallbackTargetKeysByTitleKey: Record<string, string> = {
   'settings.auto_play_recommend': 'settings.use_bilibili_default_auto_play',
   'settings.auto_play_watch_later': 'settings.use_bilibili_default_auto_play',
   'settings.clean_share_link_include_title': 'settings.enable_clean_share_link',
+  'settings.clean_share_link_include_cover': 'settings.enable_clean_share_link',
   'settings.clean_share_link_remove_tracking_params': 'settings.enable_clean_share_link',
   'settings.comment_ai_filter.advanced_title': 'settings.comment_ai_filter.enable',
   'settings.comment_ai_filter.auto_scan': 'settings.comment_ai_filter.enable',
