@@ -583,6 +583,8 @@ function handleUserScrollKeydown(event: KeyboardEvent) {
     scrollIntent.keydown(event)
 }
 let virtualRaf = 0
+let pendingVirtualScroll = false
+let pendingVirtualMeasure = false
 let isMomentsDisposed = false
 let feedRequestToken = 0
 const feedAccountId = ref<number | undefined>()
@@ -2594,19 +2596,26 @@ function scheduleVirtualSettle() {
   virtualSettleTimer = setTimeout(checkSettled, MOMENTS_SETTLE_DELAY_MS)
 }
 
-function runVirtualScrollStep(fromScroll: boolean, knownScrollTop?: number) {
-  const scrollTop = knownScrollTop ?? readViewportScrollTop()
-  updateVirtualColumns(fromScroll, scrollTop)
+function flushVirtualUpdate(scrollTop = readViewportScrollTop()) {
+  // 同一帧的尺寸变化要更新占位高度，真实滚动还要检查上滚加载，不能只保留先到的事件。
+  const fromScroll = pendingVirtualScroll
+  const measured = pendingVirtualMeasure
+  pendingVirtualScroll = false
+  pendingVirtualMeasure = false
+  updateVirtualColumns(fromScroll && !measured, scrollTop)
   maybeLoadMoreNearBottom(scrollTop)
   // 仅真实滚动事件触发近顶加载；ResizeObserver / 布局重算不应触发向上请求首页（#1561）
   if (fromScroll) maybeLoadNewerNearTop(scrollTop)
 }
 
 function scheduleVirtualUpdate(fromScroll = false) {
-  if (isMomentsDisposed || virtualRaf) return
+  if (isMomentsDisposed) return
+  if (fromScroll) pendingVirtualScroll = true
+  else pendingVirtualMeasure = true
+  if (virtualRaf) return
   virtualRaf = window.requestAnimationFrame(() => {
     virtualRaf = 0
-    runVirtualScrollStep(fromScroll)
+    flushVirtualUpdate()
   })
 }
 
@@ -3395,7 +3404,13 @@ function handleDocumentScrollFrame(scrollY: number) {
   if (isMomentsDisposed) return
   hasFeedScrollSinceReset = true
   lastScrollAt = Date.now()
-  runVirtualScrollStep(true, scrollY)
+  // 文档滚动已由共享帧调度，合并仍在排队的测量，避免同一帧重复更新列表。
+  if (virtualRaf) {
+    cancelAnimationFrame(virtualRaf)
+    virtualRaf = 0
+  }
+  pendingVirtualScroll = true
+  flushVirtualUpdate(scrollY)
   scheduleHeadTrim()
 }
 
@@ -3427,8 +3442,10 @@ function handleCoverLoad(event: Event, momentId: string) {
 
   const ratio = getSafeImageRatio(img.naturalWidth, img.naturalHeight)
   if (!ratio) return
-  const moment = moments.value.find((item) => item.id === momentId)
-  if (!moment) return
+  const position = cardMetricPositions.get(momentId)
+  if (!position) return
+  const moment = momentSections.value[position.section]?.columns[position.column]?.[position.index]
+  if (moment?.id !== momentId) return
   const prevRatio = coverRatios[momentId]
   coverRatios[momentId] = ratio
 
@@ -5444,7 +5461,7 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
                     "
                     @media-enter="handleMediaEnter"
                     @media-leave="handleMediaLeave"
-                    @cover-load="(event, momentId) => handleCoverLoad(event, momentId)"
+                    @cover-load="handleCoverLoad"
                     @preview-video="bindPreviewVideo"
                     @preview-canplay="playPreview"
                     @open-link="handleOpenLink"
