@@ -1,0 +1,982 @@
+<script setup lang="ts">
+import { useInfiniteScroll, usePreferredReducedMotion } from '@vueuse/core'
+import { onBeforeUnmount } from 'vue'
+import type { CSSProperties } from 'vue'
+import { useI18n } from 'vue-i18n'
+import Draggable from 'vuedraggable'
+
+import Button from '~/components/Button.vue'
+import { useBewlyApp } from '~/composables/useAppProvider'
+import { computeDropdownPosition } from '~/utils/floatingMenu'
+
+interface FontDataLike {
+  family: string
+  fullName?: string
+  postscriptName?: string
+}
+
+interface FontOption {
+  family: string
+  /** 归一化后的检索文本（包含 family / fullName / postscriptName） */
+  keywords: string
+}
+
+type LocalFontsWindow = Window & {
+  queryLocalFonts?: () => Promise<FontDataLike[]>
+}
+
+type FontLoadStatus = 'idle' | 'loading' | 'ready' | 'denied' | 'error'
+
+const PAGE_SIZE = 60
+const PREVIEW_DELAY = 120
+const DROPDOWN_WIDTH = 360
+const DROPDOWN_MAX_HEIGHT = 380
+const DROPDOWN_MARGIN = 4
+const DRAG_FALLBACK_TOLERANCE = 4
+const CUSTOM_FONTS_VAR = '--bew-custom-fonts'
+const genericFamilies = new Set([
+  'serif',
+  'sans-serif',
+  'monospace',
+  'cursive',
+  'fantasy',
+  'system-ui',
+  'ui-serif',
+  'ui-sans-serif',
+  'ui-monospace',
+  'ui-rounded',
+  'math',
+  'emoji',
+  'fangsong',
+])
+
+// 模块级缓存：本次页面会话内已读取过的字体不重复请求
+let cachedFonts: FontOption[] | null = null
+let pendingRequest: Promise<FontOption[]> | null = null
+
+const modelValue = defineModel<string>({ default: '' })
+
+const { t } = useI18n()
+const { mainAppRef } = useBewlyApp()
+const reducedMotion = usePreferredReducedMotion()
+const listboxId = `font-family-${useId()}`
+const fieldRef = ref<HTMLDivElement>()
+const inputRef = ref<HTMLInputElement>()
+const popoverRef = ref<HTMLElement>()
+const optionsListRef = ref<HTMLElement>()
+const searchInputRef = ref<HTMLInputElement>()
+const status = ref<FontLoadStatus>(cachedFonts ? 'ready' : 'idle')
+const fonts = ref<FontOption[]>(cachedFonts ?? [])
+const searchQuery = ref('')
+const visibleCount = ref(PAGE_SIZE)
+const dropdownOpen = ref(false)
+const dropdownPosition = ref<CSSProperties>({})
+let openUp = false
+let previewing = false
+let previewTimer: ReturnType<typeof setTimeout> | null = null
+const open = computed({
+  get: () => dropdownOpen.value,
+  set: (value: boolean) => {
+    if (value) showDropdown()
+    else closeDropdown(false)
+  },
+})
+const activeIndex = ref(-1)
+
+const supportsLocalFonts =
+  typeof window !== 'undefined' &&
+  typeof (window as LocalFontsWindow).queryLocalFonts === 'function'
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+
+const selectedFamilies = computed(() => parseFontFamilyList(modelValue.value))
+
+const filteredFonts = computed(() => {
+  const tokens = normalizeSearch(searchQuery.value).split(' ').filter(Boolean)
+  return tokens.length
+    ? fonts.value.filter((font) => tokens.every((token) => font.keywords.includes(token)))
+    : fonts.value
+})
+
+const visibleFonts = computed(() => filteredFonts.value.slice(0, visibleCount.value))
+const hasMoreMatches = computed(() => visibleCount.value < filteredFonts.value.length)
+
+watch(filteredFonts, () => {
+  visibleCount.value = Math.min(PAGE_SIZE, filteredFonts.value.length)
+})
+
+useInfiniteScroll(
+  optionsListRef,
+  () => {
+    visibleCount.value = Math.min(visibleCount.value + PAGE_SIZE, filteredFonts.value.length)
+  },
+  { distance: 40, interval: 100, canLoadMore: () => hasMoreMatches.value },
+)
+
+watch(open, (isOpen) => {
+  if (!isOpen) cancelPreview()
+})
+
+const statusMessage = computed(() => {
+  switch (status.value) {
+    case 'loading':
+      return t('settings.customize_font_loading')
+    case 'denied':
+      return t('settings.customize_font_denied')
+    case 'error':
+      return t('settings.customize_font_error')
+    default:
+      return ''
+  }
+})
+
+const popoverStyle = computed(() => {
+  const base: CSSProperties = { ...dropdownPosition.value }
+  const rect = fieldRef.value?.getBoundingClientRect()
+  if (rect) {
+    base.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - DROPDOWN_WIDTH - 8))}px`
+  }
+  return {
+    ...base,
+    width: `${DROPDOWN_WIDTH}px`,
+    maxWidth: 'calc(100vw - 16px)',
+    top: openUp ? 'auto' : `${rect?.bottom ?? 0}px`,
+    bottom: openUp ? `${window.innerHeight - (rect?.top ?? 0) + DROPDOWN_MARGIN}px` : 'auto',
+    // 与 SettingsOverlay 一致：不位移的 transform 修正毛玻璃弹层内 SortableJS 预览坐标
+    transform: 'translate(0)',
+  }
+})
+
+const selectedItems = computed({
+  get: () => selectedFamilies.value.map((family) => ({ key: family.toLowerCase(), family })),
+  set: (items) => writeSelectedFamilies(items.map((item) => item.family)),
+})
+
+function normalizeSearch(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/[\s_-]+/g, ' ')
+    .trim()
+}
+
+function toCssFamily(family: string) {
+  const trimmed = family.trim()
+  if (genericFamilies.has(trimmed.toLowerCase())) return trimmed
+  return `"${trimmed.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+}
+
+/** 解析 CSS font-family 字符串（忽略引号内的逗号） */
+function parseFontFamilyList(value: string): string[] {
+  const result: string[] = []
+  const pattern = /"[^"]*"|'[^']*'|[^,]+/g
+  for (const match of value.matchAll(pattern)) {
+    const item = match[0]
+      .trim()
+      .replace(/^["']|["']$/g, '')
+      .trim()
+    if (item) result.push(item)
+  }
+  return result
+}
+
+function writeSelectedFamilies(families: string[]) {
+  modelValue.value = families.map(toCssFamily).join(', ')
+}
+
+function isFamilySelected(family: string) {
+  const target = family.toLowerCase()
+  return selectedFamilies.value.some((item) => item.toLowerCase() === target)
+}
+
+function toggleFamily(family: string) {
+  const target = family.toLowerCase()
+  const current = selectedFamilies.value
+  const index = current.findIndex((item) => item.toLowerCase() === target)
+  if (index >= 0) {
+    writeSelectedFamilies(current.filter((_, i) => i !== index))
+    return
+  }
+  writeSelectedFamilies([family, ...current])
+}
+
+function selectFromOption(family: string) {
+  cancelPreview()
+  toggleFamily(family)
+}
+
+function removeSelectedFamily(family: string) {
+  const target = family.toLowerCase()
+  const current = selectedFamilies.value
+  const index = current.findIndex((item) => item.toLowerCase() === target)
+  const chipElements = popoverRef.value?.querySelectorAll<HTMLElement>('[data-font-chip]')
+  const hadFocus = index >= 0 && !!chipElements?.[index]?.contains(document.activeElement)
+  writeSelectedFamilies(current.filter((item) => item.toLowerCase() !== target))
+  if (!hadFocus) return
+  void nextTick(() => {
+    const chips = popoverRef.value?.querySelectorAll<HTMLElement>('[data-font-chip]')
+    const nextChip = chips?.[Math.min(index, chips.length - 1)]
+    ;(nextChip ?? searchInputRef.value)?.focus({ preventScroll: true })
+  })
+}
+
+function clearSelectedFamilies() {
+  cancelPreview()
+  modelValue.value = ''
+}
+
+function moveSelected(index: number, offset: number) {
+  const targetIndex = index + offset
+  if (targetIndex < 0 || targetIndex >= selectedFamilies.value.length) return
+  const families = [...selectedFamilies.value]
+  const [moved] = families.splice(index, 1)
+  families.splice(targetIndex, 0, moved)
+  writeSelectedFamilies(families)
+  void nextTick(() => {
+    const chips = popoverRef.value?.querySelectorAll<HTMLElement>('[data-font-chip]')
+    chips?.[targetIndex]?.focus()
+  })
+}
+
+function closeDropdown(focusMain = true) {
+  cancelPreview()
+  dropdownOpen.value = false
+  activeIndex.value = -1
+  if (focusMain) inputRef.value?.focus({ preventScroll: true })
+}
+
+function cancelPreview() {
+  cancelPendingPreview()
+  if (!previewing) return
+  previewing = false
+  const root = document.documentElement
+  if (modelValue.value) root.style.setProperty(CUSTOM_FONTS_VAR, modelValue.value)
+  else root.style.removeProperty(CUSTOM_FONTS_VAR)
+}
+
+function showDropdown() {
+  calculatePosition()
+  dropdownOpen.value = true
+}
+
+function calculatePosition() {
+  const rect = fieldRef.value?.getBoundingClientRect()
+  if (!rect) return
+  const position = computeDropdownPosition(rect, {
+    desiredHeight: DROPDOWN_MAX_HEIGHT,
+    maxHeight: DROPDOWN_MAX_HEIGHT,
+    margin: DROPDOWN_MARGIN,
+  })
+  openUp = position.openUp
+  dropdownPosition.value = { maxHeight: `${position.maxHeight}px` }
+}
+
+function moveActive(step: 1 | -1, count: number) {
+  if (!open.value) {
+    showDropdown()
+    return
+  }
+  if (!count) return
+  activeIndex.value = (activeIndex.value + step + count) % count
+  nextTick(() => {
+    const option =
+      optionsListRef.value?.querySelectorAll<HTMLElement>('[data-font-option]')[activeIndex.value]
+    option?.scrollIntoView({ block: 'nearest' })
+  })
+}
+
+function cancelPendingPreview() {
+  if (previewTimer) {
+    clearTimeout(previewTimer)
+    previewTimer = null
+  }
+}
+
+function startPreview(family: string) {
+  const root = document.documentElement
+  previewing = true
+  root.style.setProperty(CUSTOM_FONTS_VAR, toCssFamily(family))
+}
+
+function onOptionMouseenter(family: string, index: number) {
+  activeIndex.value = index
+  cancelPendingPreview()
+  previewTimer = setTimeout(() => {
+    previewTimer = null
+    startPreview(family)
+  }, PREVIEW_DELAY)
+}
+
+function requestFonts(): Promise<FontOption[]> {
+  if (cachedFonts) return Promise.resolve(cachedFonts)
+  if (pendingRequest) return pendingRequest
+  const queryLocalFonts = (window as LocalFontsWindow).queryLocalFonts
+  if (!queryLocalFonts) return Promise.reject(new Error('queryLocalFonts is unavailable'))
+
+  // 注意：queryLocalFonts 必须在用户手势回调里同步调用，不能先 await 其他任务
+  pendingRequest = queryLocalFonts
+    .call(window)
+    .then((items) => {
+      const map = new Map<string, { family: string; names: Set<string> }>()
+      for (const item of items) {
+        const family = item.family?.trim()
+        if (!family) continue
+        const key = family.toLowerCase()
+        let entry = map.get(key)
+        if (!entry) {
+          entry = { family, names: new Set([family]) }
+          map.set(key, entry)
+        }
+        if (item.fullName) entry.names.add(item.fullName)
+        if (item.postscriptName) entry.names.add(item.postscriptName)
+      }
+      cachedFonts = Array.from(map.values())
+        .map((entry) => ({
+          family: entry.family,
+          keywords: normalizeSearch(Array.from(entry.names).join(' ')),
+        }))
+        .sort((a, b) => collator.compare(a.family, b.family))
+      return cachedFonts
+    })
+    .finally(() => {
+      pendingRequest = null
+    })
+  return pendingRequest
+}
+
+function loadFonts() {
+  if (status.value === 'loading' || status.value === 'ready') return
+  status.value = 'loading'
+  requestFonts()
+    .then((result) => {
+      fonts.value = result
+      status.value = 'ready'
+      resetActiveIndex()
+    })
+    .catch((error: unknown) => {
+      status.value =
+        error instanceof DOMException && error.name === 'NotAllowedError' ? 'denied' : 'error'
+    })
+}
+
+function resetActiveIndex() {
+  activeIndex.value = open.value && visibleFonts.value.length ? 0 : -1
+  nextTick(() => {
+    const options = optionsListRef.value?.children
+    if (activeIndex.value >= 0 && options?.[activeIndex.value]) {
+      options[activeIndex.value].scrollIntoView({ block: 'nearest' })
+    }
+  })
+}
+
+watch(searchQuery, resetActiveIndex)
+
+function openDropdown() {
+  if (!supportsLocalFonts) return
+  showDropdown()
+  resetActiveIndex()
+  loadFonts()
+  nextTick(() => searchInputRef.value?.focus({ preventScroll: true }))
+}
+
+function onFieldKeydown(event: KeyboardEvent) {
+  if (event.key === 'ArrowDown' || (event.key === 'Enter' && !open.value)) {
+    event.preventDefault()
+    openDropdown()
+  }
+}
+
+function onSearchKeydown(event: KeyboardEvent) {
+  if (event.isComposing) return
+  const target = visibleFonts.value[activeIndex.value]
+  switch (event.key) {
+    case 'ArrowDown':
+      event.preventDefault()
+      moveActive(1, visibleFonts.value.length)
+      break
+    case 'ArrowUp':
+      event.preventDefault()
+      moveActive(-1, visibleFonts.value.length)
+      break
+    case 'Home':
+      event.preventDefault()
+      activeIndex.value = visibleFonts.value.length ? 0 : -1
+      break
+    case 'End':
+      event.preventDefault()
+      activeIndex.value = visibleFonts.value.length ? visibleFonts.value.length - 1 : -1
+      break
+    case 'Enter': {
+      event.preventDefault()
+      event.stopPropagation()
+      if (target) {
+        selectFromOption(target.family)
+      }
+      break
+    }
+    case 'Tab':
+      closeDropdown(false)
+      break
+  }
+}
+
+watch(visibleFonts, (fonts) => {
+  if (activeIndex.value >= fonts.length) activeIndex.value = fonts.length ? 0 : -1
+})
+
+watchEffect((onCleanup) => {
+  if (!open.value) return
+  const handleWindowEscape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return
+    event.preventDefault()
+    event.stopPropagation()
+    closeDropdown()
+  }
+  const handleScrollCapture = (event: Event) => {
+    cancelPendingPreview()
+    const target = event.target
+    if (target instanceof Node && popoverRef.value?.contains(target)) return
+    closeDropdown(false)
+  }
+  window.addEventListener('keydown', handleWindowEscape, { capture: true })
+  window.addEventListener('scroll', handleScrollCapture, { capture: true, passive: true })
+  onCleanup(() => {
+    window.removeEventListener('keydown', handleWindowEscape, { capture: true })
+    window.removeEventListener('scroll', handleScrollCapture, { capture: true })
+  })
+})
+
+onBeforeUnmount(cancelPreview)
+</script>
+
+<template>
+  <div class="font-family-input">
+    <div
+      ref="fieldRef"
+      class="font-family-input__field"
+      rounded="$bew-interactive-radius"
+      bg="$bew-fill-1"
+      focus-within:ring="2px $bew-theme-color"
+      flex="~ items-center"
+      @keydown.stop="onFieldKeydown"
+    >
+      <input
+        ref="inputRef"
+        v-model="modelValue"
+        type="text"
+        autocomplete="off"
+        :aria-label="t('settings.customize_font')"
+        :placeholder="t('settings.customize_font_placeholder')"
+        h="var(--bew-control-height)"
+        flex-1
+        min-w-0
+        outline-none
+        bg-transparent
+      />
+      <button
+        v-if="supportsLocalFonts"
+        type="button"
+        class="font-family-input__toggle"
+        :aria-label="t('settings.customize_font_select')"
+        :aria-expanded="open"
+        @mousedown.prevent
+        @click="open ? closeDropdown() : openDropdown()"
+      >
+        <span
+          class="bew-control-icon i-tabler-chevron-down font-family-input__arrow"
+          :class="{ 'is-open': open }"
+          aria-hidden="true"
+        />
+      </button>
+    </div>
+
+    <p v-if="!supportsLocalFonts" class="font-family-input__hint">
+      {{ t('settings.customize_font_unsupported') }}
+    </p>
+
+    <Teleport :to="mainAppRef" :disabled="!mainAppRef">
+      <div
+        v-if="open"
+        class="font-family-input__backdrop"
+        aria-hidden="true"
+        @mousedown.stop="closeDropdown(false)"
+        @wheel.passive="closeDropdown(false)"
+      />
+      <Transition name="bew-pop">
+        <div
+          v-if="open"
+          ref="popoverRef"
+          class="font-family-picker bew-popover-surface bew-menu"
+          :style="popoverStyle"
+          @keydown.stop
+        >
+          <div class="font-family-picker__search">
+            <span class="bew-control-icon i-tabler-search" aria-hidden="true" />
+            <input
+              ref="searchInputRef"
+              v-model="searchQuery"
+              type="text"
+              autocomplete="off"
+              :placeholder="t('settings.customize_font_search_placeholder')"
+              :aria-label="t('settings.customize_font_search_placeholder')"
+              :aria-controls="listboxId"
+              :aria-activedescendant="
+                activeIndex >= 0 && activeIndex < visibleFonts.length
+                  ? `${listboxId}-${activeIndex}`
+                  : undefined
+              "
+              role="combobox"
+              aria-autocomplete="list"
+              :aria-expanded="open"
+              @keydown="onSearchKeydown"
+            />
+            <button
+              v-if="searchQuery"
+              type="button"
+              class="font-family-picker__search-clear"
+              :aria-label="t('settings.customize_font_clear')"
+              @click="searchQuery = ''"
+            >
+              <span class="bew-control-icon i-tabler-x" aria-hidden="true" />
+            </button>
+          </div>
+
+          <template v-if="status === 'ready'">
+            <p class="font-family-picker__hint">
+              {{ t('settings.customize_font_hover_hint') }}
+            </p>
+            <div
+              :id="listboxId"
+              ref="optionsListRef"
+              class="font-family-picker__options"
+              role="listbox"
+            >
+              <button
+                v-for="(font, index) in visibleFonts"
+                :id="`${listboxId}-${index}`"
+                :key="font.family"
+                type="button"
+                role="option"
+                :aria-selected="isFamilySelected(font.family)"
+                class="bew-menu__item font-family-picker__option"
+                data-font-option
+                :class="{
+                  'is-highlighted': index === activeIndex,
+                  'is-selected': isFamilySelected(font.family),
+                }"
+                :title="t('settings.customize_font_select_hint')"
+                @mouseenter="onOptionMouseenter(font.family, index)"
+                @click="selectFromOption(font.family)"
+              >
+                <span
+                  class="bew-menu__label font-family-picker__preview"
+                  :style="{ fontFamily: toCssFamily(font.family) }"
+                >
+                  {{ font.family }}
+                </span>
+                <span class="font-family-picker__option-slot" aria-hidden="true">
+                  <span
+                    v-if="isFamilySelected(font.family)"
+                    class="bew-control-icon i-tabler-check"
+                  />
+                </span>
+              </button>
+
+              <p v-if="!visibleFonts.length" class="font-family-picker__status">
+                {{ t('settings.customize_font_empty') }}
+              </p>
+              <p v-else-if="hasMoreMatches" class="font-family-picker__status">
+                {{ t('settings.customize_font_more_hint', { count: visibleFonts.length }) }}
+              </p>
+            </div>
+
+            <div v-if="selectedFamilies.length" class="font-family-picker__selected">
+              <span class="font-family-picker__selected-label">
+                {{
+                  t('settings.customize_font_selected_count', { count: selectedFamilies.length })
+                }}
+              </span>
+              <Draggable
+                v-model="selectedItems"
+                :fallback-tolerance="DRAG_FALLBACK_TOLERANCE"
+                item-key="key"
+                handle=".font-family-picker__chip-handle"
+                class="font-family-picker__chips"
+                :animation="reducedMotion === 'reduce' ? 0 : 150"
+                role="group"
+              >
+                <template #item="{ element, index }">
+                  <div class="font-family-picker__chip" data-font-chip>
+                    <span
+                      class="font-family-picker__chip-handle"
+                      :title="t('settings.customize_font_drag', { name: element.family })"
+                      aria-hidden="true"
+                    >
+                      <span class="i-tabler-grip-vertical" aria-hidden="true" />
+                    </span>
+                    <span class="font-family-picker__chip-index">{{ index + 1 }}</span>
+                    <span class="font-family-picker__chip-text" :title="element.family">
+                      {{ element.family }}
+                    </span>
+                    <button
+                      type="button"
+                      class="font-family-picker__chip-move"
+                      :disabled="index === 0"
+                      :aria-label="
+                        t('settings.customize_font_move_before', { name: element.family })
+                      "
+                      :title="t('settings.customize_font_move_before', { name: element.family })"
+                      @click.stop="moveSelected(index, -1)"
+                    >
+                      <span class="i-tabler-chevron-left" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      class="font-family-picker__chip-move"
+                      :disabled="index === selectedFamilies.length - 1"
+                      :aria-label="
+                        t('settings.customize_font_move_after', { name: element.family })
+                      "
+                      :title="t('settings.customize_font_move_after', { name: element.family })"
+                      @click.stop="moveSelected(index, 1)"
+                    >
+                      <span class="i-tabler-chevron-right" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      class="font-family-picker__chip-remove"
+                      :aria-label="t('settings.customize_font_remove', { name: element.family })"
+                      :title="t('settings.customize_font_remove', { name: element.family })"
+                      @click.stop="removeSelectedFamily(element.family)"
+                    >
+                      <span class="i-tabler-x" aria-hidden="true" />
+                    </button>
+                  </div>
+                </template>
+              </Draggable>
+            </div>
+
+            <div class="font-family-picker__footer">
+              <Button
+                size="small"
+                type="tertiary"
+                :disabled="!selectedFamilies.length"
+                @click="clearSelectedFamilies"
+              >
+                {{ t('settings.customize_font_clear') }}
+              </Button>
+              <Button size="small" type="primary" @click="closeDropdown()">
+                {{ t('settings.customize_font_done') }}
+              </Button>
+            </div>
+          </template>
+
+          <div
+            v-else
+            class="font-family-picker__status font-family-picker__status--state"
+            aria-live="polite"
+          >
+            <p>{{ statusMessage }}</p>
+            <Button
+              v-if="status === 'denied' || status === 'error'"
+              size="small"
+              mt-2
+              @click="loadFonts"
+            >
+              {{ t('settings.customize_font_retry') }}
+            </Button>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
+  </div>
+</template>
+
+<style lang="scss" scoped>
+.font-family-input {
+  width: 100%;
+  min-width: 0;
+}
+
+.font-family-input__field {
+  padding-inline-start: var(--bew-space-3);
+  border: 1px solid var(--bew-border-color);
+  transition:
+    border-color var(--bew-duration-normal) var(--bew-ease-standard),
+    box-shadow var(--bew-duration-normal) var(--bew-ease-standard);
+
+  &:focus-within {
+    border-color: var(--bew-theme-color);
+  }
+
+  input {
+    color: var(--bew-text-1);
+    font-size: var(--bew-font-size-body);
+    line-height: var(--bew-line-height-body);
+  }
+}
+
+.font-family-input__toggle {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 0 var(--bew-interactive-radius) var(--bew-interactive-radius) 0;
+  color: var(--bew-text-2);
+  background: transparent;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--bew-text-1);
+    background: var(--bew-fill-2);
+  }
+}
+
+.font-family-input__arrow {
+  transition: transform var(--bew-duration-fast) var(--bew-ease-standard);
+
+  &.is-open {
+    transform: rotate(180deg);
+  }
+}
+
+.font-family-input__hint {
+  margin: var(--bew-space-1) 0 0;
+  color: var(--bew-text-3);
+  font-size: var(--bew-font-size-caption);
+  line-height: var(--bew-line-height-caption);
+}
+
+.font-family-input__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--bew-z-settings-popover);
+}
+
+.font-family-picker {
+  position: fixed;
+  // 与 Select.vue 一致：遮罩和菜单同用 --bew-z-settings-popover，靠 DOM 顺序让菜单盖住遮罩
+  z-index: var(--bew-z-settings-popover);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+
+  :deep(.sortable-ghost) {
+    opacity: 0.35;
+  }
+
+  :deep(.sortable-fallback) {
+    transition: none;
+    background: var(--bew-elevated-solid);
+    box-shadow: var(--bew-shadow-1);
+  }
+}
+
+.font-family-picker__search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--bew-space-2);
+  margin: var(--bew-space-2) var(--bew-space-2) 0;
+  padding: 0 var(--bew-space-2);
+  border: 1px solid var(--bew-border-color);
+  border-radius: var(--bew-interactive-radius);
+  background: var(--bew-fill-1);
+  color: var(--bew-text-3);
+
+  &:focus-within {
+    border-color: var(--bew-theme-color);
+  }
+
+  input {
+    box-sizing: border-box;
+    flex: 1;
+    min-width: 0;
+    height: var(--bew-control-item-height);
+    padding: 0;
+    border: 0;
+    outline: none;
+    color: var(--bew-text-1);
+    background: transparent;
+    font-size: var(--bew-font-size-control);
+  }
+}
+
+.font-family-picker__search-clear {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--bew-radius-sm);
+  color: var(--bew-text-3);
+  background: transparent;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--bew-text-1);
+    background: var(--bew-fill-2);
+  }
+}
+
+.font-family-picker__hint {
+  flex: none;
+  margin: var(--bew-space-2) var(--bew-space-3) var(--bew-space-1);
+  color: var(--bew-text-3);
+  font-size: var(--bew-font-size-caption);
+  line-height: var(--bew-line-height-caption);
+}
+
+.font-family-picker__selected {
+  flex: none;
+  margin: 0 var(--bew-space-2) var(--bew-space-1);
+  padding: var(--bew-space-2);
+  border-radius: var(--bew-interactive-radius);
+  background: var(--bew-fill-1);
+}
+
+.font-family-picker__selected-label {
+  display: block;
+  margin-bottom: var(--bew-space-1);
+  color: var(--bew-text-3);
+  font-size: var(--bew-font-size-caption);
+  line-height: var(--bew-line-height-caption);
+}
+
+.font-family-picker__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bew-space-1);
+  max-height: 76px;
+  overflow-y: auto;
+}
+
+.font-family-picker__chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  gap: var(--bew-space-1);
+  padding: 1px var(--bew-space-0-5) 1px var(--bew-space-1);
+  border-radius: var(--bew-badge-radius);
+  color: var(--bew-theme-color);
+  background: var(--bew-theme-color-10);
+  font-size: var(--bew-font-size-caption);
+  line-height: var(--bew-line-height-caption);
+  user-select: none;
+
+  button {
+    display: inline-flex;
+    padding: 1px;
+    border: 0;
+    border-radius: 50%;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--bew-theme-color-20);
+    }
+
+    &:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+  }
+}
+
+.font-family-picker__chip-handle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  color: var(--bew-text-3);
+  cursor: grab;
+  touch-action: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.font-family-picker__chip-index {
+  flex: none;
+  min-width: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.font-family-picker__chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.font-family-picker__options {
+  flex: 1;
+  min-height: 80px;
+  padding: 0 var(--bew-space-1);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.font-family-picker__option {
+  display: flex;
+  align-items: center;
+  gap: var(--bew-space-1);
+  min-height: var(--bew-control-item-height);
+  padding: 2px var(--bew-space-1) 2px var(--bew-space-2);
+  border-radius: var(--bew-menu-item-radius);
+  transition: background-color var(--bew-duration-fast) var(--bew-ease-standard);
+
+  &.is-selected {
+    color: var(--bew-theme-color);
+  }
+}
+
+.font-family-picker__preview {
+  display: block;
+  overflow: hidden;
+  font-size: var(--bew-font-size-control);
+  line-height: var(--bew-line-height-control);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.font-family-picker__option-slot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--bew-control-icon-size);
+  height: var(--bew-control-icon-size);
+}
+
+.font-family-picker__status {
+  margin: 0;
+  padding: var(--bew-space-2);
+  color: var(--bew-text-3);
+  font-size: var(--bew-font-size-caption);
+  line-height: var(--bew-line-height-caption);
+
+  p {
+    margin: 0;
+  }
+}
+
+.font-family-picker__status--state {
+  padding: var(--bew-space-3);
+  font-size: var(--bew-font-size-control);
+}
+
+.font-family-picker__footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--bew-space-2);
+  border-top: 1px solid var(--bew-border-color);
+}
+</style>
