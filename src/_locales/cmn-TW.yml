@@ -2140,6 +2140,7 @@ moments:
   filter_article: 專欄
   last_seen: 上次看到這裡
   newer_above: 上方還有更新的動態
+  newer_batch_divider: 以上為新載入的 {count} 則動態
   new_moments_available: 有新動態，點擊載入
   released_above: 上方部分動態已釋放
   jump_to_latest: 回到最新

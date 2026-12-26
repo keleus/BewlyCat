@@ -2202,6 +2202,7 @@ moments:
   filter_article: Articles
   last_seen: Last seen here
   newer_above: Newer posts above
+  newer_batch_divider: '{count} newer posts loaded above'
   new_moments_available: New posts available · Click to load
   released_above: Some posts above were released
   jump_to_latest: Back to latest

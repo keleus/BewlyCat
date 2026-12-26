@@ -243,7 +243,28 @@ const isPortalLoading = ref(true)
 let portalAccountId: number | undefined
 const showMomentsSidebar = ref(true)
 const showMomentsRightbar = ref(true)
-const momentColumns = shallowRef<DisplayMoment[][]>([])
+interface MomentSectionDivider {
+  kind: 'newer' | 'live'
+  count: number
+}
+interface MomentSection {
+  id: number
+  columns: DisplayMoment[][]
+  /** 各列顶部已回收卡片占据的高度（含间距），仅首个区块会在回收时非零 */
+  columnHeadOffsets: number[]
+  /** 向上插入的批次与下方旧区块之间的轻量分隔提示 */
+  divider?: MomentSectionDivider
+}
+interface PrefetchedNewerBatch {
+  requestToken: number
+  items: DisplayMoment[]
+  newestId: string
+  reachedTop: boolean
+  rawCount: number
+}
+const MOMENTS_SECTION_DIVIDER_HEIGHT = 40
+let momentSectionUid = 0
+const momentSections = shallowRef<MomentSection[]>([])
 const selectedMoment = ref<DisplayMoment | null>(null)
 const detailFrameUrl = ref('')
 const detailExternalUrl = ref('')
@@ -332,10 +353,15 @@ interface VirtualColumn {
   bottomPad: number
   items: DisplayMoment[]
 }
-const virtualColumns = shallowRef<VirtualColumn[]>([])
+interface VirtualSection {
+  id: number
+  columns: VirtualColumn[]
+  divider?: MomentSectionDivider
+}
+const virtualSections = shallowRef<VirtualSection[]>([])
 const userRelationStore = useUserRelationStore()
 // 滚动期间延迟同步关系范围，避免连续跨行时在滚动帧内遍历卡片并频繁触发查询。
-const settledVirtualColumns = shallowRef<VirtualColumn[]>([])
+const settledVirtualSections = shallowRef<VirtualSection[]>([])
 let relationRangeSyncTimer: ReturnType<typeof setTimeout> | null = null
 
 function clearRelationRangeSyncTimer() {
@@ -345,24 +371,28 @@ function clearRelationRangeSyncTimer() {
   }
 }
 
-watch(virtualColumns, (nextColumns) => {
+watch(virtualSections, (nextSections) => {
   clearRelationRangeSyncTimer()
-  const nextEmpty = nextColumns.every((column) => column.items.length === 0)
-  const prevEmpty = settledVirtualColumns.value.every((column) => column.items.length === 0)
+  const nextEmpty = nextSections.every((section) =>
+    section.columns.every((column) => column.items.length === 0),
+  )
+  const prevEmpty = settledVirtualSections.value.every((section) =>
+    section.columns.every((column) => column.items.length === 0),
+  )
   // 首屏初始化或清空列表时立即同步；滚动切换窗口则等待 200ms 停稳后再批量同步。
   if (nextEmpty || prevEmpty) {
-    settledVirtualColumns.value = nextColumns
+    settledVirtualSections.value = nextSections
     return
   }
   relationRangeSyncTimer = setTimeout(() => {
     relationRangeSyncTimer = null
-    settledVirtualColumns.value = nextColumns
+    settledVirtualSections.value = nextSections
   }, 200)
 })
 
 onActivated(() => {
   clearRelationRangeSyncTimer()
-  settledVirtualColumns.value = virtualColumns.value
+  settledVirtualSections.value = virtualSections.value
 })
 onDeactivated(clearRelationRangeSyncTimer)
 onBeforeUnmount(clearRelationRangeSyncTimer)
@@ -377,13 +407,15 @@ const relationScopeMids = computed(() => {
 
   const retainSet = new Set<number>()
   const querySet = new Set<number>()
-  for (const column of settledVirtualColumns.value) {
-    for (const moment of column.items) {
-      const mid = Number(moment.author.mid)
-      if (!Number.isSafeInteger(mid) || mid <= 0) continue
+  for (const section of settledVirtualSections.value) {
+    for (const column of section.columns) {
+      for (const moment of column.items) {
+        const mid = Number(moment.author.mid)
+        if (!Number.isSafeInteger(mid) || mid <= 0) continue
 
-      retainSet.add(mid)
-      if (shouldQuery && mid !== accountMid) querySet.add(mid)
+        retainSet.add(mid)
+        if (shouldQuery && mid !== accountMid) querySet.add(mid)
+      }
     }
   }
   return { retain: [...retainSet], query: [...querySet] }
@@ -393,15 +425,18 @@ useUserRelationScope(
   () => relationScopeMids.value.retain,
   () => relationScopeMids.value.query,
 )
-let columnMetrics: MasonryColumnMetrics[] = []
-let mountedColumnWindows: { start: number; end: number; topPad: number }[] = []
+let sectionMetrics: MasonryColumnMetrics[][] = []
+let sectionGridHeights: number[] = []
+let sectionOffsets: number[] = []
+let mountedSectionWindows: Array<Array<{ start: number; end: number; topPad: number }>> = []
+let mountedSectionOffsets: number[] = []
 let pendingVirtualSettle = false
 let virtualSettleTimer: ReturnType<typeof setTimeout> | null = null
 let virtualSettleRaf = 0
 let lastVirtualScrollAt = 0
 const MOMENTS_SETTLE_DELAY_MS = 150
 let stopDocumentScroll: (() => void) | undefined
-const cardMetricPositions = new Map<string, { column: number; index: number }>()
+const cardMetricPositions = new Map<string, { section: number; column: number; index: number }>()
 /** 单图宽高比（宽/高），用于图文卡片比例和详情视频的封面比例兜底 */
 const coverRatios = reactive<Record<string, number>>({})
 
@@ -434,13 +469,9 @@ let isLastSeenSession = false
 let skipLastSeenOnce = false
 /** 跳到上次看到的位置时复用的未读 ID：首页请求后服务端已读位置已推进，重新请求只会得到空列表 */
 let pendingLastSeenIds: string[] | null = null
-/** 向上插入的卡片按估算高度排布，实测高度变化时据此补偿滚动位置 */
-const prependedCardIds = new Set<string>()
-/**
- * 各列顶部已回收卡片占据的高度（含间距），即当前首张卡片在列内的顶部位置。
- * 回收时按各列共同的部分整体收起并补偿滚动，剩余部分以顶部 spacer 保持布局不变。
- */
-let columnHeadOffsets: number[] = []
+/** 首屏定位到上次看到后，仅预取到内存的上一批更新动态（不静默改 DOM，等用户向上滚动时瞬时消费） */
+let prefetchedNewerBatch: PrefetchedNewerBatch | null = null
+let prefetchNewerPromise: Promise<PrefetchedNewerBatch | null> | null = null
 /** 本轮浏览已回收过列表顶部的动态 */
 const hasTrimmedHead = ref(false)
 /** 视口已接近被回收区域，显示重新加载入口 */
@@ -1849,13 +1880,18 @@ function getColumnStackHeight(column: DisplayMoment[]) {
   }, 0)
 }
 
-function getColumnHeadOffset(columnIndex: number) {
-  return columnHeadOffsets[columnIndex] || 0
+function getSectionColumnHeadOffset(section: MomentSection | undefined, columnIndex: number) {
+  return section?.columnHeadOffsets[columnIndex] || 0
 }
 
-/** 列底部在网格内的位置，包含顶部已回收区域 */
-function getColumnBottom(column: DisplayMoment[], columnIndex: number) {
-  const headOffset = getColumnHeadOffset(columnIndex)
+function getSectionFooterHeight(section: MomentSection, isLast: boolean) {
+  if (isLast) return 0
+  return section.divider ? MOMENTS_SECTION_DIVIDER_HEIGHT : MOMENTS_LAYOUT_GAP
+}
+
+/** 列底部在所属区块内的位置，包含该区块顶部已回收区域 */
+function getColumnBottom(column: DisplayMoment[], columnIndex: number, headOffsets?: number[]) {
+  const headOffset = headOffsets?.[columnIndex] || 0
   if (!column.length) return Math.max(0, headOffset - MOMENTS_LAYOUT_GAP)
   return headOffset + getColumnStackHeight(column)
 }
@@ -1875,18 +1911,28 @@ function findShortestColumnIndex(columns: DisplayMoment[][], heights?: number[])
 
 /**
  * 对各列底部做有限次数的跨列补位。
- * 仅从每列靠后的卡片中选择，并且只有能明确缩小列高差时才移动。
+ * 仅从每列靠后的卡片中选择，并且只有能明确缩小列高差时才移动；
+ * 运行时调用方可通过 canMove 限制仅移动视口下方未挂载卡片，避免搬动正在阅读的卡片。
  */
-function balanceColumnBottoms(columns: DisplayMoment[][]) {
+function balanceColumnBottoms(
+  columns: DisplayMoment[][],
+  options: {
+    headOffsets?: number[]
+    canMove?: (moment: DisplayMoment, columnIndex: number, itemIndex: number) => boolean
+  } = {},
+) {
   const next = columns.map((column) => [...column])
   if (next.length < 2) return { columns: next, changed: false }
 
   const sourceOrder = new Map(moments.value.map((moment, index) => [moment.id, index]))
   let changed = false
-  const maxMoves = Math.min(moments.value.length, 24)
+  const totalItems = next.reduce((sum, col) => sum + col.length, 0)
+  const maxMoves = Math.min(totalItems, 24)
 
   for (let moveCount = 0; moveCount < maxMoves; moveCount++) {
-    const heights = next.map((column, columnIndex) => getColumnBottom(column, columnIndex))
+    const heights = next.map((column, columnIndex) =>
+      getColumnBottom(column, columnIndex, options.headOffsets),
+    )
     const currentSpread = Math.max(...heights) - Math.min(...heights)
     let bestMove: {
       sourceIndex: number
@@ -1901,8 +1947,10 @@ function balanceColumnBottoms(columns: DisplayMoment[][]) {
       // 只调整列尾附近的卡片，避免破坏上方已经阅读过的瀑布流；不移动已展开评论/转发面板的卡片。
       const firstCandidateIndex = Math.max(0, source.length - 4)
       for (let itemIndex = firstCandidateIndex; itemIndex < source.length; itemIndex++) {
-        if (expandedPanelMomentIds.has(source[itemIndex].id)) continue
-        const itemHeight = getCardHeight(source[itemIndex])
+        const candidate = source[itemIndex]
+        if (expandedPanelMomentIds.has(candidate.id)) continue
+        if (options.canMove && !options.canMove(candidate, sourceIndex, itemIndex)) continue
+        const itemHeight = getCardHeight(candidate)
         next.forEach((target, targetIndex) => {
           if (targetIndex === sourceIndex) return
 
@@ -1930,9 +1978,13 @@ function balanceColumnBottoms(columns: DisplayMoment[][]) {
   return { columns: next, changed }
 }
 
-/** 按最短列排布，尽量让各列底部相对平齐 */
+/** 按最短列整体重排为单个区块，尽量让各列底部相对平齐 */
 function redistributeColumns() {
   const count = Math.max(1, gridColumnCount.value)
+  if (!moments.value.length) {
+    momentSections.value = []
+    return
+  }
   const next = Array.from({ length: count }, () => [] as DisplayMoment[])
   const heights = Array.from({ length: count }, () => 0)
 
@@ -1943,9 +1995,14 @@ function redistributeColumns() {
       (heights[columnIndex] > 0 ? MOMENTS_LAYOUT_GAP : 0) + getCardHeight(item)
   })
 
-  // 整体重排从网格顶部开始，已回收区域不再保留
-  columnHeadOffsets = []
-  momentColumns.value = balanceColumnBottoms(next).columns
+  // 整体重排从网格顶部开始，合并为单个区块，已回收区域与旧批次分隔不再保留
+  momentSections.value = [
+    {
+      id: ++momentSectionUid,
+      columns: balanceColumnBottoms(next).columns,
+      columnHeadOffsets: Array.from({ length: count }, () => 0),
+    },
+  ]
 }
 
 let gridLayoutSyncRaf: number | undefined
@@ -1978,7 +2035,10 @@ function syncGridLayout() {
 
   const colsChanged = nextCols !== gridColumnCount.value
   const widthChanged = nextCardWidth !== gridCardWidth.value
-  const needInitColumns = momentColumns.value.length !== nextCols
+  const needInitColumns =
+    moments.value.length > 0 &&
+    (momentSections.value.length === 0 ||
+      momentSections.value.some((section) => section.columns.length !== nextCols))
   // 仅在实际卡宽改变时清除测量值，避免只调间距时丢失已挂载卡片的高度。
   if (widthChanged) {
     Object.keys(cardHeights).forEach((key) => delete cardHeights[key])
@@ -1992,7 +2052,7 @@ function syncGridLayout() {
   refreshLayoutGeometryCache()
   if (gridMetricsInvalidated || colsChanged || needInitColumns || widthChanged) {
     gridMetricsInvalidated = false
-    rebuildColumnMetrics()
+    rebuildSectionMetrics()
   }
   updateVirtualColumns()
 }
@@ -2167,9 +2227,14 @@ async function loadLiveNewMoments() {
     filterScanKeptCount.value += items.length
 
     if (items.length > 0) {
-      prependMoments(items)
       const viewport = scrollViewportRef.value
-      if (viewport) scrollToTop(viewport, 0)
+      const currentScrollTop = readViewportScrollTop(viewport)
+      const isBelowGridTop = currentScrollTop > getGridOffsetTop(true) + 4
+      // 已滚动到列表下方时先等量补偿保持画面静止，再平滑滚回顶部，避免先闪跳再回顶；
+      // 已停在顶部区域时直接原地插在最上方，避免把顶部栏先跳出视口再滚回来。
+      prependMoments(items, { kind: 'live', preserveScroll: isBelowGridTop })
+      await nextTick()
+      if (isCurrent() && viewport && readViewportScrollTop(viewport) > 0) scrollToTop(viewport, 0)
     }
   } catch (error) {
     console.error('加载新动态失败:', error)
@@ -2190,10 +2255,16 @@ function jumpToLastSeenMoments() {
 }
 
 /**
- * 在各列顶部插入更新的动态。各列下移量不同，按最大与最小下移量的中值补偿滚动，
- * 任一列的偏移都不超过列差的一半。
+ * 将更新的动态作为独立的多列区块插在现有区块整体上方。
+ * 下方所有列统一平移「新区块总高度 + 分隔线高度」，配合等量滚动补偿保持已有卡片 0 偏移、列间 0 错位。
  */
-function prependMoments(items: DisplayMoment[]) {
+function prependMoments(
+  items: DisplayMoment[],
+  options: { kind: MomentSectionDivider['kind']; preserveScroll?: boolean } = {
+    kind: 'newer',
+    preserveScroll: true,
+  },
+) {
   // 顶部已回收时列首不再是最新内容，不能在其上方插入。
   if (hasTrimmedHead.value) return
   const existingIds = new Set(moments.value.map((moment) => moment.id))
@@ -2204,42 +2275,87 @@ function prependMoments(items: DisplayMoment[]) {
   })
   if (!fresh.length) return
 
-  if (!momentColumns.value.length)
-    momentColumns.value = Array.from({ length: Math.max(1, gridColumnCount.value) }, () => [])
-  const prefixColumns = momentColumns.value.map(() => [] as DisplayMoment[])
-  const prefixHeights = prefixColumns.map(() => 0)
+  const colCount = Math.max(1, gridColumnCount.value)
+  const prefixColumns = Array.from({ length: colCount }, () => [] as DisplayMoment[])
+  const prefixHeights = Array.from({ length: colCount }, () => 0)
   fresh.forEach((item) => {
     const columnIndex = findShortestColumnIndex(prefixColumns, prefixHeights)
     prefixColumns[columnIndex].push(item)
     prefixHeights[columnIndex] +=
       (prefixHeights[columnIndex] > 0 ? MOMENTS_LAYOUT_GAP : 0) + getCardHeight(item)
-    prependedCardIds.add(item.id)
   })
-  const shifts = prefixColumns.map((column, index) =>
-    column.length ? prefixHeights[index] + MOMENTS_LAYOUT_GAP : 0,
-  )
+  // 新区块尚未展示给用户，先做一次列尾平衡，尽量收窄分隔线上方的列高差
+  const balancedPrefix = colCount > 1 ? balanceColumnBottoms(prefixColumns).columns : prefixColumns
+  const hadExistingSections = momentSections.value.length > 0
+  const shouldPreserveScroll = hadExistingSections && options.preserveScroll !== false
+  const anchorEl = shouldPreserveScroll
+    ? (gridRef.value?.firstElementChild as HTMLElement | null)
+    : null
+  const anchorTopBefore = anchorEl?.isConnected ? anchorEl.getBoundingClientRect().top : null
+  const newSection: MomentSection = {
+    id: ++momentSectionUid,
+    columns: balancedPrefix,
+    columnHeadOffsets: Array.from({ length: colCount }, () => 0),
+    divider: hadExistingSections ? { kind: options.kind, count: fresh.length } : undefined,
+  }
 
   moments.value = [...fresh, ...moments.value]
-  momentColumns.value = momentColumns.value.map((column, index) => [
-    ...prefixColumns[index],
-    ...column,
-  ])
-  rebuildColumnMetrics()
-  adjustViewportScrollTop((Math.max(...shifts) + Math.min(...shifts)) / 2)
+  momentSections.value = [newSection, ...momentSections.value]
+  rebuildSectionMetrics()
+  if (shouldPreserveScroll) {
+    const addedHeight = (sectionGridHeights[0] ?? 0) + getSectionFooterHeight(newSection, false)
+    adjustViewportScrollTop(addedHeight)
+  }
   updateVirtualColumns()
+  if (shouldPreserveScroll && anchorEl && anchorTopBefore !== null) {
+    void nextTick(() => {
+      const viewport = scrollViewportRef.value
+      if (
+        isMomentsDisposed ||
+        !anchorEl.isConnected ||
+        (viewport && isProgrammaticScrollActive(viewport))
+      )
+        return
+      // 在浏览器绘制本帧前用新区块已挂载卡片的真实高度同步修正 metrics 与 scrollTop，
+      // 消除估算高度与实测高度偏差造成的“先偏移一帧再弹回”闪抖。
+      const insertedSection = momentSections.value[0]
+      if (insertedSection?.id !== newSection.id) return
+      let metricsUpdated = false
+      insertedSection.columns.forEach((column) => {
+        column.forEach((moment) => {
+          const el = cardElements.get(moment.id)
+          if (!el?.isConnected) return
+          const measured = Math.round(el.getBoundingClientRect().height)
+          if (measured > 0 && commitCardHeight(moment.id, measured, { force: true, silent: true }))
+            metricsUpdated = true
+        })
+      })
+      const delta = anchorEl.getBoundingClientRect().top - anchorTopBefore
+      if (Math.abs(delta) >= 0.5) adjustViewportScrollTop(delta)
+      if (metricsUpdated) updateVirtualColumns()
+    })
+  }
   scheduleHeadTrim()
 }
 
 function appendMoments(items: DisplayMoment[]) {
   const wasEmpty = moments.value.length === 0
   const appended: DisplayMoment[] = []
-  const baseColumns = momentColumns.value.length
-    ? momentColumns.value.map((column) => [...column])
-    : Array.from({ length: Math.max(1, gridColumnCount.value) }, () => [] as DisplayMoment[])
+  const colCount = Math.max(1, gridColumnCount.value)
+  const hasExistingSections = momentSections.value.length > 0
+  const lastSection = hasExistingSections
+    ? momentSections.value[momentSections.value.length - 1]
+    : undefined
+  const baseColumns = lastSection
+    ? lastSection.columns.map((column) => [...column])
+    : Array.from({ length: colCount }, () => [] as DisplayMoment[])
+  const headOffsets = lastSection
+    ? lastSection.columnHeadOffsets
+    : Array.from({ length: colCount }, () => 0)
 
   const existingIds = new Set(moments.value.map((moment) => moment.id))
   const columnHeights = baseColumns.map((column, columnIndex) =>
-    getColumnBottom(column, columnIndex),
+    getColumnBottom(column, columnIndex, headOffsets),
   )
 
   items.forEach((item) => {
@@ -2255,11 +2371,31 @@ function appendMoments(items: DisplayMoment[]) {
   if (appended.length > 0) {
     moments.value = [...moments.value, ...appended]
     // 初始布局可整体平衡；分页只追加，不能搬动用户正在查看的旧卡片
-    momentColumns.value = wasEmpty ? balanceColumnBottoms(baseColumns).columns : baseColumns
-  } else if (!momentColumns.value.length) {
-    momentColumns.value = baseColumns
+    const nextColumns = wasEmpty ? balanceColumnBottoms(baseColumns).columns : baseColumns
+    if (lastSection) {
+      momentSections.value = [
+        ...momentSections.value.slice(0, -1),
+        { ...lastSection, columns: nextColumns },
+      ]
+    } else {
+      momentSections.value = [
+        {
+          id: ++momentSectionUid,
+          columns: nextColumns,
+          columnHeadOffsets: headOffsets,
+        },
+      ]
+    }
+  } else if (!hasExistingSections && moments.value.length > 0) {
+    momentSections.value = [
+      {
+        id: ++momentSectionUid,
+        columns: baseColumns,
+        columnHeadOffsets: headOffsets,
+      },
+    ]
   }
-  rebuildColumnMetrics()
+  rebuildSectionMetrics()
   updateVirtualColumns()
   scheduleBottomRebalance()
   scheduleHeadTrim()
@@ -2298,31 +2434,70 @@ function scheduleBottomRebalance() {
       scheduleBottomRebalance()
       return
     }
-    if (momentColumns.value.length < 2 || moments.value.length < 2) return
+    const lastSectionIndex = momentSections.value.length - 1
+    if (lastSectionIndex < 0) return
+    const lastSection = momentSections.value[lastSectionIndex]
+    const lastMetrics = sectionMetrics[lastSectionIndex]
+    if (!lastSection || !lastMetrics || lastSection.columns.length < 2 || moments.value.length < 2)
+      return
+
     const viewport = scrollViewportRef.value
+    const scrollTop = readViewportScrollTop(viewport)
+    const viewportHeight =
+      cachedViewportHeight ||
+      (viewport && !isDocumentScrollViewport(viewport)
+        ? viewport.clientHeight
+        : window.innerHeight) ||
+      window.innerHeight
     if (viewport) {
-      const distanceFromBottom = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight
+      const distanceFromBottom = viewport.scrollHeight - scrollTop - viewportHeight
       // 分页加载区不再缩短最高列，避免最大 scrollTop 变化把滚动位置向上夹回
-      if (distanceFromBottom < viewport.clientHeight * 1.25) return
+      if (distanceFromBottom < viewportHeight * 1.25) return
     }
-    const heights = momentColumns.value.map((column, columnIndex) =>
-      getColumnBottom(column, columnIndex),
+    const heights = lastSection.columns.map((column, columnIndex) =>
+      getColumnBottom(column, columnIndex, lastSection.columnHeadOffsets),
     )
     const maxH = Math.max(...heights)
     const minH = Math.min(...heights)
-    // 空闲时对列尾做小范围补位，让追加数据后的底边也保持相对平整
+    // 空闲时对末尾区块列尾做小范围补位，让追加数据后的底边也保持相对平整
     if (maxH - minH <= Math.max(120, gridCardWidth.value * 0.45)) return
-    const balanced = balanceColumnBottoms(momentColumns.value)
+
+    // 仅允许移动严格位于视口底部渲染缓冲区之外且未挂载的卡片，防止搬动正在阅读或短列表中的卡片
+    const lastSectionTop = sectionOffsets[lastSectionIndex] ?? 0
+    const safeMoveTop =
+      scrollTop -
+      getGridOffsetTop(true) +
+      viewportHeight +
+      MOMENTS_RENDER_BUFFER_PX -
+      lastSectionTop
+    const balanced = balanceColumnBottoms(lastSection.columns, {
+      headOffsets: lastSection.columnHeadOffsets,
+      canMove: (moment, columnIndex, itemIndex) => {
+        if (cardElements.has(moment.id)) return false
+        const metrics = lastMetrics[columnIndex]
+        if (!metrics) return false
+        const cardTop =
+          getSectionColumnHeadOffset(lastSection, columnIndex) + metrics.offsetOf(itemIndex)
+        return cardTop > safeMoveTop
+      },
+    })
     if (balanced.changed) {
-      momentColumns.value = balanced.columns
-      rebuildColumnMetrics()
+      momentSections.value = [
+        ...momentSections.value.slice(0, -1),
+        { ...lastSection, columns: balanced.columns },
+      ]
+      rebuildSectionMetrics()
       updateVirtualColumns()
     }
   }, 720)
 }
 
-/** 提交卡片高度；瀑布流各列独立变化，不修正全局 scrollTop */
-function commitCardHeight(id: string, next: number, options?: { force?: boolean }) {
+/** 提交卡片高度；若视口上方非末尾区块的总高发生变化，精确补偿全局 scrollTop 保持下方零偏移 */
+function commitCardHeight(
+  id: string,
+  next: number,
+  options?: { force?: boolean; silent?: boolean },
+) {
   if (next <= 0) return false
   const prev = cardHeights[id] || 0
   const threshold = options?.force ? 1 : settledHeights.has(id) ? 10 : 4
@@ -2331,15 +2506,29 @@ function commitCardHeight(id: string, next: number, options?: { force?: boolean 
   cardHeights[id] = next
   const position = cardMetricPositions.get(id)
   if (position) {
-    const metrics = columnMetrics[position.column]
-    // 视口上方向上插入的卡片从估算高度变为实测高度时，补偿滚动位置避免内容跳动
-    if (metrics && prependedCardIds.has(id))
-      compensatePrependedCardHeight(
-        getColumnHeadOffset(position.column) + metrics.offsetOf(position.index),
-        metrics.heightOf(position.index),
-        next,
-      )
-    metrics?.set(position.index, next)
+    const section = momentSections.value[position.section]
+    const metrics = sectionMetrics[position.section]?.[position.column]
+    if (section && metrics) {
+      const prevCardBottom =
+        getSectionColumnHeadOffset(section, position.column) +
+        metrics.offsetOf(position.index + 1) -
+        MOMENTS_LAYOUT_GAP
+      const prevSectionHeight = sectionGridHeights[position.section] ?? 0
+      const sectionTop = sectionOffsets[position.section] ?? 0
+
+      metrics.set(position.index, next)
+      const nextSectionHeight = computeSectionGridHeight(position.section)
+      const sectionDelta = nextSectionHeight - prevSectionHeight
+      if (sectionDelta !== 0) {
+        sectionGridHeights[position.section] = nextSectionHeight
+        for (let i = position.section + 1; i < sectionOffsets.length; i++) {
+          sectionOffsets[i] += sectionDelta
+        }
+        if (!options?.silent && position.section < momentSections.value.length - 1) {
+          compensateSectionHeightDelta(sectionTop + prevCardBottom, sectionDelta)
+        }
+      }
+    }
   }
   // 连续两次接近的高度视为稳定，后续忽略小幅 Resize 抖动
   if (prev > 0 && Math.abs(next - prev) < 24) settledHeights.add(id)
@@ -2348,26 +2537,27 @@ function commitCardHeight(id: string, next: number, options?: { force?: boolean 
   return true
 }
 
-function adjustViewportScrollTop(delta: number) {
+function adjustViewportScrollTop(delta: number, options: { resetIntent?: boolean } = {}) {
   const viewport = scrollViewportRef.value
   if (!viewport || !Number.isFinite(delta) || delta === 0) return
   const previous = viewport.scrollTop
-  scrollIntent.reset()
+  const shouldResetIntent = options.resetIntent ?? true
+  if (shouldResetIntent) scrollIntent.reset()
   viewport.scrollTop = Math.max(0, previous + delta)
   const actualDelta = viewport.scrollTop - previous
-  if (actualDelta !== 0) emitter.emit(OVERLAY_SCROLL_BAR_REBASE, actualDelta)
+  if (actualDelta !== 0) {
+    if (!shouldResetIntent) scrollIntent.shift(actualDelta)
+    emitter.emit(OVERLAY_SCROLL_BAR_REBASE, actualDelta)
+  }
 }
 
-function compensatePrependedCardHeight(
-  cardTop: number,
-  previousHeight: number,
-  nextHeight: number,
-) {
+function compensateSectionHeightDelta(previousCardBottomInGrid: number, sectionDelta: number) {
   const viewport = scrollViewportRef.value
-  if (!viewport || previousHeight <= 0) return
-  const viewTop = viewport.scrollTop - getGridOffsetTop()
-  if (cardTop + previousHeight > viewTop) return
-  adjustViewportScrollTop((nextHeight - previousHeight) / Math.max(1, momentColumns.value.length))
+  if (!viewport || sectionDelta === 0 || isProgrammaticScrollActive(viewport)) return
+  const viewTop = readViewportScrollTop(viewport) - getGridOffsetTop(true)
+  // 旧卡片完全离开视口上沿后才补偿，避免展开可见卡片的评论或转发面板时推走正文。
+  if (previousCardBottomInGrid > viewTop) return
+  adjustViewportScrollTop(sectionDelta, { resetIntent: false })
 }
 
 function cancelVirtualSettle() {
@@ -2429,7 +2619,8 @@ function maybeLoadNewerNearTop(knownScrollTop?: number) {
     !hasNewerMoments.value ||
     isLoadingNewerMoments.value ||
     isInitialLoading.value ||
-    !moments.value.length
+    // 首屏可能被本地过滤清空，向上衔接只需要原始动态游标。
+    !newestLoadedMomentId.value
   ) {
     return
   }
@@ -2441,6 +2632,154 @@ function maybeLoadNewerNearTop(knownScrollTop?: number) {
     const options = scrollIntent.nearTop(scrollTop)
     if (options) void loadNewerMoments(options)
   }
+}
+
+function clearPrefetchedNewerBatch() {
+  prefetchedNewerBatch = null
+  prefetchNewerPromise = null
+}
+
+async function fetchNextNewerBatch(params: {
+  requestToken: number
+  requestAccountId: number | undefined
+  requestType: MomentFilter
+  requestHostMid: string
+  requestGroupId: number | null
+  topId: string
+  allowReachTop: boolean
+}): Promise<PrefetchedNewerBatch | null> {
+  const isCurrent = () =>
+    isFeedRequestCurrent(
+      params.requestToken,
+      params.requestType,
+      params.requestHostMid,
+      params.requestGroupId,
+    ) && params.requestAccountId === getCurrentMomentsAccountId()
+
+  let currentTopId = params.topId
+  let reachedTop = false
+  let rawCount = 0
+
+  // 本地过滤可能把一批全部滤掉；列表停在顶部时无法再触发滚动，因此继续向上直到有内容可插入
+  for (let attempt = 0; attempt < 3 && !reachedTop; attempt++) {
+    const result = await fetchNewerMoments<DataItem>(
+      async (pageOffset) => {
+        if (!isCurrent()) return null
+        const response = (await api.moment.getMoments({
+          type: params.requestType,
+          offset: pageOffset || undefined,
+          features: MOMENT_FEED_FEATURES,
+        })) as MomentResult
+        if (!isCurrent() || response.code !== 0) return null
+        return {
+          items: response.data?.items || [],
+          offset: response.data?.offset || '',
+          hasMore: Boolean(response.data?.has_more),
+        }
+      },
+      unreadMomentIds.value,
+      currentTopId,
+      MOMENTS_LAST_SEEN_STEP,
+      5,
+      { allowReachTop: params.allowReachTop },
+    )
+    if (!result || !isCurrent()) return null
+
+    if (result.items[0]?.id_str) currentTopId = result.items[0].id_str
+    if (result.reachedTop) reachedTop = true
+    if (result.items.length === 0) break
+
+    const normalizedItems = result.items.map(mapMoment)
+    void recordUploaderLatestVideoTimes(collectVideoPublicationTimes(result.items), 'moments-page')
+    const items = normalizedItems
+      .filter((moment) => passesMomentSettings(moment, params.requestHostMid))
+      .sort((a, b) => b.publishedAt - a.publishedAt)
+    rawCount += normalizedItems.length
+    if (items.length) {
+      return {
+        requestToken: params.requestToken,
+        items,
+        newestId: currentTopId,
+        reachedTop,
+        rawCount,
+      }
+    }
+  }
+
+  return {
+    requestToken: params.requestToken,
+    items: [],
+    newestId: currentTopId,
+    reachedTop,
+    rawCount,
+  }
+}
+
+function applyNewerBatch(batch: PrefetchedNewerBatch, requestAccountId: number | undefined) {
+  if (batch.newestId && isNewerDynamicId(batch.newestId, newestLoadedMomentId.value)) {
+    newestLoadedMomentId.value = batch.newestId
+  }
+  if (batch.reachedTop) {
+    hasNewerMoments.value = false
+    hasSyncedHeadRead.value = true
+    if (requestAccountId && requestAccountId === getCurrentMomentsAccountId()) {
+      topBarStore.markMomentsHeadRead(requestAccountId)
+    }
+  }
+  filterScanRawCount.value += batch.rawCount
+  filterScanKeptCount.value += batch.items.length
+  if (batch.items.length) {
+    prependMoments(batch.items, { kind: 'newer', preserveScroll: true })
+  }
+}
+
+/** 仅预取上一批更新动态到内存缓冲，不修改 DOM 或滚动位置，等用户主动向上滚动时零等待消费 */
+function prefetchNewerMoments() {
+  if (
+    !hasNewerMoments.value ||
+    isLoadingNewerMoments.value ||
+    !newestLoadedMomentId.value ||
+    prefetchedNewerBatch ||
+    prefetchNewerPromise
+  ) {
+    return
+  }
+
+  const requestToken = feedRequestToken
+  const requestAccountId = feedAccountId.value
+  if (requestAccountId !== getCurrentMomentsAccountId()) return
+  const requestType = activeMomentFilter.value
+  const requestHostMid = selectedHostMid.value
+  const requestGroupId = selectedGroupId.value
+  const isCurrent = () =>
+    isFeedRequestCurrent(requestToken, requestType, requestHostMid, requestGroupId) &&
+    requestAccountId === getCurrentMomentsAccountId()
+
+  const task = fetchNextNewerBatch({
+    requestToken,
+    requestAccountId,
+    requestType,
+    requestHostMid,
+    requestGroupId,
+    topId: newestLoadedMomentId.value,
+    allowReachTop: false,
+  })
+    .then((batch) => {
+      if (isCurrent() && batch && batch.items.length > 0 && hasNewerMoments.value) {
+        prefetchedNewerBatch = batch
+        return batch
+      }
+      return null
+    })
+    .catch((error) => {
+      console.error('预取更新的动态失败:', error)
+      return null
+    })
+    .finally(() => {
+      if (prefetchNewerPromise === task) prefetchNewerPromise = null
+    })
+
+  prefetchNewerPromise = task
 }
 
 async function loadNewerMoments(options: { allowReachTop?: boolean } = {}) {
@@ -2455,58 +2794,32 @@ async function loadNewerMoments(options: { allowReachTop?: boolean } = {}) {
   const isCurrent = () =>
     isFeedRequestCurrent(requestToken, requestType, requestHostMid, requestGroupId) &&
     requestAccountId === getCurrentMomentsAccountId()
+
   isLoadingNewerMoments.value = true
   try {
-    // 本地过滤可能把一批全部滤掉；列表停在顶部时无法再触发滚动，因此继续向上直到有内容可插入
-    for (let attempt = 0; attempt < 3 && hasNewerMoments.value; attempt++) {
-      const result = await fetchNewerMoments<DataItem>(
-        async (pageOffset) => {
-          if (!isCurrent()) return null
-          const response = (await api.moment.getMoments({
-            type: requestType,
-            offset: pageOffset || undefined,
-            features: MOMENT_FEED_FEATURES,
-          })) as MomentResult
-          if (!isCurrent() || response.code !== 0) return null
-          return {
-            items: response.data?.items || [],
-            offset: response.data?.offset || '',
-            hasMore: Boolean(response.data?.has_more),
-          }
-        },
-        unreadMomentIds.value,
-        newestLoadedMomentId.value,
-        MOMENTS_LAST_SEEN_STEP,
-        5,
-        { allowReachTop: options.allowReachTop },
-      )
-      if (!result || !isCurrent()) return
-
-      if (result.items[0]?.id_str) newestLoadedMomentId.value = result.items[0].id_str
-      if (result.reachedTop) {
-        hasNewerMoments.value = false
-        hasSyncedHeadRead.value = true
-        if (requestAccountId && requestAccountId === getCurrentMomentsAccountId()) {
-          topBarStore.markMomentsHeadRead(requestAccountId)
-        }
-      }
-      if (result.items.length === 0) break
-
-      const normalizedItems = result.items.map(mapMoment)
-      void recordUploaderLatestVideoTimes(
-        collectVideoPublicationTimes(result.items),
-        'moments-page',
-      )
-      const items = normalizedItems
-        .filter((moment) => passesMomentSettings(moment, requestHostMid))
-        .sort((a, b) => b.publishedAt - a.publishedAt)
-      filterScanRawCount.value += normalizedItems.length
-      filterScanKeptCount.value += items.length
-      if (items.length) {
-        prependMoments(items)
-        break
-      }
+    const cached =
+      prefetchedNewerBatch ?? (prefetchNewerPromise ? await prefetchNewerPromise : null)
+    if (!isCurrent()) return
+    if (cached && cached.requestToken === requestToken) {
+      if (prefetchedNewerBatch === cached) prefetchedNewerBatch = null
+      // 新增屏蔽不会重置列表，已完成和等待中的预取都要按最新设置复筛。
+      const items = cached.items.filter((moment) => passesMomentSettings(moment, requestHostMid))
+      applyNewerBatch({ ...cached, items }, requestAccountId)
+      // 整批被屏蔽时沿已推进的原始游标继续，避免停在顶部还需再次上滚。
+      if (items.length || cached.reachedTop) return
     }
+
+    const batch = await fetchNextNewerBatch({
+      requestToken,
+      requestAccountId,
+      requestType,
+      requestHostMid,
+      requestGroupId,
+      topId: newestLoadedMomentId.value,
+      allowReachTop: Boolean(options.allowReachTop),
+    })
+    if (!batch || !isCurrent()) return
+    applyNewerBatch(batch, requestAccountId)
   } catch (error) {
     console.error('加载更新的动态失败:', error)
   } finally {
@@ -2532,16 +2845,11 @@ function maybeLoadMoreNearBottom(knownScrollTop?: number) {
   const scrollTop = knownScrollTop ?? readViewportScrollTop(viewport)
   const viewportHeight = cachedViewportHeight || viewport.clientHeight || window.innerHeight
   const threshold = Math.max(LOAD_MORE_AHEAD_PX, viewportHeight * 0.6)
-  // 优先使用列高索引估算距底距离，避免滚动每帧读取 viewport.scrollHeight 触发强制重排。
-  if (columnMetrics.length > 0 && cachedGridOffsetTop !== null) {
-    let maxColumnBottom = 0
-    for (let i = 0; i < columnMetrics.length; i++) {
-      const col = momentColumns.value[i]
-      if (!col) continue
-      const bottom = getColumnHeadOffset(i) + columnMetrics[i].offsetOf(col.length)
-      if (bottom > maxColumnBottom) maxColumnBottom = bottom
-    }
-    const distanceFromBottom = cachedGridOffsetTop + maxColumnBottom - (scrollTop + viewportHeight)
+  // 优先使用区块高索引估算距底距离，避免滚动每帧读取 viewport.scrollHeight 触发强制重排。
+  if (sectionGridHeights.length > 0 && cachedGridOffsetTop !== null) {
+    const lastIndex = sectionGridHeights.length - 1
+    const totalGridHeight = (sectionOffsets[lastIndex] ?? 0) + (sectionGridHeights[lastIndex] ?? 0)
+    const distanceFromBottom = cachedGridOffsetTop + totalGridHeight - (scrollTop + viewportHeight)
     if (distanceFromBottom <= threshold) void loadMoments()
     return
   }
@@ -2563,28 +2871,62 @@ function getGridOffsetTop(preferCache = false) {
   return offsetTop
 }
 
-function rebuildColumnMetrics() {
+function computeSectionGridHeight(sectionIndex: number) {
+  const section = momentSections.value[sectionIndex]
+  const metricsList = sectionMetrics[sectionIndex]
+  if (!section || !metricsList) return 0
+  let maxHeight = 0
+  for (let columnIndex = 0; columnIndex < section.columns.length; columnIndex++) {
+    const column = section.columns[columnIndex]
+    const headOffset = getSectionColumnHeadOffset(section, columnIndex)
+    const metrics = metricsList[columnIndex]
+    const height = !column.length
+      ? Math.max(0, headOffset - MOMENTS_LAYOUT_GAP)
+      : metrics
+        ? headOffset + Math.max(0, metrics.offsetOf(column.length) - MOMENTS_LAYOUT_GAP)
+        : headOffset + getColumnStackHeight(column)
+    if (height > maxHeight) maxHeight = height
+  }
+  return maxHeight
+}
+
+function rebuildSectionMetrics() {
   if (isMomentsDisposed) return
-  mountedColumnWindows = []
+  mountedSectionWindows = []
+  mountedSectionOffsets = []
   cardMetricPositions.clear()
-  columnMetrics = momentColumns.value.map((column, columnIndex) => {
-    const metrics = new MasonryColumnMetrics()
-    metrics.reset(
-      column.map((moment, index) => {
-        cardMetricPositions.set(moment.id, { column: columnIndex, index })
-        return getCardHeight(moment)
-      }),
-      MOMENTS_LAYOUT_GAP,
-    )
-    return metrics
-  })
+  const sections = momentSections.value
+  sectionMetrics = sections.map((section, sectionIndex) =>
+    section.columns.map((column, columnIndex) => {
+      const metrics = new MasonryColumnMetrics()
+      metrics.reset(
+        column.map((moment, index) => {
+          cardMetricPositions.set(moment.id, { section: sectionIndex, column: columnIndex, index })
+          return getCardHeight(moment)
+        }),
+        MOMENTS_LAYOUT_GAP,
+      )
+      return metrics
+    }),
+  )
+  sectionGridHeights = sections.map((_, sectionIndex) => computeSectionGridHeight(sectionIndex))
+  sectionOffsets = []
+  let cursor = 0
+  for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
+    sectionOffsets.push(cursor)
+    cursor +=
+      sectionGridHeights[sectionIndex] +
+      getSectionFooterHeight(sections[sectionIndex], sectionIndex === sections.length - 1)
+  }
 }
 
 function updateVirtualColumns(fromScroll = false, knownScrollTop?: number, forceSync = false) {
   if (isMomentsDisposed) return
-  if (!momentColumns.value.length) {
-    mountedColumnWindows = []
-    if (virtualColumns.value.length) virtualColumns.value = []
+  const sections = momentSections.value
+  if (!sections.length) {
+    mountedSectionWindows = []
+    mountedSectionOffsets = []
+    if (virtualSections.value.length) virtualSections.value = []
     return
   }
 
@@ -2606,50 +2948,70 @@ function updateVirtualColumns(fromScroll = false, knownScrollTop?: number, force
   const retainBuffer = Math.min(viewportHeight, MOMENTS_RETAIN_BUFFER_PX)
   const scrollRetainBuffer = Math.min(viewportHeight * 2.5, 2200)
 
+  const firstSection = sections[0]
   let maxHeadOffset = 0
-  for (let i = 0; i < momentColumns.value.length; i++) {
-    const headOffset = getColumnHeadOffset(i)
-    if (headOffset > maxHeadOffset) maxHeadOffset = headOffset
+  if (firstSection) {
+    for (let i = 0; i < firstSection.columns.length; i++) {
+      const headOffset = getSectionColumnHeadOffset(firstSection, i)
+      if (headOffset > maxHeadOffset) maxHeadOffset = headOffset
+    }
   }
   const nextNearTrimmed = hasTrimmedHead.value && viewTop < maxHeadOffset + viewportHeight
   if (isNearTrimmedHead.value !== nextNearTrimmed) isNearTrimmedHead.value = nextNearTrimmed
 
-  // 滚动滞回：只要各列已挂载区间仍覆盖安全缓冲且顶部 spacer 未变，直接跳过 virtualColumns 重算与整页 patch。
+  // 滚动滞回：只要各区块各列已挂载区间仍覆盖安全缓冲且偏移未变，直接跳过 virtualSections 重算与整页 patch。
   if (
     fromScroll &&
     !forceSync &&
-    mountedColumnWindows.length === momentColumns.value.length &&
-    columnMetrics.length === momentColumns.value.length
+    mountedSectionWindows.length === sections.length &&
+    mountedSectionOffsets.length === sections.length &&
+    sectionMetrics.length === sections.length
   ) {
     const minBefore = Math.min(viewportHeight * 0.25, 240)
     const minAfter = Math.min(viewportHeight * 0.5, 480)
     let allCovered = true
-    for (let columnIndex = 0; columnIndex < momentColumns.value.length; columnIndex++) {
-      const column = momentColumns.value[columnIndex]
-      const mounted = mountedColumnWindows[columnIndex]
-      const metrics = columnMetrics[columnIndex]
-      if (!metrics || !mounted) {
-        allCovered = false
-        break
-      }
-      const headOffset = getColumnHeadOffset(columnIndex)
-      const required = metrics.getWindow(
-        viewTop - minBefore - headOffset,
-        viewBottom + minAfter - headOffset,
-      )
-      const expectedTopPad = getVirtualTopPad(
-        headOffset,
-        mounted.start,
-        Math.max(0, metrics.offsetOf(mounted.start) - MOMENTS_LAYOUT_GAP),
-      )
+    for (let sectionIndex = 0; sectionIndex < sections.length && allCovered; sectionIndex++) {
+      const section = sections[sectionIndex]
+      const mountedCols = mountedSectionWindows[sectionIndex]
+      const metricsList = sectionMetrics[sectionIndex]
+      const sectionTop = sectionOffsets[sectionIndex] ?? 0
       if (
-        mounted.start > required.start ||
-        mounted.end < required.end ||
-        mounted.end > column.length ||
-        Math.abs(expectedTopPad - mounted.topPad) >= 0.5
+        !mountedCols ||
+        !metricsList ||
+        mountedCols.length !== section.columns.length ||
+        Math.abs(sectionTop - mountedSectionOffsets[sectionIndex]) >= 0.5
       ) {
         allCovered = false
         break
+      }
+      for (let columnIndex = 0; columnIndex < section.columns.length; columnIndex++) {
+        const column = section.columns[columnIndex]
+        const mounted = mountedCols[columnIndex]
+        const metrics = metricsList[columnIndex]
+        if (!metrics || !mounted) {
+          allCovered = false
+          break
+        }
+        const headOffset = getSectionColumnHeadOffset(section, columnIndex)
+        const baseTop = sectionTop + headOffset
+        const required = metrics.getWindow(
+          viewTop - minBefore - baseTop,
+          viewBottom + minAfter - baseTop,
+        )
+        const expectedTopPad = getVirtualTopPad(
+          headOffset,
+          mounted.start,
+          Math.max(0, metrics.offsetOf(mounted.start) - MOMENTS_LAYOUT_GAP),
+        )
+        if (
+          mounted.start > required.start ||
+          mounted.end < required.end ||
+          mounted.end > column.length ||
+          Math.abs(expectedTopPad - mounted.topPad) >= 0.5
+        ) {
+          allCovered = false
+          break
+        }
       }
     }
     if (allCovered) {
@@ -2659,59 +3021,85 @@ function updateVirtualColumns(fromScroll = false, knownScrollTop?: number, force
     }
   }
 
-  const previous = virtualColumns.value
+  const previous = virtualSections.value
   const effectiveRetainBuffer = fromScroll && !forceSync ? scrollRetainBuffer : retainBuffer
-  const nextMounted: { start: number; end: number; topPad: number }[] = []
+  const nextMounted: Array<Array<{ start: number; end: number; topPad: number }>> = []
+  const nextOffsets: number[] = []
   let needsSettleTrim = false
-  const next = momentColumns.value.map((column, columnIndex) => {
-    const headOffset = getColumnHeadOffset(columnIndex)
-    const win = columnMetrics[columnIndex].getWindow(
-      viewTop - renderBuffer - headOffset,
-      viewBottom + renderBuffer - headOffset,
-      {
-        start: viewTop - effectiveRetainBuffer - headOffset,
-        end: viewBottom + effectiveRetainBuffer - headOffset,
-        isMounted: (index) => cardElements.has(column[index].id),
-      },
-    )
-    const topPad = getVirtualTopPad(headOffset, win.start, win.topPad)
-    nextMounted.push({ start: win.start, end: win.end, topPad })
-    if (fromScroll && !forceSync && win.end - win.start > 0) {
-      const settled = columnMetrics[columnIndex].getWindow(
-        viewTop - renderBuffer - headOffset,
-        viewBottom + renderBuffer - headOffset,
-        {
-          start: viewTop - retainBuffer - headOffset,
-          end: viewBottom + retainBuffer - headOffset,
-          isMounted: (index) => cardElements.has(column[index].id),
-        },
-      )
-      if (win.start < settled.start || win.end > settled.end) needsSettleTrim = true
-    }
+
+  const next: VirtualSection[] = sections.map((section, sectionIndex) => {
+    const sectionTop = sectionOffsets[sectionIndex] ?? 0
+    const metricsList = sectionMetrics[sectionIndex] || []
+    const mountedCols: Array<{ start: number; end: number; topPad: number }> = []
+    nextOffsets.push(sectionTop)
+
+    const columns = section.columns.map((column, columnIndex) => {
+      const headOffset = getSectionColumnHeadOffset(section, columnIndex)
+      const baseTop = sectionTop + headOffset
+      const metrics = metricsList[columnIndex]
+      const win = metrics
+        ? metrics.getWindow(viewTop - renderBuffer - baseTop, viewBottom + renderBuffer - baseTop, {
+            start: viewTop - effectiveRetainBuffer - baseTop,
+            end: viewBottom + effectiveRetainBuffer - baseTop,
+            isMounted: (index) => cardElements.has(column[index].id),
+          })
+        : { start: 0, end: 0, topPad: 0, bottomPad: 0 }
+      const topPad = getVirtualTopPad(headOffset, win.start, win.topPad)
+      mountedCols.push({ start: win.start, end: win.end, topPad })
+      if (fromScroll && !forceSync && metrics && win.end - win.start > 0) {
+        const settled = metrics.getWindow(
+          viewTop - renderBuffer - baseTop,
+          viewBottom + renderBuffer - baseTop,
+          {
+            start: viewTop - retainBuffer - baseTop,
+            end: viewBottom + retainBuffer - baseTop,
+            isMounted: (index) => cardElements.has(column[index].id),
+          },
+        )
+        if (win.start < settled.start || win.end > settled.end) needsSettleTrim = true
+      }
+      return {
+        topPad,
+        bottomPad: win.bottomPad,
+        items: column.slice(win.start, win.end),
+      }
+    })
+    nextMounted.push(mountedCols)
     return {
-      topPad,
-      bottomPad: win.bottomPad,
-      items: column.slice(win.start, win.end),
+      id: section.id,
+      columns,
+      divider: section.divider,
     }
   })
-  mountedColumnWindows = nextMounted
+
+  mountedSectionWindows = nextMounted
+  mountedSectionOffsets = nextOffsets
   pendingVirtualSettle = needsSettleTrim
   if (needsSettleTrim) scheduleVirtualSettle()
 
   // 滚动尚未跨卡片边界时复用窗口，避免每帧触发卡片 patch / ref 回调与测量。
   if (
     next.length !== previous.length ||
-    next.some((column, index) => {
-      const old = previous[index]
+    next.some((section, sectionIndex) => {
+      const oldSection = previous[sectionIndex]
       return (
-        column.topPad !== old.topPad ||
-        column.bottomPad !== old.bottomPad ||
-        column.items.length !== old.items.length ||
-        column.items.some((moment, itemIndex) => moment !== old.items[itemIndex])
+        section.id !== oldSection.id ||
+        section.divider?.kind !== oldSection.divider?.kind ||
+        section.divider?.count !== oldSection.divider?.count ||
+        section.columns.length !== oldSection.columns.length ||
+        section.columns.some((column, colIndex) => {
+          const old = oldSection.columns[colIndex]
+          return (
+            column.topPad !== old.topPad ||
+            column.bottomPad !== old.bottomPad ||
+            column.items.length !== old.items.length ||
+            column.items.some((moment, itemIndex) => moment !== old.items[itemIndex])
+          )
+        })
       )
     })
   ) {
-    virtualColumns.value = next
+    virtualSections.value = next
   }
 }
 
@@ -2762,7 +3150,6 @@ function releaseMomentState(ids: Set<string>) {
     delete coverRatios[id]
     settledHeights.delete(id)
     revealedCardIds.delete(id)
-    prependedCardIds.delete(id)
     readyCardIds.delete(id)
     enteringCardIds.delete(id)
     expandedPanelMomentIds.delete(id)
@@ -2774,19 +3161,20 @@ function releaseMomentState(ids: Set<string>) {
 }
 
 /**
- * 动态超过内存上限时，回收视口上方很远处的早期卡片。
- * 各列只移除列首连续的一段，按底边从上到下选取；各列共同的回收高度整体收起并补偿滚动，
- * 其余部分保留为顶部 spacer，因此可见内容与各列相对位置都不变。
+ * 动态超过内存上限时，回收视口上方很远处的早期区块或卡片。
+ * 优先整块回收完全位于截断线上方的早期区块，避免产生列首不齐；
+ * 落在区块内部时按各列列首从上到下移除，各列共同回收高度整体收起并补偿滚动，
+ * 其余部分保留为顶部 spacer，确保可见内容与各列相对位置都不变。
  */
 function trimMomentsHead() {
   if (isMomentsDisposed || moments.value.length <= MOMENTS_MEMORY_MAX_ITEMS) return
   const viewport = scrollViewportRef.value
-  const columns = momentColumns.value
+  const sections = momentSections.value
   if (
     !viewport?.clientHeight ||
     isProgrammaticScrollActive(viewport) ||
-    !columns.length ||
-    columnMetrics.length !== columns.length
+    !sections.length ||
+    sectionMetrics.length !== sections.length
   )
     return
 
@@ -2794,54 +3182,114 @@ function trimMomentsHead() {
   const cutoff = viewTop - viewport.clientHeight * MOMENTS_TRIM_KEEP_SCREENS
   if (cutoff <= 0) return
 
-  const candidates: Array<{ column: number; bottom: number }> = []
-  columns.forEach((column, columnIndex) => {
-    const metrics = columnMetrics[columnIndex]
-    const headOffset = getColumnHeadOffset(columnIndex)
-    // 每列至少保留一张卡片，后续追加仍以它为基准排布。
-    for (let index = 0; index < column.length - 1; index++) {
-      const bottom = headOffset + metrics.offsetOf(index) + metrics.heightOf(index)
-      if (bottom >= cutoff) break
-      candidates.push({ column: columnIndex, bottom })
-    }
-  })
-  if (!candidates.length) return
-
-  // 同列卡片底边随下标递增，取全局最靠上的若干张即为各列的列首前缀。
-  candidates.sort((a, b) => a.bottom - b.bottom)
-  const removeCounts = columns.map(() => 0)
-  candidates
-    .slice(0, moments.value.length - MOMENTS_MEMORY_TRIM_TARGET)
-    .forEach((candidate) => removeCounts[candidate.column]++)
+  let remainingToRemove = moments.value.length - MOMENTS_MEMORY_TRIM_TARGET
+  if (remainingToRemove <= 0) return
 
   const removedIds = new Set<string>()
-  const nextOffsets = columns.map((column, columnIndex) => {
-    const count = removeCounts[columnIndex]
-    column.slice(0, count).forEach((moment) => removedIds.add(moment.id))
-    return (
-      getColumnHeadOffset(columnIndex) + (count ? columnMetrics[columnIndex].offsetOf(count) : 0)
+  let totalCollapse = 0
+  const nextSections: MomentSection[] = []
+
+  for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
+    const section = sections[sectionIndex]
+    const metricsList = sectionMetrics[sectionIndex]
+    const sectionTop = sectionOffsets[sectionIndex] ?? 0
+    const isLastSection = sectionIndex === sections.length - 1
+    const sectionTotalItems = section.columns.reduce((sum, column) => sum + column.length, 0)
+
+    if (remainingToRemove <= 0 || !metricsList) {
+      nextSections.push(section)
+      continue
+    }
+
+    const sectionGridHeight = sectionGridHeights[sectionIndex] ?? 0
+    const sectionBottom = sectionTop + sectionGridHeight
+
+    if (!isLastSection && sectionBottom < cutoff && sectionTotalItems <= remainingToRemove) {
+      section.columns.forEach((column) => column.forEach((moment) => removedIds.add(moment.id)))
+      remainingToRemove -= sectionTotalItems
+      totalCollapse += sectionGridHeight + getSectionFooterHeight(section, false)
+      continue
+    }
+
+    const candidates: Array<{ column: number; bottom: number }> = []
+    section.columns.forEach((column, columnIndex) => {
+      const metrics = metricsList[columnIndex]
+      if (!metrics) return
+      const headOffset = getSectionColumnHeadOffset(section, columnIndex)
+      // 最后一个区块每列至少保留一张卡片，后续追加仍以它为基准排布；非末尾区块可全部回收。
+      const keepTail = isLastSection ? 1 : 0
+      for (let index = 0; index < column.length - keepTail; index++) {
+        const bottom = sectionTop + headOffset + metrics.offsetOf(index) + metrics.heightOf(index)
+        if (bottom >= cutoff) break
+        candidates.push({ column: columnIndex, bottom })
+      }
+    })
+
+    if (!candidates.length) {
+      nextSections.push(section)
+      for (let rest = sectionIndex + 1; rest < sections.length; rest++) {
+        nextSections.push(sections[rest])
+      }
+      break
+    }
+
+    candidates.sort((a, b) => a.bottom - b.bottom)
+    const removeCounts = section.columns.map(() => 0)
+    const chosen = candidates.slice(0, remainingToRemove)
+    chosen.forEach((candidate) => removeCounts[candidate.column]++)
+    remainingToRemove -= chosen.length
+
+    const allRemovedInSection =
+      !isLastSection &&
+      section.columns.every((column, columnIndex) => removeCounts[columnIndex] >= column.length)
+    if (allRemovedInSection) {
+      section.columns.forEach((column) => column.forEach((moment) => removedIds.add(moment.id)))
+      totalCollapse += sectionGridHeight + getSectionFooterHeight(section, false)
+      continue
+    }
+
+    const nextOffsets = section.columns.map((column, columnIndex) => {
+      const count = removeCounts[columnIndex]
+      column.slice(0, count).forEach((moment) => removedIds.add(moment.id))
+      return (
+        getSectionColumnHeadOffset(section, columnIndex) +
+        (count ? metricsList[columnIndex].offsetOf(count) : 0)
+      )
+    })
+
+    // 剩余回收高度要么为 0，要么大于行间距，否则 spacer 无法表达该位置。
+    let collapse = Math.min(...nextOffsets)
+    if (
+      nextOffsets.some((offset) => offset - collapse > 0 && offset - collapse <= MOMENTS_LAYOUT_GAP)
     )
-  })
+      collapse = Math.max(0, collapse - MOMENTS_LAYOUT_GAP * 2)
+
+    totalCollapse += collapse
+    nextSections.push({
+      ...section,
+      columns: section.columns.map((column, columnIndex) =>
+        column.slice(removeCounts[columnIndex]),
+      ),
+      columnHeadOffsets: nextOffsets.map((offset) => offset - collapse),
+    })
+
+    for (let rest = sectionIndex + 1; rest < sections.length; rest++) {
+      nextSections.push(sections[rest])
+    }
+    break
+  }
+
   if (!removedIds.size) return
 
-  // 剩余回收高度要么为 0，要么大于行间距，否则 spacer 无法表达该位置。
-  let collapse = Math.min(...nextOffsets)
-  if (
-    nextOffsets.some((offset) => offset - collapse > 0 && offset - collapse <= MOMENTS_LAYOUT_GAP)
-  )
-    collapse = Math.max(0, collapse - MOMENTS_LAYOUT_GAP * 2)
-
-  columnHeadOffsets = nextOffsets.map((offset) => offset - collapse)
-  momentColumns.value = columns.map((column, columnIndex) =>
-    column.slice(removeCounts[columnIndex]),
-  )
+  momentSections.value = nextSections
   moments.value = moments.value.filter((moment) => !removedIds.has(moment.id))
   releaseMomentState(removedIds)
   // 列首已不是本轮加载的最新内容，停止向上衔接更新的动态。
   hasNewerMoments.value = false
+  clearPrefetchedNewerBatch()
   hasTrimmedHead.value = true
-  rebuildColumnMetrics()
-  if (collapse > 0) adjustViewportScrollTop(-collapse)
+  rebuildSectionMetrics()
+  if (totalCollapse > 0) adjustViewportScrollTop(-totalCollapse)
   updateVirtualColumns()
 }
 
@@ -3286,13 +3734,24 @@ function playPreview(event: Event) {
   if (!document.hidden && activePreviewVideo?.element === video) void video.play().catch(() => {})
 }
 
+function filterSectionsByPredicate(keep: (item: DisplayMoment) => boolean) {
+  return momentSections.value
+    .map((section) => {
+      const nextColumns = section.columns.map((column) => column.filter(keep))
+      const total = nextColumns.reduce((sum, col) => sum + col.length, 0)
+      if (total === 0) return null
+      return { ...section, columns: nextColumns }
+    })
+    .filter((section): section is MomentSection => section !== null)
+}
+
 /** 删除动态后就地移除卡片，不重新分配列。 */
 function removeMoment(moment: DisplayMoment) {
   const keep = (item: DisplayMoment) => item.id !== moment.id
   moments.value = moments.value.filter(keep)
-  momentColumns.value = momentColumns.value.map((column) => column.filter(keep))
+  momentSections.value = filterSectionsByPredicate(keep)
   releaseMomentState(new Set([moment.id]))
-  rebuildColumnMetrics()
+  rebuildSectionMetrics()
   updateVirtualColumns()
 }
 
@@ -3306,9 +3765,9 @@ function removeMomentsByAuthorMids(mids: ReadonlySet<string>) {
   if (!removedIds.size) return
   const keep = (item: DisplayMoment) => !removedIds.has(item.id)
   moments.value = moments.value.filter(keep)
-  momentColumns.value = momentColumns.value.map((column) => column.filter(keep))
+  momentSections.value = filterSectionsByPredicate(keep)
   releaseMomentState(removedIds)
-  rebuildColumnMetrics()
+  rebuildSectionMetrics()
   updateVirtualColumns()
 }
 
@@ -3322,18 +3781,32 @@ function updateMomentById(id: string, updater: (moment: DisplayMoment) => Displa
   if (!updated) return
   const replacement = updated
   moments.value = nextMoments
-  momentColumns.value = momentColumns.value.map((column) =>
-    column.some((item) => item.id === id)
-      ? column.map((item) => (item.id === id ? replacement : item))
-      : column,
-  )
-  virtualColumns.value = virtualColumns.value.map((column) =>
-    column.items.some((item) => item.id === id)
+  momentSections.value = momentSections.value.map((section) =>
+    section.columns.some((column) => column.some((item) => item.id === id))
       ? {
-          ...column,
-          items: column.items.map((item) => (item.id === id ? replacement : item)),
+          ...section,
+          columns: section.columns.map((column) =>
+            column.some((item) => item.id === id)
+              ? column.map((item) => (item.id === id ? replacement : item))
+              : column,
+          ),
         }
-      : column,
+      : section,
+  )
+  virtualSections.value = virtualSections.value.map((section) =>
+    section.columns.some((column) => column.items.some((item) => item.id === id))
+      ? {
+          ...section,
+          columns: section.columns.map((column) =>
+            column.items.some((item) => item.id === id)
+              ? {
+                  ...column,
+                  items: column.items.map((item) => (item.id === id ? replacement : item)),
+                }
+              : column,
+          ),
+        }
+      : section,
   )
   if (selectedMoment.value?.id === id) selectedMoment.value = replacement
 }
@@ -3878,10 +4351,14 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
   if (reset) {
     feedRequestToken += 1
     moments.value = []
-    momentColumns.value = []
-    columnMetrics = []
+    momentSections.value = []
+    sectionMetrics = []
+    sectionGridHeights = []
+    sectionOffsets = []
+    mountedSectionWindows = []
+    mountedSectionOffsets = []
     cardMetricPositions.clear()
-    virtualColumns.value = []
+    virtualSections.value = []
     Object.keys(cardHeights).forEach((key) => delete cardHeights[key])
     Object.keys(coverRatios).forEach((key) => delete coverRatios[key])
     readyCardIds.clear()
@@ -3927,9 +4404,8 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     liveNewMomentsPendingRetry.value = false
     newestLoadedMomentId.value = ''
     isLastSeenSession = false
-    prependedCardIds.clear()
+    clearPrefetchedNewerBatch()
     cancelHeadTrim()
-    columnHeadOffsets = []
     hasTrimmedHead.value = false
     isNearTrimmedHead.value = false
   }
@@ -4224,12 +4700,12 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     }
   }
 
-  // 定位到上次看到的位置后先向上预取一批（保留 offset，不提前推进服务端已读位）；
-  // 若本次直接请求了无 offset 首页，服务端已推到最新，同步清除发起请求时对应账号的本地已看游标。
+  // 定位到上次看到的位置后仅在后台预取上一批到内存缓冲（不提前改 DOM 或推进服务端已读位），
+  // 等用户主动向上滚动时瞬时插入；若本次直接请求了无 offset 首页，服务端已推到最新，同步清除本地已看游标。
   if (pageApplied && reset && isCurrent()) {
     if (hasNewerMoments.value) {
       await nextTick()
-      if (isCurrent()) void loadNewerMoments({ allowReachTop: false })
+      if (isCurrent()) prefetchNewerMoments()
     } else if (
       canLocateLastSeen(requestType, requestHostMid, requestGroupId) &&
       requestAccountId &&
@@ -4531,9 +5007,12 @@ onBeforeUnmount(() => {
   videoCidRequests.clear()
   Object.keys(videoAspectRatios).forEach((key) => delete videoAspectRatios[key])
   cardElements.clear()
-  columnMetrics = []
-  mountedColumnWindows = []
-  columnHeadOffsets = []
+  sectionMetrics = []
+  sectionGridHeights = []
+  sectionOffsets = []
+  mountedSectionWindows = []
+  mountedSectionOffsets = []
+  clearPrefetchedNewerBatch()
   cancelHeadTrim()
   cardMetricPositions.clear()
   cardEnterTimers.forEach((timer) => clearTimeout(timer))
@@ -4927,57 +5406,76 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
               </div>
             </div>
           </div>
-          <div
-            v-else-if="moments.length"
-            ref="gridRef"
-            class="moments-grid"
-            :style="momentsGridStyle"
-          >
+          <div v-else-if="moments.length" ref="gridRef" class="moments-sections">
             <div
-              v-for="(column, columnIndex) in virtualColumns"
-              :key="columnIndex"
-              class="moments-grid__column"
+              v-for="(section, sectionIndex) in virtualSections"
+              :key="section.id"
+              class="moments-section"
             >
+              <div class="moments-grid" :style="momentsGridStyle">
+                <div
+                  v-for="(column, columnIndex) in section.columns"
+                  :key="columnIndex"
+                  class="moments-grid__column"
+                >
+                  <div
+                    v-if="column.topPad"
+                    class="moments-grid__spacer"
+                    :style="{ height: `${column.topPad}px` }"
+                  />
+                  <MomentCard
+                    v-for="moment in column.items"
+                    :key="moment.id"
+                    :moment="moment"
+                    :card-width="gridCardWidth"
+                    :image-ratio="coverRatios[moment.id]"
+                    :ready="readyCardIds.has(moment.id)"
+                    :entering="enteringCardIds.has(moment.id)"
+                    :preview-active="hoveredMediaId === moment.id && Boolean(previewUrl)"
+                    :preview-url="hoveredMediaId === moment.id ? previewUrl : undefined"
+                    :is-like-loading="likingMomentIds.has(moment.id)"
+                    :is-reservation-loading="reservationLoadingMomentIds.has(moment.id)"
+                    :last-seen="moment.id === lastSeenMomentId"
+                    @card-element="(element) => bindCardEl(element, moment)"
+                    @open-detail="openMomentDetail"
+                    @open-media="openMomentMedia"
+                    @open-image-preview="
+                      (urls, index, trigger) => openDetailImageViewer(urls, index, null, trigger)
+                    "
+                    @media-enter="handleMediaEnter"
+                    @media-leave="handleMediaLeave"
+                    @cover-load="(event, momentId) => handleCoverLoad(event, momentId)"
+                    @preview-video="bindPreviewVideo"
+                    @preview-canplay="playPreview"
+                    @open-link="handleOpenLink"
+                    @open-lottery="lotteryDialogUrl = $event"
+                    @toggle-like="toggleMomentLike"
+                    @toggle-reservation="toggleMomentReservation"
+                    @removed="removeMoment"
+                    @panel-expanded-change="handlePanelExpandedChange"
+                  />
+                  <div
+                    v-if="column.bottomPad"
+                    class="moments-grid__spacer"
+                    :style="{ height: `${column.bottomPad}px` }"
+                  />
+                </div>
+              </div>
               <div
-                v-if="column.topPad"
-                class="moments-grid__spacer"
-                :style="{ height: `${column.topPad}px` }"
-              />
-              <MomentCard
-                v-for="moment in column.items"
-                :key="moment.id"
-                :moment="moment"
-                :card-width="gridCardWidth"
-                :image-ratio="coverRatios[moment.id]"
-                :ready="readyCardIds.has(moment.id)"
-                :entering="enteringCardIds.has(moment.id)"
-                :preview-active="hoveredMediaId === moment.id && Boolean(previewUrl)"
-                :preview-url="hoveredMediaId === moment.id ? previewUrl : undefined"
-                :is-like-loading="likingMomentIds.has(moment.id)"
-                :is-reservation-loading="reservationLoadingMomentIds.has(moment.id)"
-                :last-seen="moment.id === lastSeenMomentId"
-                @card-element="(element) => bindCardEl(element, moment)"
-                @open-detail="openMomentDetail"
-                @open-media="openMomentMedia"
-                @open-image-preview="
-                  (urls, index, trigger) => openDetailImageViewer(urls, index, null, trigger)
-                "
-                @media-enter="handleMediaEnter"
-                @media-leave="handleMediaLeave"
-                @cover-load="(event, momentId) => handleCoverLoad(event, momentId)"
-                @preview-video="bindPreviewVideo"
-                @preview-canplay="playPreview"
-                @open-link="handleOpenLink"
-                @open-lottery="lotteryDialogUrl = $event"
-                @toggle-like="toggleMomentLike"
-                @toggle-reservation="toggleMomentReservation"
-                @removed="removeMoment"
-                @panel-expanded-change="handlePanelExpandedChange"
-              />
+                v-if="sectionIndex < virtualSections.length - 1 && section.divider"
+                class="moments-section-divider"
+                role="separator"
+              >
+                <span class="moments-section-divider__line" aria-hidden="true" />
+                <span class="moments-section-divider__label">
+                  {{ t('moments.newer_batch_divider', { count: section.divider.count }) }}
+                </span>
+                <span class="moments-section-divider__line" aria-hidden="true" />
+              </div>
               <div
-                v-if="column.bottomPad"
-                class="moments-grid__spacer"
-                :style="{ height: `${column.bottomPad}px` }"
+                v-else-if="sectionIndex < virtualSections.length - 1"
+                class="moments-section-gap"
+                aria-hidden="true"
               />
             </div>
           </div>
@@ -5535,13 +6033,57 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
     max-width: 100%;
   }
 }
+.moments-sections {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  /* 虚拟 spacer 会持续变化，禁用浏览器自动锚定以免与滚动输入互相拉扯 */
+  overflow-anchor: none;
+}
+.moments-section {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+}
 .moments-grid {
   display: grid;
   width: 100%;
   justify-content: center;
   justify-items: stretch;
-  /* 虚拟 spacer 会持续变化，禁用浏览器自动锚定以免与滚动输入互相拉扯 */
   overflow-anchor: none;
+}
+.moments-section-divider {
+  display: flex;
+  flex: 0 0 40px;
+  align-items: center;
+  gap: var(--bew-space-3);
+  width: 100%;
+  max-width: var(--moments-center-width);
+  height: 40px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  overflow: hidden;
+  color: var(--bew-text-3);
+  font-size: var(--bew-font-size-caption);
+  user-select: none;
+}
+.moments-section-divider__line {
+  flex: 1 1 auto;
+  height: 1px;
+  background-color: var(--bew-border-color);
+}
+.moments-section-divider__label {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.moments-section-gap {
+  flex: 0 0 var(--moments-row-gap);
+  width: 100%;
+  height: var(--moments-row-gap);
+  pointer-events: none;
 }
 .moments-grid__column {
   display: flex;

@@ -53,6 +53,11 @@ export function createMomentsScrollIntent(readTop: () => number, checkTop: () =>
       upwardFrom = readTop()
   }
 
+  function shift(delta: number) {
+    if (upwardFrom !== undefined && Number.isFinite(delta))
+      upwardFrom = Math.max(0, upwardFrom + delta)
+  }
+
   function nearTop(scrollTop: number) {
     if (upwardFrom === undefined) return
     if (scrollTop > upwardFrom) {
@@ -64,5 +69,5 @@ export function createMomentsScrollIntent(readTop: () => number, checkTop: () =>
     return { allowReachTop }
   }
 
-  return { wheel, keydown, touchstart, touchmove, pointerdown, nearTop, reset }
+  return { wheel, keydown, touchstart, touchmove, pointerdown, nearTop, shift, reset }
 }
