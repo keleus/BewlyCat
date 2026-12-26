@@ -644,6 +644,25 @@ settings:
     (繁媛黑體)</a>。
 
     這些字型還具有將簡體中文轉換為繁體/正體中文的能力。
+  customize_font_placeholder: "手動輸入字型名稱（可用英文逗號分隔多個），或點擊右側下拉選擇"
+  customize_font_select: 選擇本機字型
+  customize_font_loading: 正在讀取本機字型…
+  customize_font_denied: 未獲得本機字型存取權限，可重試或直接手動輸入。
+  customize_font_error: 讀取本機字型失敗，請重試或直接手動輸入。
+  customize_font_unsupported: 目前瀏覽器不支援自動列出本機字型，請手動輸入字型名稱。
+  customize_font_empty: 沒有找到符合的字型，可以直接在上方輸入框手動輸入。
+  customize_font_more_hint: 已顯示 {count} 項，向下捲動載入更多，或輸入關鍵字縮小範圍。
+  customize_font_retry: 重試
+  customize_font_search_placeholder: 搜尋字型名稱、英文別名
+  customize_font_selected_count: 已選 {count} 個字型（按優先順序排列）
+  customize_font_select_hint: 點擊選用或取消該字型
+  customize_font_hover_hint: 懸停可預覽頁面字型效果，按優先順序使用已選字型。
+  customize_font_drag: 拖曳調整「{name}」優先順序
+  customize_font_move_before: 前移「{name}」
+  customize_font_move_after: 後移「{name}」
+  customize_font_remove: 移除「{name}」
+  customize_font_clear: 清空
+  customize_font_done: 完成
   override_danmaku_font: 覆蓋彈幕字型
   override_danmaku_font_desc: |
     設定彈幕字型為你的自訂字型以覆蓋預設值。影片播放器將無法在之後更改彈幕字型。

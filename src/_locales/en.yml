@@ -653,6 +653,25 @@ settings:
 
     These fonts also possess the capability to convert simplified Chinese into
     traditional characters.
+  customize_font_placeholder: "Type font names (comma-separated) or choose from the list"
+  customize_font_select: Select a local font
+  customize_font_loading: Loading local fonts…
+  customize_font_denied: Local font access was denied. Retry or enter a font name manually.
+  customize_font_error: Failed to load local fonts. Retry or enter a font name manually.
+  customize_font_unsupported: This browser cannot list local fonts automatically. Enter a font name manually.
+  customize_font_empty: No matching fonts found. You can type a font name in the input above.
+  customize_font_more_hint: "Showing {count} fonts. Scroll down for more, or type keywords to narrow down."
+  customize_font_retry: Retry
+  customize_font_search_placeholder: Search font name or alias
+  customize_font_selected_count: "{count} selected (in priority order)"
+  customize_font_select_hint: Click to select or deselect this font
+  customize_font_hover_hint: Hover to preview the page font; selected fonts apply in priority order.
+  customize_font_drag: Drag to reorder "{name}"
+  customize_font_move_before: Move "{name}" up
+  customize_font_move_after: Move "{name}" down
+  customize_font_remove: Remove "{name}"
+  customize_font_clear: Clear
+  customize_font_done: Done
   override_danmaku_font: Override danmaku font
   override_danmaku_font_desc: >
     Set the danmaku font to your customized font to override the default. The
