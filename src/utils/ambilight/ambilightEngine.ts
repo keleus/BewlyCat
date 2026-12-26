@@ -131,6 +131,7 @@ export class AmbilightEngine {
   private diffusionIterations = 0
   private sourceCanvas: HTMLCanvasElement | null = null
   private sourceCtx: CanvasRenderingContext2D | null = null
+  private sourceReadback = false
   private videoObjectFit = 'contain'
 
   constructor(
@@ -488,8 +489,13 @@ export class AmbilightEngine {
     this.ctx = null
     this.backdropCtx = null
     this.backdropProbe = null
+    if (this.sourceCanvas) {
+      this.sourceCanvas.width = 0
+      this.sourceCanvas.height = 0
+    }
     this.sourceCanvas = null
     this.sourceCtx = null
+    this.sourceReadback = false
     this.resetDiffusionField()
     this.hasPainted = false
     this.layoutDirty = true
@@ -1420,13 +1426,19 @@ export class AmbilightEngine {
   private ensureSourceCanvas(
     width: number,
     height: number,
+    willReadFrequently: boolean,
   ): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
-    if (!this.sourceCanvas) {
+    if (!this.sourceCanvas || !this.sourceCtx || this.sourceReadback !== willReadFrequently) {
+      if (this.sourceCanvas) {
+        this.sourceCanvas.width = 0
+        this.sourceCanvas.height = 0
+      }
       this.sourceCanvas = document.createElement('canvas')
       this.sourceCtx = this.sourceCanvas.getContext('2d', {
         alpha: false,
-        willReadFrequently: true,
+        willReadFrequently,
       })
+      this.sourceReadback = willReadFrequently
     }
     const canvas = this.sourceCanvas
     const ctx = this.sourceCtx
@@ -1480,7 +1492,9 @@ export class AmbilightEngine {
     }
     if (!this.hasPainted) gaussianForce = true
 
-    const sourceSurface = this.ensureSourceCanvas(cw, ch)
+    // 高斯路径仅将视频绘制到离屏画布再复制到目标画布，不调用 getImageData，
+    // 须使用 willReadFrequently: false 避免高分辨率硬件解码视频反复触发同步 GPU->CPU 读回阻塞主线程。
+    const sourceSurface = this.ensureSourceCanvas(cw, ch, false)
     if (!sourceSurface) return
     const { canvas: sourceCanvas, ctx: sourceCtx } = sourceSurface
 
@@ -1732,7 +1746,7 @@ export class AmbilightEngine {
     const innerHeight = geometry.innerBottom - geometry.innerTop
     if (innerWidth <= 0 || innerHeight <= 0) return null
 
-    const sourceSurface = this.ensureSourceCanvas(geometry.width, geometry.height)
+    const sourceSurface = this.ensureSourceCanvas(geometry.width, geometry.height, true)
     if (!sourceSurface) return null
     const { ctx } = sourceSurface
 
