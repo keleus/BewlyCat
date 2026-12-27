@@ -11,7 +11,9 @@ const API_HISTORY = {
     params: {
       ps: 20,
       type: '',
+      max: undefined as number | undefined,
       view_at: 0,
+      business: '',
     },
     afterHandle: AHS.J_D,
   },

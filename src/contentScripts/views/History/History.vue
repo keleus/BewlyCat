@@ -16,7 +16,9 @@ import { animateListRemoval } from '~/utils/animateListRemoval'
 import api from '~/utils/api'
 import { calcCurrentTime, formatUnixDate, formatUnixDateTime } from '~/utils/dataFormatter'
 import { getHistoryUrl } from '~/utils/history'
+import { createHistoryCursor, getHistoryItemKey } from '~/utils/historyPagination'
 import { getCSRF, removeHttpFromUrl } from '~/utils/main'
+import { createOffsetPagination } from '~/utils/offsetPagination'
 
 const { t } = useI18n()
 const { isCurrentAccount, confirmAccountAction } = useAccountPage()
@@ -30,7 +32,8 @@ const dateGroupElements = new Map<string, HTMLElement>()
 const dateGroupElementDates = new WeakMap<Element, string>()
 const dateGroupHeights = new Map<string, number>()
 let dateGroupResizeObserver: ResizeObserver | undefined
-const currentPageNum = ref<number>(1)
+let cursor = createHistoryCursor()
+let searchPages = createOffsetPagination(20)
 const keyword = ref<string>()
 let activeKeyword = ''
 let requestVersion = 0
@@ -43,10 +46,6 @@ const layoutIcons = [
   { value: 'list', icon: 'mingcute:list-check-3-line', activeIcon: 'mingcute:list-check-3-fill' },
   { value: 'grid', icon: 'mingcute:table-3-line', activeIcon: 'mingcute:table-3-fill' },
 ] as const
-
-function getHistoryItemKey(item: HistoryItem) {
-  return `${item.history.business}_${item.history.oid}_${item.view_at}`
-}
 
 function transformHistoryItem(item: HistoryItem): Video {
   const isVideo =
@@ -197,7 +196,8 @@ async function fillViewportIfNeeded() {
     return
   }
 
-  if (!(await haveScrollbar())) {
+  const version = requestVersion
+  if (!(await haveScrollbar()) && version === requestVersion && isCurrentAccount()) {
     hasFilledViewport = false
     void loadHistory()
   }
@@ -247,6 +247,7 @@ function initPageAction() {
 
 async function loadHistory(): Promise<void> {
   if (disposed || isLoading.value || noMoreContent.value) return
+  if (activeKeyword && searchPages.deferLoad()) return
 
   const version = requestVersion
   const searchKeyword = activeKeyword
@@ -255,26 +256,29 @@ async function loadHistory(): Promise<void> {
   try {
     while (true) {
       if (version !== requestVersion || !isCurrentAccount()) return
-      const res: HistoryResult | HistorySearchResult = searchKeyword
-        ? await api.history.searchHistoryList({ pn: currentPageNum.value, keyword: searchKeyword })
-        : await api.history.getHistoryList({
-            type: 'all',
-            view_at: historyList.value.at(-1)?.view_at ?? 0,
-          })
-      if (version !== requestVersion || !isCurrentAccount() || res.code !== 0) return
-
-      const incomingItems = res.data.list as HistoryItem[]
-      if (incomingItems.length > 0) {
-        historyList.value = [...historyList.value, ...incomingItems]
+      let page: { added: HistoryItem[]; hasMore: boolean }
+      if (searchKeyword) {
+        const res: HistorySearchResult = await api.history.searchHistoryList({
+          pn: searchPages.nextPage,
+          keyword: searchKeyword,
+        })
+        if (version !== requestVersion || !isCurrentAccount() || res.code !== 0) return
+        const items = Array.isArray(res.data?.list) ? res.data.list : []
+        page = searchPages.accept(items, getHistoryItemKey, res.data?.has_more)
+      } else {
+        const res: HistoryResult = await api.history.getHistoryList(cursor.params('all'))
+        if (version !== requestVersion || !isCurrentAccount() || res.code !== 0) return
+        page = cursor.accept(res.data)
       }
-      // 成功后再推进页码，失败重试仍请求同一页。
-      if (searchKeyword) currentPageNum.value++
-      noMoreContent.value = incomingItems.length < 20
-      if (noMoreContent.value || hasFilledViewport) return
-      if (await haveScrollbar()) {
-        hasFilledViewport = true
-        return
-      }
+      if (page.added.length) historyList.value = [...historyList.value, ...page.added]
+      noMoreContent.value = !page.hasMore
+      if (!page.hasMore) return
+      if (!page.added.length) continue
+      if (hasFilledViewport) return
+      const filled = await haveScrollbar()
+      if (version !== requestVersion || !isCurrentAccount()) return
+      hasFilledViewport = filled
+      if (filled) return
     }
   } catch (error) {
     if (version === requestVersion) console.error('加载历史记录失败:', error)
@@ -288,7 +292,8 @@ function resetHistory() {
   hasFilledViewport = false
   isLoading.value = false
   historyList.value = []
-  currentPageNum.value = 1
+  cursor = createHistoryCursor()
+  searchPages = createOffsetPagination(20)
   noMoreContent.value = false
   void loadHistory()
 }
@@ -299,30 +304,37 @@ function handleSearch() {
   resetHistory()
 }
 
-function deleteHistoryItem(historyItem: HistoryItem) {
+async function deleteHistoryItem(historyItem: HistoryItem) {
   if (!isCurrentAccount()) return
-  api.history
-    .deleteHistoryItem({
+  const pages = searchPages
+  const searching = Boolean(activeKeyword)
+  if (searching) {
+    pages.pause(Boolean(isLoading.value))
+    requestVersion++
+    isLoading.value = false
+  }
+  try {
+    const res = await api.history.deleteHistoryItem({
       kid: `${historyItem.history.business}_${historyItem.history.oid}`,
       csrf: getCSRF(),
     })
-    .then((res) => {
-      if (res.code === 0 && isCurrentAccount()) {
-        const index = historyList.value.indexOf(historyItem)
-        if (index !== -1) {
-          const commitRemoval = () => {
-            historyList.value = historyList.value.filter((_, i) => i !== index)
-            hasFilledViewport = false
-            void fillViewportIfNeeded()
-          }
-          if (historyLayout.value !== 'grid') {
-            animateListRemoval(historyListRef.value, getHistoryItemKey(historyItem), commitRemoval)
-          } else {
-            commitRemoval()
-          }
-        }
-      }
-    })
+    if (res.code !== 0 || pages !== searchPages || !isCurrentAccount()) return
+    const index = historyList.value.indexOf(historyItem)
+    if (index < 0) return
+    const commitRemoval = () => {
+      if (searching) pages.remove(1)
+      historyList.value = historyList.value.filter((_, i) => i !== index)
+      hasFilledViewport = false
+      if (!historyList.value.length) void loadHistory()
+      else void fillViewportIfNeeded()
+    }
+    if (historyLayout.value === 'grid') commitRemoval()
+    else animateListRemoval(historyListRef.value, getHistoryItemKey(historyItem), commitRemoval)
+  } catch (error) {
+    if (pages === searchPages && isCurrentAccount()) console.error('删除历史记录失败:', error)
+  } finally {
+    if (searching && pages.resume() && pages === searchPages) void loadHistory()
+  }
 }
 
 function getHistoryItemCover(item: HistoryItem) {
@@ -350,7 +362,8 @@ async function handleClearAllWatchHistory() {
   hasFilledViewport = false
   isLoading.value = false
   noMoreContent.value = true
-  currentPageNum.value = 1
+  cursor = createHistoryCursor()
+  searchPages = createOffsetPagination(20)
   historyList.value = []
 }
 

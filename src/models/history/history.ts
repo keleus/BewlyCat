@@ -6,6 +6,7 @@ export interface HistoryResult {
 }
 
 export interface Data {
+  has_more?: boolean
   cursor: Cursor
   tab: Tab[]
   list: List[]
@@ -42,7 +43,8 @@ export interface List {
   badge: string
   show_title: string
   duration: number
-  current: string
+  /** 历史搜索接口不返回此字段。 */
+  current?: string
   total: number
   new_desc: string
   is_finish: number

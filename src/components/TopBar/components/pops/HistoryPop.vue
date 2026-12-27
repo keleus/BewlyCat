@@ -10,12 +10,14 @@ import {
   getTopBarPopViewAllHref,
   shouldInterceptTopBarPopViewAllClick,
 } from '~/components/TopBar/composables/useTopBarInteraction'
+import { useAccountPage } from '~/composables/useAccountPage'
 import { useOptimizedScroll } from '~/composables/useOptimizedScroll'
 import type { HistoryResult, List as HistoryItem } from '~/models/history/history'
 import { Business } from '~/models/history/history'
 import api from '~/utils/api'
 import { calcCurrentTime, formatUnixDateTime } from '~/utils/dataFormatter'
 import { getHistoryUrl } from '~/utils/history'
+import { createHistoryCursor, getHistoryItemKey } from '~/utils/historyPagination'
 import { getCSRF, removeHttpFromUrl, scrollToTop } from '~/utils/main'
 
 import PopCoverIconButton from './PopCoverIconButton.vue'
@@ -48,56 +50,16 @@ const isLoading = ref<boolean>(false)
 const noMoreContent = ref<boolean>(false)
 // API 报错时为 true
 const loadFailed = ref<boolean>(false)
-const livePage = ref<number>(1)
+const { isCurrentAccount } = useAccountPage()
 const historysWrap = ref<HTMLElement>() as Ref<HTMLElement>
+const businesses = [Business.ARCHIVE, Business.LIVE, Business.ARTICLE]
+let cursor = createHistoryCursor()
 
-watch(
-  activatedTab,
-  (newVal: number | undefined, oldVal: number | undefined) => {
-    if (newVal === oldVal) return
+watch(activatedTab, initData, { immediate: true })
 
-    historys.length = 0
-    if (historysWrap.value) scrollToTop(historysWrap.value)
-
-    if (newVal === 0) {
-      getHistoryList(Business.ARCHIVE)
-    } else if (newVal === 1) {
-      livePage.value = 1
-      getHistoryList(Business.LIVE)
-    } else if (newVal === 2) {
-      getHistoryList(Business.ARTICLE)
-    }
-  },
-  { immediate: true },
-)
-
-// 使用 useOptimizedScroll 处理滚动加载
 function handleReachBottom() {
-  if (isLoading.value || noMoreContent.value || historys.length === 0) return
-
-  const lastViewAt = historys[historys.length - 1]?.view_at
-  if (!lastViewAt) return
-
-  if (activatedTab.value === 0) {
-    getHistoryList(Business.ARCHIVE, lastViewAt)
-  } else if (activatedTab.value === 1) {
-    getHistoryList(Business.LIVE, lastViewAt)
-  } else if (activatedTab.value === 2) {
-    getHistoryList(Business.ARTICLE, lastViewAt)
-  }
-}
-
-function retryHistoryList() {
-  noMoreContent.value = false
-  const lastViewAt = historys[historys.length - 1]?.view_at ?? 0
-
-  if (activatedTab.value === 0) {
-    getHistoryList(Business.ARCHIVE, lastViewAt)
-  } else if (activatedTab.value === 1) {
-    getHistoryList(Business.LIVE, lastViewAt)
-  } else if (activatedTab.value === 2) {
-    getHistoryList(Business.ARTICLE, lastViewAt)
-  }
+  if (loadFailed.value) return
+  void getHistoryList()
 }
 
 useOptimizedScroll(
@@ -107,54 +69,40 @@ useOptimizedScroll(
 )
 
 function onClickTab(tabId: number) {
-  // Prevent changing tab when loading, cuz it will cause a bug
-  if (isLoading.value) return
-
-  noMoreContent.value = false
-
   activatedTab.value = tabId
 }
 
-/**
- * Get history list
- * @param type
- * @param view_at Last viewed timestamp
- */
-async function getHistoryList(type: Business, view_at = 0 as number) {
-  if (isLoading.value) return
-  if (noMoreContent.value) return
-
+async function getHistoryList() {
+  if (isLoading.value || noMoreContent.value || !isCurrentAccount()) return
+  const current = cursor
+  const type = businesses[activatedTab.value]
   isLoading.value = true
   loadFailed.value = false
 
   try {
-    const res: HistoryResult = await api.history.getHistoryList({
-      type,
-      view_at,
-    })
-
-    if (res.code === 0) {
-      // 如果返回的数据为空，说明没有更多内容了
-      if (!res.data?.list || res.data.list.length === 0) {
-        noMoreContent.value = true
+    while (current === cursor && isCurrentAccount()) {
+      const res: HistoryResult = await api.history.getHistoryList(current.params(type))
+      if (current !== cursor || !isCurrentAccount()) return
+      if (res.code !== 0) {
+        loadFailed.value = true
         return
       }
-
-      // 添加数据到列表
-      if (Array.isArray(res.data.list) && res.data.list.length > 0) {
-        historys.push(...res.data.list)
-      }
-    } else {
-      console.error('Failed to load history list:', res)
-      loadFailed.value = true
-      noMoreContent.value = false
+      const { added, hasMore } = current.accept(res.data)
+      historys.push(...added)
+      noMoreContent.value = !hasMore
+      if (!hasMore) return
+      if (!added.length) continue
+      await nextTick()
+      const wrap = historysWrap.value
+      if (!wrap || !wrap.clientHeight || wrap.scrollHeight > wrap.clientHeight) return
     }
   } catch (error) {
-    console.error('Failed to load history list:', error)
-    loadFailed.value = true
-    noMoreContent.value = false
+    if (current === cursor && isCurrentAccount()) {
+      console.error('Failed to load history list:', error)
+      loadFailed.value = true
+    }
   } finally {
-    isLoading.value = false
+    if (current === cursor) isLoading.value = false
   }
 }
 
@@ -166,30 +114,35 @@ function getHistoryCover(historyItem: HistoryItem): string {
   return `${removeHttpFromUrl(historyItem.cover)}@320w_180h_1c`
 }
 
-function deleteHistoryItem(index: number, historyItem: HistoryItem) {
-  api.history
-    .deleteHistoryItem({
-      kid: `${historyItem.history.business}_${historyItem.history.oid}`,
+async function deleteHistoryItem(item: HistoryItem) {
+  if (!isCurrentAccount()) return
+  const current = cursor
+  const key = getHistoryItemKey(item)
+  try {
+    const res = await api.history.deleteHistoryItem({
+      kid: `${item.history.business}_${item.history.oid}`,
       csrf: getCSRF(),
     })
-    .then((res) => {
-      if (res.code === 0) historys.splice(index, 1)
-    })
+    if (res.code !== 0 || current !== cursor || !isCurrentAccount()) return
+    const index = historys.findIndex((entry) => getHistoryItemKey(entry) === key)
+    if (index < 0) return
+    historys.splice(index, 1)
+    await nextTick()
+    const wrap = historysWrap.value
+    if (current === cursor && wrap && wrap.scrollHeight <= wrap.clientHeight) handleReachBottom()
+  } catch (error) {
+    console.error('Failed to delete history item:', error)
+  }
 }
 
 function initData() {
+  cursor = createHistoryCursor()
   historys.length = 0
   noMoreContent.value = false
+  isLoading.value = false
+  loadFailed.value = false
   if (historysWrap.value) scrollToTop(historysWrap.value)
-
-  if (activatedTab.value === 0) {
-    getHistoryList(Business.ARCHIVE)
-  } else if (activatedTab.value === 1) {
-    livePage.value = 1
-    getHistoryList(Business.LIVE)
-  } else if (activatedTab.value === 2) {
-    getHistoryList(Business.ARTICLE)
-  }
+  void getHistoryList()
 }
 
 defineExpose({
@@ -279,7 +232,7 @@ defineExpose({
         h="full"
         flex="~ col items-center justify-center"
       >
-        <Button type="secondary" size="small" @click="retryHistoryList">
+        <Button type="secondary" size="small" @click="getHistoryList">
           {{ $t('common.operation.refresh') }}
         </Button>
       </Empty>
@@ -292,8 +245,8 @@ defineExpose({
         flex="~ col gap-2"
       >
         <ALink
-          v-for="(historyItem, index) in historys"
-          :key="historyItem.kid"
+          v-for="historyItem in historys"
+          :key="getHistoryItemKey(historyItem)"
           :href="getHistoryUrl(historyItem)"
           type="topBar"
           block
@@ -321,7 +274,7 @@ defineExpose({
                 <PopCoverIconButton
                   hover-color="error"
                   :aria-label="$t('common.operation.delete')"
-                  @click="deleteHistoryItem(index, historyItem)"
+                  @click="deleteHistoryItem(historyItem)"
                 >
                   <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
                 </PopCoverIconButton>
@@ -414,7 +367,7 @@ defineExpose({
         text="$bew-text-2 sm"
       >
         <span>{{ $t('common.load_failed') }}</span>
-        <Button type="tertiary" size="small" @click="retryHistoryList">
+        <Button type="tertiary" size="small" @click="getHistoryList">
           {{ $t('common.operation.refresh') }}
         </Button>
       </div>
