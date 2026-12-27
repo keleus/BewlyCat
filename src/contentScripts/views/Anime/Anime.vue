@@ -83,29 +83,35 @@ function getAnimeWatchList() {
     })
 }
 
-function getRecommendAnimeList() {
+async function getRecommendAnimeList() {
+  if (isLoadingRecommendAnime.value || noMoreContent.value) return
   isLoadingRecommendAnime.value = true
-  api.anime
-    .getRecommendAnimeList({
-      coursor: cursor.value,
-    })
-    .then((response: RecommendationResult) => {
-      const {
-        code,
-        data: { items, coursor, has_next },
-      } = response
-      if (code === 0 && has_next) {
-        if (recommendAnimeList.length === 0)
-          Object.assign(recommendAnimeList, items[0].sub_items as RecommendationItem[])
-        else recommendAnimeList.push(...items[0].sub_items)
-
-        cursor.value = coursor
-      }
-      if (code === 0 && !has_next) noMoreContent.value = true
-    })
-    .finally(() => {
-      isLoadingRecommendAnime.value = false
-    })
+  try {
+    // 推荐流还混有排行榜容器，不能把没有播放地址的分组当作番剧卡片。
+    // 空分组带有效游标时允许再取一页，避免哨兵一直留在视口内。
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response: RecommendationResult = await api.anime.getRecommendAnimeList({
+        coursor: cursor.value,
+      })
+      if (response.code !== 0 || !response.data) return
+      const { items, coursor, has_next } = response.data
+      const page = Array.isArray(items)
+        ? items.flatMap((group) =>
+            Array.isArray(group?.sub_items) ? group.sub_items.filter((item) => item?.link) : [],
+          )
+        : []
+      recommendAnimeList.push(...page)
+      noMoreContent.value = !has_next || !Number.isFinite(coursor) || coursor === cursor.value
+      if (noMoreContent.value) return
+      cursor.value = coursor
+      if (page.length) return
+    }
+    noMoreContent.value = true
+  } catch (error) {
+    console.error('加载番剧推荐失败:', error)
+  } finally {
+    isLoadingRecommendAnime.value = false
+  }
 }
 
 function getPopularAnimeList() {
@@ -266,7 +272,7 @@ function getPopularAnimeList() {
         <div grid="~ 2xl:cols-6 xl:cols-5 lg:cols-4 md:cols-3 sm:cols-2 cols-1 gap-6">
           <BangumiCard
             v-for="item in recommendAnimeList"
-            :key="item.episode_id"
+            :key="item.episode_id ?? item.link"
             :bangumi="{
               url: item.link ?? '',
               cover: item.cover,
