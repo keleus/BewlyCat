@@ -78,17 +78,17 @@ layout_editor:
   back_to_top: Back to top
   click_to_adjust: Click the element you want to adjust
   switch_to_bilibili_page: How to switch to the original Bilibili page
-  switch_to_plugin_page: How to switch to the extension page
+  switch_to_plugin_page: How to switch to the Bewly page
   adjust_video_grid_columns: Adjust video card columns
   adjust_moments_grid_columns: Adjust Moments page columns
   adjust_dock_position: How to adjust the Dock position
-  video_default_player_mode: How to set the default player style
-  video_auto_play: How to enable autoplay by default
+  video_default_player_mode: How to set the default video display mode
+  video_auto_play: How to choose what happens when a video ends
   video_external_watch_later: How to show an external Watch later button
-  video_sidebar_position: How to adjust the sidebar position
+  video_sidebar_position: How to position the floating sidebar
   video_topbar_auto_hide: How to auto-hide the top bar
   home_filter_recommendations: How to filter unwanted recommendations
-  home_recommendation_mode: How to adjust the recommendation source
+  home_recommendation_mode: How to change the source for "For you"
   following_show_live: How to show live streams
   following_hide_live: How to hide live streams
   following_hide_uploader_list: How to show or hide the uploader list
@@ -115,8 +115,8 @@ layout_editor:
   original_moments_show_community_center: How to show the original Moments community center
   original_moments_show_hot_search: How to show the original Moments hot searches
   original_moments_show_up_list: How to show the original Moments uploader banner
-  switch_to_bewly_topbar: How to switch to the BewlyCat top bar
-  switch_to_original_topbar: How to switch to the Bilibili top bar
+  switch_to_bewly_topbar: How to show the BewlyCat top bar switcher
+  switch_to_original_topbar: How to show the original Bilibili top bar switcher
 quick_settings:
   more_settings: More settings
   disable_menu: Disable quick settings menu
@@ -128,7 +128,7 @@ quick_settings:
   grid_layout_switcher: Grid layout switcher
   video_preview: Video card hover preview
   hide_logo: Hide logo
-  logo_hidden_toast: Logo hidden. Re-enable it in Search page settings.
+  logo_hidden_toast: Logo hidden. Turn on "Logo visibility" in Settings → Pages → Search to show it again.
 iframe_drawer:
   open_in_new_tab: Open in new tab
   close: Close
@@ -157,7 +157,7 @@ settings:
     dark_mode_only: Dark theme only
     dark_mode_only_desc: Only enable ambient light when the playback page is in dark theme; automatically turns off in light theme.
     scope: Display scope
-    scope_desc: Choose where ambient light renders. "Video black bars only" applies across all player modes without altering page backgrounds or text contrast.
+    scope_desc: Choose where ambient light appears. "Video black bars only" lights existing black bars without changing the page background or text contrast. Ambient light pauses in mini player mode.
     scope_page: Page background only
     scope_all: Page & black bars
     scope_letterbox: Video black bars only
@@ -294,7 +294,7 @@ settings:
   appearance_pages:
     theme: Theme & Style
     wallpaper: Wallpaper & Fonts
-  category_shortcuts_desc: Enable, customize, or restore BewlyCat and player shortcuts.
+  category_shortcuts_desc: Enable, customize or reset BewlyCat shortcuts. Bilibili's own shortcuts are listed for reference only.
   breadcrumb: Settings location
   group_modules_interface: Interface
   group_modules_interface_desc: Turning one off restores the original Bilibili interface and hides the settings that only serve it.
@@ -335,7 +335,7 @@ settings:
   category_bilibili_vip_desc: Configure reminders and auto-claim for VIP B-coin coupons and daily XP.
   category_bilibili_volume_balance_desc: Configure wheel & keyboard volume, local loudness balance, and picture rotation, mirroring, and audio sync.
   category_bilibili_ambilight_desc: Cast soft ambient light around the player that follows the picture.
-  category_advanced_compatibility_desc: Block ads and remove tracking parameters from URLs and shared links.
+  category_advanced_compatibility_desc: Block ads and remove tracking parameters from URLs and shared links. Blocking ads may also hide recommendations without a "Not Interested" option on the original Bilibili homepage.
   category_site_features_desc: Manage homepage recommendation history, mobile redirects, and VIP rewards.
   category_advanced_maintenance_desc: Export a backup, import settings, or restore BewlyCat defaults.
   category_data_desc: Turn on browser cloud sync, export a backup, import settings, or restore BewlyCat defaults.
@@ -343,10 +343,10 @@ settings:
     title: Backup & Reset
     backup_title: Settings backup
     backup_desc: Export settings for backup or migration, or restore an existing backup.
-    import_desc: Import recognized settings from a BewlyCat JSON backup.
+    import_desc: Merge recognized, compatible settings from a BewlyCat JSON backup into your current settings.
     import_failed: The settings file could not be read. Make sure it is a valid JSON backup.
     import_no_matches: No recognized settings were found in this backup.
-    import_success: 'Import complete: applied {imported} settings and ignored {ignored} unknown settings.'
+    import_success: Import complete. Applied {imported} and skipped {ignored}.
     import_wallpaper_failed: Settings were imported, but the wallpaper could not be restored. The backup may be invalid or storage may be full. Your current wallpaper was kept.
     export_failed: Some wallpapers could not be read. No backup was created. Check your local images and try again.
     migrate_legacy_title: Migrate settings
@@ -359,8 +359,8 @@ settings:
       This backup contains older settings. Confirm to convert them all during import:
       {items}
     reset_title: Restore default settings
-    reset_desc: Actions in this section affect all BewlyCat settings.
-    reset_warning: This cannot be undone. Your current language will be preserved.
+    reset_desc: Restoring defaults keeps your current language, locally uploaded wallpapers and custom CSS.
+    reset_warning: This cannot be undone. Consider exporting a backup first.
   menu_plugin_components_and_pages: BewlyCat Interface
   menu_bilibili_features_enhancement: Bilibili Features
   menu_appearance: Appearance
@@ -436,7 +436,7 @@ settings:
   group_playback_memory: Playback Memory
   group_playback_memory_desc: Choose whether to remember video quality and aspect ratio (playback rate memory is under Playback Rate above).
   group_video_page_actions: Player Toolbar & Screenshot
-  group_video_page_actions_desc: Choose which controls appear on the player toolbar and how screenshots are saved.
+  group_video_page_actions_desc: Choose which buttons appear on the player toolbar and whether to copy screenshots, download them or do both.
   group_video_toolbar_actions: Video Page Quick Actions
   group_video_toolbar_actions_desc: Enhance the favorite dialog and external Watch Later button on video pages.
   group_playback_behavior: Playback Behavior
@@ -457,8 +457,8 @@ settings:
   topbar_actions: Action Icons & Notifications
   topbar_action_icon: Action
   topbar_action_click_target: Click target
-  topbar_action_click_target_disabled_hint: Requires "Bewly pages" and "Open Bewly pages from top bar icons" to be enabled.
-  topbar_actions_desc: Set visibility, click target ("Follow settings" follows Dock and the page switcher, while "Bewly page" and "Original page" override independently), badge style, notification types, moments dropdown, and user menu options.
+  topbar_action_click_target_disabled_hint: Enable "Bewly pages" and "Open Bewly pages from top bar icons". If the second switch is hidden, turn off "Touch screen optimization" under "General" first.
+  topbar_actions_desc: Customize icons, badges, notifications and menus. "Follow settings" uses the Dock and page switcher preference. You can also choose "Bewly page" or "Original page". In touch mode, tap the icon to open its menu, then tap "View ALL" to go to the selected page.
   topbar_user_menu: Top Bar User Menu
   topbar_display_settings: Mode & Display
   topbar_display_settings_desc: Choose top bar mode and adjust how the top bar appears and behaves across pages.
@@ -470,8 +470,8 @@ settings:
   dock_scroll_refresh: Top & refresh
   group_sidebar: Sidebar
   group_sidebar_desc: >-
-    Located on the right or left side of pages other than the homepage,
-    typically includes a light/dark mode toggle button and settings button.
+    Place the floating sidebar on the left or right. Course playback pages hide
+    both the Dock and the floating sidebar.
   group_color: Color
   group_page_style: Page Style
   group_wallpaper: Wallpaper
@@ -491,7 +491,7 @@ settings:
   group_favorites: Favorites
   group_favorite_organizer: Favorites Organizer
   sidebar_cover_blur: Sidebar cover blur gradient
-  sidebar_cover_blur_desc: Use blurred covers in page sidebars such as Favorites and Watch Later. When off, the page wallpaper is used instead.
+  sidebar_cover_blur_desc: Use a blurred cover as the sidebar background on Favorites and Watch Later.
   group_search_page_mode: Search Page Mode
   group_home_tabs: Home Tabs
   group_home_layout: Home Layout
@@ -611,13 +611,14 @@ settings:
     open_settings: Open Settings...
   touch_screen_optimization: Touch screen optimization
   touch_screen_optimization_desc: >
-    Click instead of hovering to open top bar popups (Bewly top bar only). On
-    video pages, double-tap to play, pause, or seek, drag horizontally to scrub,
-    and swipe vertically along either edge to adjust volume.
+    Tap BewlyCat top bar icons to open menus. With "Player enhancements" enabled,
+    double-tap the center to play or pause, the left to rewind or the right to
+    skip ahead. Swipe horizontally to seek or vertically along either edge to
+    adjust volume.
   show_home_button_in_touch_mode: Show Home button
   show_home_button_in_touch_mode_desc: Show a Home button next to the top bar Logo to navigate directly to the homepage.
   open_top_bar_items_in_bewly: Open Bewly pages from top bar icons
-  open_top_bar_items_in_bewly_desc: When enabled, choose "Follow settings", "Bewly page", or "Original page" for Moments, Favorites, History, and Watch Later icons (and "View ALL" in their popups) under "Action Icons & Notifications → Click target". When disabled, all of them open original Bilibili pages.
+  open_top_bar_items_in_bewly_desc: When enabled, set a destination for each of Moments, Favorites, History and Watch Later under "Action Icons & Notifications → Click target". Each icon shares its destination with "View ALL" in its popup. When disabled, all four open original Bilibili pages.
   top_bar_item_open_mode_opt:
     follow: Follow settings
     bewly: Bewly page
@@ -679,8 +680,9 @@ settings:
   customize_font_open_settings: Choose in extension settings
   override_danmaku_font: Override danmaku font
   override_danmaku_font_desc: >
-    Set the danmaku font to your customized font to override the default. The
-    video player won't be able to change it afterwards.
+    On pages styled by BewlyCat, use the font selected under "Recommend" or
+    "Custom" for danmaku. Select "Bilibili Default" or turn this off to use the
+    player's font settings.
   remove_the_indent_from_chinese_punctuation: Remove the indent from Chinese punctuation
   remove_the_indent_from_chinese_punctuation_desc: >
     By default, Bilibili will specifically handle Chinese punctuation to achieve
@@ -704,14 +706,14 @@ settings:
   top_bar_link_opening_behavior_label: Top bar links
   video_card_link_opening_behavior: Video card and bangumi card link opening behavior
   video_card_link_opening_behavior_label: Video and anime cards
-  link_opening_behavior_desc: Controls where links open. "Current outside home" uses a new tab only on the homepage; "Current on home" uses the current tab only on the homepage.
-  video_card_link_opening_behavior_desc: In narrow windows, dialogs open in a new tab.
+  link_opening_behavior_desc: Choose "Current on home" to use the current tab only on the homepage. "Current outside home" opens a new tab on the homepage and uses the current tab elsewhere. With this option, top bar links also open a new tab on Bewly pages that share the homepage path, such as Moments.
+  video_card_link_opening_behavior_desc: With "Open in dialog" selected, links open in a new tab if the window is too narrow or the link doesn't support a dialog.
   search_bar_link_opening_behavior: Search bar link opening behavior
   search_bar_link_opening_behavior_label: Search bar links
-  close_drawer_without_pressing_esc_again: Close the drawer without pressing <kbd>Esc</kbd> again
+  close_drawer_without_pressing_esc_again: Press <kbd>Esc</kbd> once to close the drawer
   show_drawer_esc_hint: Show the drawer's Esc shortcut hint
   show_drawer_esc_hint_desc: Show the key badge on the drawer close button and the key hint in the notifications drawer. When off, the Esc shortcut still works.
-  block_ads: Block ads
+  block_ads: Block ads and some homepage recommendations
   block_top_search_page_ads: Block Bilibili top search page ads
   block_top_search_page_ads_desc: >
     Sometimes, the ads above search results are actually year-end summaries or
@@ -789,9 +791,9 @@ settings:
   video_preview_swipe_seek_label: Drag to seek
   enable_video_ctrl_bar_on_video_card: Show video control bar on video cards
   video_preview_swipe_seek: Swipe to seek nearby
-  video_preview_swipe_seek_desc: Drag left or right on the preview to skip back or ahead a little.
+  video_preview_swipe_seek_desc: Drag left or right on a video preview to seek a little backward or forward. Live previews do not support seeking.
   resume_from_video_preview: Resume from preview position
-  resume_from_video_preview_desc: Open a video at the preview position. When off, playback starts at the beginning or resumes from your watch history.
+  resume_from_video_preview_desc: Open a video at the preview position. When disabled, playback starts at the beginning or resumes from your watch history. This option does not apply to live streams.
   hover_video_card_delayed: Delay hover preview
   only_cover_video_preview: Trigger hover preview only on cover
   video_card_content_label:
@@ -822,11 +824,11 @@ settings:
   show_video_card_duration: Show video duration
   show_video_card_watch_later: Show Watch Later button
   show_video_card_more_button: Show more menu button
-  show_video_watched_badge: Track and show watched
+  show_video_watched_badge: Track and display "Opened" and "Watched" labels
   other_page_top_bar_config: Other pages top bar configuration
-  other_page_top_bar_config_desc: 'Controls when the top bar appears on pages other than video pages (such as Home and Moments). "On hover" shows it when the pointer enters the top of the page; "On scroll" hides it when scrolling down and shows it when scrolling up.'
+  other_page_top_bar_config_desc: '"On hover (Bewly only)" shows the top bar when the pointer reaches the top of the page. "On scroll" hides it as you scroll down and shows it as you scroll up. On profile pages, scrolling down hides the top bar even with "Always show".'
   video_page_top_bar_config: Video page top bar configuration
-  video_page_top_bar_config_desc: 'Controls when the top bar appears on video pages. "On hover" shows it when the pointer enters the top of the page (Bewly top bar only); "On scroll" hides it when scrolling down and shows it when scrolling up.'
+  video_page_top_bar_config_desc: '"On hover (Bewly only)" shows the top bar when the pointer reaches the top of the page. "On scroll" hides it as you scroll down and shows it as you scroll up.'
   video_page_top_bar_config_opt:
     alwaysShow: Always show
     alwaysHide: Always hide
@@ -841,11 +843,11 @@ settings:
     exp_default: Auto (experimental)
     exp_frosted_glass: White fog (experimental)
     exp_transparent: Shadow (experimental)
-  show_top_bar_theme_color_gradient: Show theme color gradient in top bar (only works in dark mode)
+  show_top_bar_theme_color_gradient: Show a theme color gradient in the top bar (dark mode, top of page only)
   show_bewly_or_bili_page_switcher: Show BewlyCat/Bilibili page switcher
   show_bewly_or_bili_page_switcher_on_more_pages: Show BewlyCat/Bilibili page switcher on more pages
   filter_articles_in_moments: Filter articles
-  filter_articles_in_moments_desc: Hide articles in the top bar moments dropdown and only show videos.
+  filter_articles_in_moments_desc: When enabled, the Moments dropdown in the top bar replaces "All" with "Videos" and hides articles. The "Live" tab is unchanged.
   top_bar_icon_badges_opt:
     number: Number
     dot: Dot
@@ -862,7 +864,7 @@ settings:
   auto_receive_vip_exp: Auto receive VIP experience
   auto_receive_vip_exp_desc: When enabled, daily VIP experience will be automatically claimed.
   notification_badge_types: Messages included in notification badges
-  notification_badge_types_desc: Choose which message types count toward the top bar badge. The menu also shows unread badges only for selected types.
+  notification_badge_types_desc: Choose which message types count toward the top bar badge. The dropdown menu still shows unread counts for all message types.
   notification_followed_private_messages: Private messages from followed users
   notification_unfollowed_private_messages: Private messages from unfollowed users
   open_notifications_page_as_drawer: Open notifications page as drawer
@@ -956,8 +958,8 @@ settings:
   enable_quick_settings_menu_desc: Right-click the Dock, sidebar, Home/Moments/Search results tab bars, or the Search page logo to toggle common display options. Turn off to restore the browser context menu.
   always_use_dock: Always use the Dock
   always_use_dock_desc: >-
-    The Dock will always be visible and the sidebar will be hidden. We also
-    recommend enabling auto-hide for the Dock.
+    When enabled, the Dock replaces the floating sidebar on supported pages.
+    "Dock display mode" still controls whether the Dock hides automatically.
   auto_hide_dock: Automatically hide the Dock
   half_hide_dock: Half-hide Dock
   dock_display_mode: Dock display mode
@@ -969,7 +971,7 @@ settings:
   dock_position: Dock position
   dock_position_desc: Position on screen.
   dock_content_adjustment: Dock content adjustment
-  dock_content_adjustment_desc: The page of the first activated Dock item will be the startup page.
+  dock_content_adjustment_desc: Drag items to reorder them. When "Bewly pages" is enabled, the homepage opens the first visible item unless the link specifies a page.
   dock_item_visible: Show in Dock
   dock_item_open_in_new_tab: Open in new tab
   dock_item_use_original_bili_web_page: Use the original Bilibili web page
@@ -1141,7 +1143,7 @@ settings:
   filter_collapse: Collapse
   favorite_organizer:
     quick_favorite: Quick favorite shortcut
-    quick_favorite_desc: 'Press the shortcut ({key}) on a video page to favorite the video into the default folder and every folder matching your rules. You can customize the key in Shortcuts settings.'
+    quick_favorite_desc: 'Press {key} on a video page to save the video to your default folder and all folders that match your rules. Change the key under "Keyboard Shortcuts".'
     auto_check_dialog: Auto-check folders in native favorite dialog
     auto_check_dialog_desc: When opening Bilibili's native favorite dialog for an unfavorited video, automatically check folders matching your rules. Already-favorited videos keep their current selection.
     sync_after_triple: Sync after triple action
@@ -1272,13 +1274,13 @@ settings:
   following_filter_dynamic_videos_desc: When enabled, videos marked as dynamic videos will be hidden in the "Following" page.
   use_following_new_layout: Use new layout for Following tab
   use_following_new_layout_desc: Display followed uploaders list on the left and video feed on the right.
-  collected_season_play_all_mode: Collected series Play All start position
-  collected_season_play_all_mode_desc: Controls where Play All starts for collected series on Favorites, Top Bar, and space pages. Starts from the beginning if no last-watched record is found.
+  collected_season_play_all_mode: Starting point for "Play ALL" in saved series
+  collected_season_play_all_mode_desc: Choose where playback starts for saved series in Bewly Favorites and on Bilibili profile pages. Playback starts at the beginning if the list is incomplete, the video ID is missing or "Last watched" has no matching history.
   collected_season_play_all_mode_beginning: Series beginning
   collected_season_play_all_mode_latest: Latest episode
   collected_season_play_all_mode_last_watched: Last watched
   enable_version_reminder: New version reminders
-  enable_version_reminder_desc: Show unacknowledged version updates on the extension homepage; each version is shown only once.
+  enable_version_reminder_desc: Show a reminder on the Bewly homepage. It stays visible after you close the dialog until you acknowledge the current version.
   preserve_for_you_state: Preserve "For You" pre-switch state
   preserve_for_you_state_desc: When switching from the Dock to other pages, preserve the browsing state of the "For You" page and restore it when returning.
   use_search_page_mode: Use search page mode on homepage
@@ -1291,10 +1293,9 @@ settings:
   fixed_home_tabs_on_home_page: Fix home tabs to the top
   topbar_visibility: Show top bar
   topbar_visibility_desc: >-
-    When disabled, hides both the BewlyCat and original Bilibili top bars so
-    third-party top bars like Bilibili Evolved can take over. To simply restore
-    Bilibili's native top bar, turn off Top bar under General → Interface
-    Modules instead.
+    When disabled, both the BewlyCat and original Bilibili top bars are hidden so
+    third-party top bars can take over. To restore Bilibili's native top bar,
+    turn off "Top bar" under "General → Interface".
   use_original_bilibili_topbar: Use the original Bilibili top bar
   use_original_bilibili_topbar_desc: >-
     Only applies when top bar visibility is on. Enable it to use the original
@@ -1306,25 +1307,26 @@ settings:
   adapt_to_other_page_styles: Adapt to other page styles
   adapt_to_other_page_styles_desc: Adapt common Bilibili pages to match the BewlyCat theme.
   enable_background: Enable background
-  enable_background_desc: Show the extension page's solid, gradient and wallpaper backgrounds (including the search page wallpaper). Turn off to show the original Bilibili page background.
+  enable_background_desc: Show solid colors, gradients or wallpapers on Bewly pages, including the Search wallpaper. When disabled, video page glass style can still use a background.
   video_page_glass_style: Video page glass style
-  video_page_glass_style_desc: Show the background on video and anime playback pages (including Bewly Widescreen), letting content blend directly into it. Wallpaper, mask, gradient and blur follow the appearance settings. Course pages are excluded.
+  video_page_glass_style_desc: Use the wallpaper, mask, gradient and blur settings from Appearance on video, anime and playlist pages, including in Bewly Widescreen. This excludes courses and event pages.
   video_page_glass_style_overlay: Optimize video page glass text readability
   video_page_glass_style_overlay_desc: Add an extra translucent frosted glass layer above the background to improve text readability on playback pages. Turn off to match the appearance wallpaper mask and blur settings exactly.
   video_page_surface_style: Video page panel style
-  video_page_surface_style_desc: Choose how danmaku list, episode panels and secondary action buttons appear under video page glass style and ambilight.
+  video_page_surface_style_desc: Style the danmaku list, episode panels and secondary buttons when glass style is active or ambient light illuminates the page background.
   video_page_surface_style_opt:
     seamless: Seamless
     card: Frosted cards
-  video_page_ambilight_entry_desc: Add real-time ambient glow to video and anime playback pages. Shares the panel style setting with video page glass style.
+  video_page_ambilight_entry_desc: Match the page background, video black bars or both to the video colors. Background lighting shares the "Video page panel style" setting with glass style.
   rounded_video_player: Rounded video player
-  rounded_video_player_desc: Add rounded corners to the video player on video and anime pages, while keeping fullscreen, web fullscreen and mini player corners square.
+  rounded_video_player_desc: Round the main player's corners. They stay square in fullscreen, web fullscreen, mini player and Bewly Widescreen modes.
   prevent_mobile_redirect: Prevent mobile redirect
   prevent_mobile_redirect_desc: When enabled, prevents www.bilibili.com from redirecting to the mobile site.
   follow_bilibili_evolved_color: Follow the Bilibili Evolved theme color
   follow_bilibili_evolved_color_desc: >-
-    After changing the theme color in Bilibili Evolved, you will need to
-    re-select this option in order to update the theme color.
+    Open a Bilibili tab with Bilibili Evolved active, then open "Theme & Style"
+    and select the color swatch. Colors don't sync automatically. Reopen this
+    section and select the swatch after each change.
   links: Links
   import_settings: Import settings
   export_settings: Export settings
@@ -1333,10 +1335,8 @@ settings:
     reacquired. Locally uploaded wallpapers are included.
   reset_settings: Reset settings
   reset_settings_confirm: >-
-    Reset settings?
-
-    This operation cannot be reversed. Are you sure you want to reset your
-    settings?
+    Restore default settings? Your language, locally uploaded wallpapers and
+    custom CSS will be kept. This action cannot be undone.
   current_contributors: BewlyCat Contributors (including BewlyBewly)
   contributors_image_failed: Contributor image failed to load
   open_source_license: Open Source License
@@ -1389,7 +1389,7 @@ settings:
   custom_playback_rate_apply: Apply to video
   custom_playback_rate_no_video: No controllable video found. Open a video in another tab first.
   playback_rate_step: Playback rate shortcut step
-  playback_rate_step_desc: Change the rate by 0.01–1 per key press; the default is 0.25. Configure the keys in Shortcuts.
+  playback_rate_step_desc: Each press changes the speed by 0.01–1×. The default step is 0.25×. Set the keys under "Keyboard Shortcuts".
   enable_stepless_playback_rate: Stepless speed slider in player menu
   enable_stepless_playback_rate_desc: Embed a 0.25–5x speed slider and fine-tune controls at the bottom of the native player speed menu.
   fullscreen_wheel_volume: Mouse wheel volume
@@ -1430,7 +1430,7 @@ settings:
   auto_play_recommend_desc: Choose autoplay behavior when a single video ends.
   auto_play_playlist: Playlist videos
   auto_play_playlist_desc: Choose autoplay behavior for playlist videos.
-  enable_random_play: Enable custom playback for video collections
+  enable_random_play: Enable custom playback
   enable_random_play_desc: Add sequential, reverse, and random playback plus playlist editing to multi-part videos, collections, Watch Later, and playlists.
   default_custom_play_order: Default custom playback option
   default_custom_play_order_desc: Set the play order selected by default in the player. Per-video-type defaults take precedence when enabled.
@@ -1459,9 +1459,9 @@ settings:
   random_play_disabled: Custom playback disabled
   random_play_not_enabled: Custom playback is not enabled
   random_play_min_videos_required: At least {count} videos required to enable random play
-  enable_undo_refresh_button: Enable homepage back/forward buttons
+  enable_undo_refresh_button: Enable the homepage back/forward button
   enable_undo_refresh_button_label: Home back/forward
-  enable_undo_refresh_button_desc: Show back and forward buttons on the Dock after refreshing extension homepage recommendations.
+  enable_undo_refresh_button_desc: After refreshing "For you" on the Bewly homepage, click the Dock button to return to the previous recommendations. Click it again to go forward.
   enable_native_home_feed_history: Enable original homepage recommendation history buttons
   enable_native_home_feed_history_desc: Add back and forward buttons next to the refresh button on the original Bilibili homepage (keeps up to 5 recommendation batches).
   native_home_feed_back: Previous recommendations
@@ -1470,8 +1470,8 @@ settings:
     undo_reset: Undo reset
     reset_undo_hint: Reset applied. Undo before leaving this page to restore the shortcut configuration from before the latest reset.
     title: Keyboard Shortcuts
-    enable_all_shortcuts_toggle: Enable keyboard shortcuts
-    enable_all_shortcuts_toggle_desc: Enable or disable all keyboard shortcuts functionality.
+    enable_all_shortcuts_toggle: Enable BewlyCat keyboard shortcuts
+    enable_all_shortcuts_toggle_desc: Turning this off disables BewlyCat shortcuts. Native Bilibili shortcuts still work.
     group:
       official_bilibili: Bilibili Official Shortcuts
       homepage: Homepage Shortcuts
@@ -1532,7 +1532,7 @@ settings:
     caption: Captions
     caption_desc: Toggle captions
     video_screenshot: Video Screenshot
-    video_screenshot_desc: Save the current video frame as a PNG image, even when the player screenshot button is hidden.
+    video_screenshot_desc: Capture the current frame. "Screenshot action" controls whether to copy it, download it or do both. The shortcut works even when the screenshot button is hidden.
     increase_playback_rate: Increase Speed
     increase_playback_rate_desc: Increase playback speed
     decrease_playback_rate: Decrease Speed
@@ -1583,13 +1583,13 @@ settings:
   show_ip_location_desc: Display IP location in video and Moments comment areas.
   show_sex: Show user gender
   show_sex_desc: Display user gender in video and Moments comment areas.
-  show_comment_host_tag: Show OP tag
-  show_comment_host_tag_desc: Show an OP tag on the root comment in reply detail view.
+  show_comment_host_tag: Show the thread author tag
+  show_comment_host_tag_desc: In video and Moments comments, mark replies written by the author who started the thread.
   enable_comment_reply_tree_display: Comment tree view
   enable_comment_reply_tree_display_desc: Organize nested replies into a tree by reply relationship.
   comment_reply_tree_mode:
     title: Comment reply tree style
-    desc: Line modes let you collapse any parent's replies. "Collapse parent" folds the parent too; "Keep parent" hides only its child replies.
+    desc: In line modes, you can collapse replies to any comment. "Lines · collapse parent" hides the parent too. "Lines · keep parent visible" hides only the replies.
     line_collapse_main: Lines · collapse parent
     line_keep_main: Lines · keep parent visible
     indent_only: Indent · no collapse
@@ -1646,7 +1646,7 @@ settings:
     group_title: AI Comment Filter
     group_desc: Batch-evaluate visible comments with Bilibili's built-in free Index-Translate endpoint on native Bilibili pages and Bewly Moments.
     enable: Enable AI comment filter
-    enable_desc: Send visible comment text in batches to Bilibili's Index-Translate API for quality screening.
+    enable_desc: Check visible comments against local rules and cached results first. Only comment text that still needs review is sent in batches to Bilibili's Index-Translate API for quality screening.
     auto_scan: Auto-scan new comments
     auto_scan_desc: Automatically inspect newly loaded comments; when off, only scan when you click the button in the comment header.
     include_replies: Include nested replies
@@ -2103,7 +2103,7 @@ version_reminder:
   bilibili_dynamic: Bilibili posts
   bilibili_dynamic_desc: View update posts from the developer
   acknowledge: Got it, don't show this version again
-  settings_hint: You can turn off “New version reminders” under Settings → About.
+  settings_hint: Turn off "New version reminders" in Settings → Data & About → About.
 watch_later:
   add_open_tabs: Add tabs
   add_open_tabs_hint: Add Bilibili video, anime and movie playback tabs from all windows to Watch later
