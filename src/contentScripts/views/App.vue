@@ -24,6 +24,7 @@ import { DrawerType, UndoForwardState } from '~/composables/useAppProvider'
 import { useConfirmDialogHost } from '~/composables/useConfirmDialog'
 import { useDark } from '~/composables/useDark'
 import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
+import { useUrlParameterCleanup } from '~/composables/useUrlParameterCleanup'
 import {
   BEWLY_IFRAME_DRAWER_HOST_CLASS,
   BEWLY_MOUNTED,
@@ -50,7 +51,6 @@ import { useMainStore } from '~/stores/mainStore'
 import { useSettingsStore } from '~/stores/settingsStore'
 import { useTopBarStore } from '~/stores/topBarStore'
 import { isBewlyWidescreenActive } from '~/utils/bewlyWidescreen'
-import { stripBilibiliLocalePathname } from '~/utils/bilibiliLocale'
 import {
   setOriginalBilibiliTopBarScrolled,
   shouldShowOriginalBilibiliTopBar,
@@ -2186,155 +2186,7 @@ provide<BewlyAppProvider>('BEWLY_APP', {
   openSettings: openSettingsOverlay,
 })
 
-if (settings.value.cleanUrlArgument) {
-  const BASE_PARAMS_TO_REMOVE = new Set([
-    'spm_id_from',
-    'hcfrom',
-    'from_source',
-    'msource',
-    'bsource',
-    'seid',
-    'source',
-    'session_id',
-    'visit_id',
-    'sourceFrom',
-    'from_spmid',
-    'share_source',
-    'share_medium',
-    'share_plat',
-    'share_session_id',
-    'share_tag',
-    'unique_k',
-    'csource',
-    'vd_source',
-    'tab',
-    'is_story_h5',
-    'share_from',
-    'plat_id',
-    '-Arouter',
-    'launch_id',
-    'live_from',
-    'hotRank',
-    'broadcast_type',
-    'trackid',
-  ])
-  const VIDEO_ONLY_PARAMS_TO_REMOVE = new Set(['buvid', 'mid', 'spmid', 'timestamp', 'up_id'])
-
-  let isCleaningUrl = false // 防止重复执行
-  let cleanupTimer: ReturnType<typeof setTimeout> | null = null
-  let lastCleanedUrl = window.location.href
-  let urlChangeSyncQueued = false
-
-  function cleanUrlParams() {
-    // 防止在页面加载过程中执行URL清理
-    if (isCleaningUrl || document.readyState === 'loading') {
-      return
-    }
-
-    try {
-      isCleaningUrl = true
-      const sourceUrl = window.location.href
-      const currentUrl = new URL(window.location.href)
-      let hasChanged = false
-
-      for (const param of BASE_PARAMS_TO_REMOVE) {
-        if (param === 'tab' && getHomeTabParam(currentUrl)) continue
-        if (currentUrl.searchParams.has(param)) {
-          currentUrl.searchParams.delete(param)
-          hasChanged = true
-        }
-      }
-      const hostname = currentUrl.hostname
-      if (
-        (hostname === 'bilibili.com' || hostname.endsWith('.bilibili.com')) &&
-        stripBilibiliLocalePathname(currentUrl.pathname).startsWith('/video/')
-      ) {
-        for (const param of VIDEO_ONLY_PARAMS_TO_REMOVE) {
-          if (currentUrl.searchParams.has(param)) {
-            currentUrl.searchParams.delete(param)
-            hasChanged = true
-          }
-        }
-      }
-
-      if (hasChanged) {
-        const newUrl = currentUrl
-          .toString()
-          .replace(/([^:])\/\/(?!\/)/g, '$1/') // 只替换中间的双斜杠，不处理末尾的斜杠
-          .replace(/%3D/gi, '=')
-          .replace(/%26/g, '&')
-
-        const applyCleanUrl = () => {
-          // 空闲回调执行前可能已切换 tab，旧地址不能覆盖新的导航状态。
-          if (window.location.href === sourceUrl) {
-            history.replaceState(history.state, '', newUrl)
-            lastCleanedUrl = window.location.href
-          }
-          isCleaningUrl = false
-          if (window.location.href !== newUrl) scheduleCleanup()
-        }
-        // 使用 requestIdleCallback 来避免阻塞页面加载
-        if (window.requestIdleCallback) {
-          window.requestIdleCallback(applyCleanUrl)
-        } else {
-          setTimeout(applyCleanUrl, 0)
-        }
-      } else {
-        isCleaningUrl = false
-      }
-    } catch (error) {
-      console.warn('URL清理失败:', error)
-      isCleaningUrl = false
-    }
-  }
-
-  // 延迟执行URL清理，确保页面完全加载后再执行
-  function scheduleCleanup(delay = 2000) {
-    if (cleanupTimer) {
-      clearTimeout(cleanupTimer)
-    }
-    cleanupTimer = setTimeout(() => {
-      if (document.readyState === 'complete') {
-        cleanUrlParams()
-      }
-    }, delay)
-  }
-
-  // 只在页面完全加载后执行清理
-  if (document.readyState === 'complete') {
-    scheduleCleanup(1000)
-  } else {
-    window.addEventListener('load', () => scheduleCleanup(1000), { once: true })
-  }
-
-  function syncUrlCleanupAfterNavigation() {
-    if (urlChangeSyncQueued) return
-
-    urlChangeSyncQueued = true
-    // pushState/replaceState 通知在原生 history 方法执行前派发，等微任务
-    // 再读取最终 URL，并合并同一轮中的重复路由事件。
-    queueMicrotask(() => {
-      urlChangeSyncQueued = false
-      if (window.location.href === lastCleanedUrl) return
-
-      lastCleanedUrl = window.location.href
-      scheduleCleanup(2000)
-    })
-  }
-
-  useEventListener(window, 'pushstate', syncUrlCleanupAfterNavigation)
-  useEventListener(window, 'replacestate', syncUrlCleanupAfterNavigation)
-  useEventListener(window, 'popstate', syncUrlCleanupAfterNavigation)
-  useEventListener(window, 'hashchange', syncUrlCleanupAfterNavigation)
-  useEventListener(window, 'pageshow', syncUrlCleanupAfterNavigation)
-  useEventListener(document, 'visibilitychange', () => {
-    if (!document.hidden) syncUrlCleanupAfterNavigation()
-  })
-
-  onUnmounted(() => {
-    if (cleanupTimer) clearTimeout(cleanupTimer)
-  })
-}
+useUrlParameterCleanup((url) => !!getHomeTabParam(url))
 </script>
 
 <template>
