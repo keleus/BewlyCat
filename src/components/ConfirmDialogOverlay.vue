@@ -3,6 +3,7 @@ import Button from '~/components/Button.vue'
 import Radio from '~/components/Radio.vue'
 import type { ConfirmDialogRequest } from '~/composables/useConfirmDialog'
 import { settings } from '~/logic'
+import { findLeafActiveElement } from '~/utils/element'
 
 defineProps<{
   request: ConfirmDialogRequest
@@ -11,18 +12,67 @@ defineProps<{
 const emit = defineEmits<{
   finish: [confirmed: boolean]
 }>()
+
+const panel = ref<HTMLElement>()
+let previousFocus: Element | undefined
+
+onMounted(() => {
+  previousFocus = findLeafActiveElement(document)
+  panel.value?.focus({ preventScroll: true })
+})
+
+onBeforeUnmount(() => {
+  if (
+    previousFocus instanceof HTMLElement &&
+    previousFocus.isConnected &&
+    panel.value?.contains(findLeafActiveElement(document) ?? null)
+  )
+    previousFocus.focus({ preventScroll: true })
+})
+
+// 在 Shadow DOM 内判断实际焦点。按钮自行处理原生激活，只有面板本身接受默认确认。
+function handleEnter(event: KeyboardEvent) {
+  if (event.defaultPrevented) return
+  if (event.isComposing || event.keyCode === 229 || event.repeat) {
+    event.preventDefault()
+    return
+  }
+  if (event.target !== panel.value) return
+  event.preventDefault()
+  emit('finish', true)
+}
+
+function handleTab(event: KeyboardEvent) {
+  const controls = panel.value?.querySelectorAll<HTMLElement>('button:enabled, input:enabled')
+  if (!controls?.length) return
+  const first = controls[0]
+  const last = controls[controls.length - 1]
+  if (
+    event.shiftKey ? event.target === first || event.target === panel.value : event.target === last
+  ) {
+    event.preventDefault()
+    const target = event.shiftKey ? last : first
+    target.focus({ preventScroll: true })
+  }
+}
 </script>
 
 <template>
   <div
     class="bew-confirm-dialog"
     :class="{ 'bew-confirm-dialog--frosted': settings.enableFrostedGlass }"
-    role="alertdialog"
-    aria-modal="true"
-    :aria-label="$t('common.operation.confirm')"
   >
     <div class="bew-confirm-dialog__backdrop" @click="emit('finish', false)" />
-    <div class="bew-confirm-dialog__panel">
+    <div
+      ref="panel"
+      class="bew-confirm-dialog__panel"
+      role="alertdialog"
+      aria-modal="true"
+      :aria-label="request.title || $t('common.operation.confirm')"
+      tabindex="-1"
+      @keydown.enter.stop="handleEnter"
+      @keydown.tab="handleTab"
+    >
       <header class="bew-confirm-dialog__header">
         <p class="bew-confirm-dialog__title">
           {{ request.title || $t('common.operation.confirm') }}

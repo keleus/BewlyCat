@@ -144,6 +144,7 @@ function handleSyncDialogClose() {
       :title="t('settings.sync_cloud_conflict_title')"
       width="440px"
       :show-footer="false"
+      :confirm-on-enter="false"
       append-to-bewly-body
       @close="handleSyncDialogClose"
     >

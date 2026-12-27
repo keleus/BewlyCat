@@ -11,7 +11,7 @@ interface Props {
 }
 const props = withDefaults(defineProps<Props>(), { size: 'medium' })
 
-defineEmits(['enter', 'blur'])
+const emit = defineEmits(['enter', 'blur'])
 
 const modelValue = defineModel<string | number>()
 
@@ -31,6 +31,11 @@ const padding = computed(() => {
 
 function focus() {
   inputRef.value?.focus()
+}
+
+function handleEnter(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return
+  emit('enter')
 }
 
 defineExpose({ focus })
@@ -69,7 +74,7 @@ defineExpose({ focus })
       outline-none
       flex-1
       bg-transparent
-      @keydown.enter="$emit('enter')"
+      @keydown.enter="handleEnter"
       @blur="$emit('blur')"
     />
 

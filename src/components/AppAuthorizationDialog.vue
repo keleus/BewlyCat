@@ -127,6 +127,7 @@ onBeforeUnmount(deactivate)
     max-width="800px"
     append-to-bewly-body
     :show-footer="false"
+    :confirm-on-enter="false"
     :title="$t('settings.authorize_app')"
     center
     @close="handleClose"

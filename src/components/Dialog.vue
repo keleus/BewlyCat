@@ -1,3 +1,8 @@
+<script lang="ts">
+// Teleport 后不能用父子关系判断层级。离场过渡结束、实例卸载前仍由最上层占用快捷键。
+const dialogStack: symbol[] = []
+</script>
+
 <script setup lang="ts">
 import { onKeyStroke } from '@vueuse/core'
 
@@ -66,14 +71,39 @@ const showDialog = ref<boolean>(false)
  */
 let isClosing = false
 let closeEmitted = false
+const dialogId = Symbol('Dialog')
+
+function canHandleKey(event: KeyboardEvent) {
+  return (
+    dialogStack.at(-1) === dialogId &&
+    showDialog.value &&
+    !isClosing &&
+    !event.defaultPrevented &&
+    !event.isComposing &&
+    event.keyCode !== 229 &&
+    !event.repeat
+  )
+}
 
 onKeyStroke('Enter', (e: KeyboardEvent) => {
-  if (!props.confirmOnEnter || !showDialog.value || isClosing) return
+  if (!props.confirmOnEnter || !canHandleKey(e)) return
+  // 窗口收到的 target 可能是 Shadow DOM 宿主，保留实际控件的键盘操作。
+  if (
+    e
+      .composedPath()
+      .some(
+        (node) =>
+          node instanceof HTMLElement &&
+          (node.isContentEditable ||
+            node.matches('button, a[href], input, textarea, select, summary, [role="button"]')),
+      )
+  )
+    return
   e.preventDefault()
   handleConfirm()
 })
 onKeyStroke('Escape', (e: KeyboardEvent) => {
-  if (!showDialog.value || isClosing) return
+  if (!canHandleKey(e)) return
 
   e.preventDefault()
   if (props.loading && props.preventCloseWhenLoading) return
@@ -139,10 +169,13 @@ onKeyStroke(
 )
 
 onMounted(() => {
+  dialogStack.push(dialogId)
   showDialog.value = true
 })
 
 onBeforeUnmount(() => {
+  const index = dialogStack.indexOf(dialogId)
+  if (index !== -1) dialogStack.splice(index, 1)
   // Parent forced unmount (e.g. v-if=false while still open) — ensure close is observed once.
   emitCloseOnce()
 })

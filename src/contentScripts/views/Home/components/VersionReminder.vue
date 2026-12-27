@@ -48,6 +48,7 @@ function acknowledgeCurrentVersion() {
     max-width="calc(100vw - 32px)"
     content-max-height="calc(100vh - 180px)"
     :show-footer="false"
+    :confirm-on-enter="false"
     append-to-bewly-body
     @close="dialogVisible = false"
   >

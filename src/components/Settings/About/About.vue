@@ -300,6 +300,7 @@ async function handleCopyEnvironmentInfo() {
       width="640px"
       content-max-height="60vh"
       :show-footer="false"
+      :confirm-on-enter="false"
       append-to-bewly-body
       @close="showLicenseDialog = false"
     >
@@ -313,6 +314,7 @@ async function handleCopyEnvironmentInfo() {
       width="640px"
       content-max-height="60vh"
       :show-footer="false"
+      :confirm-on-enter="false"
       append-to-bewly-body
       @close="showThirdPartyLicenseDialog = false"
     >

@@ -14,6 +14,7 @@ export interface ConfirmDialogOptions {
   title?: string
   confirmLabel?: string
   toggleFields?: ConfirmDialogToggleField[]
+  signal?: AbortSignal
 }
 
 export interface ConfirmDialogService {
@@ -61,16 +62,34 @@ export function useConfirmDialogHost() {
     options: ConfirmDialogOptions = {},
   ): Promise<boolean> {
     return new Promise((resolve) => {
+      const { signal } = options
+      if (signal?.aborted) return resolve(false)
+
+      function cancel() {
+        if (activeConfirmDialog.value?.id === request.id) {
+          finishConfirmDialog(false)
+          return
+        }
+        const index = confirmDialogQueue.indexOf(request)
+        if (index === -1) return
+        confirmDialogQueue.splice(index, 1)
+        request.resolve(false)
+      }
+
       const request: ConfirmDialogRequest = {
         id: ++confirmDialogIdSeq,
         message,
         title: options.title,
         confirmLabel: options.confirmLabel,
         toggleFields: options.toggleFields,
-        resolve,
+        resolve(confirmed) {
+          signal?.removeEventListener('abort', cancel)
+          resolve(confirmed && !signal?.aborted)
+        },
         settled: false,
       }
 
+      signal?.addEventListener('abort', cancel, { once: true })
       if (activeConfirmDialog.value || confirmDialogBusy) confirmDialogQueue.push(request)
       else activeConfirmDialog.value = request
     })
@@ -96,24 +115,12 @@ export function useConfirmDialogHost() {
   onKeyStroke(
     'Escape',
     (e: KeyboardEvent) => {
-      if (!activeConfirmDialog.value) return
+      if (!activeConfirmDialog.value || e.defaultPrevented || e.isComposing || e.keyCode === 229)
+        return
       e.preventDefault()
       e.stopPropagation()
       e.stopImmediatePropagation()
       finishConfirmDialog(false)
-    },
-    { dedupe: true },
-  )
-
-  onKeyStroke(
-    'Enter',
-    (e: KeyboardEvent) => {
-      if (!activeConfirmDialog.value) return
-      const target = e.target as HTMLElement | null
-      if (target?.closest('.bew-confirm-dialog__field')) return
-      e.preventDefault()
-      e.stopPropagation()
-      finishConfirmDialog(true)
     },
     { dedupe: true },
   )

@@ -38,6 +38,7 @@ onBeforeUnmount(() => {
     max-width="calc(100vw - 16px)"
     content-height="min(509px, calc(100dvh - 120px))"
     :show-footer="false"
+    :confirm-on-enter="false"
     :close-on-confirm="false"
     @close="emit('close')"
   >

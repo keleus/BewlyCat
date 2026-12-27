@@ -235,7 +235,24 @@ function handleSecondaryPageChange(page: string) {
 
 // KeepAlive 关闭后组件仍保持挂载，仅在浮层激活时响应 ESC。
 useEventListener(window, 'keydown', (e: KeyboardEvent) => {
-  if (overlayActive.value && e.key === 'Escape') handleClose()
+  if (
+    !overlayActive.value ||
+    e.key !== 'Escape' ||
+    e.defaultPrevented ||
+    e.isComposing ||
+    e.keyCode === 229 ||
+    e.repeat
+  )
+    return
+  // 子弹窗可 Teleport 到设置窗口以外，窗口监听的注册次序也不保证由内到外。
+  const root = settingsWindow.value?.getRootNode()
+  if (root instanceof ShadowRoot && root.querySelector('.dialog, .bew-confirm-dialog')) return
+  e.preventDefault()
+  if (searchQuery.value) {
+    searchQuery.value = ''
+    return
+  }
+  handleClose()
 })
 
 function changeMenuItem(menuItem: MenuType | 'current-page') {
@@ -410,7 +427,6 @@ onBeforeUnmount(() => {
               :placeholder="$t('settings.search.placeholder')"
               :aria-label="$t('settings.search.placeholder')"
               :aria-describedby="isSearching ? 'settings-search-status' : undefined"
-              @keydown.esc="searchQuery = ''"
             />
           </div>
           <div class="settings-header-actions">
