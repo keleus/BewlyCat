@@ -11,13 +11,19 @@ const CREATIVE_CENTER_EDITOR_IFRAME_URL_RE =
 const CREATIVE_CENTER_MESSAGE_IFRAME_URL_RE =
   /^https?:\/\/message\.bilibili\.com\/pages\/nav\/index_creator_pc_sync(?:[?#]|$)/i
 
-// 数据中心、互动管理（评论/弹幕/粉丝/勋章）、创作变现（收益/激励/充电）、创作设置与版权保护
+// 数据中心、互动管理（评论/弹幕/筛选/反馈/粉丝/勋章）、创作变现（收益/激励/充电）、创作设置与版权保护
 const DATA_AND_TOOLS_PLATFORM_ROUTE_RE =
-  /^\/platform\/(?:upload-manager\/setting|data-up|comment|danmu|fans(?:-[^/]+)?|medal|interact(?:-[^/]+)?|allowance|income|excitation|mybeam|upower(?:-[^/]+)?|charge|settings?|creative-settings?|protect|copyright|rights(?:-[^/]+)?|origin(?:al)?-protect)(?:\/|$)/i
+  /^\/platform\/(?:data-up|comment|inter-active|danmu|my-fans|medal|allowance|upower|upower-manage|setting|up-setting|my-rights)(?:\/|$)/i
 
 // 创作中心首页、投稿页与内容管理（稿件/处理进度/合集/图文/申诉/字幕/动画激励）
 const HOME_AND_CONTENT_PLATFORM_ROUTE_RE =
   /^\/platform(?:\/(?:home|upload|upload-manager|upanimation|archive-process|appeal|zimu|audience-zimu)(?:\/|$)|\/?$)/i
+
+// member.bilibili.com/york/* 同源微应用 iframe 按已验证应用路径段分别归类，避免全量归入 DataAndTools
+const YORK_HOME_AND_CONTENT_ROUTE_RE =
+  /^\/york\/(?:archive-process|video-up|upanimation-dashboard)(?:\/|$)/i
+const YORK_DATA_AND_TOOLS_ROUTE_RE =
+  /^\/york\/(?:data-center-web|allowance-incomeCenter|allowance-excitation|upower-manage)(?:\/|$)/i
 
 export function isCreativeCenterHostUrl(currentUrl: string): boolean {
   return CREATIVE_CENTER_HOST_URL_RE.test(currentUrl)
@@ -66,7 +72,9 @@ export function resolveCreativeCenterStyleKeys(
 
     const { pathname } = urlObj
     if (/^\/platform(?:\/|$)/i.test(pathname)) return resolvePlatformSubpageStyleKeys(pathname)
-    if (/^\/york(?:\/|$)/i.test(pathname))
+    if (YORK_HOME_AND_CONTENT_ROUTE_RE.test(pathname))
+      return ['creativeCenterShell', 'creativeCenterHomeAndContent']
+    if (YORK_DATA_AND_TOOLS_ROUTE_RE.test(pathname))
       return ['creativeCenterShell', 'creativeCenterDataAndTools']
     if (/^\/opus(?:\/|$)/i.test(pathname))
       return ['creativeCenterShell', 'creativeCenterHomeAndContent']
