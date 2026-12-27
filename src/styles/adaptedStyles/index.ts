@@ -14,6 +14,12 @@ import {
   isWatchLaterListPage,
 } from '~/utils/main'
 
+import {
+  type CreativeCenterStyleKey,
+  isCreativeCenterHostUrl,
+  resolveCreativeCenterStyleKeys,
+} from './creativeCenterRoutes'
+
 type PageStyleKey =
   | 'accountSettingsPage'
   | 'animePage'
@@ -21,7 +27,7 @@ type PageStyleKey =
   | 'articlesPage'
   | 'audioPage'
   | 'channelPage'
-  | 'creativeCenterPage'
+  | CreativeCenterStyleKey
   | 'error404Page'
   | 'historyPage'
   | 'homePage'
@@ -43,7 +49,15 @@ const PAGE_STYLE_LOADERS: Record<PageStyleKey, () => Promise<{ default: string }
   articlesPage: () => import('./pages/articlesPage.scss?inline'),
   audioPage: () => import('./pages/audioPage.scss?inline'),
   channelPage: () => import('./pages/channelPage.scss?inline'),
-  creativeCenterPage: () => import('./pages/creativeCenterPage.scss?inline'),
+  creativeCenterShell: () => import('./pages/creativeCenter/creativeCenterShell.scss?inline'),
+  creativeCenterMessageIframe: () =>
+    import('./pages/creativeCenter/creativeCenterMessageIframe.scss?inline'),
+  creativeCenterHomeAndContent: () =>
+    import('./pages/creativeCenter/creativeCenterHomeAndContent.scss?inline'),
+  creativeCenterEditorIframe: () =>
+    import('./pages/creativeCenter/creativeCenterEditorIframe.scss?inline'),
+  creativeCenterDataAndTools: () =>
+    import('./pages/creativeCenter/creativeCenterDataAndTools.scss?inline'),
   error404Page: () => import('./pages/error404Page.scss?inline'),
   historyPage: () => import('./pages/historyPage.scss?inline'),
   homePage: () => import('./pages/homePage.scss?inline'),
@@ -371,13 +385,23 @@ async function setupStyles() {
     await activatePage(['error404Page'], 'error404Page')
   }
 
-  // creative center page 创作中心页（含内嵌子应用 iframe，如数据中心 /york/* 及章节/个性化编辑器）
-  // 改用原生 CSS 变量与逐模块 DOM 暗色适配，不再依赖整页 forceDark 滤镜反色（#1588 #1585 #1584）
+  // creative center page 创作中心页（含内嵌子应用 iframe，如数据中心 /york/*、图文 /opus/*、消息菜单与章节/字幕编辑器）
+  // 按子页与 iframe 上下文动态加载必要样式块，避免每个子页和消息菜单 iframe 都拉取全量 CSS（#1588 #1585 #1584 #1601）
   else if (
-    (!isInIframe() && /^https?:\/\/member\.bilibili\.com\/platform.*$/.test(currentUrl)) ||
+    (!isInIframe() && isCreativeCenterHostUrl(currentUrl)) ||
     isCreativeCenterStyleOnlyIframe(rawUrl)
   ) {
-    await activatePage(['creativeCenterPage'], 'creativeCenterPage')
+    const inIframe = isInIframe()
+    const styleKeys = resolveCreativeCenterStyleKeys(currentUrl, {
+      isInIframe: inIframe,
+      isStyleOnlyIframe: inIframe,
+    })
+    if (styleKeys) {
+      await activatePage(styleKeys, 'creativeCenterPage')
+    } else {
+      syncPageStyleClasses([])
+      applyPageStyle('')
+    }
   }
 
   // account settings page 帳戶設定頁，除了大會員頁

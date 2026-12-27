@@ -26,8 +26,6 @@
     a.cc-header-v2__main-site:hover,
     .cc-header-v2__icon-btn:hover,
     .cc-header-v2-popover__item:hover,
-    .im-root a:hover,
-    .im-root .im-list:hover,
     .nav-item.cc-header-v2__message .notify-float .float_msg > div span,
     .nav-v2-item.is-active,
     .nav-v2-item.is-active .nav-v2-item__text,
@@ -311,11 +309,8 @@
     .cc-header-v2__icon-btn,
     .cc-header-v2__days,
     .cc-header-v2-popover__item,
-    .im-root a,
-    .im-root a:link,
-    .im-root a:visited,
-    .im-root a:active,
-    .im-root .im-list,
+    .chapter-setting-wrp,
+    .chapter-setting-body,
     .nav-item.cc-header-v2__message .notify-float,
     .new-link-top-wrap .content-wrap .tag,
     .nav-v2-item:hover,
@@ -501,7 +496,8 @@
     #cc-body,
     .cc-body,
     .cc-content-scroll,
-    .iframe-comp-container {
+    .iframe-comp-container,
+    .chapter-setting-wrp {
       background-color: var(--bew-bg);
     }
 
@@ -515,6 +511,7 @@
     .cc-nav-v2__menu,
     .cc-content-body,
     .iframe-comp-container > div,
+    .chapter-setting-body,
     #tab-container.new-link-top-container,
     .new-link-top-container,
     .bcc-table,
@@ -604,7 +601,6 @@
     .nav-item.cc-header-v2__message .i-frame iframe,
     .nav-item.cc-header-v2__message .notify-float::before,
     .nav-item.cc-header-v2__message .notify-float .float_msg,
-    .im-root .im-list-box,
     .new-link-top-wrap .content-wrap,
     .nav-v2-popover,
     .nav-upload-container,
@@ -685,8 +681,6 @@
 
     // 浮层菜单项悬停与次级高亮
     .cc-header-v2-popover__item:hover,
-    .im-root a:hover,
-    .im-root .im-list:hover,
     .nav-v2-popover a:hover,
     .nav-upload-container .nav-upload-item:hover,
     .bcc-select-item:hover,
@@ -734,9 +728,7 @@
       background-color: #fff;
     }
 
-    // 透明底（内嵌输入框、计数角标、素色按钮、消息下拉悬停桥接容器与 iframe 根文档）
-    &:has(.im-root),
-    &:has(.im-root) body,
+    // 透明底（内嵌输入框、计数角标、素色按钮与消息下拉悬停桥接容器）
     .nav-item.cc-header-v2__message .i-frame,
     .bcc-option.is-disabled:hover,
     .bcc-button--text,
@@ -762,6 +754,7 @@
     .nav-upload-container,
     #tab-container.new-link-top-container,
     .new-link-top-container,
+    .chapter-setting-body,
     input.bcc-search-input,
     input.bcc-input-inner,
     .bcc-input,
@@ -937,7 +930,7 @@
     }
     // #endregion
 
-    // #region 顶栏图标 SVG symbol 与消息下拉单色图标暗色适配
+    // #region 顶栏图标 SVG symbol 暗色适配
     #icon-headerV2-message rect,
     #icon-headerV2-service rect {
       fill: var(--bew-fill-2);
@@ -947,11 +940,6 @@
     #icon-headerV2-message path,
     #icon-headerV2-service path {
       stroke: var(--bew-text-1);
-    }
-
-    // 创作中心消息下拉 iframe（index_creator_pc_sync）内 16x16 单色 #18191C 线框 SVG 图标
-    .im-root .im-icon {
-      filter: brightness(0) invert(0.92);
     }
     // #endregion
   }
