@@ -1,76 +1,31 @@
 # Adapted Styles
 
-Here, place the CSS for dark mode or change the theme color.
+[English](adaptedStyles.md) | [简体中文](adaptedStyles-cmn_CN.md) | [繁體中文](adaptedStyles-cmn_TW.md) | [廣東話](adaptedStyles-jyut.md)
 
-In `index.ts`, we will write some regex rules to match the style used on a specific page.
+These styles adapt Bilibili's light-DOM pages to the BewlyCat theme, including theme colors, dark mode, layout, and page compatibility. Follow the shared [style guide](../../../docs/agent-style-guide.md) when changing common controls, overlays, or video-page styles.
 
-## Style File Writing Style
+[The style entry point](index.ts) imports `common/`, `shadowDom/` and `thirdParties/` eagerly. `setupStyles()` strips the locale segment from the URL before loading CSS from `pages/` on demand. When navigation overlaps a pending load, only the result for the current URL takes effect.
+
+## Adding a page style
+
+1. Declare the style key in `PageStyleKey` and import the SCSS file with `?inline` in `PAGE_STYLE_LOADERS`. Skip this step when reusing an existing style.
+2. Match the URL in `setupStyles()` and call `await activatePage(['historyPage'], 'historyPage')`. The first argument lists the style keys to load. The remaining arguments name the page classes to add to the root element.
+3. Include each new class in `PAGE_STYLE_CLASSES` so navigation can remove stale classes.
+
+Scope selectors to the target page. This example uses rules from the [history page](pages/historyPage.scss).
 
 ```scss
-.bewly-design.pageName {
-  // Implement specific modifications to the page, like tweaking the layout, and place those styles here
-  .right-side-bar .catalog {
-    line-height: 3em;
+.bewly-design.historyPage {
+  :not(foobar) .history-list .r-info .title:hover {
+    color: var(--bew-theme-color);
   }
 
-  // ...
-
-  // #region theme color adaption part
-  // Increase the priority of the style inside by writing a non-existent selector in `:not()`
-  :not(foobar) {
-    a,
-    b,
-    c {
-      color: var(--bew-theme-color);
-    }
-
-    d,
-    e,
-    f {
-      // PLEASE NOTE THAT USING `!important` SHOULD BE A LAST RESORT
-      color: var(--bew-theme-color) !important;
-    }
-
-    g,
-    h,
-    i {
-      background-color: var(--bew-theme-color);
-    }
-
-    j,
-    k,
-    l {
-      background-color: var(--bew-theme-color) !important;
-    }
-
-    // ...
+  &.dark .history-list .r-info .title {
+    color: var(--bew-text-1);
   }
-  // #endregion
-
-  // #region dark mode adaption part
-  &.dark {
-    aa,
-    bb,
-    cc {
-      color: var(--bew-text-1);
-    }
-
-    dd,
-    ee,
-    ff {
-      color: var(--bew-text-1) !important;
-    }
-
-    // ...
-  }
-  // #endregion
 }
 ```
 
-## Why use the above writing style?
+Reuse the [shared variables](../variables.scss) and [host variables](../hostVariables.scss). The older history page uses `:not(foobar)` to increase specificity. For new rules, check the scope and loading order first. Reserve `!important` for cases where those adjustments are insufficient.
 
-You might be confused about why you should follow the suggested writing style, so here we will explain a bit.
-Since this isn't written in a pure style specific to the page, and the page already has an original style, you can't simply write CSS like `xxx {border: 1px solid white; color: black}`.
-Following this writing style makes it hard to maintain the dark mode style. This is because dark mode primarily requires changes to the text color, background color, or border color.
-
-It's efficient to group colors according to font color, background color, and border color, and to unify the approach by placing the appropriate selectors together for easy maintenance. When necessary, just adjust the corresponding selectors in the corresponding styles.
+Switch between light and dark themes, then navigate away and back without reloading. Check the title in its normal and hovered states. Verify that the previous page's classes and styles are gone.

@@ -1,76 +1,31 @@
-# Adapted Styles
+# 页面适配样式
 
-这里放置暗色模式的 CSS 或更改主题颜色。
+[English](adaptedStyles.md) | [简体中文](adaptedStyles-cmn_CN.md) | [繁體中文](adaptedStyles-cmn_TW.md) | [廣東話](adaptedStyles-jyut.md)
 
-在 `index.ts` 中，我们将编写一些正则表达式，以匹配特定页面上使用的样式。
+这些样式用于将 Bilibili 的页面（Light DOM）适配到 BewlyCat 主题，包括主题色、暗色模式、布局和页面兼容性。修改共享控件、浮层或视频页样式时，请遵循[样式约定](../../../docs/agent-style-guide.md)。
 
-## 样式文件编写风格
+[样式入口](index.ts)预先导入 `common/`、`shadowDom/` 和 `thirdParties/`。`setupStyles()` 去掉 URL 中的语言路径段后，按需加载 `pages/` 下的 CSS。站内导航时，只有仍与当前地址匹配的加载结果才会生效。
+
+## 新增页面样式
+
+1. 在 `PageStyleKey` 中声明样式键，在 `PAGE_STYLE_LOADERS` 中用 `?inline` 导入对应的 SCSS 文件。复用已有样式时可跳过这一步。
+2. 在 `setupStyles()` 中匹配页面地址，调用 `await activatePage(['historyPage'], 'historyPage')`。第一个参数列出要加载的样式键，后续参数是根元素上的页面类名。
+3. 将新增的类名加入 `PAGE_STYLE_CLASSES`，让导航时能移除旧类名。
+
+将选择器限制在目标页面内。以下示例节选自[历史页样式](pages/historyPage.scss)。
 
 ```scss
-.bewly-design.pageName {
-  // 实现对页面的特定修改，例如微调布局，将这些样式放在这里
-  .right-side-bar .catalog {
-    line-height: 3em;
+.bewly-design.historyPage {
+  :not(foobar) .history-list .r-info .title:hover {
+    color: var(--bew-theme-color);
   }
 
-  // ...
-
-  // #region theme color adaption part
-  // 通过在 `:not()` 中编写一个不存在的选择器来增加内部样式的优先级。
-  :not(foobar) {
-    a,
-    b,
-    c {
-      color: var(--bew-theme-color);
-    }
-
-    d,
-    e,
-    f {
-      // 请注意，使用 `!important` 应该是最后万不得已的手段
-      color: var(--bew-theme-color) !important;
-    }
-
-    g,
-    h,
-    i {
-      background-color: var(--bew-theme-color);
-    }
-
-    j,
-    k,
-    l {
-      background-color: var(--bew-theme-color) !important;
-    }
-
-    // ...
+  &.dark .history-list .r-info .title {
+    color: var(--bew-text-1);
   }
-  // #endregion
-
-  // #region dark mode adaption part
-  &.dark {
-    aa,
-    bb,
-    cc {
-      color: var(--bew-text-1);
-    }
-
-    dd,
-    ee,
-    ff {
-      color: var(--bew-text-1) !important;
-    }
-
-    // ...
-  }
-  // #endregion
 }
 ```
 
-## 为什么要使用上述的编写风格？
+优先复用[通用变量](../variables.scss)与[宿主页面变量](../hostVariables.scss)。样例沿用旧版历史页的 `:not(foobar)` 来提高选择器优先级。新增规则先检查作用范围和加载顺序，最后再考虑 `!important`。
 
-也许你会对为什么应该遵循建议的编写风格感到困惑，所以在这里我们将解释一下。
-由于这并不是按照页面特定的初始样式编写的，并且页面已经有了原始样式，你不能简单地写入像 `xxx {border: 1px solid white; color: black}` 这样的 CSS。
-遵循前面的这种编写风格会使得维护暗模式样式变得困难。这是因为暗色模式主要需要改变文本颜色、背景颜色或边框颜色。
-
-根据字体颜色、背景颜色和边框颜色高效地进行分组，并通过将适当的选择器放在一起统一方法，以便进行轻松维护。在必要时，只需调整相应样式中的相应选择器。
+切换明暗主题，再通过站内导航离开并返回。检查标题的常态和悬停颜色，确认旧页面类及样式没有残留。

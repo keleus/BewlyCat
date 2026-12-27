@@ -15,6 +15,13 @@
 
 ## 易踩坑约束
 
+- **宿主范围**　`src/styles/main.scss` 也会进入原站文档。把通用选择器限制在 `:host`、`.bewly-wrapper` 或具体页面类下。关闭适配后只撤销本次添加的主题类，并检查无关页面。
+- **特效与点击**　将模糊、调色限制在背景层，保留封面和视频原色。检查 Dock 透明边缘、遮罩及隐藏中的控件是否拦截点击或拖动滚动条。
+- **列表插入**　若代码按高度差补偿 `scrollTop`，避免浏览器滚动锚定和位移动画再次移动内容。对照[顶栏动态](../src/components/TopBar/components/pops/MomentsPop.vue)，比较同一卡片在插入前、插入后首帧和动画结束时的位置。
+- **菜单定位**　[Select](../src/components/Select.vue) 将触发器的 `getBoundingClientRect()` 传给 [computeDropdownPosition](../src/utils/floatingMenu.ts)。固定定位使用视口坐标，无需再加页面滚动距离。滚动或缩放后，在视口下边缘检查向上展开和可滚动高度。
+- **悬停面板**　入场期间保持可交互，让指针移入触发 `mouseenter`，取消延时关闭。退场时再禁用指针事件。检查快速斜移、键盘聚焦和关闭动效时的表现。
+- **详情浮窗**　没有确认动作时给 [Dialog](../src/components/Dialog.vue) 传 `:confirm-on-enter="false"`，让链接和按钮处理回车。遮罩、关闭按钮和 iframe 的关闭请求共用退场流程，在 `close` 事件后清理内容。
+- **样式分包**　核对 [站内入口](../src/styles/index.ts)、[独立设置页](../src/options/main.ts) 和 [分包逻辑](../scripts/uiBundlePlugins.ts) 中宿主与 Shadow DOM 的样式顺序。通知库默认样式应先于项目覆盖样式加载，在两处核对通知底色。
 - 同组标签的选中与未选中态保持**相同字重**，靠颜色、背景和滑动指示器表达状态，避免字宽变化导致指示器跳动。
 - 父子元素共享裁切轮廓时子元素用 `border-radius: inherit`，不要用 `calc(父圆角 - 像素)` 猜测内层圆角。
 - 胶囊与面板之间做圆角过渡时，不要直接从 `--bew-radius-full` 插值，起止值使用真实几何半径与语义圆角，避免动画末尾跳变。

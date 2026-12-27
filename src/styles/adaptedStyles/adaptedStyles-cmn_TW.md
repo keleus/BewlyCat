@@ -1,76 +1,31 @@
-# Adapted Styles
+# 頁面適配樣式
 
-在這裏放置深色模式的 CSS 或更改主題顏色。
+[English](adaptedStyles.md) | [簡體中文](adaptedStyles-cmn_CN.md) | [繁體中文](adaptedStyles-cmn_TW.md) | [廣東話](adaptedStyles-jyut.md)
 
-在 `index.ts` 中，我們將編寫一些正規表達式來匹配特定頁面上使用的樣式。
+這些樣式用於將 Bilibili 頁面（Light DOM）適配到 BewlyCat 主題，包括主題色、深色模式、版面和頁面相容性。修改共用控制項、浮層或影片頁樣式時，請遵循[樣式約定](../../../docs/agent-style-guide.md)。
 
-## 樣式表檔案撰寫風格
+[樣式入口](index.ts)會預先匯入 `common/`、`shadowDom/` 和 `thirdParties/`。`setupStyles()` 移除網址中的語言路徑片段後，會依需要載入 `pages/` 下的 CSS。站內導覽時，只有仍符合目前網址的載入結果才會生效。
+
+## 新增頁面樣式
+
+1. 在 `PageStyleKey` 中宣告樣式鍵，並在 `PAGE_STYLE_LOADERS` 中以 `?inline` 匯入對應的 SCSS 檔案。沿用現有樣式時可略過這一步。
+2. 在 `setupStyles()` 中比對頁面網址，呼叫 `await activatePage(['historyPage'], 'historyPage')`。第一個參數列出要載入的樣式鍵，後續參數是根元素上的頁面類別名稱。
+3. 將新增的類別名稱加入 `PAGE_STYLE_CLASSES`，讓站內導覽時能移除舊類別。
+
+將選取器限制在目標頁面內。以下範例節錄自[觀看記錄頁樣式](pages/historyPage.scss)。
 
 ```scss
-.bewly-design.pageName {
-  // 在此處實施對頁面的特定修改，例如調整佈局，並將那些樣式放在這裏。
-  .right-side-bar .catalog {
-    line-height: 3em;
+.bewly-design.historyPage {
+  :not(foobar) .history-list .r-info .title:hover {
+    color: var(--bew-theme-color);
   }
 
-  // ...
-
-  // #region theme color adaption part
-  // 透過在 `:not()` 中寫入一個不存在的選取器來提高內部樣式的優先級。
-  :not(foobar) {
-    a,
-    b,
-    c {
-      color: var(--bew-theme-color);
-    }
-
-    d,
-    e,
-    f {
-      // 請注意，使用 `!important` 應該是最後萬不得已的手段
-      color: var(--bew-theme-color) !important;
-    }
-
-    g,
-    h,
-    i {
-      background-color: var(--bew-theme-color);
-    }
-
-    j,
-    k,
-    l {
-      background-color: var(--bew-theme-color) !important;
-    }
-
-    // ...
+  &.dark .history-list .r-info .title {
+    color: var(--bew-text-1);
   }
-  // #endregion
-
-  // #region dark mode adaption part
-  &.dark {
-    aa,
-    bb,
-    cc {
-      color: var(--bew-text-1);
-    }
-
-    dd,
-    ee,
-    ff {
-      color: var(--bew-text-1) !important;
-    }
-
-    // ...
-  }
-  // #endregion
 }
 ```
 
-## 何解使用上述之撰寫風格？
+優先沿用[共用變數](../variables.scss)與[宿主頁面變數](../hostVariables.scss)。範例沿用舊版觀看記錄頁的 `:not(foobar)` 來提高選取器優先度。新增規則時先檢查作用範圍及載入順序，最後才考慮 `!important`。
 
-您可能會對爲什麼應該遵循建議的撰寫風格感到困惑，因此我們在這裏稍作解釋。
-由於這並非以該頁面特有的起始样式所撰寫，而且該頁面已經有了原始樣式，您不能僅僅像這樣寫 CSS `xxx {border: 1px solid white; color: black}`。
-遵循前面的這種撰寫風格使得維持暗模式風格變得困難。這是因爲深色模式主要需要更改字型色彩、背景色彩或框線色彩。
-
-根據字型色彩、背景色彩和框線色彩將顏色進行分組是非常高效的，且透過將相應的選取器放在一起以統一方法便於維護。必要時，只需調整相應樣式中的相應選取器即可。
+切換淺色與深色主題，再透過站內導覽離開並返回。檢查標題在一般狀態及滑鼠停留時的顏色，確認舊頁面的類別及樣式沒有殘留。
