@@ -9,6 +9,7 @@ import { lockPageScroll, unlockPageScroll } from '~/utils/pageScrollLock'
 
 const props = defineProps<{
   url: string
+  requestId: number
 }>()
 
 const emit = defineEmits<{
@@ -128,10 +129,13 @@ watch(
 )
 
 function handleOpen() {
+  clearLifecycleTimers()
+  isEscPressed.value = false
+  showEscHint.value = false
+  showIframe.value = false
   show.value = true
   isIframeLoaded.value = false // 重置加载状态
   isIframeDisplayReady.value = false // 重置显示状态
-  clearRevealIframeTimer()
   setActiveDrawer(DrawerType.NotificationsDrawer) // 设置为当前活跃抽屉
   if (!isPageScrollLocked.value) {
     lockPageScroll()
@@ -140,7 +144,6 @@ function handleOpen() {
 
   if (currentUrl.value !== props.url) currentUrl.value = props.url
   // 延迟加载iframe，确保抽屉动画完成后再开始加载内容
-  if (openTimer.value) clearTimeout(openTimer.value)
   openTimer.value = setTimeout(() => {
     openTimer.value = null
     showIframe.value = true
@@ -152,9 +155,7 @@ function handleOpen() {
 }
 
 function handleClose() {
-  if (delayCloseTimer.value) {
-    clearTimeout(delayCloseTimer.value)
-  }
+  if (!show.value) return
   clearLifecycleTimers()
   isEscPressed.value = false
   showEscHint.value = false
@@ -168,6 +169,7 @@ function handleClose() {
   isIframeDisplayReady.value = false // 重置显示状态
   setActiveDrawer(DrawerType.None) // 清除活跃抽屉状态
   delayCloseTimer.value = setTimeout(() => {
+    delayCloseTimer.value = null
     emit('close')
   }, 300)
 }
@@ -224,11 +226,12 @@ function handleOpenInNewTab() {
  */
 function handleKeydown(e: KeyboardEvent) {
   if (e.key !== 'Escape' && e.code !== 'Escape') return
-  if (e.repeat || e.isComposing) return
+  if (e.repeat || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
 
   // Only handle when this drawer is the active drawer
   if (activeDrawer.value !== DrawerType.NotificationsDrawer) return
 
+  const requestId = props.requestId
   const hadEscapePriorityState = !!(
     document.fullscreenElement ||
     (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement
@@ -236,6 +239,9 @@ function handleKeydown(e: KeyboardEvent) {
 
   window.setTimeout(() => {
     if (
+      !drawerActive ||
+      !show.value ||
+      props.requestId !== requestId ||
       hadEscapePriorityState ||
       e.defaultPrevented ||
       e.cancelBubble ||
@@ -302,6 +308,10 @@ function removeGlobalListeners() {
 }
 
 function clearLifecycleTimers() {
+  if (delayCloseTimer.value) {
+    clearTimeout(delayCloseTimer.value)
+    delayCloseTimer.value = null
+  }
   clearDarkModeSyncTimers()
   clearRevealIframeTimer()
   if (openTimer.value) {
@@ -317,6 +327,14 @@ function clearLifecycleTimers() {
     escPressedTimer.value = null
   }
 }
+
+// 退场期间 visible 尚未变为 false，同一地址再次打开也必须取消旧的关闭任务。
+watch(
+  () => props.requestId,
+  () => {
+    if (drawerActive) handleOpen()
+  },
+)
 
 onMounted(() => {
   drawerActive = true
@@ -335,10 +353,6 @@ onBeforeUnmount(() => {
   drawerActive = false
   removeGlobalListeners()
   clearLifecycleTimers()
-  if (delayCloseTimer.value) {
-    clearTimeout(delayCloseTimer.value)
-    delayCloseTimer.value = null
-  }
   if (isPageScrollLocked.value) {
     unlockPageScroll()
     isPageScrollLocked.value = false
@@ -399,7 +413,6 @@ function handleFocusDrawer(e?: Event) {
           max-w-1400px
           h-full
           outline-none
-          @keydown="handleKeydown"
           @mousedown.self="handleFocusDrawer"
         >
           <div
@@ -501,6 +514,7 @@ function handleFocusDrawer(e?: Event) {
           -->
           <iframe
             v-show="showIframe"
+            :key="requestId"
             ref="iframeRef"
             :src="src"
             frameborder="0"

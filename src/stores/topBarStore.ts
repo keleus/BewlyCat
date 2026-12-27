@@ -198,6 +198,7 @@ export const useTopBarStore = defineStore('topBar', () => {
     notifications: false,
   })
   const notificationsDrawerUrl = ref<string>('https://message.bilibili.com/')
+  const notificationsDrawerRequest = ref(0)
   const popupVisible = reactive({
     channels: false,
     pinnedChannels: false,
@@ -1552,8 +1553,9 @@ export const useTopBarStore = defineStore('topBar', () => {
     icon: string
   }) {
     if (settings.value.openNotificationsPageAsDrawer) {
-      drawerVisible.notifications = true
       notificationsDrawerUrl.value = item.url
+      notificationsDrawerRequest.value++
+      drawerVisible.notifications = true
     }
   }
 
@@ -1959,6 +1961,7 @@ export const useTopBarStore = defineStore('topBar', () => {
     openTabsWatchLaterError,
     drawerVisible,
     notificationsDrawerUrl,
+    notificationsDrawerRequest,
     popupVisible,
 
     isSearchPage,

@@ -815,6 +815,7 @@ defineExpose({
           <NotificationsDrawer
             v-if="topBarStore.drawerVisible.notifications"
             :url="topBarStore.notificationsDrawerUrl"
+            :request-id="topBarStore.notificationsDrawerRequest"
             @close="topBarStore.drawerVisible.notifications = false"
           />
         </KeepAlive>

@@ -371,14 +371,17 @@ export function createTopBarStateBroker(
         const entry = getEntry(accountId, sender)
         if (refreshId !== undefined && entry.refreshId !== refreshId) return
         const patch = { ...snapshot }
-        const previousStamp = entry.snapshot?.momentsCountUpdatedAt
+        const previousStamp = entry.snapshot?.momentsCountUpdatedAt ?? 0
+        // 计数、最新动态和时间戳属于同一次读取，不允许过期或残缺的补丁拆开覆盖。
         if (
-          previousStamp !== undefined &&
-          previousStamp > 0 &&
-          previousStamp >= (patch.momentsCountUpdatedAt ?? 0)
+          patch.newMomentsCount === undefined ||
+          (previousStamp > 0 && previousStamp >= (patch.momentsCountUpdatedAt ?? 0))
         ) {
           delete patch.newMomentsCount
+          delete patch.latestUnreadMomentId
           delete patch.momentsCountUpdatedAt
+        } else if (patch.newMomentsCount <= 0 || patch.latestUnreadMomentId === undefined) {
+          patch.latestUnreadMomentId = ''
         }
         if (refreshId !== undefined) {
           entry.refreshStartedAt = 0

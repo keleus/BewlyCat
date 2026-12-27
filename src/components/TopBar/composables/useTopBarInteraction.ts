@@ -387,19 +387,6 @@ export function useTopBarInteraction() {
     handleClickTopBarItem(event, 'channels')
   }
 
-  // 处理通知项点击
-  function handleNotificationsItemClick(item: {
-    name: string
-    url: string
-    unreadCount: number
-    icon: string
-  }) {
-    if (settings.value.openNotificationsPageAsDrawer) {
-      topBarStore.drawerVisible.notifications = true
-      topBarStore.notificationsDrawerUrl = item.url
-    }
-  }
-
   return {
     currentClickedTopBarItem,
     setupTopBarItemHoverEvent,
@@ -407,7 +394,7 @@ export function useTopBarInteraction() {
     handleClickTopBarItem,
     handleClickTopBarPopViewAll,
     handleClickTopBarLogo,
-    handleNotificationsItemClick,
+    handleNotificationsItemClick: topBarStore.handleNotificationsItemClick,
     getTopBarItemHref,
     shouldInterceptTopBarItemClick,
     forceWhiteIcon,
