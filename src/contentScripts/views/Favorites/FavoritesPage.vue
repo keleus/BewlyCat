@@ -10,8 +10,8 @@ import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import type { FavoriteResource } from '~/components/TopBar/types'
 import type { Video, VideoCardRemovedState } from '~/components/VideoCard/types'
 import VideoCardGrid from '~/components/VideoCardGrid.vue'
+import { useAccountPage } from '~/composables/useAccountPage'
 import { useBewlyApp } from '~/composables/useAppProvider'
-import { useConfirmDialog } from '~/composables/useConfirmDialog'
 import { settings } from '~/logic'
 import type { FavoriteArticle, FavoriteArticlesResult } from '~/models/article/favorite'
 import type { FavoritesResult, Media as FavoriteItem } from '~/models/video/favorite'
@@ -32,11 +32,11 @@ import {
   mergeFavoriteSeasonPage,
   resolveFavoriteSeasonPlayAllUrl,
 } from '~/utils/favoriteSeason'
-import { getCSRF, getUserID, openLinkToNewTab, removeHttpFromUrl } from '~/utils/main'
+import { getCSRF, openLinkToNewTab, removeHttpFromUrl } from '~/utils/main'
 
 const { t } = useI18n()
 const toast = useToast()
-const { confirm: showConfirmDialog } = useConfirmDialog()
+const { accountId, isCurrentAccount, confirmAccountAction } = useAccountPage()
 
 const FAVORITE_ARTICLE_PAGE_SIZE = 20
 type FavoriteView = 'video' | 'season' | 'article'
@@ -92,10 +92,8 @@ const itemMenuTarget = ref<{ type: SidebarManageSection; id: number } | null>(nu
 const itemMenuStyles = ref<CSSProperties>({})
 let contentRequestVersion = 0
 let hasFilledViewport = false
-let disposed = false
 
 onBeforeUnmount(() => {
-  disposed = true
   contentRequestVersion++
 })
 
@@ -133,13 +131,12 @@ const selectedContentCover = computed(() => {
   return ''
 })
 
-const canBatchManage = computed(() => {
-  return (
-    favoriteView.value === 'video' &&
-    searchScope.value === 'current' &&
-    Boolean(selectedCategory.value)
-  )
-})
+// 跨夹搜索结果不携带所属夹，侧栏选中项以及查询接口要求的 media_id 都不能作为写入目标。
+const resourceFolderId = computed(() =>
+  favoriteView.value === 'video' && searchScope.value === 'current'
+    ? selectedCategory.value?.id
+    : undefined,
+)
 
 const selectedFavoriteResources = computed(() => {
   const selectedKeys = new Set(selectedResourceKeys.value)
@@ -231,7 +228,9 @@ onMounted(() => {
 })
 
 async function initData() {
+  if (!isCurrentAccount()) return
   await Promise.all([getFavoriteCategories(), getCollectedFavoriteSeasons()])
+  if (!isCurrentAccount()) return
 
   if (favoriteCategories.length > 0) {
     selectedCategory.value = favoriteCategories[0]
@@ -262,21 +261,20 @@ function initPageAction() {
 }
 
 async function getFavoriteCategories() {
-  const uid = getUserID()
   const res: FavoritesCategoryResult = await api.favorite.getFavoriteCategories({
-    up_mid: uid,
+    up_mid: accountId,
   })
-  if (res.code === 0) {
+  if (res.code === 0 && isCurrentAccount()) {
     favoriteCategories.push(...res.data.list)
-    rememberDefaultFavoriteFolderId(uid, res.data.list)
+    rememberDefaultFavoriteFolderId(accountId, res.data.list)
   }
 }
 
 async function getCollectedFavoriteSeasons() {
   const res: CollectedFavoriteSeasonsResult = await api.favorite.getCollectedFavoriteSeasons({
-    up_mid: getUserID(),
+    up_mid: accountId,
   })
-  if (res.code === 0) collectedFavoriteSeasons.push(...res.data.list)
+  if (res.code === 0 && isCurrentAccount()) collectedFavoriteSeasons.push(...res.data.list)
 }
 
 function resetBatchSelection() {
@@ -399,6 +397,7 @@ function closeEditFolderDialog() {
 }
 
 async function handleEditFolderConfirm() {
+  if (isSidebarOperating.value || !isCurrentAccount()) return
   const title = editFolderTitle.value.trim()
   if (!title) {
     toast.warning(t('favorites.edit_folder_empty'))
@@ -416,6 +415,7 @@ async function handleEditFolderConfirm() {
       privacy: editFolderPublic.value ? 0 : 1,
       csrf: getCSRF(),
     })
+    if (!isCurrentAccount()) return
     if (res.code !== 0) {
       toast.error(res.message)
       return
@@ -435,17 +435,19 @@ async function handleEditFolderConfirm() {
 }
 
 async function deleteFolders(ids: number[]) {
+  if (!isCurrentAccount()) return false
   try {
     const res = await api.favorite.delFavoriteFolder({
       media_ids: ids.join(','),
       csrf: getCSRF(),
     })
+    if (!isCurrentAccount()) return false
     if (res.code !== 0) {
       toast.error(res.message || t('favorites.delete_folders_failed'))
       return false
     }
   } catch {
-    toast.error(t('favorites.delete_folders_failed'))
+    if (isCurrentAccount()) toast.error(t('favorites.delete_folders_failed'))
     return false
   }
 
@@ -463,7 +465,10 @@ async function deleteFolders(ids: number[]) {
 
 async function unfavSeasons(ids: number[]) {
   const failedIds: number[] = []
+  const csrf = getCSRF()
+  if (!csrf) return
   for (const seasonId of ids) {
+    if (!isCurrentAccount() || getCSRF() !== csrf) return
     const season = collectedFavoriteSeasons.find((item) => item.id === seasonId)
     if (!season) {
       failedIds.push(seasonId)
@@ -475,11 +480,11 @@ async function unfavSeasons(ids: number[]) {
         season.type === 11
           ? await api.favorite.unfavFavoriteFolder({
               media_id: seasonId,
-              csrf: getCSRF(),
+              csrf,
             })
           : await api.favorite.unfavFavoriteSeason({
               season_id: seasonId,
-              csrf: getCSRF(),
+              csrf,
             })
       if (res.code !== 0) failedIds.push(seasonId)
     } catch {
@@ -487,6 +492,7 @@ async function unfavSeasons(ids: number[]) {
     }
   }
 
+  if (!isCurrentAccount() || getCSRF() !== csrf) return
   const removedIds = ids.filter((id) => !failedIds.includes(id))
   for (let index = collectedFavoriteSeasons.length - 1; index >= 0; index--) {
     if (removedIds.includes(collectedFavoriteSeasons[index].id))
@@ -507,14 +513,15 @@ async function unfavSeasons(ids: number[]) {
 async function handleBatchDeleteFolders() {
   if (selectedFolderCount.value === 0 || isSidebarOperating.value) return
 
-  const result = await showConfirmDialog(
-    t('favorites.delete_folders_confirm', { count: selectedFolderCount.value }),
+  const ids = [...selectedFolderIds.value]
+  const result = await confirmAccountAction(
+    t('favorites.delete_folders_confirm', { count: ids.length }),
   )
   if (!result) return
 
   isSidebarOperating.value = true
   try {
-    if (await deleteFolders([...selectedFolderIds.value])) exitSidebarManage()
+    if (await deleteFolders(ids)) exitSidebarManage()
   } finally {
     isSidebarOperating.value = false
   }
@@ -523,14 +530,16 @@ async function handleBatchDeleteFolders() {
 async function handleBatchUnfavSeasons() {
   if (selectedSeasonCount.value === 0 || isSidebarOperating.value) return
 
-  const result = await showConfirmDialog(
-    t('favorites.unfav_seasons_confirm', { count: selectedSeasonCount.value }),
+  const ids = [...selectedSeasonIds.value]
+  const result = await confirmAccountAction(
+    t('favorites.unfav_seasons_confirm', { count: ids.length }),
   )
   if (!result) return
 
   isSidebarOperating.value = true
   try {
-    const failedIds = await unfavSeasons([...selectedSeasonIds.value])
+    const failedIds = await unfavSeasons(ids)
+    if (!failedIds) return
     if (failedIds.length === 0) exitSidebarManage()
     else selectedSeasonIds.value = failedIds
   } finally {
@@ -552,7 +561,7 @@ async function handleItemMenuSelect(value: string | number) {
       return
     }
 
-    const result = await showConfirmDialog(t('favorites.delete_folders_confirm', { count: 1 }))
+    const result = await confirmAccountAction(t('favorites.delete_folders_confirm', { count: 1 }))
     if (!result) return
 
     isSidebarOperating.value = true
@@ -564,7 +573,7 @@ async function handleItemMenuSelect(value: string | number) {
     return
   }
 
-  const result = await showConfirmDialog(t('favorites.unfav_seasons_confirm', { count: 1 }))
+  const result = await confirmAccountAction(t('favorites.unfav_seasons_confirm', { count: 1 }))
   if (!result) return
 
   isSidebarOperating.value = true
@@ -607,7 +616,7 @@ function toggleBatchManage() {
     closeBatchManage()
     return
   }
-  if (!canBatchManage.value) return
+  if (!resourceFolderId.value) return
 
   flushRemovedResources()
   exitSidebarManage()
@@ -679,24 +688,23 @@ function selectTargetCategory(category: CategoryItem) {
 }
 
 async function handleBatchDelete() {
-  if (!selectedCategory.value || selectedCount.value === 0 || isBatchOperating.value) return
-  const categoryId = selectedCategory.value.id
+  const categoryId = resourceFolderId.value
+  if (!categoryId || selectedCount.value === 0 || isBatchOperating.value) return
   const resourceKeys = selectedFavoriteResources.value.map(getFavoriteResourceKey)
   const requestVersion = contentRequestVersion
-  const accountId = getUserID()
   isBatchOperating.value = true
   try {
-    const result = await showConfirmDialog(
+    const result = await confirmAccountAction(
       t('favorites.batch_unfavorite_confirm', { count: resourceKeys.length }),
     )
-    if (!result || requestVersion !== contentRequestVersion || getUserID() !== accountId) return
+    if (!result || requestVersion !== contentRequestVersion || !isCurrentAccount()) return
 
     const res = await api.favorite.patchDelFavoriteResources({
       resources: resourceKeys.join(','),
       media_id: categoryId,
       csrf: getCSRF(),
     })
-    if (res.code === 0 && getUserID() === accountId) {
+    if (res.code === 0 && isCurrentAccount()) {
       removeResourcesFromList(categoryId, resourceKeys, requestVersion)
       notifyTopBarFavoritesChanged()
     }
@@ -706,19 +714,19 @@ async function handleBatchDelete() {
 }
 
 async function handleBatchMove() {
+  const categoryId = resourceFolderId.value
   if (
-    !selectedCategory.value ||
+    !isCurrentAccount() ||
+    !categoryId ||
     !targetCategory.value ||
     selectedCount.value === 0 ||
     isBatchOperating.value
   )
     return
 
-  const categoryId = selectedCategory.value.id
   const targetId = targetCategory.value.id
   const resourceKeys = selectedFavoriteResources.value.map(getFavoriteResourceKey)
   const requestVersion = contentRequestVersion
-  const accountId = getUserID()
   isBatchOperating.value = true
   try {
     const res = await api.favorite.moveFavoriteResources({
@@ -728,7 +736,7 @@ async function handleBatchMove() {
       mid: accountId,
       csrf: getCSRF(),
     })
-    if (res.code === 0 && getUserID() === accountId) {
+    if (res.code === 0 && isCurrentAccount()) {
       increaseTargetCategoryCount(targetId, resourceKeys.length)
       removeResourcesFromList(categoryId, resourceKeys, requestVersion)
       if (requestVersion === contentRequestVersion) closeBatchManage()
@@ -740,19 +748,19 @@ async function handleBatchMove() {
 }
 
 async function handleBatchCopy() {
+  const categoryId = resourceFolderId.value
   if (
-    !selectedCategory.value ||
+    !isCurrentAccount() ||
+    !categoryId ||
     !targetCategory.value ||
     selectedCount.value === 0 ||
     isBatchOperating.value
   )
     return
 
-  const categoryId = selectedCategory.value.id
   const targetId = targetCategory.value.id
   const resourceKeys = selectedFavoriteResources.value.map(getFavoriteResourceKey)
   const requestVersion = contentRequestVersion
-  const accountId = getUserID()
   isBatchOperating.value = true
   try {
     const res = await api.favorite.copyFavoriteResources({
@@ -762,7 +770,7 @@ async function handleBatchCopy() {
       mid: accountId,
       csrf: getCSRF(),
     })
-    if (res.code === 0 && getUserID() === accountId) {
+    if (res.code === 0 && isCurrentAccount()) {
       increaseTargetCategoryCount(targetId, resourceKeys.length)
       if (requestVersion === contentRequestVersion) {
         const copiedKeys = new Set(resourceKeys)
@@ -839,7 +847,7 @@ function loadNextPage() {
 }
 
 async function loadActiveContent(pn: number, requestVersion: number) {
-  if (requestVersion !== contentRequestVersion) return
+  if (requestVersion !== contentRequestVersion || !isCurrentAccount()) return
 
   if (pn === 1) isFullPageLoading.value = true
   isLoading.value = true
@@ -903,7 +911,7 @@ async function getFavoriteResources(
     type,
   })
 
-  if (requestVersion !== contentRequestVersion) return
+  if (requestVersion !== contentRequestVersion || !isCurrentAccount()) return
 
   if (res.code !== 0) {
     noMoreContent.value = true
@@ -928,14 +936,13 @@ async function getFavoriteSeasonResources(
   pn: number,
   requestVersion = contentRequestVersion,
 ) {
-  const accountId = getUserID()
   const page = await fetchFavoriteSeasonPage(
     seasonId,
     pn,
     FAVORITE_SEASON_PAGE_SIZE,
     selectedSeason.value?.type,
   )
-  if (disposed || requestVersion !== contentRequestVersion || getUserID() !== accountId) return
+  if (requestVersion !== contentRequestVersion || !isCurrentAccount()) return
 
   if (!page.ok) {
     noMoreContent.value = true
@@ -970,7 +977,7 @@ async function getFavoriteArticles(pn: number, requestVersion = contentRequestVe
       web_location: '333.1387',
     })
 
-    if (requestVersion !== contentRequestVersion) return
+    if (requestVersion !== contentRequestVersion || !isCurrentAccount()) return
 
     if (res.code !== 0) {
       noMoreContent.value = true
@@ -1111,11 +1118,10 @@ function jumpToLoginPage() {
 // 点击即取消收藏，卡片保留在原位并显示可撤销遮罩
 async function handleUnfavorite(favoriteResource: FavoriteResource) {
   const resourceKey = getFavoriteResourceKey(favoriteResource)
-  if (!selectedCategory.value || removeStatuses.has(resourceKey)) return
+  const categoryId = resourceFolderId.value
+  if (!categoryId || !isCurrentAccount() || removeStatuses.has(resourceKey)) return
 
-  const categoryId = selectedCategory.value.id
   const requestVersion = contentRequestVersion
-  const accountId = getUserID()
   removeStatuses.set(resourceKey, { categoryId, status: 'removing' })
   // 从响应式 Map 取代理引用，避免原始对象与 Proxy 比较恒不等且绕过响应式更新
   const removeState = removeStatuses.get(resourceKey)
@@ -1128,33 +1134,29 @@ async function handleUnfavorite(favoriteResource: FavoriteResource) {
       media_id: categoryId,
       csrf: getCSRF(),
     })
-    if (getUserID() !== accountId) return
+    if (!isCurrentAccount()) return
     if (res.code !== 0) {
-      if (!disposed) toast.error(res.message)
+      toast.error(res.message)
       return
     }
 
     success = true
-    if (!disposed) {
-      const category = favoriteCategories.find((item) => item.id === categoryId)
-      if (category) category.media_count = Math.max(0, category.media_count - 1)
-      // 卡片保留在原位，显示还原按钮；若期间已切入批量管理，则直接移出避免被再次选中
-      if (
-        requestVersion === contentRequestVersion &&
-        removeStatuses.get(resourceKey) === removeState
-      ) {
-        if (isBatchManaging.value) {
-          removeStatuses.delete(resourceKey)
-          favoriteResources.value = favoriteResources.value.filter(
-            (item) => getFavoriteResourceKey(item) !== resourceKey,
-          )
-          selectedResourceKeys.value = selectedResourceKeys.value.filter(
-            (key) => key !== resourceKey,
-          )
-          hasFilledViewport = false
-        } else {
-          removeState.status = 'removed'
-        }
+    const category = favoriteCategories.find((item) => item.id === categoryId)
+    if (category) category.media_count = Math.max(0, category.media_count - 1)
+    // 卡片保留在原位，显示还原按钮；若期间已切入批量管理，则直接移出避免被再次选中
+    if (
+      requestVersion === contentRequestVersion &&
+      removeStatuses.get(resourceKey) === removeState
+    ) {
+      if (isBatchManaging.value) {
+        removeStatuses.delete(resourceKey)
+        favoriteResources.value = favoriteResources.value.filter(
+          (item) => getFavoriteResourceKey(item) !== resourceKey,
+        )
+        selectedResourceKeys.value = selectedResourceKeys.value.filter((key) => key !== resourceKey)
+        hasFilledViewport = false
+      } else {
+        removeState.status = 'removed'
       }
     }
     notifyTopBarFavoritesChanged()
@@ -1169,11 +1171,15 @@ async function handleUnfavorite(favoriteResource: FavoriteResource) {
 async function restoreFavorite(favoriteResource: FavoriteItem) {
   const resourceKey = getFavoriteResourceKey(favoriteResource)
   const removeState = removeStatuses.get(resourceKey)
-  if (!removeState || removeState.status !== 'removed') return
+  if (
+    removeState?.status !== 'removed' ||
+    removeState.categoryId !== resourceFolderId.value ||
+    !isCurrentAccount()
+  )
+    return
 
   const { categoryId } = removeState
   const requestVersion = contentRequestVersion
-  const accountId = getUserID()
   removeState.status = 'restoring'
   try {
     const res = await api.favorite.updateVideoFavorites({
@@ -1183,21 +1189,16 @@ async function restoreFavorite(favoriteResource: FavoriteItem) {
       del_media_ids: '',
       csrf: getCSRF(),
     })
-    if (getUserID() !== accountId) return
+    if (!isCurrentAccount()) return
     if (res.code !== 0) {
-      if (!disposed) toast.error(res.message)
+      toast.error(res.message)
       return
     }
 
-    if (!disposed) {
-      const category = favoriteCategories.find((item) => item.id === categoryId)
-      if (category) category.media_count += 1
-      if (
-        requestVersion === contentRequestVersion &&
-        removeStatuses.get(resourceKey) === removeState
-      )
-        removeStatuses.delete(resourceKey)
-    }
+    const category = favoriteCategories.find((item) => item.id === categoryId)
+    if (category) category.media_count += 1
+    if (requestVersion === contentRequestVersion && removeStatuses.get(resourceKey) === removeState)
+      removeStatuses.delete(resourceKey)
     notifyTopBarFavoritesChanged()
   } catch (error) {
     console.error('重新收藏失败:', error)
@@ -1438,7 +1439,7 @@ function transformFavoriteArticle(item: FavoriteArticle) {
           </div>
         </Transition>
 
-        <div v-if="canBatchManage" class="toolbar-action-group">
+        <div v-if="resourceFolderId" class="toolbar-action-group">
           <Button
             :type="isBatchManaging ? 'tertiary' : 'secondary'"
             :disabled="isBatchOperating"
@@ -1503,13 +1504,13 @@ function transformFavoriteArticle(item: FavoriteArticle) {
           :hide-author="favoriteView === 'season'"
           :card-click-handler="isBatchManaging ? handleFavoriteCardClick : undefined"
           :show-preview="!isBatchManaging"
-          :get-removed-state="favoriteView === 'video' ? getFavoriteRemovedState : undefined"
+          :get-removed-state="resourceFolderId ? getFavoriteRemovedState : undefined"
           :cover-top-left-always-visible="isBatchManaging"
           enable-row-padding
           @refresh="handleGridRefresh"
           @load-more="loadNextPage"
         >
-          <template v-if="favoriteView === 'video'" #coverTopLeft="{ item }">
+          <template v-if="resourceFolderId" #coverTopLeft="{ item }">
             <button
               v-if="isBatchManaging"
               class="favorite-card-action"

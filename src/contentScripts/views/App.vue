@@ -337,6 +337,13 @@ function getDefaultAppPage(): AppPage {
 }
 
 const activatedPage = ref<AppPage>(getPageParam() || getDefaultAppPage())
+// 同一账号首次补齐资料不重建页面。换号时列表、撤销状态及待确认的写入一起失效。
+const pageComponentKey = computed(() => {
+  const page = activatedPage.value
+  if (page !== AppPage.History && page !== AppPage.WatchLater && page !== AppPage.Favorites)
+    return page
+  return `${page}:${topBarStore.accountMid ?? ''}`
+})
 const pageViewOverride = ref<PageViewOverride>(getPageViewOverrideParam())
 const isCurrentPageUsingOriginalBiliPage = computed((): boolean => {
   if (!isCurrentHomePage.value || isInIframe() || settings.value.useOriginalBilibiliHomepage)
@@ -2634,7 +2641,7 @@ if (settings.value.cleanUrlArgument) {
                 <Transition name="page-fade">
                   <Component
                     :is="pages[activatedPage]"
-                    :key="activatedPage"
+                    :key="pageComponentKey"
                     @vue:mounted="handlePageComponentMounted(activatedPage)"
                     v-on="
                       activatedPage === AppPage.Home

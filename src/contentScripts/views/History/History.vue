@@ -6,8 +6,8 @@ import Icon from '~/components/Icon.vue'
 import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import type { Video } from '~/components/VideoCard/types'
 import VideoCardGrid from '~/components/VideoCardGrid.vue'
+import { useAccountPage } from '~/composables/useAccountPage'
 import { useBewlyApp } from '~/composables/useAppProvider'
-import { useConfirmDialog } from '~/composables/useConfirmDialog'
 import { historyLayout, settings } from '~/logic'
 import type { HistoryResult, List as HistoryItem } from '~/models/history/history'
 import { Business } from '~/models/history/history'
@@ -19,7 +19,7 @@ import { getHistoryUrl } from '~/utils/history'
 import { getCSRF, removeHttpFromUrl } from '~/utils/main'
 
 const { t } = useI18n()
-const { confirm: showConfirmDialog } = useConfirmDialog()
+const { isCurrentAccount, confirmAccountAction } = useAccountPage()
 
 const isLoading = ref<boolean>()
 const noMoreContent = ref<boolean>(false)
@@ -254,14 +254,14 @@ async function loadHistory(): Promise<void> {
 
   try {
     while (true) {
-      if (version !== requestVersion) return
+      if (version !== requestVersion || !isCurrentAccount()) return
       const res: HistoryResult | HistorySearchResult = searchKeyword
         ? await api.history.searchHistoryList({ pn: currentPageNum.value, keyword: searchKeyword })
         : await api.history.getHistoryList({
             type: 'all',
             view_at: historyList.value.at(-1)?.view_at ?? 0,
           })
-      if (version !== requestVersion || res.code !== 0) return
+      if (version !== requestVersion || !isCurrentAccount() || res.code !== 0) return
 
       const incomingItems = res.data.list as HistoryItem[]
       if (incomingItems.length > 0) {
@@ -300,13 +300,14 @@ function handleSearch() {
 }
 
 function deleteHistoryItem(historyItem: HistoryItem) {
+  if (!isCurrentAccount()) return
   api.history
     .deleteHistoryItem({
       kid: `${historyItem.history.business}_${historyItem.history.oid}`,
       csrf: getCSRF(),
     })
     .then((res) => {
-      if (res.code === 0) {
+      if (res.code === 0 && isCurrentAccount()) {
         const index = historyList.value.indexOf(historyItem)
         if (index !== -1) {
           const commitRemoval = () => {
@@ -333,52 +334,35 @@ function getHistoryItemCover(item: HistoryItem) {
 }
 
 function getHistoryPauseStatus() {
+  if (!isCurrentAccount()) return
   api.history.getHistoryPauseStatus().then((res) => {
-    if (res.code === 0) historyStatus.value = res.data
+    if (res.code === 0 && isCurrentAccount()) historyStatus.value = res.data
   })
 }
 
-function setHistoryPauseStatus(isPause: boolean) {
-  api.history
-    .setHistoryPauseStatus({
-      csrf: getCSRF(),
-      switch: isPause,
-    })
-    .then((res) => {
-      if (res.code === 0) getHistoryPauseStatus()
-    })
-}
-
-function clearAllHistory() {
-  api.history
-    .clearAllHistory({
-      csrf: getCSRF(),
-    })
-    .then((res) => {
-      if (res.code === 0) {
-        requestVersion++
-        hasFilledViewport = false
-        isLoading.value = false
-        noMoreContent.value = true
-        currentPageNum.value = 1
-        historyList.value = []
-      }
-    })
-}
-
 async function handleClearAllWatchHistory() {
-  const result = await showConfirmDialog(t('history.clear_all_watch_history_confirm'))
-  if (result) clearAllHistory()
+  const version = requestVersion
+  if (!(await confirmAccountAction(t('history.clear_all_watch_history_confirm')))) return
+  if (version !== requestVersion || !isCurrentAccount()) return
+  const res = await api.history.clearAllHistory({ csrf: getCSRF() })
+  if (res.code !== 0 || version !== requestVersion || !isCurrentAccount()) return
+  requestVersion++
+  hasFilledViewport = false
+  isLoading.value = false
+  noMoreContent.value = true
+  currentPageNum.value = 1
+  historyList.value = []
 }
 
-async function handlePauseWatchHistory() {
-  const result = await showConfirmDialog(t('history.pause_watch_history_confirm'))
-  if (result) setHistoryPauseStatus(true)
-}
-
-async function handleTurnOnWatchHistory() {
-  const result = await showConfirmDialog(t('history.turn_on_watch_history_confirm'))
-  if (result) setHistoryPauseStatus(false)
+async function setHistoryPauseStatus(isPause: boolean) {
+  const version = requestVersion
+  const message = isPause
+    ? t('history.pause_watch_history_confirm')
+    : t('history.turn_on_watch_history_confirm')
+  if (!(await confirmAccountAction(message)) || version !== requestVersion || !isCurrentAccount())
+    return
+  const res = await api.history.setHistoryPauseStatus({ csrf: getCSRF(), switch: isPause })
+  if (res.code === 0 && version === requestVersion) getHistoryPauseStatus()
 }
 
 function jumpToLoginPage() {
@@ -732,7 +716,7 @@ function jumpToLoginPage() {
           v-if="!historyStatus"
           block
           style="--b-button-shadow: var(--bew-shadow-1)"
-          @click="handlePauseWatchHistory"
+          @click="setHistoryPauseStatus(true)"
         >
           <template #left>
             <div i-ph:pause-circle-bold />
@@ -743,7 +727,7 @@ function jumpToLoginPage() {
           v-else
           block
           style="--b-button-shadow: var(--bew-shadow-1)"
-          @click="handleTurnOnWatchHistory"
+          @click="setHistoryPauseStatus(false)"
         >
           <template #left>
             <div i-ph:play-circle-bold />

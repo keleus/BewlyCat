@@ -10,8 +10,8 @@ import { getAuthorJumpUrl } from '~/components/VideoCard/utils'
 import VideoCardContextMenu from '~/components/VideoCard/VideoCardContextMenu/VideoCardContextMenu.vue'
 import VideoCardGrid from '~/components/VideoCardGrid.vue'
 import WatchLaterRemovedMask from '~/components/WatchLaterRemovedMask.vue'
+import { useAccountPage } from '~/composables/useAccountPage'
 import { useBewlyApp } from '~/composables/useAppProvider'
-import { useConfirmDialog } from '~/composables/useConfirmDialog'
 import type { WatchLaterLayout } from '~/logic'
 import { hasVisibleVideoCardMenuAction, settings, watchLaterLayout } from '~/logic'
 import {
@@ -26,13 +26,13 @@ import api from '~/utils/api'
 import { localizeBilibiliUrl } from '~/utils/bilibiliLocale'
 import { calcCurrentTime, formatUnixDateTime } from '~/utils/dataFormatter'
 import { computeFloatingMenuPosition } from '~/utils/floatingMenu'
-import { getCSRF, getUserID, openLinkToNewTab, removeHttpFromUrl } from '~/utils/main'
+import { getCSRF, openLinkToNewTab, removeHttpFromUrl } from '~/utils/main'
 import { openLinkInBackground } from '~/utils/tabs'
 import { getWatchLaterAuthor } from '~/utils/watchLater'
 
 const { t } = useI18n()
 const toast = useToast()
-const { confirm: showConfirmDialog } = useConfirmDialog()
+const { isCurrentAccount, confirmAccountAction } = useAccountPage()
 const { openIframeDrawer, openVideoDialog, mainAppRef } = useBewlyApp()
 const topBarStore = useTopBarStore()
 
@@ -98,6 +98,7 @@ const layoutIcons = computed<
 
 function syncTopBarWatchLaterState() {
   const sync = () => {
+    if (!isCurrentAccount()) return
     void topBarStore.syncWatchLaterState(true).catch((error) => {
       console.error('刷新顶栏稍后再看状态失败:', error)
     })
@@ -173,11 +174,9 @@ async function getWatchLaterListByPage() {
 
   isLoading.value = true
   const version = requestVersion
-  const accountId = getUserID()
-
   try {
     while (true) {
-      if (version !== requestVersion || getUserID() !== accountId) return
+      if (version !== requestVersion || !isCurrentAccount()) return
 
       // 删除会让服务器页边界前移，重新请求重叠页，再按 aid 去重。
       const page = Math.floor(consumedCount / pageSize.value) + 1
@@ -185,7 +184,7 @@ async function getWatchLaterListByPage() {
         pn: page,
         ps: pageSize.value,
       })
-      if (version !== requestVersion || getUserID() !== accountId || res.code !== 0) return
+      if (version !== requestVersion || !isCurrentAccount() || res.code !== 0) return
 
       watchLaterCount.value = res.data.count
       noMoreContent.value = res.data.list.length < pageSize.value
@@ -212,13 +211,12 @@ async function getWatchLaterListByPage() {
 
 // keepCard：删除后卡片保留在原位并显示还原遮罩；返回是否删除成功
 async function deleteWatchLaterItem(aid: number, keepCard = false): Promise<boolean> {
-  if (pendingRemovals.has(aid)) return false
+  if (!isCurrentAccount() || pendingRemovals.has(aid)) return false
 
   pendingRemovals.add(aid)
-  const accountId = getUserID()
   try {
     const res = await api.watchlater.removeFromWatchLater({ aid, csrf: getCSRF() })
-    if (res.code === 0 && !disposed && getUserID() === accountId) {
+    if (res.code === 0 && isCurrentAccount()) {
       const wasLoading = isLoading.value
       requestVersion++
       isLoading.value = false
@@ -266,14 +264,12 @@ async function handleRemoveWatchLater(item: VideoItem) {
 }
 
 async function restoreWatchLater(item: VideoItem) {
-  if (removeStatuses.get(item.aid) !== 'removed') return
+  if (!isCurrentAccount() || removeStatuses.get(item.aid) !== 'removed') return
 
   removeStatuses.set(item.aid, 'restoring')
-  const accountId = getUserID()
   try {
     const res = await api.watchlater.saveToWatchLater({ aid: item.aid, csrf: getCSRF() })
-    if (disposed || getUserID() !== accountId || removeStatuses.get(item.aid) !== 'restoring')
-      return
+    if (!isCurrentAccount() || removeStatuses.get(item.aid) !== 'restoring') return
     if (res.code !== 0) {
       removeStatuses.set(item.aid, 'removed')
       toast.error(res.message)
@@ -349,40 +345,30 @@ function transformWatchLaterItem(item: VideoItem): Video {
   }
 }
 
-async function handleClearAllWatchLater() {
-  const result = await showConfirmDialog(t('watch_later.clear_all_confirm'))
-  if (result) {
-    const version = requestVersion
-    isLoading.value = true
-    try {
-      const res = await api.watchlater.clearAllWatchLater({ csrf: getCSRF() })
-      if (res.code === 0) {
-        markWatchLaterCleared()
-        await initData()
-        syncTopBarWatchLaterState()
-      }
-    } finally {
-      if (version === requestVersion) isLoading.value = false
-    }
-  }
-}
+async function clearWatchLater(scope: 'all' | 'watched') {
+  const version = requestVersion
+  const message =
+    scope === 'all'
+      ? t('watch_later.clear_all_confirm')
+      : t('watch_later.remove_watched_videos_confirm')
+  if (!(await confirmAccountAction(message)) || version !== requestVersion || !isCurrentAccount())
+    return
 
-async function handleRemoveWatchedVideos() {
-  const result = await showConfirmDialog(t('watch_later.remove_watched_videos_confirm'))
-  if (result) {
-    api.watchlater
-      .removeFromWatchLater({
-        viewed: true,
-        csrf: getCSRF(),
-      })
-      .then((res) => {
-        if (res.code === 0) {
-          initData()
-          syncTopBarWatchLaterState()
-          // 无法得知被移除的具体条目，直接以服务器结果为准
-          void ensureWatchLaterState({ force: true })
-        }
-      })
+  isLoading.value = true
+  try {
+    const res =
+      scope === 'all'
+        ? await api.watchlater.clearAllWatchLater({ csrf: getCSRF() })
+        : await api.watchlater.removeFromWatchLater({ viewed: true, csrf: getCSRF() })
+    if (res.code !== 0 || version !== requestVersion || !isCurrentAccount()) return
+
+    if (scope === 'all') markWatchLaterCleared()
+    // 清理已看时无法得知被移除的具体条目，以服务器结果为准。
+    else void ensureWatchLaterState({ force: true })
+    await initData()
+    if (isCurrentAccount()) syncTopBarWatchLaterState()
+  } finally {
+    if (version === requestVersion) isLoading.value = false
   }
 }
 
@@ -804,7 +790,7 @@ function getItemKey(item: VideoItem) {
               strong
               :color="settings.enableSidebarCoverBlur ? 'rgba(255,255,255,.35)' : undefined"
               :text-color="settings.enableSidebarCoverBlur ? 'white' : undefined"
-              @click="handleClearAllWatchLater"
+              @click="clearWatchLater('all')"
             >
               <template #left>
                 <div i-tabler:trash />
@@ -817,7 +803,7 @@ function getItemKey(item: VideoItem) {
               strong
               :color="settings.enableSidebarCoverBlur ? 'rgba(255,255,255,.35)' : undefined"
               :text-color="settings.enableSidebarCoverBlur ? 'white' : undefined"
-              @click="handleRemoveWatchedVideos"
+              @click="clearWatchLater('watched')"
             >
               <template #left>
                 <div i-tabler:circle-minus />

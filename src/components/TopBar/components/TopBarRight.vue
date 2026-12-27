@@ -404,6 +404,7 @@ const shouldShowDivider = computed(() => {
               <Transition name="slide-in">
                 <HistoryPop
                   v-if="!isLayoutEditing && popupVisible?.history"
+                  :key="topBarStore.accountMid"
                   ref="historyPopRef"
                   class="bew-popover"
                   @view-all-click="

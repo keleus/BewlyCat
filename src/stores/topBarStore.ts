@@ -92,8 +92,13 @@ export const useTopBarStore = defineStore('topBar', () => {
   // 登录态是本地事实而非网络推导：初始值取 DedeUserID 存在性（同步、零请求），
   // 之后只有 -101 或本地 Cookie 清除才能翻转为未登录，瞬态失败永不翻转。
   // 否则刷新时的一次风控窗口会把已登录用户误判为未登录（见 issue #921）。
-  const isLogin = ref<boolean>(getLocalLoginMid() !== undefined)
+  const localLoginMid = ref(getLocalLoginMid())
+  const isLogin = ref<boolean>(localLoginMid.value !== undefined)
   const userInfo = reactive<UserInfo>({} as UserInfo)
+  // 资料尚未返回时也要让两次 Cookie 校正之间的换号触发列表重建。
+  const accountMid = computed(() =>
+    isLogin.value ? (userInfo.mid ?? localLoginMid.value) : undefined,
+  )
 
   const unReadMessage = reactive<UnReadMessage>({} as UnReadMessage)
   const unReadDm = reactive<UnReadDm>({} as UnReadDm)
@@ -440,6 +445,7 @@ export const useTopBarStore = defineStore('topBar', () => {
   // - 已登录但 userInfo 未填充，或 mid 不一致：补拉或换号重拉（会重置 B 币领取状态）
   function reconcileLocalLoginState() {
     const localMid = getLocalLoginMid()
+    localLoginMid.value = localMid
 
     // Cookie 中的 mid 已经切换时，立即丢弃旧账号状态和旧请求；否则旧请求
     // 可能在新账号 userInfo 返回前继续写入旧账号的角标/列表。
@@ -1937,6 +1943,7 @@ export const useTopBarStore = defineStore('topBar', () => {
 
   return {
     isLogin,
+    accountMid,
     userInfo,
     unReadMessage,
     unReadDm,
