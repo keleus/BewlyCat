@@ -312,8 +312,15 @@ function createDarkState(): DarkState {
     setBiliDarkSuppressed(!isSelectiveDark && isThemeManagedPage.value)
   }
 
+  let cancelAppearanceTransition: (() => void) | undefined
+
   function toggleDark(e: MouseEvent) {
+    // 快速连点时，浏览器可能尚未执行上次的更新回调。先兑现上次点击，再计算本次主题。
+    cancelAppearanceTransition?.()
+    let applied = false
     const updateThemeSettings = () => {
+      if (applied) return
+      applied = true
       if (videoPageThemeOverride.value) {
         settings.value.videoPageTheme = isDark.value ? 'light' : 'dark'
         return
@@ -324,88 +331,88 @@ function createDarkState(): DarkState {
       else settings.value.theme = isPreferredDark.value ? 'light' : 'dark'
     }
 
-    const isAppearanceTransition =
-      typeof document !== 'undefined' &&
-      // @ts-expect-error: Transition API
-      document.startViewTransition &&
-      !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (!isAppearanceTransition) {
+    const wrapper =
+      typeof document === 'undefined'
+        ? null
+        : document.getElementById('bewly')?.shadowRoot?.getElementById('bewly-wrapper')
+    if (
+      !wrapper ||
+      !document.head ||
+      typeof document.startViewTransition !== 'function' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
       updateThemeSettings()
-    } else {
-      const x = e.clientX
-      const y = e.clientY
-      const endRadius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
-      // https://github.com/vueuse/vueuse/pull/3129
-      const style = document.createElement('style')
-      const styleString = `
-            *, *::before, *::after
-            {-webkit-transition:none!important;-moz-transition:none!important;-o-transition:none!important;-ms-transition:none!important;transition:none!important}`
-      style.appendChild(document.createTextNode(styleString))
+      return
+    }
+
+    const x = e.clientX
+    const y = e.clientY
+    const endRadius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
+    const style = document.createElement('style')
+    const shadowStyle = document.createElement('style')
+    const zIndexStyle = document.createElement('style')
+    const noTransitions = `*, *::before, *::after { transition: none !important; }`
+    style.textContent = `${noTransitions}
+      ::view-transition-old(root), ::view-transition-new(root) {
+        animation: none !important;
+        mix-blend-mode: normal;
+      }`
+    shadowStyle.textContent = noTransitions
+
+    let transition: ViewTransition | undefined
+    const cleanup = () => {
+      if (cancelAppearanceTransition !== cancel) return
+      cancelAppearanceTransition = undefined
+      style.remove()
+      shadowStyle.remove()
+      zIndexStyle.remove()
+    }
+    const cancel = () => {
+      if (cancelAppearanceTransition !== cancel) return
+      cleanup()
+      transition?.skipTransition()
+      updateThemeSettings()
+    }
+    cancelAppearanceTransition = cancel
+
+    try {
       document.head.appendChild(style)
-
-      const viewTransitionStyle = document.createElement('style')
-      viewTransitionStyle.textContent = `
-            ::view-transition-old(root),
-            ::view-transition-new(root) {
-              animation: none !important;
-              mix-blend-mode: normal;
-            }
-            `
-      document.head.appendChild(viewTransitionStyle)
-
-      // Since the above normal dom style cannot be applied in shadow dom style
-      // We need to add this style again to the shadow dom
-      const shadowDomStyle = document.createElement('style')
-      const shadowDomStyleString = `
-            *, *::before, *::after
-            {-webkit-transition:none!important;-moz-transition:none!important;-o-transition:none!important;-ms-transition:none!important;transition:none!important; will-change: background}`
-      shadowDomStyle.appendChild(document.createTextNode(shadowDomStyleString))
-
-      const bewlyShadowRoot = document.getElementById('bewly')?.shadowRoot
-      const bewlyWrapper = bewlyShadowRoot?.getElementById('bewly-wrapper')
-      if (!bewlyWrapper) throw new Error('mainAppRef is not found')
-
-      bewlyWrapper.appendChild(shadowDomStyle)
-
-      const transition = document.startViewTransition(async () => {
+      wrapper.appendChild(shadowStyle)
+      transition = document.startViewTransition(async () => {
         updateThemeSettings()
         await nextTick()
       })
+      // 跳过过渡、动画取消和更新失败均可使不同的 Promise 拒绝。
+      transition.finished.then(cleanup, cancel)
+      transition.updateCallbackDone.catch(cancel)
+      transition.ready
+        .then(() => {
+          if (cancelAppearanceTransition !== cancel) return
+          const isDarkNow = isDark.value
+          zIndexStyle.textContent = `
+          ::view-transition-old(root) { z-index: ${isDarkNow ? 1 : 9999}; }
+          ::view-transition-new(root) { z-index: ${isDarkNow ? 9999 : 1}; }`
+          document.head.appendChild(zIndexStyle)
 
-      transition.ready.then(() => {
-        const isDarkNow = isDark.value
-
-        const zIndexStyle = document.createElement('style')
-        zIndexStyle.textContent = `
-            ::view-transition-old(root) { z-index: ${isDarkNow ? 1 : 9999}; }
-            ::view-transition-new(root) { z-index: ${isDarkNow ? 9999 : 1}; }
-            `
-        document.head.appendChild(zIndexStyle)
-
-        const clipPath = [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`]
-        const animation = document.documentElement.animate(
-          {
-            clipPath: isDarkNow ? clipPath : [...clipPath].reverse(),
-          },
-          {
-            duration: 300,
-            easing: 'ease-in-out',
-            pseudoElement: isDarkNow
-              ? '::view-transition-new(root)'
-              : '::view-transition-old(root)',
-          },
-        )
-
-        animation.finished.then(() => {
-          zIndexStyle.remove()
+          const clipPath = [
+            `circle(0px at ${x}px ${y}px)`,
+            `circle(${endRadius}px at ${x}px ${y}px)`,
+          ]
+          const animation = document.documentElement.animate(
+            { clipPath: isDarkNow ? clipPath : clipPath.reverse() },
+            {
+              duration: 300,
+              easing: 'ease-in-out',
+              pseudoElement: isDarkNow
+                ? '::view-transition-new(root)'
+                : '::view-transition-old(root)',
+            },
+          )
+          animation.finished.catch(cancel)
         })
-      })
-
-      transition.finished.then(() => {
-        style.remove()
-        viewTransitionStyle.remove()
-        shadowDomStyle.remove()
-      })
+        .catch(cancel)
+    } catch {
+      cancel()
     }
   }
 
