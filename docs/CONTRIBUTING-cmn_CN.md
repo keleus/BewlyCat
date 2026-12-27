@@ -1,177 +1,125 @@
 # 贡献指南
 
-[English](CONTRIBUTING.md) | [官话 - 简体中文](CONTRIBUTING-cmn_CN.md) | [官話 - 繁体中文](CONTRIBUTING-cmn_TW.md) | [廣東話](CONTRIBUTING-jyut.md)
+[English](/docs/CONTRIBUTING.md) | [官话 - 简体中文](/docs/CONTRIBUTING-cmn_CN.md) | [官話 - 繁體中文](/docs/CONTRIBUTING-cmn_TW.md)
 
-## 💻 设置开发环境
+## 设置开发环境
 
-此项目是基于 [Vite](https://vitejs.dev/) 构建的，请确保本地安装了 [Node.js](https://nodejs.org/) 和 [pnpm](https://pnpm.io/)，
-同时建议你用 [Visual Studio Code](https://code.visualstudio.com/) 进行开发。
+项目使用 [Vite](https://vitejs.dev/)。请安装 [Node.js](https://nodejs.org/) 和 [pnpm](https://pnpm.io/)。pnpm 版本以 [package.json](../package.json) 中的 `packageManager` 为准。
 
-## 🔧 开发和构建项目
+## 开发和构建项目
 
-### 开发 (Chrome or Edge)
+开发和构建命令会把扩展文件生成到对应目录，并在启动前清理该目录及同名前缀的文件：
 
-#### Chrome 或 Edge 的第一种方法
+- `pnpm dev` 会清理 `extension/` 和 `extension.*`，然后监听 Chromium/Edge 构建。
+- `pnpm dev-firefox` 会清理 `extension-firefox/` 和 `extension-firefox.*`，然后监听 Firefox 构建。
+- `pnpm build` 和 `pnpm build-firefox` 也会在生产构建前执行对应清理。
 
-<details>
- <summary>详细内容</summary>
+如果已有对应的开发进程，可直接复用。启动新进程前，先把要保留的文件移出清理范围。
 
-1. 运行 pnpm 命令
+### 开发（Chrome 或 Edge）
+
+#### 使用 `web-ext` 启动
+
+在第一个终端启动监听器，等首次构建完成后再在第二个终端启动浏览器。
 
 ```bash
-# 安装依赖
+# 创建 web-ext 使用的本地配置目录，保留登录状态
+mkdir -p chromium-web-ext-profile
+
+# 终端 1：安装依赖并启动监听器
 pnpm install
-
-# 创建一个用于存储登录状态的扩展程序文件夹
-mkdir chromium-web-ext-profile
-
-# 运行项目
 pnpm dev
 
-# 打完这条指令之后，会自动打开一个新的 Chrome 窗口并打开 BiliBili 网站
+# 终端 2：使用 extension/ 启动 Chromium
 pnpm start:chromium
 ```
 
-2. 每次修改扩展程序，它都会重新加载，您可以通过刷新网页来查看更改
+`pnpm start:chromium` 使用 `extension/` 目录，并打开 `https://www.bilibili.com/`。修改源码后，等待监听器重新构建，在浏览器中重新加载扩展，再刷新页面。
 
-</details>
+#### 手动加载生成目录
 
-#### Chrome 或 Edge 的另外一种方法
+1. 安装依赖，并在终端中运行 `pnpm dev`。
+2. 在 Chrome 中打开 `chrome://extensions/`，或在 Edge 中打开 `edge://extensions/`。
+3. 打开「开发者模式」，选择「加载已解压的扩展程序」。
+4. 选择生成的 `extension/` 目录。
 
-<details>
- <summary>详细内容</summary>
+修改后，在浏览器扩展管理页重新加载扩展，并刷新 Bilibili 页面。
 
-1. 运行 pnpm 命令
-
-```bash
-# 安装依赖
-pnpm install
-
-# 运行项目
-pnpm dev
-```
-
-2. 在地址栏输入 `chrome://extensions/` (Chrome), `edge://extensions/` (Edge) 并按回车
-
-3. 打开 `开发者模式` 并点击 `加载已解压的拓展程序`
-
-<img width="655" alt="Snipaste_2022-03-27_18-17-04" src="https://user-images.githubusercontent.com/33394391/160276882-13da0484-92c1-47dd-add8-7655c5c2bf1c.png">
-<br/>
-<img width="655" alt="image" src="https://user-images.githubusercontent.com/33394391/232246901-e3544c16-bde2-480d-b770-ca5242793963.png">
-
-4. 在浏览器中加载生成的 `extension/` 文件夹
-
-每次修改后，您需要单击 [Reload Extensions](https://chromewebstore.google.com/detail/extensions-reloader/fimgfedafeadlieiabdeeaodndnlbhid) 按钮并刷新页面以确保应用更改。
-
-</details>
-
-#### 构建 (Chrome or Edge)
-
-要构建拓展程序，运行
+#### 构建（Chrome 或 Edge）
 
 ```bash
 pnpm build
 ```
 
-然后打包到 `extension` 文件夹
+生产构建会先清理 `extension/` 和 `extension.*`，再将结果写入 `extension/`。
 
-### 开发 (Firefox)
+### 开发（Firefox）
 
-#### Firefox 的第一种方法
+#### 使用 `web-ext` 启动
 
-<details>
- <summary>详细内容</summary>
-
-1. 运行 pnpm 命令
+在第一个终端启动监听器，等首次构建完成后再在第二个终端启动浏览器。
 
 ```bash
-# 安装依赖
+# 创建 web-ext 使用的本地配置目录，保留登录状态
+mkdir -p firefox-web-ext-profile
+
+# 终端 1：安装依赖并启动监听器
 pnpm install
-
-# 创建一个用于存储登录状态的扩展程序文件夹
-mkdir firefox-web-ext-profile
-
-# 运行项目
 pnpm dev-firefox
 
-# 打完这条指令之后，会自动打开一个新的 Firefox 窗口并打开 BiliBili 网站
+# 终端 2：使用 extension-firefox/ 启动 Firefox
 pnpm start:firefox
 ```
 
-2. 每次修改扩展程序，它都会重新加载，您可以通过刷新网页来查看更改
+`pnpm start:firefox` 使用 `extension-firefox/` 目录，并打开 `https://www.bilibili.com/`。修改源码后，等待监听器重新构建，在 Firefox 中重新加载临时扩展，再刷新页面。
 
-</details>
+#### 手动加载生成目录
 
-#### Firefox 的另外一种方法
+1. 安装依赖，并在终端中运行 `pnpm dev-firefox`。
+2. 在 Firefox 中打开 `about:debugging#/runtime/this-firefox`。
+3. 选择「临时加载附加组件…」，然后选择 `extension-firefox/manifest.json`。
 
-<details>
- <summary>详细内容</summary>
+修改后，在调试页面重新加载临时扩展，并刷新 Bilibili 页面。
 
-1. 运行 pnpm 命令
-
-```bash
-# 安装依赖
-pnpm install
-
-# 运行项目
-pnpm dev-firefox
-```
-
-2. 在浏览器输入 `about:addons` 之后点击 `Extensions` 然后 `Debug Add-ons`
-
-<img width="655" alt="image" src="https://github.com/hakadao/BewlyBewly/assets/33394391/7c49e4ca-2a87-4c56-bc00-3259d6eba128">
-
-3. 在浏览器中加载生成的 `extension-firefox/` 文件夹
-
-</details>
-
-#### 构建 (Firefox)
-
-要构建拓展程序，运行
+#### 构建（Firefox）
 
 ```bash
-
 pnpm build-firefox
-
 ```
 
-然后打包到 `extension-firefox` 文件夹
+生产构建会先清理 `extension-firefox/` 和 `extension-firefox.*`，再将结果写入 `extension-firefox/`。
 
-## 🤝 贡献
+## 贡献
 
-### 关于分支
+### 修复问题时
 
-#### 常驻分支
+先复现问题，再选一个应保持原样的相邻操作。比如修复点击删除按钮误开抽屉时，也要检查点击标题仍能打开视频。更多场景见[回归检查要点](lessons-learned.md)。
 
-- **Main**: 用此分支进行错误修复、新功能的开发、性能改进或对国际化（i18n）文件的修改。
+用 `git log --follow -p -- src/components/ALink.vue` 这样的命令追查文件的修改和回退。验证时记录操作顺序、预期、实际结果和未覆盖的范围。若入口或行为改变，同步更新相关说明。
 
-#### 其他临时分支
+### 分支
 
-- **feat/**: 此分支用于提交新的功能
-- **doc/**: 此分支专门用于修复文档, 不涉及功能改动。
-- **fix/**: 此分支专门用于修复 dev 分支中出现的错误。
+默认分支是 `main`。先确认 Pull Request 的目标分支，再从该分支创建主题分支。[CI](../.github/workflows/ci.yml) 检查推送到 `main`、`dev` 的提交和以这两个分支为目标的 Pull Request。若只修改了 `docs/` 等被忽略的路径，CI 会跳过该次检查。
 
 ### Commit 规范
 
-你也可以参照 [Angular commit message guidelines](https://github.com/angular/angular/blob/22b96b9/CONTRIBUTING.md#-commit-message-guidelines)
+请使用 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/v1.0.0/)，冒号后写中文，例如 `fix(ui): 修复浮窗样式 #123`。
 
 - `feat`：新功能
-- `fix`：修复 Bug
+- `fix`：Bug 修复
 - `docs`：文档更新
 - `style`：不影响代码含义的更改（空格、格式、缺少分号等）
-- `refactor`：重构代码
+- `refactor`：代码重构
 - `test`：添加或更新测试
-- `chore`：构建过程或工具链的变更
+- `build`：构建或打包变更
+- `chore`：其他工具链或维护变更
 - `perf`：性能改进
-- `ci`：持续集成/交付的变更
-  也欢迎增加 scope 和 footer
-  例如:
-  `fix(dock): xxx`
-  `变更描述`
-  `相关 PR: url`
+- `ci`：持续集成/交付变更
+
+可按需填写 scope 和 footer。有对应议题时附上 `#<issue-number>`。
 
 ### I18n
 
-- 在进行翻译时，如果你遇到一种你不熟悉的语言，可以使用另一种你已经翻译过的语言，并在 PR 中指出你无法翻译的语言。
-
-- **请手动维护 i18n 国际化文件！！！** 不要使用 `i18n Ally` 或其他扩展来维护它们。我知道你可能会感到困惑或不喜欢这样做，但使用 `i18n Ally` 进行维护会不确定翻译放在哪里或删除代码注释。
+- 请手动维护 `src/_locales/` 下的文件，保留键的结构、顺序、占位符和注释。设置术语请参考[设置术语表](settings-glossary.md)。
+- 如果不熟悉目标语言，可以参考已有翻译，并在 Pull Request 中说明需要复核的语言。
+- 不要使用 i18n Ally 或其他扩展来重排或维护语言文件。

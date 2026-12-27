@@ -1,174 +1,125 @@
 # Contribution Guide
 
-[English](/docs/CONTRIBUTING.md) | [官话 - 简体中文](/docs/CONTRIBUTING-cmn_CN.md) | [官話 - 繁体中文](/docs/CONTRIBUTING-cmn_TW.md)
+[English](/docs/CONTRIBUTING.md) | [官话 - 简体中文](/docs/CONTRIBUTING-cmn_CN.md) | [官話 - 繁體中文](/docs/CONTRIBUTING-cmn_TW.md)
 
-## 💻 Setting up the Development Environment
+## Setting up the Development Environment
 
-This project is built using [Vite](https://vitejs.dev/), please make sure you have [Node.js](https://nodejs.org/) and [pnpm](https://pnpm.io/) installed locally, and it is recommended to use [Visual Studio Code](https://code.visualstudio.com/) for development.
+This project uses [Vite](https://vitejs.dev/). Install [Node.js](https://nodejs.org/) and the version of [pnpm](https://pnpm.io/) specified by `packageManager` in [package.json](../package.json).
 
-## 🔧 Developing and Building the Project
+## Developing and Building the Project
+
+The development and build commands generate extension files in the corresponding output directory. They clear that directory and files with the same prefix before starting:
+
+- `pnpm dev` clears `extension/` and `extension.*`, then watches the Chromium/Edge build.
+- `pnpm dev-firefox` clears `extension-firefox/` and `extension-firefox.*`, then watches the Firefox build.
+- `pnpm build` and `pnpm build-firefox` perform the same cleanup before their production builds.
+
+Reuse a running watcher for the same browser if possible. Before starting a new one, move any files you want to keep out of the paths listed above.
 
 ### Development (Chrome or Edge)
 
-#### The First Method for Chrome or Edge
+#### Launch with `web-ext`
 
-<details>
- <summary>Show more</summary>
-
-1. Run the pnpm command
+Start the watcher in one terminal. Wait for the first build to finish before starting the browser in the second terminal.
 
 ```bash
-# Install dependencies
+# Create the local web-ext profile directory to keep your login between runs
+mkdir -p chromium-web-ext-profile
+
+# Terminal 1: install dependencies and start the watcher
 pnpm install
-
-# Create a profile folder for the extension to store the login status
-mkdir chromium-web-ext-profile
-
-# Run the project
 pnpm dev
 
-# After typing this commend, it will automatically open a new Chrome window that opens BiliBili website
+# Terminal 2: launch Chromium with extension/ loaded
 pnpm start:chromium
 ```
 
-2. Every time you change the extension, it will reload, and you can see the changes by refreshing the webpage
+`pnpm start:chromium` uses the `extension/` directory and opens `https://www.bilibili.com/`. After a source change, let the watcher rebuild, reload the extension in the browser, and refresh the page.
 
-</details>
+#### Load the generated directory manually
 
-#### The Alternative Method for Chrome or Edge
+1. Install dependencies and run `pnpm dev` in a terminal.
+2. Open `chrome://extensions/` in Chrome or `edge://extensions/` in Edge.
+3. Enable Developer mode and choose **Load unpacked**.
+4. Select the generated `extension/` directory.
 
-<details>
- <summary>Show more</summary>
+After a change, reload the extension from the browser's extensions page and refresh the Bilibili page.
 
-1. Run the pnpm command
-
-```bash
-# Install dependencies
-pnpm install
-
-# Run the project
-pnpm dev
-```
-
-2. Enter `chrome://extensions/` (Chrome), `edge://extensions/` (Edge) in the address bar and press Enter
-
-3. Enable `Developer Mode` and click `Load unpacked`
-
-<img width="655" alt="Snipaste_2022-03-27_18-17-04" src="https://user-images.githubusercontent.com/33394391/160276882-13da0484-92c1-47dd-add8-7655c5c2bf1c.png">
-<br/>
-<img width="655" alt="image" src="https://user-images.githubusercontent.com/33394391/232246901-e3544c16-bde2-480d-b770-ca5242793963.png">
-
-4. Load the generated `extension/` folder in the browser
-
-After each modification, you need to click the [Reload Extensions](https://chromewebstore.google.com/detail/extensions-reloader/fimgfedafeadlieiabdeeaodndnlbhid) button and refresh the page to apply the changes.
-
-</details>
-
-#### Building (Chrome or Edge)
-
-To build the extension, run
+#### Build (Chrome or Edge)
 
 ```bash
 pnpm build
 ```
 
-Then package it to the `extension` folder
+The production build is written to `extension/` after the `extension/` and `extension.*` cleanup.
 
 ### Development (Firefox)
 
-#### The First Method for Firefox
+#### Launch with `web-ext`
 
-<details>
- <summary>Show more</summary>
-
-1. Run the pnpm command
+Start the watcher in one terminal. Wait for the first build to finish before starting the browser in the second terminal.
 
 ```bash
-# Install dependencies
+# Create the local web-ext profile directory to keep your login between runs
+mkdir -p firefox-web-ext-profile
+
+# Terminal 1: install dependencies and start the watcher
 pnpm install
-
-# Create a profile folder for the extension to store the login status
-mkdir firefox-web-ext-profile
-
-# Run the project
 pnpm dev-firefox
 
-# After typing this commend, it will automatically open a new Firefox window that opens BiliBili website
+# Terminal 2: launch Firefox with extension-firefox/ loaded
 pnpm start:firefox
 ```
 
-2. Every time you change the extension, it will reload, and you can see the changes by refreshing the webpage
+`pnpm start:firefox` uses the `extension-firefox/` directory and opens `https://www.bilibili.com/`. After a source change, let the watcher rebuild, reload the temporary add-on, and refresh the page.
 
-</details>
+#### Load the generated directory manually
 
-#### The Alternative Method for Firefox
+1. Install dependencies and run `pnpm dev-firefox` in a terminal.
+2. Open `about:debugging#/runtime/this-firefox` in Firefox.
+3. Choose **Load Temporary Add-on...** and select `extension-firefox/manifest.json`.
 
-<details>
- <summary>Show more</summary>
+After a change, reload the temporary add-on from the debugging page and refresh the Bilibili page.
 
-1. Run the pnpm command
-
-```bash
-# Install dependencies
-pnpm install
-
-# Run the project
-pnpm dev-firefox
-```
-
-2. In the browser, enter `about:addons`, click on `Extensions` and then `Debug Add-ons`
-
-<img width="655" alt="image" src="https://github.com/hakadao/BewlyBewly/assets/33394391/7c49e4ca-2a87-4c56-bc00-3259d6eba128">
-
-3. Load the generated `extension-firefox/` folder in the browser
-
-</details>
-
-#### Building (Firefox)
-
-To build the extension, run
+#### Build (Firefox)
 
 ```bash
 pnpm build-firefox
 ```
 
-Then package it to the `extension-firefox` folder
+The production build is written to `extension-firefox/` after the `extension-firefox/` and `extension-firefox.*` cleanup.
 
-## 🤝 Contribution
+## Contribution
 
-### About Branches
+### Fixing a bug
 
-#### Permanent Branches
+Reproduce the problem and choose one related action that should keep working. For example, if clicking Delete opens the drawer, verify that clicking the title still opens the video after the fix. See the [regression checklist (Chinese)](lessons-learned.md) for more cases.
 
-- **Main**: Use this branch for bug fixes, developing new features, performance improvements, or modifications to internationalization (i18n) files.
+Use a command such as `git log --follow -p -- src/components/ALink.vue` to trace earlier changes and reverts. Document the steps, expected and actual results, and anything you could not check. Update the relevant instructions if a control moves or its behavior changes.
 
-#### Other Temporary Branches
+### Branches
 
-- **feat/**: This branch is used to submit new features
-- **doc/**: This branch is specifically used for fixing documentation, no functional changes.
-- **fix/**: This branch is specifically used for fixing errors in the dev branch.
+The default branch is `main`. Confirm the target branch of your pull request and create a topic branch from it. [CI](../.github/workflows/ci.yml) runs on pushes and pull requests targeting `main` or `dev`. It skips changes confined to ignored paths such as `docs/`.
 
 ### Commit Convention
 
-You can also refer to the [Angular commit message guidelines](https://github.com/angular/angular/blob/22b96b9/CONTRIBUTING.md#-commit-message-guidelines)
+Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/). Write the description in Chinese, as in `fix(ui): 修复浮窗样式 #123`.
 
 - `feat`: New feature
 - `fix`: Bug fix
 - `docs`: Documentation update
-- `style`: Changes that do not affect the meaning of the code (white-space, formatting, missing semi-colons, etc)
+- `style`: Changes that do not affect code meaning (whitespace, formatting, missing semicolons, etc.)
 - `refactor`: Code refactoring
 - `test`: Add or update tests
-- `chore`: Changes to the build process or toolchain
+- `build`: Build or packaging changes
+- `chore`: Other tooling or maintenance changes
 - `perf`: Performance improvement
-- `ci`: Changes to continuous integration/delivery
-  Also welcome to add scope and footer
-  For example:
-  `fix(dock): xxx`
-  `Change description`
-  `Related PR: url`
+- `ci`: Continuous integration/delivery changes
+
+Use a scope or footer when helpful. Include `#<issue-number>` when applicable.
 
 ### I18n
 
-- When doing translations, if you have a language you are not familiar with, you can use another language that you have translated and point out what language you cannot translate in the pull request.
-
-- **Please MANUALLY MAINTAIN the i18n files!!!** Do not use `i18n Ally` or other extensions to maintain them. I know you might be confused or might not like this, but using `i18n Ally` for the maintenance will make it uncertain where to place the translations afterward or delete the code comments.
+- Maintain the files under `src/_locales/` manually. Preserve the key structure, order, placeholders, and comments. Use the [settings glossary](settings-glossary.md) for setting terminology.
+- If you are not familiar with a target language, use an existing translation as a reference and state which language needs review in the pull request.
+- Do not use i18n Ally or another extension to reorder or maintain the locale files.
