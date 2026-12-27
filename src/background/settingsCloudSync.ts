@@ -110,7 +110,12 @@ let cloudQuotaBlockedUntil = 0
  * Set while a message-driven enable runs its bootstrap inline; the storage
  * event for the same preference write must not start a competing start.
  */
-let messageEnableInProgress = false
+let pendingEnable:
+  | {
+      mode: SettingsCloudSyncMode
+      result: Promise<SettingsCloudSyncEnableResponse>
+    }
+  | undefined
 const pendingUploads = new Map<string, SettingsCloudSyncEntry>()
 const pendingKeyRemovals = new Set<string>()
 let remoteChangeQueue = Promise.resolve()
@@ -912,7 +917,11 @@ async function startCloudSync(
 
       knownCloudItems = cloudItems
       const snapshotEntries = parseSettingsCloudSyncSnapshot(cloudItems)
-      const result = await reconcileSettingsCloudSyncSnapshot(snapshotEntries, mode)
+      const result = await reconcileSettingsCloudSyncSnapshot(
+        snapshotEntries,
+        mode,
+        () => enabled && startGeneration === generation,
+      )
       if (!enabled || startGeneration !== generation) return 'failed'
 
       // Queue any legacy `v1` entries that are not yet durably covered in `v2`
@@ -975,6 +984,7 @@ async function removeInvalidCloudItems(startGeneration: number) {
 }
 
 function stopCloudSync() {
+  pendingEnable = undefined
   enabled = false
   ready = false
   generation++
@@ -988,8 +998,8 @@ function stopCloudSync() {
 
 function updateCloudSyncPreference(value: unknown) {
   if (isSettingsCloudSyncEnabled(value)) {
-    if (!enabled && !messageEnableInProgress) void startCloudSync()
-  } else if (enabled) {
+    if (!enabled && !pendingEnable) void startCloudSync()
+  } else if (enabled || pendingEnable) {
     stopCloudSync()
   }
 }
@@ -1120,36 +1130,44 @@ async function readSettingsCloudSyncStatus(): Promise<SettingsCloudSyncStatus> {
   return classifySettingsCloudSyncItems(cloudItems)
 }
 
-async function handleEnableSettingsCloudSync(
-  value: unknown,
-): Promise<SettingsCloudSyncEnableResponse> {
+function handleEnableSettingsCloudSync(value: unknown): Promise<SettingsCloudSyncEnableResponse> {
   const mode = normalizeSettingsCloudSyncMode((value as { mode?: unknown } | undefined)?.mode)
-  messageEnableInProgress = true
-  try {
-    try {
-      await browser.storage.local.set({ [SETTINGS_CLOUD_SYNC_ENABLED_KEY]: true })
-    } catch (error) {
-      logCloudSyncError('Failed to enable settings cloud sync:', error)
-      return { ok: false, reason: 'initialization-failed' }
-    }
+  // 同方向共用一次协调。反向选择不能在首轮写入后再覆盖它，交由发起页提示。
+  if (pendingEnable) {
+    if (pendingEnable.mode === mode) return pendingEnable.result
+    return Promise.resolve({ ok: false, reason: 'in-progress' })
+  }
+  const result = enableCloudSync(mode).finally(() => {
+    if (pendingEnable?.result === result) pendingEnable = undefined
+  })
+  pendingEnable = { mode, result }
+  return result
+}
 
-    // Run the first coordination inline so failures are reported and the
-    // preference rolled back instead of leaving an enabled-but-broken state.
-    const result = await startCloudSync(mode)
-    if (result !== 'ready') {
-      await browser.storage.local
-        .set({ [SETTINGS_CLOUD_SYNC_ENABLED_KEY]: false })
-        .catch((error) => {
-          logCloudSyncError('Failed to roll back settings cloud sync preference:', error)
-        })
-      return {
-        ok: false,
-        reason: result === 'incompatible' ? 'incompatible' : 'initialization-failed',
-      }
-    }
-    return { ok: true }
-  } finally {
-    messageEnableInProgress = false
+async function enableCloudSync(
+  mode: SettingsCloudSyncMode,
+): Promise<SettingsCloudSyncEnableResponse> {
+  const beforeWrite = generation
+  try {
+    await browser.storage.local.set({ [SETTINGS_CLOUD_SYNC_ENABLED_KEY]: true })
+  } catch (error) {
+    logCloudSyncError('Failed to enable settings cloud sync:', error)
+    return { ok: false, reason: 'initialization-failed' }
+  }
+  if (beforeWrite !== generation) return { ok: false, reason: 'initialization-failed' }
+
+  const start = startCloudSync(mode)
+  const owner = generation
+  const result = await start
+  // 手动关闭或另一次初始化已接管偏好，过期任务无权回滚。
+  if (owner !== generation) return { ok: false, reason: 'initialization-failed' }
+  if (result === 'ready') return { ok: true }
+  await browser.storage.local.set({ [SETTINGS_CLOUD_SYNC_ENABLED_KEY]: false }).catch((error) => {
+    logCloudSyncError('Failed to roll back settings cloud sync preference:', error)
+  })
+  return {
+    ok: false,
+    reason: result === 'incompatible' ? 'incompatible' : 'initialization-failed',
   }
 }
 
@@ -1166,7 +1184,7 @@ export function setupSettingsCloudSync() {
   void browser.storage.local
     .get(SETTINGS_CLOUD_SYNC_ENABLED_KEY)
     .then((stored) => {
-      if (initialPreferenceGeneration === preferenceGeneration)
+      if (initialPreferenceGeneration === preferenceGeneration && !pendingEnable)
         updateCloudSyncPreference(stored[SETTINGS_CLOUD_SYNC_ENABLED_KEY])
     })
     .catch((error) => logCloudSyncError('Failed to read settings cloud sync preference:', error))

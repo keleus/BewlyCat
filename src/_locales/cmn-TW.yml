@@ -1241,6 +1241,7 @@ settings:
   sync_cloud_use_local: 上傳：以本機設定為準
   sync_cloud_status_failed: 無法讀取雲端同步狀態
   sync_cloud_enable_failed: 開啟雲端同步失敗
+  sync_cloud_in_progress: 另一個設定頁正在以不同方向同步，已保留先前的選擇。
   sync_cloud_incompatible: 雲端資料由較新版本的擴充功能寫入，請先升級擴充功能再開啟同步
   disable_auto_play_collection: 自動關閉合集自動播放
   disable_auto_play_collection_desc: 自動關閉影片合集的自動播放功能。

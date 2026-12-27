@@ -33,7 +33,7 @@ export interface SettingsCloudSyncStatus {
 
 export type SettingsCloudSyncEnableResponse =
   | { ok: true }
-  | { ok: false; reason: 'incompatible' | 'initialization-failed' }
+  | { ok: false; reason: 'incompatible' | 'initialization-failed' | 'in-progress' }
 
 // Leave headroom below the browser storage.sync quotas:
 // Chrome QUOTA_BYTES_PER_ITEM = 8,192, QUOTA_BYTES = 102,400, MAX_ITEMS = 512.

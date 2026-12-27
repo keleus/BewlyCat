@@ -422,6 +422,7 @@ async function writeCloudMergeResult(
 export function reconcileSettingsCloudSyncSnapshot(
   entries: Record<string, SettingsCloudSyncEntry>,
   mode: SettingsCloudSyncMode = 'auto',
+  isCurrent: () => boolean = () => true,
 ): Promise<SettingsCloudSyncReconcileResult> {
   return enqueueSettingsWrite(async () => {
     const stored = await browser.storage.local.get([
@@ -430,7 +431,8 @@ export function reconcileSettingsCloudSyncSnapshot(
       SETTINGS_STORAGE_META_KEY,
       SETTINGS_CLOUD_SYNC_META_KEY,
     ])
-    if (!isSettingsCloudSyncEnabled(stored[SETTINGS_CLOUD_SYNC_ENABLED_KEY])) return { uploads: {} }
+    if (!isCurrent() || !isSettingsCloudSyncEnabled(stored[SETTINGS_CLOUD_SYNC_ENABLED_KEY]))
+      return { uploads: {} }
 
     const previousSettings = parseStoredSettings(stored[SETTINGS_STORAGE_KEY])
     const settings = { ...previousSettings }

@@ -1330,6 +1330,7 @@ settings:
   sync_cloud_use_local: 上載：以本機設定做準
   sync_cloud_status_failed: 讀取唔到雲端同步狀態
   sync_cloud_enable_failed: 開啟雲端同步失敗
+  sync_cloud_in_progress: 另一個設定頁正以唔同方向同步，已保留之前嘅選擇。
   sync_cloud_incompatible: 雲端資料係由較新版本嘅擴充功能寫入，請先升級擴充功能再開啟同步
   enable_undo_refresh_button: 啟用主頁前進後退掣
   enable_undo_refresh_button_label: 首頁前進後退

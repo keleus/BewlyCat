@@ -1337,6 +1337,7 @@ settings:
   sync_cloud_use_local: 'Upload: local settings take precedence'
   sync_cloud_status_failed: Failed to read cloud sync status
   sync_cloud_enable_failed: Failed to enable settings cloud sync
+  sync_cloud_in_progress: Another settings page is syncing in a different direction. The first choice still applies.
   sync_cloud_incompatible: >-
     The cloud data was written by a newer version of the extension. Update the
     extension before enabling sync.

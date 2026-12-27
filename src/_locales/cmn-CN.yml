@@ -955,6 +955,7 @@ settings:
   sync_cloud_use_local: 上传：以本地设置为准
   sync_cloud_status_failed: 无法读取云端同步状态
   sync_cloud_enable_failed: 开启云同步失败
+  sync_cloud_in_progress: 另一个设置页正在按不同方向同步，已保留先前的选择。
   sync_cloud_incompatible: 云端数据由更新版本的扩展写入，请先升级扩展再开启同步
   top_bar_icon_badges_opt:
     number: 数字

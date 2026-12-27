@@ -52,7 +52,16 @@ async function sendEnableSettingsCloudSyncRequest(mode: 'auto' | 'pull' | 'push'
   if (!response) throw new Error('Missing settings cloud sync bootstrap response')
   if (!response.ok && response.reason === 'initialization-failed')
     throw new Error('Settings cloud sync bootstrap failed')
-  return response.ok
+  if (!response.ok) {
+    revertSyncSwitch()
+    toast.error(
+      t(
+        response.reason === 'in-progress'
+          ? 'settings.sync_cloud_in_progress'
+          : 'settings.sync_cloud_incompatible',
+      ),
+    )
+  }
 }
 
 async function requestEnableSettingsCloudSync() {
@@ -82,10 +91,7 @@ async function requestEnableSettingsCloudSync() {
     }
 
     failedPhase = 'enable'
-    if (!(await sendEnableSettingsCloudSyncRequest('auto'))) {
-      revertSyncSwitch()
-      toast.error(t('settings.sync_cloud_incompatible'))
-    }
+    await sendEnableSettingsCloudSyncRequest('auto')
   } catch (error) {
     console.error(error)
     revertSyncSwitch()
@@ -105,10 +111,7 @@ async function enableSyncWithMode(mode: 'pull' | 'push') {
   pendingEnableChoice.value = true
   showSyncConflictDialog.value = false
   try {
-    if (!(await sendEnableSettingsCloudSyncRequest(mode))) {
-      revertSyncSwitch()
-      toast.error(t('settings.sync_cloud_incompatible'))
-    }
+    await sendEnableSettingsCloudSyncRequest(mode)
   } catch (error) {
     console.error(error)
     revertSyncSwitch()
@@ -132,7 +135,7 @@ function handleSyncDialogClose() {
         :desc="$t('settings.enable_settings_sync_desc')"
         :key="syncSwitchRenderTick"
         :model-value="settingsCloudSyncPreference === true"
-        :disabled="isSyncToggling"
+        :disabled="isSyncToggling || pendingEnableChoice"
         @update:model-value="handleSyncToggle"
       />
     </SettingsItemGroup>
