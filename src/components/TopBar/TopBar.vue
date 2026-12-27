@@ -745,26 +745,27 @@ onUnmounted(() => {
   )
 })
 
-// 快捷键
-onKeyStroke('/', (event: KeyboardEvent) => {
-  const target = event.target as HTMLElement | null
-  if (target && (['INPUT', 'TEXTAREA'].includes(target.tagName) || target.isContentEditable)) return
-
-  const activeElement = findLeafActiveElement(document) as HTMLElement | undefined
+// 搜索快捷键只由可见的 SearchBar 处理。隐藏后释放焦点，避免拦截播放器按键。
+watch(hideTopBar, (hidden) => {
+  if (!hidden) return
+  const active = findLeafActiveElement(document)
   if (
-    activeElement &&
-    (['INPUT', 'TEXTAREA'].includes(activeElement.tagName) || activeElement.isContentEditable)
+    active instanceof HTMLInputElement &&
+    headerTarget.value?.contains(active) &&
+    active.closest('[data-top-bar-search]')
   )
-    return
-
-  event.preventDefault()
-  clearShowTimer()
-  clearHideTimer()
-  toggleTopBarVisible(true)
+    active.blur()
 })
 
 onKeyStroke('Escape', (event: KeyboardEvent) => {
-  if (!hasActivePopup.value) return
+  if (
+    !hasActivePopup.value ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.keyCode === 229 ||
+    event.repeat
+  )
+    return
 
   event.preventDefault()
   topBarStore.closeAllPopups()

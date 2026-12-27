@@ -11,7 +11,7 @@ import DOMPurify from 'dompurify'
 import type { CSSProperties } from 'vue'
 import { computed, inject, reactive, ref, shallowRef, watch } from 'vue'
 
-import type { BewlyAppProvider } from '~/composables/useAppProvider'
+import { type BewlyAppProvider, DrawerType } from '~/composables/useAppProvider'
 import { resolveSearchBarCharacterUrl } from '~/constants/imgs'
 import { AppPage } from '~/enums/appEnums'
 import { settings } from '~/logic'
@@ -323,23 +323,71 @@ onBeforeUnmount(() => {
   cleanupRecommendationTimer()
 })
 
+function ignoreShortcut(e: KeyboardEvent) {
+  return e.defaultPrevented || e.repeat || e.isComposing || e.keyCode === 229
+}
+
+function ownsTextInput(node: EventTarget | undefined) {
+  return (
+    node instanceof HTMLElement &&
+    (node.isContentEditable ||
+      node.matches(
+        'input, textarea, select, [role="textbox"], [role="searchbox"], [role="combobox"]',
+      ))
+  )
+}
+
 onKeyStroke('/', (e: KeyboardEvent) => {
-  // Reference: https://github.com/polywock/globalSpeed/blob/3705ac836402b324550caf92aa65075b2f2347c6/src/contentScript/ConfigSync.ts#L94
-  const target = e.target as HTMLElement
-  const ignoreTagNames = ['INPUT', 'TEXTAREA']
-  if (target && (ignoreTagNames.includes(target.tagName) || target.isContentEditable)) return
+  if (
+    ignoreShortcut(e) ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey ||
+    e.shiftKey ||
+    e.composedPath().some(ownsTextInput) ||
+    ownsTextInput(findLeafActiveElement(document)) ||
+    (bewlyApp && bewlyApp.activeDrawer.value !== DrawerType.None)
+  )
+    return
 
-  const activeElement = findLeafActiveElement(document) as HTMLElement | undefined
-  if (activeElement && target !== activeElement) {
-    if (ignoreTagNames.includes(activeElement.tagName) || activeElement.isContentEditable) return
-  }
+  const input = keywordRef.value
+  if (
+    !input?.isConnected ||
+    input.disabled ||
+    input.closest('.top-bar.hide, [inert], [aria-hidden="true"]')
+  )
+    return
+  const root = input.getRootNode()
+  if (
+    !(root instanceof ShadowRoot) ||
+    root.querySelector('.settings-overlay, .dialog, .bew-confirm-dialog, [aria-modal="true"]')
+  )
+    return
+  // 只在按下快捷键时测量。顶栏可能仍已挂载，但被移出视口或被播放器、弹层遮挡。
+  const rect = input.getBoundingClientRect()
+  const x = rect.left + rect.width / 2
+  const y = rect.top + rect.height / 2
+  if (
+    !rect.width ||
+    !rect.height ||
+    x < 0 ||
+    x >= innerWidth ||
+    y < 0 ||
+    y >= innerHeight ||
+    (input.checkVisibility &&
+      !input.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) ||
+    document.elementFromPoint(x, y) !== root.host ||
+    root.elementFromPoint(x, y) !== input
+  )
+    return
 
-  e.preventDefault()
-  keywordRef.value?.focus()
+  input.focus({ preventScroll: true })
+  if (root.activeElement === input) e.preventDefault()
 })
 onKeyStroke(
   'Escape',
   (e: KeyboardEvent) => {
+    if (ignoreShortcut(e)) return
     e.preventDefault()
     keywordRef.value?.blur()
     isFocus.value = false
@@ -570,7 +618,7 @@ function handleKeyDown(e: KeyboardEvent) {
 }
 
 function handleKeyEnter(e: KeyboardEvent) {
-  if (!e.shiftKey && e.key === 'Enter' && !e.isComposing) {
+  if (!e.shiftKey && e.key === 'Enter' && !ignoreShortcut(e)) {
     e.preventDefault()
     navigateToSearchResultPage(keyword.value)
   }
