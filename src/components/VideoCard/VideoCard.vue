@@ -457,7 +457,6 @@ provide('getVideoType', () => props.type!)
           :video="props.video"
           :layout="layout"
           :horizontal="horizontal || false"
-          :video-url="logic.videoUrl.value"
           :more-btn="showMoreButton"
           :show-video-options="logic.showVideoOptions.value"
           :title-font-size-class="titleFontSizeClass"

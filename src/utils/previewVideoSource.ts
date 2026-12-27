@@ -59,7 +59,9 @@ export function loadVideoWithFallback(
 
   const { signal, stallTimeoutMs = DEFAULT_PREVIEW_STALL_TIMEOUT_MS } = options
   let candidateIndex = 0
+  let ready = false
   let fallbackTimer: ReturnType<typeof setTimeout> | undefined
+  const isActive = () => !signal.aborted && candidateIndex < candidateUrls.length
 
   const clearFallbackTimer = () => {
     if (fallbackTimer !== undefined) {
@@ -69,7 +71,7 @@ export function loadVideoWithFallback(
   }
 
   const advanceCandidate = () => {
-    if (signal.aborted || candidateIndex >= candidateUrls.length) return
+    if (!isActive()) return
     clearFallbackTimer()
     candidateIndex += 1
     if (candidateIndex < candidateUrls.length) {
@@ -79,22 +81,24 @@ export function loadVideoWithFallback(
     }
   }
 
-  const loadCandidate = (targetUrl: string) => {
+  // 最后一个候选也可能一直没有 error 或可播放事件，此时须通知调用方回退。
+  const armStallTimer = () => {
     clearFallbackTimer()
+    if (ready || !isActive()) return
+    fallbackTimer = setTimeout(advanceCandidate, stallTimeoutMs)
+  }
+
+  const loadCandidate = (targetUrl: string) => {
+    ready = false
     options.onBeforeCandidateLoad?.(targetUrl, candidateIndex)
+    if (!isActive()) return
     videoEl.muted = true
     videoEl.src = targetUrl
+    armStallTimer()
     videoEl.load()
     videoEl.play().catch(() => {
       // Ignore autoplay errors
     })
-
-    if (candidateIndex + 1 < candidateUrls.length) {
-      fallbackTimer = setTimeout(() => {
-        fallbackTimer = undefined
-        advanceCandidate()
-      }, stallTimeoutMs)
-    }
   }
 
   signal.addEventListener('abort', clearFallbackTimer, { once: true })
@@ -102,28 +106,22 @@ export function loadVideoWithFallback(
   videoEl.addEventListener(
     'loadedmetadata',
     () => {
-      if (signal.aborted) return
-      // 收到元数据说明当前节点已建立连接并解析头部，避免在大文件或 seek 途中误切节点。
-      clearFallbackTimer()
+      if (!isActive()) return
+      // 元数据和首帧只说明有进展，给 seek 新的等待时间，直到真正可以播放。
+      armStallTimer()
       options.onLoadedMetadata?.(videoEl)
     },
     { signal },
   )
 
-  videoEl.addEventListener(
-    'loadeddata',
-    () => {
-      if (signal.aborted) return
-      clearFallbackTimer()
-    },
-    { signal },
-  )
+  videoEl.addEventListener('loadeddata', armStallTimer, { signal })
 
   for (const readyEvent of ['canplay', 'playing'] as const) {
     videoEl.addEventListener(
       readyEvent,
       () => {
-        if (signal.aborted) return
+        if (!isActive() || ready) return
+        ready = true
         clearFallbackTimer()
         options.onReady?.(videoEl)
       },

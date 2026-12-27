@@ -22,7 +22,6 @@ interface Props {
   video?: Video
   layout: 'modern' | 'old'
   horizontal?: boolean
-  videoUrl?: string
   moreBtn: boolean
   showVideoOptions: boolean
   titleFontSizeClass: string
@@ -413,14 +412,14 @@ const content = computed(() => {
             cursor="pointer"
             :title="video.title"
           >
-            <a :href="videoUrl" target="_blank">
+            <span>
               <VideoWatchedTag
                 v-if="content.showWatchedBadge"
                 :aid="video.aid ?? video.id"
                 :bvid="video.bvid"
               />
               {{ video.title }}
-            </a>
+            </span>
           </h3>
 
           <button
