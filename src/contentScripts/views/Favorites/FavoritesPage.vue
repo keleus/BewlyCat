@@ -33,12 +33,15 @@ import {
   resolveFavoriteSeasonPlayAllUrl,
 } from '~/utils/favoriteSeason'
 import { getCSRF, openLinkToNewTab, removeHttpFromUrl } from '~/utils/main'
+import { createOffsetPagination } from '~/utils/offsetPagination'
 
 const { t } = useI18n()
 const toast = useToast()
 const { accountId, isCurrentAccount, confirmAccountAction } = useAccountPage()
 
 const FAVORITE_ARTICLE_PAGE_SIZE = 20
+const FAVORITE_VIDEO_PAGE_SIZE = 20
+const SUBSCRIPTION_PAGE_SIZE = 50
 type FavoriteView = 'video' | 'season' | 'article'
 type BatchTransferAction = 'copy' | 'move'
 type SidebarManageSection = 'folder' | 'season'
@@ -53,7 +56,11 @@ const selectedCategory = ref<CategoryItem>()
 const selectedSeason = ref<CollectedFavoriteSeason>()
 const activatedCategoryCover = ref<string>('')
 
-const currentPageNum = ref<number>(1)
+let nextPage = 1
+let videoPages = createOffsetPagination(FAVORITE_VIDEO_PAGE_SIZE)
+const activeKeyword = ref('')
+const sidebarLoading = reactive({ video: false, season: false })
+const sidebarFailed = reactive({ video: false, season: false })
 const keyword: Ref<string> = ref<string>('')
 const searchScope = ref<'current' | 'all'>('current')
 const { handlePageRefresh, handleReachBottom, haveScrollbar } = useBewlyApp()
@@ -63,6 +70,7 @@ const isFullPageLoading = ref<boolean>(true)
 const noMoreContent = ref<boolean>(false)
 const loadedSeasonMedias = shallowRef<FavoriteSeasonMedia[]>([])
 const loadedSeasonComplete = ref<boolean>(false)
+let loadedSeasonCount: number | undefined
 const isResolvingSeasonPlayAll = ref<boolean>(false)
 /** 图文收藏总数：官方 polymer 接口无 total，仅在 has_more=false 时等于已加载条数 */
 const articleFavoriteCount = ref<number>()
@@ -90,11 +98,14 @@ const editFolderTitle = ref<string>('')
 const editFolderPublic = ref<boolean>(true)
 const itemMenuTarget = ref<{ type: SidebarManageSection; id: number } | null>(null)
 const itemMenuStyles = ref<CSSProperties>({})
+// 删除只作废在途分页，不能使同一查询下的其他删除和撤销失效。
 let contentRequestVersion = 0
+let pageRequestVersion = 0
 let hasFilledViewport = false
 
 onBeforeUnmount(() => {
   contentRequestVersion++
+  pageRequestVersion++
 })
 
 function notifyTopBarFavoritesChanged() {
@@ -224,20 +235,43 @@ const searchScopeOptions = computed(() => [
 
 onMounted(() => {
   initPageAction()
-  initData()
+  void loadSidebar('video')
+  void loadSidebar('season')
 })
 
-async function initData() {
-  if (!isCurrentAccount()) return
-  await Promise.all([getFavoriteCategories(), getCollectedFavoriteSeasons()])
-  if (!isCurrentAccount()) return
-
-  if (favoriteCategories.length > 0) {
-    selectedCategory.value = favoriteCategories[0]
-    loadSelectedContent()
-  } else {
-    isFullPageLoading.value = false
-    noMoreContent.value = true
+async function loadSidebar(view: 'video' | 'season') {
+  if (!isCurrentAccount() || sidebarLoading[view]) return
+  sidebarLoading[view] = true
+  sidebarFailed[view] = false
+  try {
+    if (view === 'video') {
+      const res: FavoritesCategoryResult = await api.favorite.getFavoriteCategories({
+        up_mid: accountId,
+      })
+      if (!isCurrentAccount()) return
+      if (res.code !== 0) throw new Error(res.message)
+      const list = res.data.list ?? []
+      favoriteCategories.splice(0, favoriteCategories.length, ...list)
+      rememberDefaultFavoriteFolderId(accountId, list)
+    } else {
+      await getCollectedFavoriteSeasons()
+    }
+  } catch (error) {
+    if (!isCurrentAccount()) return
+    sidebarFailed[view] = true
+    console.error('加载收藏侧栏失败:', error)
+  } finally {
+    sidebarLoading[view] = false
+    if (isCurrentAccount() && favoriteView.value === view) {
+      if (view === 'video' && !selectedCategory.value && favoriteCategories.length)
+        changeCategory(favoriteCategories[0])
+      else if (view === 'season' && !selectedSeason.value && collectedFavoriteSeasons.length)
+        changeSeason(collectedFavoriteSeasons[0])
+      else if (view === 'video' ? !selectedCategory.value : !selectedSeason.value) {
+        isFullPageLoading.value = false
+        noMoreContent.value = true
+      }
+    }
   }
 }
 
@@ -248,33 +282,46 @@ function initPageAction() {
 
     if (isLoading.value || noMoreContent.value) return
 
+    const version = pageRequestVersion
     setTimeout(() => {
-      if (!isLoading.value && !noMoreContent.value) loadNextPage()
+      if (version === pageRequestVersion) void loadNextPage()
     }, 50)
   }
 
   handlePageRefresh.value = () => {
     if (isLoading.value) return
-
+    const view = favoriteView.value
+    if (view !== 'article' && sidebarFailed[view]) {
+      void loadSidebar(view)
+      if (view === 'video' ? !selectedCategory.value : !selectedSeason.value) return
+    }
     loadSelectedContent()
   }
 }
 
-async function getFavoriteCategories() {
-  const res: FavoritesCategoryResult = await api.favorite.getFavoriteCategories({
-    up_mid: accountId,
-  })
-  if (res.code === 0 && isCurrentAccount()) {
-    favoriteCategories.push(...res.data.list)
-    rememberDefaultFavoriteFolderId(accountId, res.data.list)
-  }
-}
-
 async function getCollectedFavoriteSeasons() {
-  const res: CollectedFavoriteSeasonsResult = await api.favorite.getCollectedFavoriteSeasons({
-    up_mid: accountId,
-  })
-  if (res.code === 0 && isCurrentAccount()) collectedFavoriteSeasons.push(...res.data.list)
+  const existing = new Set(collectedFavoriteSeasons.map((item) => item.id))
+  const seen = new Set<number>()
+  for (let pn = 1; isCurrentAccount(); pn++) {
+    const res: CollectedFavoriteSeasonsResult = await api.favorite.getCollectedFavoriteSeasons({
+      up_mid: accountId,
+      pn,
+      ps: SUBSCRIPTION_PAGE_SIZE,
+    })
+    if (!isCurrentAccount()) return
+    if (res.code !== 0) throw new Error(res.message)
+    const { list, has_more, count } = res.data
+    const before = seen.size
+    for (const item of list ?? []) {
+      if (!item?.id || seen.has(item.id)) continue
+      seen.add(item.id)
+      if (!existing.has(item.id)) collectedFavoriteSeasons.push(item)
+    }
+    if (!list?.length || (count > 0 && seen.size >= count) || !(has_more ?? seen.size < count))
+      break
+    // 重试时第一页可能已经完整保留；只在同一轮内检测重复页。
+    if (seen.size === before) throw new Error('订阅分页没有新增记录')
+  }
 }
 
 function resetBatchSelection() {
@@ -624,6 +671,30 @@ function toggleBatchManage() {
   isBatchManaging.value = true
 }
 
+function pauseVideoPagination() {
+  const pages = videoPages
+  pages.pause(isLoading.value)
+  pageRequestVersion++
+  isLoading.value = false
+  return () => {
+    if (pages.resume() && pages === videoPages) void loadNextPage()
+  }
+}
+
+function adjustVideoPagination(removedCount: number) {
+  const version = pageRequestVersion
+  hasFilledViewport = false
+  videoPages.remove(removedCount)
+  if (noMoreContent.value) return
+  if (!favoriteResources.value.length) {
+    void loadNextPage()
+  } else {
+    void haveScrollbar().then((filled) => {
+      if (!filled && isCurrentPageRequest(version)) void loadNextPage()
+    })
+  }
+}
+
 function removeResourcesFromList(
   categoryId: number,
   resourceKeys: string[],
@@ -643,7 +714,7 @@ function removeResourcesFromList(
   favoriteResources.value = favoriteResources.value.filter(
     (item) => !selectedKeys.has(getFavoriteResourceKey(item)),
   )
-  hasFilledViewport = false
+  adjustVideoPagination(selectedKeys.size)
   selectedResourceKeys.value = selectedResourceKeys.value.filter((key) => !selectedKeys.has(key))
 }
 
@@ -692,6 +763,7 @@ async function handleBatchDelete() {
   if (!categoryId || selectedCount.value === 0 || isBatchOperating.value) return
   const resourceKeys = selectedFavoriteResources.value.map(getFavoriteResourceKey)
   const requestVersion = contentRequestVersion
+  let resumePagination: (() => void) | undefined
   isBatchOperating.value = true
   try {
     const result = await confirmAccountAction(
@@ -699,6 +771,7 @@ async function handleBatchDelete() {
     )
     if (!result || requestVersion !== contentRequestVersion || !isCurrentAccount()) return
 
+    resumePagination = pauseVideoPagination()
     const res = await api.favorite.patchDelFavoriteResources({
       resources: resourceKeys.join(','),
       media_id: categoryId,
@@ -709,6 +782,7 @@ async function handleBatchDelete() {
       notifyTopBarFavoritesChanged()
     }
   } finally {
+    resumePagination?.()
     isBatchOperating.value = false
   }
 }
@@ -727,6 +801,7 @@ async function handleBatchMove() {
   const targetId = targetCategory.value.id
   const resourceKeys = selectedFavoriteResources.value.map(getFavoriteResourceKey)
   const requestVersion = contentRequestVersion
+  const resumePagination = pauseVideoPagination()
   isBatchOperating.value = true
   try {
     const res = await api.favorite.moveFavoriteResources({
@@ -743,6 +818,7 @@ async function handleBatchMove() {
       notifyTopBarFavoritesChanged()
     }
   } finally {
+    resumePagination()
     isBatchOperating.value = false
   }
 }
@@ -799,150 +875,125 @@ function handleGridRefresh() {
   handlePageRefresh.value?.()
 }
 
-function resetContentState() {
-  contentRequestVersion += 1
+function loadSelectedContent() {
+  contentRequestVersion++
+  pageRequestVersion++
   hasFilledViewport = false
   resetBatchSelection()
   removeStatuses.clear()
-  currentPageNum.value = 1
+  nextPage = 1
+  videoPages = createOffsetPagination(FAVORITE_VIDEO_PAGE_SIZE)
   favoriteResources.value = []
   favoriteArticles.value = []
   articleFavoriteOffset.value = ''
   if (favoriteView.value === 'article') articleFavoriteCount.value = undefined
   loadedSeasonMedias.value = []
   loadedSeasonComplete.value = false
+  isResolvingSeasonPlayAll.value = false
+  loadedSeasonCount = selectedSeason.value?.media_count
   activatedCategoryCover.value =
     favoriteView.value === 'season' ? selectedSeason.value?.cover || '' : ''
-  noMoreContent.value = false
   isLoading.value = false
-  isFullPageLoading.value = true
-  return contentRequestVersion
-}
+  isFullPageLoading.value = false
+  noMoreContent.value = false
 
-function loadSelectedContent() {
-  const requestVersion = resetContentState()
-
+  const view = favoriteView.value
   if (
-    (favoriteView.value === 'video' && !selectedCategory.value) ||
-    (favoriteView.value === 'season' && !selectedSeason.value)
+    (view === 'video' && !selectedCategory.value) ||
+    (view === 'season' && !selectedSeason.value)
   ) {
-    isFullPageLoading.value = false
+    isFullPageLoading.value = sidebarLoading[view]
+    noMoreContent.value = true
+    return
+  }
+  if (view === 'video' && searchScope.value === 'all' && !activeKeyword.value) {
     noMoreContent.value = true
     return
   }
 
-  if (favoriteView.value === 'video' && searchScope.value === 'all' && !keyword.value.trim()) {
-    isFullPageLoading.value = false
-    return
-  }
-
-  void loadActiveContent(1, requestVersion)
+  isFullPageLoading.value = true
+  void loadNextPage()
 }
 
-function loadNextPage() {
-  if (isLoading.value || noMoreContent.value) return
-
-  currentPageNum.value += 1
-  void loadActiveContent(currentPageNum.value, contentRequestVersion)
+function isCurrentPageRequest(version: number) {
+  return version === pageRequestVersion && isCurrentAccount()
 }
 
-async function loadActiveContent(pn: number, requestVersion: number) {
-  if (requestVersion !== contentRequestVersion || !isCurrentAccount()) return
-
-  if (pn === 1) isFullPageLoading.value = true
+async function loadNextPage() {
+  if (isLoading.value || noMoreContent.value || !isCurrentAccount()) return
+  if (favoriteView.value === 'video' && videoPages.deferLoad()) return
+  const version = pageRequestVersion
   isLoading.value = true
-
   try {
-    if (favoriteView.value === 'article') {
-      await getFavoriteArticles(pn, requestVersion)
-    } else if (favoriteView.value === 'season') {
-      await getFavoriteSeasonResources(selectedSeason.value!.id, pn, requestVersion)
-    } else {
-      const mediaId =
-        searchScope.value === 'all'
-          ? (favoriteCategories[0]?.id ?? selectedCategory.value!.id)
-          : selectedCategory.value!.id
-      await getFavoriteResources(
-        mediaId,
-        pn,
-        keyword.value,
-        searchScope.value === 'all' ? 1 : 0,
-        requestVersion,
-      )
+    while (isCurrentPageRequest(version)) {
+      const view = favoriteView.value
+      const pn = view === 'video' ? videoPages.nextPage : nextPage
+      const previousLength = favoriteResources.value.length
+      if (view === 'article') await getFavoriteArticles(pn, version)
+      else if (view === 'season')
+        await getFavoriteSeasonResources(selectedSeason.value!.id, pn, version)
+      else await getFavoriteResources(pn, version)
+
+      if (!isCurrentPageRequest(version)) return
+      isFullPageLoading.value = false
+      if (noMoreContent.value) return
+      if (view !== 'video') nextPage++
+      // 删除后补取的重叠页可能全是已显示的卡片，继续推进到有新内容为止。
+      if (view === 'video' && previousLength === favoriteResources.value.length) continue
+      if (hasFilledViewport) return
+      const filled = await haveScrollbar()
+      if (!isCurrentPageRequest(version)) return
+      hasFilledViewport = filled
+      if (filled) return
     }
-  } catch {
-    if (requestVersion === contentRequestVersion) noMoreContent.value = true
+  } catch (error) {
+    if (isCurrentPageRequest(version)) {
+      noMoreContent.value = true
+      console.error('加载收藏内容失败:', error)
+    }
   } finally {
-    if (requestVersion === contentRequestVersion) {
+    if (version === pageRequestVersion) {
       isLoading.value = false
       isFullPageLoading.value = false
     }
   }
-
-  if (requestVersion !== contentRequestVersion || noMoreContent.value || hasFilledViewport) return
-
-  if (await haveScrollbar()) {
-    hasFilledViewport = true
-    return
-  }
-
-  currentPageNum.value = pn + 1
-  await loadActiveContent(currentPageNum.value, requestVersion)
 }
 
-/**
- * 获取收藏夹视频
- * @param media_id 收藏夹 ID
- * @param pn 页码
- * @param keyword 搜索关键词
- * @param type 搜索类型：0-特定收藏夹，1-全部收藏夹
- */
-async function getFavoriteResources(
-  media_id: number,
-  pn: number,
-  keyword = '' as string,
-  type = 0 as number,
-  requestVersion = contentRequestVersion,
-) {
+async function getFavoriteResources(pn: number, version: number) {
+  const all = searchScope.value === 'all'
   const res: FavoritesResult = await api.favorite.getFavoriteResources({
-    media_id,
+    media_id: all
+      ? (favoriteCategories[0]?.id ?? selectedCategory.value!.id)
+      : selectedCategory.value!.id,
     pn,
-    keyword,
-    type,
+    ps: FAVORITE_VIDEO_PAGE_SIZE,
+    keyword: activeKeyword.value,
+    type: all ? 1 : 0,
   })
-
-  if (requestVersion !== contentRequestVersion || !isCurrentAccount()) return
-
+  if (!isCurrentPageRequest(version)) return
   if (res.code !== 0) {
     noMoreContent.value = true
     return
   }
 
-  const pageItems = Array.isArray(res.data.medias)
-    ? res.data.medias.filter((item): item is FavoriteItem => item != null)
-    : []
-  if (searchScope.value === 'current') activatedCategoryCover.value = res.data.info.cover
-  // 取消收藏/撤销会让服务器页边界移动，按资源标识去重兜底
-  const existingKeys = new Set(favoriteResources.value.map(getFavoriteResourceKey))
-  const addedItems = pageItems.filter((item) => !existingKeys.has(getFavoriteResourceKey(item)))
-  if (addedItems.length > 0) {
-    favoriteResources.value = [...favoriteResources.value, ...addedItems]
-  }
-  noMoreContent.value = !res.data.has_more || pageItems.length === 0
+  if (!all) activatedCategoryCover.value = res.data.info.cover
+  const page = videoPages.accept(
+    Array.isArray(res.data.medias) ? res.data.medias : [],
+    getFavoriteResourceKey,
+    res.data.has_more,
+  )
+  if (page.added.length) favoriteResources.value = [...favoriteResources.value, ...page.added]
+  noMoreContent.value = !page.hasMore
 }
 
-async function getFavoriteSeasonResources(
-  seasonId: number,
-  pn: number,
-  requestVersion = contentRequestVersion,
-) {
+async function getFavoriteSeasonResources(seasonId: number, pn: number, requestVersion: number) {
   const page = await fetchFavoriteSeasonPage(
     seasonId,
     pn,
     FAVORITE_SEASON_PAGE_SIZE,
     selectedSeason.value?.type,
   )
-  if (requestVersion !== contentRequestVersion || !isCurrentAccount()) return
+  if (!isCurrentPageRequest(requestVersion)) return
 
   if (!page.ok) {
     noMoreContent.value = true
@@ -950,10 +1001,11 @@ async function getFavoriteSeasonResources(
     return
   }
 
+  if (page.mediaCount && page.mediaCount > 0) loadedSeasonCount = page.mediaCount
   const merged = mergeFavoriteSeasonPage({
     pn,
     pageMedias: page.pageMedias,
-    mediaCount: page.mediaCount,
+    mediaCount: loadedSeasonCount,
     hasMore: page.hasMore,
     previousMedias: loadedSeasonMedias.value,
     pageSize: FAVORITE_SEASON_PAGE_SIZE,
@@ -961,13 +1013,13 @@ async function getFavoriteSeasonResources(
 
   // 合集卡片隐藏作者信息，直接展示列表，不额外请求 UP 主头像。
   loadedSeasonMedias.value = merged.medias
-  loadedSeasonComplete.value = !merged.hasMore
+  loadedSeasonComplete.value = merged.complete
   noMoreContent.value = !merged.hasMore
   activatedCategoryCover.value = page.cover || selectedSeason.value?.cover || ''
   favoriteResources.value = loadedSeasonMedias.value.map(normalizeSeasonMedia)
 }
 
-async function getFavoriteArticles(pn: number, requestVersion = contentRequestVersion) {
+async function getFavoriteArticles(pn: number, requestVersion: number) {
   try {
     const res: FavoriteArticlesResult = await api.favorite.getFavoriteArticles({
       page: pn,
@@ -977,7 +1029,7 @@ async function getFavoriteArticles(pn: number, requestVersion = contentRequestVe
       web_location: '333.1387',
     })
 
-    if (requestVersion !== contentRequestVersion || !isCurrentAccount()) return
+    if (!isCurrentPageRequest(requestVersion)) return
 
     if (res.code !== 0) {
       noMoreContent.value = true
@@ -1009,7 +1061,7 @@ async function getFavoriteArticles(pn: number, requestVersion = contentRequestVe
 
     noMoreContent.value = !hasMore
   } catch {
-    if (requestVersion !== contentRequestVersion) return
+    if (!isCurrentPageRequest(requestVersion)) return
     noMoreContent.value = true
     toast.error(t('favorites.article_load_failed'))
   }
@@ -1053,6 +1105,7 @@ function changeSeason(seasonItem: CollectedFavoriteSeason) {
 
 function handleSearch() {
   if (favoriteView.value !== 'video') return
+  activeKeyword.value = keyword.value.trim()
 
   closeBatchManage()
   exitSidebarManage()
@@ -1065,7 +1118,7 @@ function handleSearchScopeChange() {
 }
 
 function clearSearchKeyword() {
-  if (!keyword.value) return
+  if (!keyword.value && !activeKeyword.value) return
 
   keyword.value = ''
   handleSearch()
@@ -1073,6 +1126,7 @@ function clearSearchKeyword() {
 
 async function handlePlayAll() {
   if (
+    !isCurrentAccount() ||
     favoriteView.value === 'article' ||
     searchScope.value === 'all' ||
     isResolvingSeasonPlayAll.value
@@ -1082,6 +1136,7 @@ async function handlePlayAll() {
   if (favoriteView.value === 'season') {
     if (!selectedSeason.value) return
 
+    const version = contentRequestVersion
     isResolvingSeasonPlayAll.value = true
     try {
       const result = await resolveFavoriteSeasonPlayAllUrl({
@@ -1093,14 +1148,15 @@ async function handlePlayAll() {
         preloaded: {
           medias: loadedSeasonMedias.value,
           complete: loadedSeasonComplete.value,
-          expectedCount: selectedSeason.value.media_count,
+          expectedCount: loadedSeasonCount,
         },
       })
+      if (version !== contentRequestVersion || !isCurrentAccount()) return
       if (result.usedFallback && result.reason !== 'beginning')
         toast.warning(t('favorites.season_play_all_fallback'))
       openLinkToNewTab(result.url)
     } finally {
-      isResolvingSeasonPlayAll.value = false
+      if (version === contentRequestVersion) isResolvingSeasonPlayAll.value = false
     }
     return
   }
@@ -1127,6 +1183,7 @@ async function handleUnfavorite(favoriteResource: FavoriteResource) {
   const removeState = removeStatuses.get(resourceKey)
   if (!removeState) return
 
+  const resumePagination = pauseVideoPagination()
   let success = false
   try {
     const res = await api.favorite.patchDelFavoriteResources({
@@ -1158,6 +1215,7 @@ async function handleUnfavorite(favoriteResource: FavoriteResource) {
       } else {
         removeState.status = 'removed'
       }
+      adjustVideoPagination(1)
     }
     notifyTopBarFavoritesChanged()
   } catch (error) {
@@ -1165,6 +1223,7 @@ async function handleUnfavorite(favoriteResource: FavoriteResource) {
   } finally {
     if (!success && removeStatuses.get(resourceKey) === removeState)
       removeStatuses.delete(resourceKey)
+    resumePagination()
   }
 }
 
@@ -1180,6 +1239,7 @@ async function restoreFavorite(favoriteResource: FavoriteItem) {
 
   const { categoryId } = removeState
   const requestVersion = contentRequestVersion
+  const resumePagination = pauseVideoPagination()
   removeState.status = 'restoring'
   try {
     const res = await api.favorite.updateVideoFavorites({
@@ -1197,14 +1257,21 @@ async function restoreFavorite(favoriteResource: FavoriteItem) {
 
     const category = favoriteCategories.find((item) => item.id === categoryId)
     if (category) category.media_count += 1
-    if (requestVersion === contentRequestVersion && removeStatuses.get(resourceKey) === removeState)
+    if (
+      requestVersion === contentRequestVersion &&
+      removeStatuses.get(resourceKey) === removeState
+    ) {
       removeStatuses.delete(resourceKey)
+      // 还原可能插回列表头，保留较早的翻页起点，交由去重吸收重叠项。
+      adjustVideoPagination(0)
+    }
     notifyTopBarFavoritesChanged()
   } catch (error) {
     console.error('重新收藏失败:', error)
   } finally {
     if (removeStatuses.get(resourceKey) === removeState && removeState.status === 'restoring')
       removeState.status = 'removed'
+    resumePagination()
   }
 }
 
@@ -1362,7 +1429,7 @@ function transformFavoriteArticle(item: FavoriteArticle) {
             >
               <template #suffix>
                 <button
-                  v-if="keyword"
+                  v-if="keyword || activeKeyword"
                   type="button"
                   class="bew-toolbar-search-clear"
                   :aria-label="t('favorites.clear_search')"
@@ -1481,7 +1548,7 @@ function transformFavoriteArticle(item: FavoriteArticle) {
           v-if="
             favoriteView === 'video' &&
             searchScope === 'all' &&
-            !keyword.trim() &&
+            !activeKeyword &&
             favoriteResources.length === 0 &&
             !isLoading
           "
@@ -1892,6 +1959,20 @@ function transformFavoriteArticle(item: FavoriteArticle) {
               <span class="category-title">{{ t('favorites.article_section_title') }}</span>
               <span class="category-count">{{ selectedContentCount }}</span>
             </div>
+            <template v-if="favoriteView !== 'article'">
+              <Loading v-if="sidebarLoading[favoriteView]" />
+              <div
+                v-else-if="sidebarFailed[favoriteView]"
+                flex="~ col items-center gap-2"
+                shrink-0
+                p-3
+              >
+                <span role="status">{{ t('common.load_failed') }}</span>
+                <Button type="secondary" size="small" @click="loadSidebar(favoriteView)">
+                  {{ t('common.operation.refresh') }}
+                </Button>
+              </div>
+            </template>
           </nav>
 
           <ContextMenu
@@ -2211,6 +2292,8 @@ function transformFavoriteArticle(item: FavoriteArticle) {
 }
 
 .favorites-old-nav {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
@@ -2218,9 +2301,9 @@ function transformFavoriteArticle(item: FavoriteArticle) {
 
 .category-list {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--bew-space-1);
-  height: 100%;
   min-height: 0;
   margin: 0;
   padding: 0;

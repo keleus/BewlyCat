@@ -12,6 +12,7 @@ import type { FavoritesResult } from '~/models/video/favorite'
 import type { FavoriteSeasonMedia } from '~/models/video/favoriteSeason'
 import api from '~/utils/api'
 import { localizeBilibiliUrl } from '~/utils/bilibiliLocale'
+import { createHistoryCursor } from '~/utils/historyPagination'
 
 /** 与 B 站 fav/season/list 默认 ps、以及收藏页「一屏约 40」展示一致 */
 export const FAVORITE_SEASON_PAGE_SIZE = 40
@@ -34,7 +35,7 @@ export interface FavoriteSeasonPlayTarget {
   /**
    * UI 已通过同一套分页语义加载过的列表。
    * complete=true 时可跳过再次全量请求。
-   * expectedCount 来自合集 media_count，用于 complete 标记未同步时的兜底判定。
+   * expectedCount 来自合集 media_count，用于复核去重后的总数。
    */
   preloaded?: {
     medias: FavoriteSeasonMedia[]
@@ -61,6 +62,7 @@ export interface FavoriteSeasonPageFetchResult {
 export interface FavoriteSeasonPageMergeResult {
   medias: FavoriteSeasonMedia[]
   hasMore: boolean
+  complete: boolean
 }
 
 interface FetchAllSeasonMediasResult {
@@ -101,6 +103,17 @@ export function buildFavoriteSeasonVideoUrl(bvid: string): string {
   return localizeBilibiliUrl(`https://www.bilibili.com/video/${bvid}/`)
 }
 
+function uniqueSeasonMedias(items: FavoriteSeasonMedia[]) {
+  const seen = new Set<string>()
+  return items.filter((item) => {
+    if (!item || !(item.id > 0)) return false
+    const key = `${item.type ?? 2}:${item.id}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
 /**
  * 合并一页合集稿件，并给出是否还有更多。
  * 顶栏滚动加载 / 收藏页列表 / 播放全部全量拉取 共用此语义。
@@ -115,53 +128,28 @@ export function mergeFavoriteSeasonPage(input: {
 }): FavoriteSeasonPageMergeResult {
   const pageSize = input.pageSize ?? FAVORITE_SEASON_PAGE_SIZE
   const count =
-    typeof input.mediaCount === 'number' && input.mediaCount >= 0 ? input.mediaCount : undefined
-  const pageMedias = input.pageMedias
+    typeof input.mediaCount === 'number' && input.mediaCount > 0 ? input.mediaCount : undefined
+  const previous = input.pn === 1 ? [] : input.previousMedias
+  const page = input.pageMedias
+  const medias = uniqueSeasonMedias([...previous, ...page])
+  const progressed = medias.length > previous.length
 
-  if (pageMedias.length === 0) {
-    return {
-      medias: input.previousMedias,
-      hasMore: false,
-    }
-  }
-
-  // 公开收藏夹使用接口的 has_more，不能按合集的 40 条页大小判断。
-  if (typeof input.hasMore === 'boolean') {
-    return {
-      medias: input.pn === 1 ? [...pageMedias] : [...input.previousMedias, ...pageMedias],
-      hasMore: input.hasMore,
-    }
-  }
-
-  // 接口无视 ps、一次返回 ≥ media_count：整表替换，不再翻页
-  if (count !== undefined && pageMedias.length >= count) {
-    return {
-      medias: pageMedias.slice(0, count),
-      hasMore: false,
-    }
-  }
-
-  // 无可靠 count，但首页就超过 pageSize：视为一次性全量（避免狂翻）
-  if (input.pn === 1 && pageMedias.length > pageSize) {
-    return {
-      medias: pageMedias,
-      hasMore: false,
-    }
-  }
-
-  const medias = input.pn === 1 ? [...pageMedias] : [...input.previousMedias, ...pageMedias]
-
-  if (count !== undefined && medias.length >= count) {
-    return {
-      medias: medias.slice(0, count),
-      hasMore: false,
-    }
-  }
-
-  return {
-    medias,
-    hasMore: pageMedias.length >= pageSize,
-  }
+  // 公开收藏夹的 ps 为 20，以 has_more 为准。合集可能忽略 ps 一次返回整表。
+  const hasMore =
+    progressed &&
+    input.pn < MAX_SEASON_PAGES &&
+    (input.hasMore ??
+      (count !== undefined
+        ? medias.length < count && page.length >= pageSize
+        : page.length === pageSize))
+  // 请求已停止不等于全集已到齐。短页、重复页或达到请求上限都不能伪造末集。
+  const complete =
+    !hasMore &&
+    input.hasMore !== true &&
+    (count !== undefined
+      ? medias.length === count
+      : (progressed || !page.length) && (input.hasMore === false || page.length !== pageSize))
+  return { medias, hasMore, complete }
 }
 
 /** 拉取合集单页原始数据 */
@@ -238,6 +226,7 @@ export async function fetchFavoriteSeasonPage(
 export async function fetchAllFavoriteSeasonMedias(
   seasonId: number,
   type?: number,
+  expectedCount?: number,
 ): Promise<FetchAllSeasonMediasResult> {
   let medias: FavoriteSeasonMedia[] = []
   let pn = 1
@@ -246,16 +235,17 @@ export async function fetchAllFavoriteSeasonMedias(
     const page = await fetchFavoriteSeasonPage(seasonId, pn, FAVORITE_SEASON_PAGE_SIZE, type)
     if (!page.ok) return { medias, complete: false }
 
+    if (page.mediaCount && page.mediaCount > 0) expectedCount = page.mediaCount
     const merged = mergeFavoriteSeasonPage({
       pn,
       pageMedias: page.pageMedias,
-      mediaCount: page.mediaCount,
+      mediaCount: expectedCount,
       hasMore: page.hasMore,
       previousMedias: medias,
     })
     medias = merged.medias
 
-    if (!merged.hasMore) return { medias, complete: true }
+    if (!merged.hasMore) return { medias, complete: merged.complete }
 
     pn += 1
   }
@@ -295,14 +285,13 @@ export async function findLastWatchedSeasonMedia(
 ): Promise<FavoriteSeasonMedia | undefined> {
   if (medias.length === 0) return undefined
 
-  let viewAt = 0
+  const cursor = createHistoryCursor()
 
   for (let page = 0; page < MAX_HISTORY_PAGES; page++) {
     let res: Awaited<ReturnType<typeof api.history.getHistoryList>>
     try {
       res = await api.history.getHistoryList({
-        type: 'archive',
-        view_at: viewAt,
+        ...cursor.params('archive'),
         ps: HISTORY_PAGE_SIZE,
       })
     } catch {
@@ -311,14 +300,10 @@ export async function findLastWatchedSeasonMedia(
 
     if (res.code !== 0 || !res.data) return undefined
 
-    const list = Array.isArray(res.data.list) ? (res.data.list as HistoryItem[]) : []
-    if (list.length === 0) return undefined
-
-    const matched = matchSeasonMediaFromHistory(medias, list)
+    const { added, hasMore } = cursor.accept(res.data)
+    const matched = matchSeasonMediaFromHistory(medias, added)
     if (matched) return matched
-
-    viewAt = list[list.length - 1]?.view_at ?? 0
-    if (!viewAt || list.length < HISTORY_PAGE_SIZE) return undefined
+    if (!hasMore) return undefined
   }
 
   return undefined
@@ -329,24 +314,17 @@ async function resolveSeasonMedias(
   preloaded?: FavoriteSeasonPlayTarget['preloaded'],
   type?: number,
 ): Promise<FetchAllSeasonMediasResult> {
-  // 已完整加载：直接复用，避免收藏页再打一遍接口
-  if (preloaded?.complete && preloaded.medias.length > 0)
-    return { medias: preloaded.medias, complete: true }
-
-  // 未标 complete，但条数已达已知总数：也视为完整（避免 flag 与 media_count 不同步）
-  if (
-    preloaded &&
-    typeof preloaded.expectedCount === 'number' &&
-    preloaded.expectedCount > 0 &&
-    preloaded.medias.length >= preloaded.expectedCount
-  ) {
-    return {
-      medias: preloaded.medias.slice(0, preloaded.expectedCount),
-      complete: true,
-    }
+  if (preloaded?.complete && preloaded.medias.length) {
+    const medias = uniqueSeasonMedias(preloaded.medias)
+    const expected = preloaded.expectedCount
+    if (
+      expected && expected > 0
+        ? medias.length === expected
+        : medias.length === preloaded.medias.length
+    )
+      return { medias, complete: true }
   }
-
-  return fetchAllFavoriteSeasonMedias(seasonId, type)
+  return fetchAllFavoriteSeasonMedias(seasonId, type, preloaded?.expectedCount)
 }
 
 /**
