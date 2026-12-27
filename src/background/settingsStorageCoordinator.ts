@@ -1,6 +1,8 @@
 import browser from 'webextension-polyfill'
 
+import { defaultGridColumns } from '~/utils/gridLayout'
 import { onMessage } from '~/utils/messaging'
+import { normalizeMomentsLayout } from '~/utils/momentsLayout'
 import type {
   SettingsCloudSyncEntry,
   SettingsCloudSyncMode,
@@ -29,6 +31,7 @@ import {
   isCompactSettingsStorageWriteMeta,
   isSettingsStorageOperationProcessed,
   isSettingsStoragePatchEmpty,
+  mergeImportedSettings,
   mergeSettingsStoragePatches,
   normalizeSettingsCloudSyncMeta,
   normalizeSettingsStorageImportRequest,
@@ -155,10 +158,12 @@ async function importSettings(value: unknown): Promise<SettingsStoragePatchRespo
     stored[SETTINGS_STORAGE_META_KEY],
     stored[SETTINGS_CLOUD_SYNC_META_KEY],
   )
-  const nextValue = {
-    ...currentValue,
-    ...request.settings,
-  }
+  const nextValue = mergeImportedSettings(currentValue, request.settings, request.defaults)
+  // 旧设备可能只保存了部分断点，缺少 base 会触发独立存储迁移并覆盖导入。
+  if (Object.hasOwn(request.settings, 'gridColumns'))
+    nextValue.gridColumns = { ...defaultGridColumns, ...parseStoredSettings(nextValue.gridColumns) }
+  if (Object.hasOwn(request.settings, 'momentsLayout'))
+    nextValue.momentsLayout = normalizeMomentsLayout(nextValue.momentsLayout)
   const serializedValue = JSON.stringify(nextValue)
   const actualPatch = createTopLevelSettingsStoragePatch(currentValue, nextValue)
   const settingsChanged = !isSettingsStoragePatchEmpty(actualPatch)

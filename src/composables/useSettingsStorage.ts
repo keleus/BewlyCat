@@ -14,6 +14,7 @@ import browser from 'webextension-polyfill'
 import type { StorageRef } from '~/composables/useStorageLocal'
 import { isBackgroundUnavailableError, sendMessage } from '~/utils/messaging'
 import type {
+  SettingsStorageImportRequest,
   SettingsStoragePatchOperation,
   SettingsStoragePatchRequest,
   SettingsStoragePatchResponse,
@@ -82,8 +83,11 @@ function isPatchResponse(value: unknown): value is SettingsStoragePatchResponse 
   )
 }
 
-export async function importSettingsStorage(settings: Record<string, unknown>) {
-  const response = await sendMessage(SETTINGS_STORAGE_IMPORT_MESSAGE, { settings })
+export async function importSettingsStorage(
+  settings: Record<string, unknown>,
+  options: Omit<SettingsStorageImportRequest, 'settings'> = {},
+) {
+  const response = await sendMessage(SETTINGS_STORAGE_IMPORT_MESSAGE, { settings, ...options })
   if (!isPatchResponse(response) || !response.accepted)
     throw new TypeError('Invalid settings import response')
 

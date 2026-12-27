@@ -51,6 +51,8 @@ export interface SettingsStoragePatchResponse {
 
 export interface SettingsStorageImportRequest {
   settings: Record<string, unknown>
+  /** 仅携带本次导入涉及的对象模板，供首次写入或旧版缺字段时补齐。 */
+  defaults?: Record<string, unknown>
 }
 
 export interface SettingsStorageWriteMetaHeader {
@@ -277,7 +279,30 @@ export function normalizeSettingsStorageImportRequest(
     if (!BLOCKED_KEYS.has(key)) settings[key] = next
   }
 
-  return Object.keys(settings).length > 0 ? { settings } : null
+  if (Object.keys(settings).length === 0) return null
+  if (candidate.defaults !== undefined && !isPlainObject(candidate.defaults)) return null
+  return { settings, defaults: candidate.defaults }
+}
+
+/** 只合并显式导入的叶子。数组（包括空数组）是完整列表，不能按下标合并。 */
+export function mergeImportedSettings(
+  current: Record<string, unknown>,
+  imported: Record<string, unknown>,
+  defaults: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const result = { ...current }
+  for (const [key, value] of Object.entries(imported)) {
+    if (BLOCKED_KEYS.has(key)) continue
+    if (!isPlainObject(value)) {
+      result[key] = value
+      continue
+    }
+    const template = isPlainObject(defaults[key]) ? defaults[key] : {}
+    // 已有对象可能有意省略可选字段。只在整个分支尚未落盘时使用默认模板。
+    const existing = isPlainObject(current[key]) ? current[key] : template
+    result[key] = mergeImportedSettings(existing, value, template)
+  }
+  return result
 }
 
 function normalizeSettingsStoragePatchOperation(

@@ -8,17 +8,26 @@ import { importSettingsStorage } from '~/composables/useSettingsStorage'
 import { HomeSubPage } from '~/contentScripts/views/Home/types'
 import { AppPage } from '~/enums/appEnums'
 import {
+  isValidTopBarItemPageOpenMode,
   localSettings,
   localSettingsReady,
+  migrateLegacyAutoPlaySettings,
   migrateLegacyInvertedBooleanSettings,
+  normalizeBewlyWidescreenDisabledTabs,
+  normalizeFavoriteOrganizerFolders,
   normalizeRecommendationModeSwitcherOptions,
   originalSettings,
   RECOMMENDATION_MODE_OPTIONS,
   settings,
   settingsReady,
+  validCustomPlayOrderOverrides,
+  validVideoPlayerModeOverrides,
   videoCardContextMenuKeys,
   waitForInlineWallpaperMigration,
 } from '~/logic'
+import { normalizeCommentAiFilterDimensions } from '~/utils/commentAiFilter'
+import { normalizeCommentStaticFilterPresets } from '~/utils/commentStaticFilter'
+import { isValidGridColumnCount } from '~/utils/gridLayout'
 import type { LocalWallpaperData } from '~/utils/localWallpaper'
 import {
   convertLegacyUploadedWallpaper,
@@ -30,7 +39,15 @@ import {
   localWallpapersLoaded,
   restoreLocalWallpapers,
 } from '~/utils/localWallpaper'
-import { normalizeMomentsLayout } from '~/utils/momentsLayout'
+import { normalizeMomentsBlockedUsers } from '~/utils/momentsBlockedUsers'
+import {
+  acceptsMomentsWidget,
+  momentsContainers,
+  momentsPresets,
+  momentsSizeLimits,
+  momentsVisibilityKeys,
+  type MomentsWidget,
+} from '~/utils/momentsLayout'
 import {
   applyPendingSettingsMigrations,
   formatSettingsMigrationConfirmMessage,
@@ -90,7 +107,56 @@ function normalizeFilterRules(value: unknown): NormalizedImportValue {
     : { compatible: true, value: normalized }
 }
 
+const arrayNormalizers = new Map<string, (input: unknown) => unknown[]>([
+  ['momentsBlockedUsers', normalizeMomentsBlockedUsers],
+  ['bewlyWidescreenDisabledTabs', normalizeBewlyWidescreenDisabledTabs],
+  ['bewlyWidescreenTabPriority', normalizeBewlyWidescreenDisabledTabs],
+  ['commentAiFilterDimensions', normalizeCommentAiFilterDimensions],
+  ['commentStaticFilterPresets', normalizeCommentStaticFilterPresets],
+])
+
+function normalizeOrganizerFolders(value: unknown): NormalizedImportValue {
+  if (!Array.isArray(value)) return { compatible: false }
+  if (
+    !value.every(
+      (item) =>
+        isRecord(item) &&
+        (typeof item.mediaId === 'number' ||
+          (typeof item.mediaId === 'string' && /^\d+$/.test(item.mediaId))),
+    )
+  )
+    return { compatible: false }
+  const folders = normalizeFavoriteOrganizerFolders(value)
+  // 存储迁移会丢弃非法条件。导入时拒绝这样的列表，避免覆盖本机仍可用的规则。
+  const valid =
+    value.length === folders.length &&
+    value.every(
+      (folder, i) =>
+        isRecord(folder) &&
+        Array.isArray(folder.rules) &&
+        folder.rules.every((rule: unknown, j: number) => {
+          if (!isRecord(rule)) return false
+          const normalized = folders[i].rules[j]
+          return (['ups', 'zones', 'titleKeywords'] as const).every(
+            (field) =>
+              Array.isArray(rule[field]) && rule[field].length === normalized[field].length,
+          )
+        }),
+    )
+  return valid ? { compatible: true, value: folders } : { compatible: false }
+}
+
 function normalizeStructuredArray(key: string, value: unknown): NormalizedImportValue | null {
+  if (key === 'favoriteOrganizerFolders') return normalizeOrganizerFolders(value)
+
+  const normalize = arrayNormalizers.get(key)
+  if (normalize) {
+    if (!Array.isArray(value)) return { compatible: false }
+    const items = normalize(value)
+    return items.length === value.length
+      ? { compatible: true, value: items }
+      : { compatible: false }
+  }
   if (!structuredArrayKeys.has(key)) return null
 
   if (key === 'filterByTitle' || key === 'filterByUser') return normalizeFilterRules(value)
@@ -166,6 +232,41 @@ function normalizeStructuredArray(key: string, value: unknown): NormalizedImport
   return null
 }
 
+function isValidNestedValue(parent: string, key: string, value: unknown) {
+  switch (parent) {
+    case 'gridColumns':
+      return isValidGridColumnCount(value)
+    case 'topBarItemPageOpenModes':
+      return isValidTopBarItemPageOpenMode(value)
+    case 'videoPlayerModeOverrides':
+      return validVideoPlayerModeOverrides.some((mode) => mode === value)
+    case 'customPlayOrderOverrides':
+      return validCustomPlayOrderOverrides.some((mode) => mode === value)
+    case 'momentsLayout': {
+      if (key === 'preset') return momentsPresets.some((preset) => preset === value)
+      if (key === 'containers' || (key === 'cardMaxWidth' && value === 0)) return true
+      const limits = momentsSizeLimits[key as keyof typeof momentsSizeLimits]
+      return typeof value === 'number' && value >= limits.min && value <= limits.max
+    }
+    case 'containers': {
+      const container = momentsContainers.find((name) => name === key)
+      return (
+        !!container &&
+        Array.isArray(value) &&
+        new Set(value).size === value.length &&
+        value.every(
+          (item) =>
+            typeof item === 'string' &&
+            Object.hasOwn(momentsVisibilityKeys, item) &&
+            acceptsMomentsWidget(container, item as MomentsWidget),
+        )
+      )
+    }
+    default:
+      return true
+  }
+}
+
 function normalizeImportedValue(
   current: unknown,
   imported: unknown,
@@ -176,7 +277,8 @@ function normalizeImportedValue(
 
   if (Array.isArray(current)) {
     if (!Array.isArray(imported)) return { compatible: false }
-    if (!current.length) return { compatible: true, value: structuredClone(imported) }
+    if (!current.length)
+      return imported.length ? { compatible: false } : { compatible: true, value: [] }
 
     const normalized: unknown[] = []
     for (const item of imported) {
@@ -208,23 +310,20 @@ function normalizeImportedValue(
     return imported === null ? { compatible: true, value: null } : { compatible: false }
   }
 
-  if (key === 'momentsLayout') {
-    if (!isRecord(imported)) return { compatible: false }
-    return { compatible: true, value: normalizeMomentsLayout(imported) }
-  }
-
   if (isRecord(current)) {
     if (!isRecord(imported)) return { compatible: false }
 
-    const normalized = structuredClone(current)
+    // 默认值只描述形状。保留有效叶子，后台会在写入队列中读取最新本机值再合并。
+    const normalized: Record<string, unknown> = {}
     for (const [nestedKey, nestedValue] of Object.entries(imported)) {
-      if (!Object.prototype.hasOwnProperty.call(current, nestedKey)) continue
-
+      if (!Object.hasOwn(current, nestedKey) || !isValidNestedValue(key, nestedKey, nestedValue))
+        continue
       const result = normalizeImportedValue(current[nestedKey], nestedValue, nestedKey)
-      if (!result.compatible) return { compatible: false }
-      normalized[nestedKey] = result.value
+      if (result.compatible) normalized[nestedKey] = result.value
     }
-    return { compatible: true, value: normalized }
+    return Object.keys(normalized).length
+      ? { compatible: true, value: normalized }
+      : { compatible: false }
   }
 
   if (typeof current === 'number') {
@@ -352,18 +451,19 @@ function handleImportFile(event: Event) {
             toggleFields,
           },
         )
-        if (shouldMigrate) {
-          applyPendingSettingsMigrations(
-            importedSettings,
-            Object.fromEntries(toggleFields.map((field) => [field.id, field.value])),
-          )
-        }
+        if (!shouldMigrate) return
+        applyPendingSettingsMigrations(
+          importedSettings,
+          Object.fromEntries(toggleFields.map((field) => [field.id, field.value])),
+        )
       }
 
+      migrateLegacyAutoPlaySettings(importedSettings)
       migrateLegacyInvertedBooleanSettings(importedSettings, { overwriteExisting: false })
 
-      const currentSettings = originalSettings as unknown as Record<string, unknown>
+      const template = originalSettings as unknown as Record<string, unknown>
       const recognizedSettings: Record<string, unknown> = {}
+      const defaults: Record<string, unknown> = {}
       const legacyWallpaper = convertLegacyUploadedWallpaper(
         importedSettings.locallyUploadedWallpaper,
       )
@@ -377,17 +477,18 @@ function handleImportFile(event: Event) {
           return
         }
 
-        if (!Object.prototype.hasOwnProperty.call(currentSettings, key)) {
+        if (!Object.hasOwn(template, key)) {
           ignoredCount++
           return
         }
 
-        const result = normalizeImportedValue(currentSettings[key], value, key)
+        const result = normalizeImportedValue(template[key], value, key)
         if (!result.compatible) {
           ignoredCount++
           return
         }
 
+        if (isRecord(template[key])) defaults[key] = template[key]
         recognizedSettings[key] = result.value
       })
 
@@ -414,7 +515,7 @@ function handleImportFile(event: Event) {
         recognizedSettings.momentsShowPinnedUsers = recognizedSettings.momentsShowUpList
         recognizedSettings.momentsShowPinnedGroups = recognizedSettings.momentsShowUpList
       }
-      await importSettingsStorage(recognizedSettings)
+      await importSettingsStorage(recognizedSettings, { defaults })
 
       toast.success(
         t('settings.maintenance.import_success', {

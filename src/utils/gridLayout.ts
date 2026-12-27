@@ -34,13 +34,17 @@ export interface AdaptiveGridColumns {
   xxl: number
 }
 
-const DEFAULT_ADAPTIVE_GRID_COLUMNS: AdaptiveGridColumns = {
+export const defaultGridColumns: AdaptiveGridColumns = {
   base: 1,
   sm: 2,
   md: 3,
   lg: 4,
   xl: 5,
   xxl: 6,
+}
+
+export function isValidGridColumnCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 12
 }
 
 function normalizeColumnCount(value: unknown, fallback: number): number {
@@ -58,7 +62,7 @@ export function getAdaptiveGridColumnCount(width: number, columns: AdaptiveGridC
   else if (width >= 768) breakpoint = 'md'
   else if (width >= 640) breakpoint = 'sm'
 
-  return normalizeColumnCount(columns[breakpoint], DEFAULT_ADAPTIVE_GRID_COLUMNS[breakpoint])
+  return normalizeColumnCount(columns[breakpoint], defaultGridColumns[breakpoint])
 }
 
 export function getListGridColumnCount(

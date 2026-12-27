@@ -25,7 +25,13 @@ import {
   COMMENT_STATIC_FILTER_DEFAULT_PRESETS,
   normalizeCommentStaticFilterPresets,
 } from '~/utils/commentStaticFilter'
-import { MOBILE_LIST_LAYOUT_BREAKPOINT, normalizeListLayoutBreakpoint } from '~/utils/gridLayout'
+import {
+  type AdaptiveGridColumns,
+  defaultGridColumns,
+  isValidGridColumnCount,
+  MOBILE_LIST_LAYOUT_BREAKPOINT,
+  normalizeListLayoutBreakpoint,
+} from '~/utils/gridLayout'
 import { normalizeKeyboardVolumeStep } from '~/utils/keyboardVolume'
 import {
   hasLocalWallpaper,
@@ -39,6 +45,7 @@ import { normalizeMomentsBlockedUsers } from '~/utils/momentsBlockedUsers'
 import type { MomentsLayout } from '~/utils/momentsLayout'
 import { normalizeMomentsLayout, normalizeMomentsVisibility } from '~/utils/momentsLayout'
 import { normalizePlaybackRate, normalizePlaybackRateStep } from '~/utils/playbackRate'
+import { parseStoredSettings } from '~/utils/settingsStorageProtocol'
 import { normalizeVideoScreenshotSubfolder } from '~/utils/videoScreenshotDownload'
 import { normalizeWheelVolumeStep } from '~/utils/wheelVolume'
 
@@ -52,6 +59,9 @@ export type TopBarItemPageKey = (typeof TOP_BAR_ITEM_PAGE_KEYS)[number]
 export type TopBarItemPageOpenMode = 'follow' | 'bewly' | 'original'
 
 export type TopBarItemPageOpenModes = Record<TopBarItemPageKey, TopBarItemPageOpenMode>
+
+export const isValidTopBarItemPageOpenMode = (value: unknown): value is TopBarItemPageOpenMode =>
+  value === 'follow' || value === 'bewly' || value === 'original'
 
 export const DEFAULT_TOP_BAR_ITEM_PAGE_OPEN_MODES: TopBarItemPageOpenModes = {
   moments: 'follow',
@@ -230,6 +240,17 @@ export type DefaultCustomPlayOrder = RandomPlayOrder
 export type CustomPlayOrderContext = 'multipart' | 'collection' | 'watchLater' | 'playlist'
 export type CustomPlayOrderOverride = DefaultCustomPlayOrder | 'inherit'
 export type CustomPlayOrderOverrides = Record<CustomPlayOrderContext, CustomPlayOrderOverride>
+const validDefaultCustomPlayOrders: readonly DefaultCustomPlayOrder[] = [
+  'sequential',
+  'reverse',
+  'random',
+]
+
+export const validCustomPlayOrderOverrides: readonly CustomPlayOrderOverride[] = [
+  'inherit',
+  ...validDefaultCustomPlayOrders,
+]
+
 /** 订阅合集「播放全部」起播策略 */
 export type CollectedSeasonPlayAllMode = 'beginning' | 'latest' | 'lastWatched'
 export type DefaultVideoPlayerMode = 'default' | 'webFullscreen' | 'widescreen' | 'bewlyWidescreen'
@@ -295,6 +316,14 @@ export function normalizeBewlyWidescreenDisabledTabs(
 export type PlayerDefaultState = 'system' | 'remember' | 'on' | 'off'
 export type VideoAspectRatio = '0:0' | '4:3' | '16:9'
 export type VideoPlayerModeOverride = DefaultVideoPlayerMode | 'inherit'
+export const validVideoPlayerModeOverrides: readonly VideoPlayerModeOverride[] = [
+  'inherit',
+  'default',
+  'webFullscreen',
+  'widescreen',
+  'bewlyWidescreen',
+]
+
 export type VideoPlayerModeContext =
   | 'multipart'
   | 'collection'
@@ -346,24 +375,8 @@ export interface LocalSettings {
  * 网格列数配置
  * 固定的媒体断点，只允许配置每个断点的列数
  */
-export interface GridColumnsConfig {
-  base: number // 默认列数 (< 640px)
-  sm: number // >= 640px
-  md: number // >= 768px
-  lg: number // >= 1024px
-  xl: number // >= 1280px
-  xxl: number // >= 1536px
-}
-
-// 默认列数配置
-export const defaultGridColumns: GridColumnsConfig = {
-  base: 1,
-  sm: 2,
-  md: 3,
-  lg: 4,
-  xl: 5,
-  xxl: 6,
-}
+export type GridColumnsConfig = AdaptiveGridColumns
+export { defaultGridColumns }
 
 // 固定的断点宽度（基于 Tailwind CSS 标准断点）
 export const GRID_BREAKPOINTS = {
@@ -1474,7 +1487,7 @@ export async function waitForInlineWallpaperMigration(): Promise<void> {
   while (inlineWallpaperMigrationPromise) await inlineWallpaperMigrationPromise
 }
 
-function normalizeFavoriteOrganizerFolders(value: unknown): FavoriteOrganizerFolder[] {
+export function normalizeFavoriteOrganizerFolders(value: unknown): FavoriteOrganizerFolder[] {
   if (!Array.isArray(value)) return []
 
   const strings = (items: unknown) =>
@@ -1560,6 +1573,22 @@ function migrateLegacyAmbilightSpread(legacy: number): number {
   return Math.round(85 + ((clamped - 310) / 90) * 15)
 }
 
+const autoPlayFields = [
+  'autoPlayMultipart',
+  'autoPlayCollection',
+  'autoPlayRecommend',
+  'autoPlayWatchLater',
+  'autoPlayPlaylist',
+] as const
+
+/** 升级和备份导入共用转换，部分备份中没有的键不覆盖本机设置。 */
+export function migrateLegacyAutoPlaySettings(record: Record<string, unknown>) {
+  for (const field of autoPlayFields) {
+    if (typeof record[field] === 'boolean')
+      record[field] = record[field] ? 'autoPlay' : 'pauseAtEnd'
+  }
+}
+
 export function migrateLegacyInvertedBooleanSettings(
   record: Record<string, unknown>,
   options: { overwriteExisting?: boolean } = {},
@@ -1577,6 +1606,15 @@ export function migrateLegacyInvertedBooleanSettings(
       Reflect.deleteProperty(record, legacyKey)
     }
   }
+}
+
+function hasBaseColumn(value: unknown) {
+  return (
+    value != null &&
+    typeof value === 'object' &&
+    'base' in value &&
+    isValidGridColumnCount(value.base)
+  )
 }
 
 let resolveSettingsReady: (value: Settings) => void = () => {}
@@ -1931,27 +1969,7 @@ export const settings = useSettingsStorage(originalSettings, {
       originalSettings.videoCardCoverRatioTwoColumns,
     )
 
-    // 迁移旧的布尔类型自动播放设置到新的 AutoPlayMode 类型
-    const autoPlayFields = [
-      'autoPlayMultipart',
-      'autoPlayCollection',
-      'autoPlayRecommend',
-      'autoPlayWatchLater',
-      'autoPlayPlaylist',
-    ] as const
-
-    // 检查是否存在旧的布尔设置需要迁移
-    const needsMigration = autoPlayFields.some((field) => typeof record[field] === 'boolean')
-
-    if (needsMigration) {
-      for (const field of autoPlayFields) {
-        // 只对布尔类型进行迁移，其他类型（包括 'default'）保持不变
-        if (typeof record[field] === 'boolean') {
-          // true -> 'autoPlay', false -> 'pauseAtEnd'
-          record[field] = record[field] ? 'autoPlay' : 'pauseAtEnd'
-        }
-      }
-    }
+    migrateLegacyAutoPlaySettings(record)
 
     // 确保 useBilibiliDefaultAutoPlay 存在（新用户或旧版本升级）
     if (!('useBilibiliDefaultAutoPlay' in record)) {
@@ -1990,11 +2008,6 @@ export const settings = useSettingsStorage(originalSettings, {
       record.defaultCustomPlayOrder = legacyRandomPlayOrder
     }
 
-    const validDefaultCustomPlayOrders: DefaultCustomPlayOrder[] = [
-      'sequential',
-      'reverse',
-      'random',
-    ]
     if (!validDefaultCustomPlayOrders.includes(record.defaultCustomPlayOrder))
       record.defaultCustomPlayOrder = 'random'
 
@@ -2003,10 +2016,6 @@ export const settings = useSettingsStorage(originalSettings, {
       'collection',
       'watchLater',
       'playlist',
-    ]
-    const validCustomPlayOrderOverrides: CustomPlayOrderOverride[] = [
-      'inherit',
-      ...validDefaultCustomPlayOrders,
     ]
     const storedCustomPlayOrderOverrides = record.customPlayOrderOverrides
     const needsCustomPlayOrderOverrideNormalization =
@@ -2178,26 +2187,22 @@ export const settings = useSettingsStorage(originalSettings, {
       'playlist',
       'momentsDialog',
     ]
-    const validModeOverrides: VideoPlayerModeOverride[] = [
-      'inherit',
-      'default',
-      'webFullscreen',
-      'widescreen',
-      'bewlyWidescreen',
-    ]
     const storedModeOverrides = record.videoPlayerModeOverrides
     const needsModeOverrideNormalization =
       !storedModeOverrides ||
       typeof storedModeOverrides !== 'object' ||
       modeOverrideContexts.some(
-        (context) => !validModeOverrides.includes(storedModeOverrides[context]),
+        (context) => !validVideoPlayerModeOverrides.includes(storedModeOverrides[context]),
       )
 
     if (needsModeOverrideNormalization) {
       record.videoPlayerModeOverrides = Object.fromEntries(
         modeOverrideContexts.map((context) => {
           const storedValue = storedModeOverrides?.[context]
-          return [context, validModeOverrides.includes(storedValue) ? storedValue : 'inherit']
+          return [
+            context,
+            validVideoPlayerModeOverrides.includes(storedValue) ? storedValue : 'inherit',
+          ]
         }),
       ) as VideoPlayerModeOverrides
     }
@@ -2264,8 +2269,6 @@ export const settings = useSettingsStorage(originalSettings, {
       !Array.isArray(record.topBarItemPageOpenModes)
         ? (record.topBarItemPageOpenModes as Record<string, unknown>)
         : {}
-    const isValidTopBarItemPageOpenMode = (value: unknown): value is TopBarItemPageOpenMode =>
-      value === 'follow' || value === 'bewly' || value === 'original'
     record.topBarItemPageOpenModes = Object.fromEntries(
       TOP_BAR_ITEM_PAGE_KEYS.map((key) => {
         const value = rawTopBarItemPageOpenModes[key]
@@ -2380,41 +2383,19 @@ export const settings = useSettingsStorage(originalSettings, {
       scheduleInlineWallpaperMigration()
     }
 
-    // 迁移 gridColumns：从独立存储迁移到 settings
-    // 检查当前值是否有效（不是空对象且包含必需字段）
-    const hasValidGridColumns =
-      record.gridColumns &&
-      typeof record.gridColumns === 'object' &&
-      'base' in record.gridColumns &&
-      Object.keys(record.gridColumns).length > 0
-
-    // 如果当前值无效，尝试从旧存储迁移
-    if (!hasValidGridColumns) {
+    // 旧版列数单独存储。读取期间可能已经收到完整导入，不能用迟到的旧值覆盖它。
+    if (!hasBaseColumn(record.gridColumns)) {
       browser.storage.local.get(['gridColumns']).then((result) => {
-        // 在回调执行时重新读取当前 settings.value，避免使用闭包中过期的 record 引用
-        let migratedGridColumns: GridColumnsConfig = { ...defaultGridColumns }
-
-        if (result.gridColumns) {
-          try {
-            // useStorageLocal 可能直接存储对象，也可能存储 JSON 字符串
-            let oldGridColumns = result.gridColumns
-            if (typeof oldGridColumns === 'string') {
-              oldGridColumns = JSON.parse(oldGridColumns)
-            }
-
-            // 验证数据结构是否正确
-            if (oldGridColumns && typeof oldGridColumns === 'object' && 'base' in oldGridColumns) {
-              migratedGridColumns = oldGridColumns as GridColumnsConfig
-              // 清理旧的独立存储
-              browser.storage.local.remove(['gridColumns'])
-            }
-          } catch {
-            // JSON 解析失败，使用默认值
-          }
+        const latest = settings.value.gridColumns
+        if (hasBaseColumn(latest)) return
+        const legacy = parseStoredSettings(result.gridColumns)
+        const columns = { ...defaultGridColumns }
+        for (const key of Object.keys(columns) as (keyof GridColumnsConfig)[]) {
+          if (isValidGridColumnCount(legacy[key])) columns[key] = legacy[key]
+          if (isValidGridColumnCount(latest?.[key])) columns[key] = latest[key]
         }
-
-        // 只更新 gridColumns 字段，不覆盖整个 settings
-        settings.value.gridColumns = migratedGridColumns
+        settings.value.gridColumns = columns
+        if (hasBaseColumn(legacy)) void browser.storage.local.remove('gridColumns')
       })
     }
   },
