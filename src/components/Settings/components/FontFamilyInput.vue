@@ -53,15 +53,15 @@ const inputRef = ref<HTMLInputElement>()
 const popoverRef = ref<HTMLElement>()
 const optionsListRef = ref<HTMLElement>()
 const searchInputRef = ref<HTMLInputElement>()
-// 仅在扩展独立设置页读取本机字体，避免把权限授予 B 站宿主域及第三方脚本
-const supportsLocalFonts =
+// 宿主页只检测能力并提供引导，读取权限只在扩展页面请求。
+const isExtensionPage = ['chrome-extension:', 'moz-extension:', 'safari-web-extension:'].includes(
+  globalThis.location?.protocol,
+)
+const hasLocalFontsApi =
   typeof window !== 'undefined' &&
-  location.protocol === 'chrome-extension:' &&
   typeof (window as LocalFontsWindow).queryLocalFonts === 'function'
-const isContentScriptOverlay =
-  typeof window !== 'undefined' &&
-  location.protocol !== 'chrome-extension:' &&
-  location.protocol !== 'moz-extension:'
+const supportsLocalFonts = isExtensionPage && hasLocalFontsApi
+const showSettingsGuide = !isExtensionPage && hasLocalFontsApi
 const status = ref<FontLoadStatus>(supportsLocalFonts && cachedFonts ? 'ready' : 'idle')
 const fonts = ref<FontOption[]>(supportsLocalFonts && cachedFonts ? cachedFonts : [])
 const searchQuery = ref('')
@@ -86,6 +86,14 @@ const activeChipIndex = ref(0)
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
 const selectedFamilies = computed(() => parseFontFamilyList(modelValue.value))
+watch(selectedFamilies, (families) => {
+  // v-model 由父组件回写，手输、清空和列表取消都可能缩短标签列表。
+  activeChipIndex.value = Math.min(activeChipIndex.value, Math.max(0, families.length - 1))
+  if (popoverRef.value && getActiveElement()?.closest('[data-font-chip]')) {
+    nextTick(focusActiveChip)
+  }
+})
+
 const selectedFamilySet = computed(
   () => new Set(selectedFamilies.value.map((family) => family.toLowerCase())),
 )
@@ -104,13 +112,15 @@ watch(filteredFonts, () => {
   visibleCount.value = Math.min(PAGE_SIZE, filteredFonts.value.length)
 })
 
-useInfiniteScroll(
-  optionsListRef,
-  () => {
-    visibleCount.value = Math.min(visibleCount.value + PAGE_SIZE, filteredFonts.value.length)
-  },
-  { distance: 40, interval: 100, canLoadMore: () => hasMoreMatches.value },
-)
+function showNextPage() {
+  visibleCount.value = Math.min(visibleCount.value + PAGE_SIZE, filteredFonts.value.length)
+}
+
+useInfiniteScroll(optionsListRef, showNextPage, {
+  distance: 40,
+  interval: 100,
+  canLoadMore: () => hasMoreMatches.value,
+})
 
 watch(open, (isOpen) => {
   if (!isOpen) {
@@ -161,9 +171,8 @@ const selectedItems = computed({
   get: () => selectedFamilies.value.map((family) => ({ key: family.toLowerCase(), family })),
   set: (items) => writeSelectedFamilies(items.map((item) => item.family)),
 })
-// vuedraggable 不透传 tabindex / aria / 事件监听，需通过 componentData 落到根节点
+// 通过 componentData 将标签组的读屏提示和键盘监听传给 vuedraggable 根节点。
 const chipsComponentData = computed(() => ({
-  tabindex: '0',
   role: 'group',
   'aria-label': t('settings.customize_font_selected_keys'),
   onKeydown: handleChipsKeydown,
@@ -185,14 +194,11 @@ function isFamilySelected(family: string) {
 }
 
 function toggleFamily(family: string) {
-  const target = family.toLowerCase()
-  const current = dedupeFamilies(selectedFamilies.value)
-  const index = current.findIndex((item) => item.toLowerCase() === target)
-  if (index >= 0) {
-    writeSelectedFamilies(current.filter((item) => item.toLowerCase() !== target))
+  if (isFamilySelected(family)) {
+    removeSelectedFamily(family)
     return
   }
-  writeSelectedFamilies([family, ...current])
+  writeSelectedFamilies([family, ...selectedFamilies.value])
 }
 
 function selectFromOption(family: string) {
@@ -206,22 +212,22 @@ function removeSelectedFamily(family: string) {
   const target = family.toLowerCase()
   const current = selectedFamilies.value
   const index = current.findIndex((item) => item.toLowerCase() === target)
+  if (index < 0) return
   writeSelectedFamilies(current.filter((item) => item.toLowerCase() !== target))
   if (index < activeChipIndex.value) activeChipIndex.value -= 1
-  if (activeChipIndex.value >= selectedFamilies.value.length) {
-    activeChipIndex.value = Math.max(selectedFamilies.value.length - 1, 0)
-  }
 }
 
 function clearSelectedFamilies() {
   cancelPreview()
   modelValue.value = ''
   applyCommittedFontsToRoot()
+  searchInputRef.value?.focus({ preventScroll: true })
 }
 
 function moveSelected(index: number, offset: number) {
   const targetIndex = index + offset
-  if (targetIndex < 0 || targetIndex >= selectedFamilies.value.length) return
+  const count = selectedFamilies.value.length
+  if (index < 0 || index >= count || targetIndex < 0 || targetIndex >= count) return
   const families = [...selectedFamilies.value]
   const [moved] = families.splice(index, 1)
   families.splice(targetIndex, 0, moved)
@@ -232,7 +238,8 @@ function moveSelected(index: number, offset: number) {
 function handleChipsKeydown(event: KeyboardEvent) {
   if (event.isComposing || event.keyCode === 229) return
   const count = selectedFamilies.value.length
-  if (!count) return
+  const family = selectedFamilies.value[activeChipIndex.value]
+  if (!family) return
   const isLeft = event.key === 'ArrowLeft'
   const isRight = event.key === 'ArrowRight'
   if (isLeft || isRight) {
@@ -242,30 +249,34 @@ function handleChipsKeydown(event: KeyboardEvent) {
       moveSelected(activeChipIndex.value, isLeft ? -1 : 1)
     } else {
       activeChipIndex.value = (activeChipIndex.value + (isLeft ? -1 : 1) + count) % count
+      nextTick(focusActiveChip)
     }
-    scrollActiveChipIntoView()
     return
   }
   if (event.key === 'Home' || event.key === 'End') {
     event.preventDefault()
     event.stopPropagation()
     activeChipIndex.value = event.key === 'Home' ? 0 : count - 1
-    scrollActiveChipIntoView()
+    nextTick(focusActiveChip)
     return
   }
   if (event.key === 'Delete' || event.key === 'Backspace') {
     event.preventDefault()
     event.stopPropagation()
-    removeSelectedFamily(selectedFamilies.value[activeChipIndex.value])
-    if (!selectedFamilies.value.length) searchInputRef.value?.focus({ preventScroll: true })
+    removeSelectedFamily(family)
   }
 }
 
-function scrollActiveChipIntoView() {
+function focusActiveChip() {
+  if (!selectedFamilies.value.length) {
+    searchInputRef.value?.focus({ preventScroll: true })
+    return
+  }
   const list = popoverRef.value?.querySelector<HTMLElement>('.font-family-picker__chips')
   if (!list) return
   const chip = list.querySelectorAll<HTMLElement>('[data-font-chip]')[activeChipIndex.value]
   if (!chip) return
+  chip.focus({ preventScroll: true })
   const listRect = list.getBoundingClientRect()
   const chipRect = chip.getBoundingClientRect()
   if (chipRect.top < listRect.top) {
@@ -297,74 +308,58 @@ function getActiveElement(): Element | null {
   return document.activeElement
 }
 
-function getFocusableElements(): HTMLElement[] {
-  if (!popoverRef.value) return []
+function findTabTarget(
+  scope: ParentNode,
+  from: Element,
+  backwards = false,
+): HTMLElement | undefined {
   const candidates = Array.from(
-    popoverRef.value.querySelectorAll<HTMLElement>(
-      'input:not(:disabled), button:not(:disabled), [tabindex="0"]',
+    scope.querySelectorAll<HTMLElement>(
+      'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]',
     ),
   )
-  return candidates.filter(
-    (el) => (el.tabIndex >= 0 && el.getClientRects().length > 0) || el === getActiveElement(),
-  )
+  const direction = backwards ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING
+  if (backwards) candidates.reverse()
+  return candidates.find((el) => {
+    // 按 DOM 位置查找，当前焦点即便在 tabindex="-1" 的选项上也能双向离开。
+    if (!(from.compareDocumentPosition(el) & direction)) return false
+    if (
+      scope !== popoverRef.value &&
+      (fieldRef.value?.contains(el) || popoverRef.value?.contains(el))
+    ) {
+      return false
+    }
+    return (
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled') &&
+      !el.closest('[inert], [hidden], [aria-hidden="true"], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === 'visible'
+    )
+  })
 }
 
 function handlePopoverTab(event: KeyboardEvent) {
-  if (event.key !== 'Tab') return
-  if (event.isComposing || event.keyCode === 229) return
-  const focusables = getFocusableElements()
-  if (!focusables.length) {
-    event.preventDefault()
-    return
-  }
-  const current = getActiveElement() as HTMLElement | null
-  const currentIndex = current ? focusables.indexOf(current) : -1
-  let nextIndex = currentIndex + (event.shiftKey ? -1 : 1)
-  // 当前焦点在 tabindex=-1 的选项按钮上时：正向 Tab 直接跳到已选标签区或底部按钮，不回到第 1 个选项
-  if (currentIndex < 0 && current && optionsListRef.value?.contains(current)) {
-    nextIndex = event.shiftKey
-      ? 0
-      : focusables.findIndex(
-          (el) => !optionsListRef.value?.contains(el) && el !== searchInputRef.value,
-        )
-    if (nextIndex < 0) nextIndex = focusables.length - 1
-  }
-
-  // 焦点越过弹层首尾时收起下拉：向后移到触发输入框的下一个可聚焦元素，向前移回输入框
-  if (nextIndex < 0 || nextIndex >= focusables.length) {
-    event.preventDefault()
-    const isForward = nextIndex >= focusables.length
-    closeDropdown(false)
-    void nextTick(() => {
-      const target = inputRef.value
-      if (!target) return
-      if (isForward) {
-        const nextTarget = findNextFocusableOutsidePicker(target)
-        ;(nextTarget ?? target).focus({ preventScroll: true })
-      } else {
-        target.focus({ preventScroll: true })
-      }
-    })
-    return
-  }
+  if (event.key !== 'Tab' || event.isComposing || event.keyCode === 229) return
+  const popover = popoverRef.value
+  const input = inputRef.value
+  if (!popover || !input) return
 
   event.preventDefault()
-  focusables[nextIndex]?.focus({ preventScroll: true })
-}
-
-function findNextFocusableOutsidePicker(from: HTMLElement): HTMLElement | null {
-  const rootNode = from.getRootNode() as Document | ShadowRoot
-  if (!rootNode.querySelectorAll) return null
-  const all = Array.from(
-    rootNode.querySelectorAll<HTMLElement>(
-      'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
-    ),
-  )
-  const index = all.indexOf(from)
-  for (let i = index + 1; i < all.length; i++) {
-    if (all[i].offsetParent !== null) return all[i]
+  const current = getActiveElement()
+  const next = current && findTabTarget(popover, current, event.shiftKey)
+  if (next) {
+    if (next.hasAttribute('data-font-chip')) focusActiveChip()
+    else next.focus({ preventScroll: true })
+    return
   }
-  return null
+
+  // 在退场动画前排除整个选择器（含触发按钮和 Teleport 浮层）。
+  const outside = event.shiftKey
+    ? input
+    : findTabTarget(input.getRootNode() as Document | ShadowRoot, input)
+  closeDropdown(false)
+  ;(outside ?? input).focus({ preventScroll: true })
 }
 
 function scrollActiveOptionIntoView() {
@@ -418,19 +413,18 @@ function calculatePosition() {
   dropdownPosition.value = { maxHeight: `${position.maxHeight}px` }
 }
 
-function moveActive(step: 1 | -1, count: number) {
+function moveActive(step: 1 | -1) {
   if (!open.value) {
     openDropdown()
     return
   }
-  if (!count) return
-  activeIndex.value = (activeIndex.value + step + count) % count
-  if (activeIndex.value >= visibleCount.value) {
-    visibleCount.value = Math.min(
-      Math.ceil((activeIndex.value + 1) / PAGE_SIZE) * PAGE_SIZE,
-      filteredFonts.value.length,
-    )
+  if (!visibleFonts.value.length) return
+  // 仅向下越过已显示的末项时追加一页，首项向上仍回绕到已显示的末项。
+  if (step === 1 && activeIndex.value === visibleFonts.value.length - 1 && hasMoreMatches.value) {
+    showNextPage()
   }
+  const count = visibleFonts.value.length
+  activeIndex.value = (activeIndex.value + step + count) % count
   nextTick(scrollActiveOptionIntoView)
 }
 
@@ -476,6 +470,7 @@ function onOptionMouseenter(family: string, index: number) {
 }
 
 function requestFonts(): Promise<FontOption[]> {
+  if (!supportsLocalFonts) return Promise.reject(new Error('Local font access is unavailable'))
   if (cachedFonts) return Promise.resolve(cachedFonts)
   if (pendingRequest) return pendingRequest
   const queryLocalFonts = (window as LocalFontsWindow).queryLocalFonts
@@ -514,6 +509,8 @@ function requestFonts(): Promise<FontOption[]> {
 
 function loadFonts() {
   if (!supportsLocalFonts || status.value === 'loading' || status.value === 'ready') return
+  // 键盘触发重试后按钮会卸载，先将焦点交还搜索框。
+  searchInputRef.value?.focus({ preventScroll: true })
   status.value = 'loading'
   requestFonts()
     .then((result) => {
@@ -557,11 +554,11 @@ function onSearchKeydown(event: KeyboardEvent) {
   switch (event.key) {
     case 'ArrowDown':
       event.preventDefault()
-      moveActive(1, visibleFonts.value.length)
+      moveActive(1)
       break
     case 'ArrowUp':
       event.preventDefault()
-      moveActive(-1, visibleFonts.value.length)
+      moveActive(-1)
       break
     case 'Enter': {
       event.preventDefault()
@@ -570,6 +567,11 @@ function onSearchKeydown(event: KeyboardEvent) {
       break
     }
   }
+}
+
+function clearSearch() {
+  searchQuery.value = ''
+  searchInputRef.value?.focus({ preventScroll: true })
 }
 
 watch(visibleFonts, (fonts) => {
@@ -585,7 +587,6 @@ watchEffect((onCleanup) => {
     closeDropdown()
   }
   const handleScrollCapture = (event: Event) => {
-    cancelPendingPreview()
     const path = event.composedPath()
     if (popoverRef.value && path.includes(popoverRef.value)) {
       cancelPreview()
@@ -596,12 +597,22 @@ watchEffect((onCleanup) => {
   const handleResize = () => {
     closeDropdown(false)
   }
+  // 元素 scroll 不跨 Shadow DOM，触发区与 Teleport 浮层也可能分属不同根。
+  const scrollTargets = new Set<EventTarget>([window])
+  for (const element of [fieldRef.value, popoverRef.value]) {
+    const root = element?.getRootNode()
+    if (root instanceof ShadowRoot) scrollTargets.add(root)
+  }
   window.addEventListener('keydown', handleWindowEscape, { capture: true })
-  window.addEventListener('scroll', handleScrollCapture, { capture: true, passive: true })
+  for (const target of scrollTargets) {
+    target.addEventListener('scroll', handleScrollCapture, { capture: true, passive: true })
+  }
   window.addEventListener('resize', handleResize, { passive: true })
   onCleanup(() => {
     window.removeEventListener('keydown', handleWindowEscape, { capture: true })
-    window.removeEventListener('scroll', handleScrollCapture, { capture: true })
+    for (const target of scrollTargets) {
+      target.removeEventListener('scroll', handleScrollCapture, { capture: true })
+    }
     window.removeEventListener('resize', handleResize)
   })
 })
@@ -661,7 +672,7 @@ onBeforeUnmount(cancelPreview)
       </button>
     </div>
 
-    <div v-if="isContentScriptOverlay" class="font-family-input__guide">
+    <div v-if="showSettingsGuide" class="font-family-input__guide">
       <p class="font-family-input__hint">{{ t('settings.customize_font_overlay_hint') }}</p>
       <Button size="small" type="secondary" mt-2 @click="openStandaloneSettingsForFont">
         {{ t('settings.customize_font_open_settings') }}
@@ -698,7 +709,7 @@ onBeforeUnmount(cancelPreview)
               autocomplete="off"
               :placeholder="t('settings.customize_font_search_placeholder')"
               :aria-label="t('settings.customize_font_search_placeholder')"
-              :aria-controls="listboxId"
+              :aria-controls="status === 'ready' ? listboxId : undefined"
               :aria-activedescendant="
                 activeIndex >= 0 && activeIndex < visibleFonts.length
                   ? `${listboxId}-${activeIndex}`
@@ -706,7 +717,7 @@ onBeforeUnmount(cancelPreview)
               "
               role="combobox"
               aria-autocomplete="list"
-              :aria-expanded="open"
+              :aria-expanded="status === 'ready'"
               @keydown="onSearchKeydown"
             />
             <button
@@ -714,7 +725,7 @@ onBeforeUnmount(cancelPreview)
               type="button"
               class="font-family-picker__search-clear"
               :aria-label="t('settings.customize_font_clear')"
-              @click="searchQuery = ''"
+              @click="clearSearch"
             >
               <span class="bew-control-icon i-tabler-x" aria-hidden="true" />
             </button>
@@ -729,6 +740,7 @@ onBeforeUnmount(cancelPreview)
               ref="optionsListRef"
               class="font-family-picker__options"
               role="listbox"
+              :aria-label="t('settings.customize_font_select')"
               aria-multiselectable="true"
               @mouseleave="onOptionsMouseleave"
             >
@@ -792,7 +804,10 @@ onBeforeUnmount(cancelPreview)
                     class="font-family-picker__chip"
                     :class="{ 'is-active': index === activeChipIndex }"
                     data-font-chip
-                    :aria-current="index === activeChipIndex ? 'true' : undefined"
+                    role="group"
+                    :aria-label="`${index + 1}. ${element.family}`"
+                    :tabindex="index === activeChipIndex ? 0 : -1"
+                    @focus="activeChipIndex = index"
                   >
                     <span
                       class="font-family-picker__chip-handle"
@@ -1047,11 +1062,6 @@ onBeforeUnmount(cancelPreview)
   gap: var(--bew-space-1);
   max-height: 76px;
   overflow-y: auto;
-
-  &:focus-visible {
-    outline: 2px solid var(--bew-theme-color);
-    outline-offset: var(--bew-space-0-5);
-  }
 }
 
 .font-family-picker__chip {
@@ -1066,6 +1076,11 @@ onBeforeUnmount(cancelPreview)
   font-size: var(--bew-font-size-caption);
   line-height: var(--bew-line-height-caption);
   user-select: none;
+
+  &:focus-visible {
+    outline: 2px solid var(--bew-theme-color);
+    outline-offset: -2px;
+  }
 
   &.is-active {
     background: var(--bew-theme-color-20);
