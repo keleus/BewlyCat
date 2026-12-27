@@ -18,6 +18,16 @@ import { calcCurrentTime, formatUnixDate, formatUnixDateTime } from '~/utils/dat
 import { getHistoryUrl } from '~/utils/history'
 import { getCSRF, removeHttpFromUrl } from '~/utils/main'
 
+import {
+  applyCursorHistoryPage,
+  applySearchHistoryPage,
+  createHistoryPaginationState,
+  getHistoryCursorRequestParams,
+  getHistoryItemKey,
+  removeHistoryPaginationItemKey,
+  resetHistoryPaginationState,
+} from './historyPagination'
+
 const { t } = useI18n()
 const { confirm: showConfirmDialog } = useConfirmDialog()
 
@@ -30,7 +40,7 @@ const dateGroupElements = new Map<string, HTMLElement>()
 const dateGroupElementDates = new WeakMap<Element, string>()
 const dateGroupHeights = new Map<string, number>()
 let dateGroupResizeObserver: ResizeObserver | undefined
-const currentPageNum = ref<number>(1)
+const pagination = createHistoryPaginationState()
 const keyword = ref<string>()
 let activeKeyword = ''
 let requestVersion = 0
@@ -43,10 +53,6 @@ const layoutIcons = [
   { value: 'list', icon: 'mingcute:list-check-3-line', activeIcon: 'mingcute:list-check-3-fill' },
   { value: 'grid', icon: 'mingcute:table-3-line', activeIcon: 'mingcute:table-3-fill' },
 ] as const
-
-function getHistoryItemKey(item: HistoryItem) {
-  return `${item.history.business}_${item.history.oid}_${item.view_at}`
-}
 
 function transformHistoryItem(item: HistoryItem): Video {
   const isVideo =
@@ -256,21 +262,26 @@ async function loadHistory(): Promise<void> {
     while (true) {
       if (version !== requestVersion) return
       const res: HistoryResult | HistorySearchResult = searchKeyword
-        ? await api.history.searchHistoryList({ pn: currentPageNum.value, keyword: searchKeyword })
-        : await api.history.getHistoryList({
-            type: 'all',
-            view_at: historyList.value.at(-1)?.view_at ?? 0,
+        ? await api.history.searchHistoryList({
+            pn: pagination.searchPageNum,
+            keyword: searchKeyword,
           })
-      if (version !== requestVersion || res.code !== 0) return
+        : await api.history.getHistoryList(getHistoryCursorRequestParams(pagination))
+      if (version !== requestVersion || !res || res.code !== 0 || !res.data) return
 
-      const incomingItems = res.data.list as HistoryItem[]
-      if (incomingItems.length > 0) {
-        historyList.value = [...historyList.value, ...incomingItems]
+      const step = searchKeyword
+        ? applySearchHistoryPage(pagination, res.data as HistorySearchResult['data'])
+        : applyCursorHistoryPage(pagination, res.data as HistoryResult['data'])
+
+      if (step.addedItems.length > 0) {
+        historyList.value = [...historyList.value, ...step.addedItems]
       }
-      // 成功后再推进页码，失败重试仍请求同一页。
-      if (searchKeyword) currentPageNum.value++
-      noMoreContent.value = incomingItems.length < 20
-      if (noMoreContent.value || hasFilledViewport) return
+      noMoreContent.value = step.noMoreContent
+      if (noMoreContent.value) return
+      if (hasFilledViewport) {
+        if (step.addedItems.length > 0) return
+        continue
+      }
       if (await haveScrollbar()) {
         hasFilledViewport = true
         return
@@ -288,7 +299,7 @@ function resetHistory() {
   hasFilledViewport = false
   isLoading.value = false
   historyList.value = []
-  currentPageNum.value = 1
+  resetHistoryPaginationState(pagination)
   noMoreContent.value = false
   void loadHistory()
 }
@@ -310,6 +321,9 @@ function deleteHistoryItem(historyItem: HistoryItem) {
         const index = historyList.value.indexOf(historyItem)
         if (index !== -1) {
           const commitRemoval = () => {
+            if (historyList.value.includes(historyItem)) {
+              removeHistoryPaginationItemKey(pagination, historyItem)
+            }
             historyList.value = historyList.value.filter((_, i) => i !== index)
             hasFilledViewport = false
             void fillViewportIfNeeded()
@@ -360,7 +374,7 @@ function clearAllHistory() {
         hasFilledViewport = false
         isLoading.value = false
         noMoreContent.value = true
-        currentPageNum.value = 1
+        resetHistoryPaginationState(pagination)
         historyList.value = []
       }
     })
