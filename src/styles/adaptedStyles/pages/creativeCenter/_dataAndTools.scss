@@ -28,7 +28,7 @@
     .comment_wrap .comment-list-item .ci-title .show-parent,
     .comment_wrap .comment-list-item .ci-title .show-parent span,
     .comment_wrap .article-wrap .name:hover,
-    .interActive-wrap .button_wrap:not(.disabled):hover,
+    .interActive-wrap .button_wrap:not(.disabled):not(.primary):not(:has(> .button_wrap)):hover,
     .danmu-wrp.index-v1 .section .accout-black a,
     .danmu-wrp .black-expand,
     .danmu-wrp .black-shrink,
@@ -100,6 +100,7 @@
     // 主按钮、激活下划线与进度条实底主题色
     .data-center .header-nav .item.selected::after,
     .danmu-wrp.index-v1 .bili-radio:checked + span::after,
+    .interActive-wrap .button_wrap.primary,
     .danmu-report .button_wrap.primary,
     .fans_wrap .bili-btn.ok,
     .cc-content-body > .medal .bili-btn.ok,
@@ -123,6 +124,7 @@
     }
 
     .fans_wrap .bili-btn.ok,
+    .interActive-wrap .button_wrap.primary,
     .danmu-report .button_wrap.primary,
     .cc-content-body > .medal .bili-btn.ok,
     micro-app[name='allowance-incomeCenter'] .withdraw-btn,
@@ -140,6 +142,7 @@
     }
 
     .fans_wrap .bili-btn.ok:hover,
+    .interActive-wrap .button_wrap.primary:not(.disabled):hover,
     .danmu-report .button_wrap.primary:not(.disabled):hover,
     .cc-content-body > .medal .bili-btn.ok:hover,
     micro-app[name='allowance-incomeCenter'] .withdraw-btn:hover,
@@ -152,6 +155,7 @@
       .level-right
       .el-button.el-button--primary:hover,
     .applyPage-container .protect-entry .bcc-button.entry-button:hover {
+      color: #fff;
       background-color: var(--bew-theme-color-80);
       border-color: var(--bew-theme-color-80);
     }
@@ -185,7 +189,7 @@
 
     // 边框主题色
     .cell.item-cell.active,
-    .interActive-wrap .button_wrap:not(.disabled):hover,
+    .interActive-wrap .button_wrap:not(.disabled):not(.primary):not(:has(> .button_wrap)):hover,
     .danmu-wrp.index-v1 .bili-radio:checked + span::before,
     .danmu-wrp.index-v1 .section .bili-input:focus,
     .danmu-report .button_wrap.default:not(.disabled):hover,
@@ -253,7 +257,7 @@
     .comment_wrap .ci-content,
     .comment_wrap .ci-title-split,
     .interActive-wrap,
-    .interActive-wrap .button_wrap,
+    .interActive-wrap .button_wrap:not(.primary):not(:has(> .button_wrap)),
     .interActive-wrap .cancel.refresh,
     .interActive-wrap .colum-content,
     .danmu-wrp.index-v1,
@@ -360,15 +364,9 @@
     }
 
     // 禁用文字
-    .interActive-wrap .button_wrap.disabled,
+    .interActive-wrap .button_wrap.disabled:not(.primary),
     .interActive-wrap .select_wrap.disabled {
       color: var(--bew-text-4);
-    }
-
-    // 弹幕反馈操作栏外层容器 .report_head > .button_wrap 不应命中通用 .interActive-wrap .button_wrap 按钮底色
-    .danmu-report_wrap .report_head > .button_wrap {
-      background-color: transparent;
-      border-color: transparent;
     }
 
     // 弹幕反馈禁用按钮保留较低不透明度且在暗底上可读
@@ -485,9 +483,9 @@
     .arc-compare th,
     .data-center .label-and-sort,
     .arc-compare .label-and-sort,
-    .interActive-wrap .button_wrap,
+    .interActive-wrap .button_wrap:not(.primary):not(:has(> .button_wrap)),
     .interActive-wrap .cancel.refresh,
-    .interActive-wrap .button_wrap.disabled,
+    .interActive-wrap .button_wrap.disabled:not(.primary),
     .interActive-wrap .select_wrap.disabled,
     .danmu-wrp.index-v1 .section .bili-input,
     .danmu-wrp.index-v1 .bili-radio + span::before,
@@ -511,7 +509,7 @@
     .data-center .arc-comp-col-toggler,
     .arc-compare .arc-comp-col-toggler,
     .pop-menu-wrapper .item:hover,
-    .interActive-wrap .button_wrap:not(.disabled):hover,
+    .interActive-wrap .button_wrap:not(.disabled):not(.primary):not(:has(> .button_wrap)):hover,
     .interActive-wrap .cancel.refresh:hover,
     .danmu-report .button_wrap.default:not(.disabled):hover,
     micro-app[name='allowance-incomeCenter'] .tab-item:hover {
@@ -580,7 +578,7 @@
     .pop-menu-wrapper .pop-menu-left,
     .pop-menu-wrapper .pop-menu-right,
     .comment_wrap .check-box,
-    .interActive-wrap .button_wrap,
+    .interActive-wrap .button_wrap:not(.primary):not(:has(> .button_wrap)),
     .interActive-wrap .cancel.refresh,
     .interActive-wrap .select_wrap.disabled,
     .danmu-wrp.index-v1 .section .bili-input,
