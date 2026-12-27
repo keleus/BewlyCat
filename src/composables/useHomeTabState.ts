@@ -84,7 +84,12 @@ export function provideHomeTabCache(
 const homeTabStateKey: InjectionKey<HomeTabState> = Symbol('home-tab-state')
 
 /** Register only durable data. Loading flags, requests, timers and DOM refs stay local. */
-export function useHomeTabState(options: { retainedFields?: readonly string[] } = {}) {
+export function useHomeTabState(
+  options: {
+    retainedFields?: readonly string[]
+    canRestore?: (snapshot: TabSnapshot) => boolean
+  } = {},
+) {
   // An explicit allowlist keeps only UI choices; lists, cursors and grid snapshots
   // remain component-local and start fresh when the tab is mounted again.
   const retainedFields = options.retainedFields && new Set(options.retainedFields)
@@ -93,6 +98,7 @@ export function useHomeTabState(options: { retainedFields?: readonly string[] } 
   const ownerKey = context?.activeKey() ?? ''
   const generation = context?.cache.generation ?? 0
   let snapshot = context?.cache.take(ownerKey)
+  if (snapshot && options.canRestore && !options.canRestore(snapshot)) snapshot = undefined
   const fields = new Map<string, () => unknown>()
   let disposed = false
 

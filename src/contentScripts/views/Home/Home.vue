@@ -12,7 +12,6 @@ import { provideHomeTabCache } from '~/composables/useHomeTabState'
 import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
 import { VideoPageTopBarConfig } from '~/enums/appEnums'
 import { gridLayout, settings } from '~/logic'
-import { parseDedeUserID } from '~/logic/loginStatus'
 import type { ForYouState } from '~/stores/forYouStore'
 import { useForYouStore } from '~/stores/forYouStore'
 import type { HomeTab } from '~/stores/mainStore'
@@ -281,14 +280,10 @@ watch(recommendationModeOptions, () => {
 // 首次资料返回前用 Cookie 中的账号作为基准，避免补齐 mid 被误判为换号，
 // 重建首页并将搜索区域滚出视口。真正登录、登出或换号仍会清理缓存。
 watch(
-  () =>
-    topBarStore.isLogin
-      ? (topBarStore.userInfo.mid ?? parseDedeUserID(document.cookie))
-      : undefined,
+  () => topBarStore.accountMid,
   () => {
     // A new account must never restore a previous account's feed or filters.
     tabCache.clear()
-    forYouStore.resetState()
     tabScrollPositions.clear()
     pendingTabScrollTop = getHomeContentScrollTop()
     cacheRevision.value++
@@ -429,10 +424,13 @@ function preserveInactiveForYouState() {
         webRecommendationUniqId?: string
       })
     | undefined
-  if (!snapshot) return
+  if (snapshot?.accountId === undefined) return
   forYouStore.saveCompleteState({
+    accountId: snapshot.accountId,
     videoList: snapshot.videoList ?? [],
     appVideoList: snapshot.appVideoList ?? [],
+    appFeedIdx: snapshot.appFeedIdx,
+    appRecentShownKeys: snapshot.appRecentShownKeys,
     refreshIdx: snapshot.refreshIdx ?? 1,
     webFreshIdx1h: snapshot.webFreshIdx1h,
     webFreshIdx1hTimestamp: snapshot.webFreshIdx1hTimestamp,

@@ -1711,7 +1711,6 @@ function focusScrollViewport(options: { force?: boolean } = {}) {
   })
 }
 
-const isFirstTimeActivatedPageChange = ref<boolean>(true)
 function syncNavigationUrl() {
   if (!isHomePage() || settings.value.useOriginalBilibiliHomepage) return
   if (document.documentElement.classList.contains(BEWLY_IFRAME_DRAWER_HOST_CLASS)) return
@@ -1746,16 +1745,10 @@ function clearPageViewOverride() {
 
 function openBewlyPage(page: AppPage, options?: { forceBewly?: boolean }) {
   const forceBewly = options?.forceBewly ?? true
-  const wasUsingOriginalBiliPage = isCurrentPageUsingOriginalBiliPage.value
   pageViewOverride.value = forceBewly ? 'bewly' : null
 
   if (activatedPage.value === page) {
     syncNavigationUrl()
-    if (wasUsingOriginalBiliPage && !isCurrentPageUsingOriginalBiliPage.value) {
-      const viewport = scrollViewportRef.value
-      if (viewport) jumpScrollTo(viewport, 0)
-      focusScrollViewport()
-    }
   } else {
     activatedPage.value = page
     syncNavigationUrl()
@@ -1776,30 +1769,20 @@ watch(
 )
 
 watch(
-  () => activatedPage.value,
-  () => {
-    if (!isFirstTimeActivatedPageChange.value) {
-      syncNavigationUrl()
-    }
+  [activatedPage, showBewlyPage],
+  ([page, visible], [previousPage]) => {
+    if (previousPage !== undefined && page !== previousPage) syncNavigationUrl()
 
     const viewport = scrollViewportRef.value
     if (viewport) jumpScrollTo(viewport, 0)
     lastBewlyScrollTop = 0
-    syncReactiveScrollState(viewport?.scrollTop ?? window.scrollY ?? 0)
-    focusScrollViewport()
-    isFirstTimeActivatedPageChange.value = false
+    const position = viewport?.scrollTop ?? (isFullPageIframeActive.value ? 0 : window.scrollY)
+    syncReactiveScrollState(position)
+    // 从原版页切回时，父文档可能已在顶部，不会再触发 scroll。同步重置顶栏的滚动基准。
+    if (visible || isFullPageIframeActive.value) topBarRef.value?.handleScroll(position)
+    if (visible) focusScrollViewport()
   },
-  { immediate: true },
-)
-
-watch(
-  () => showBewlyPage.value,
-  (visible) => {
-    if (visible) {
-      syncReactiveScrollState(scrollViewportRef.value?.scrollTop ?? window.scrollY ?? 0)
-      focusScrollViewport()
-    }
-  },
+  // 让旧页面先在卸载时保存真实滚动位置，再为新页面回顶。
   { immediate: true, flush: 'post' },
 )
 
@@ -2601,7 +2584,7 @@ if (settings.value.cleanUrlArgument) {
       m-auto
       max-w="$bew-page-max-width"
     >
-      <TopBar class="top-bar-layer" pos="top-0 left-0" w-full />
+      <TopBar ref="topBarRef" class="top-bar-layer" pos="top-0 left-0" w-full />
     </div>
 
     <TopBarModeSwitcher

@@ -1,10 +1,13 @@
 import { defineStore } from 'pinia'
-import { watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 
 import type { AppRecommendationColumn, RecommendationMode } from '~/logic'
+import { parseDedeUserID } from '~/logic/loginStatus'
 import { settings } from '~/logic/storage'
 import type { Item as AppVideoItem } from '~/models/video/appForYou'
 import type { Item as VideoItem } from '~/models/video/forYou'
+
+import { useTopBarStore } from './topBarStore'
 
 // 预处理的显示数据，减少模板中的计算
 export interface VideoCardDisplayData {
@@ -51,6 +54,7 @@ export interface AppVideoElement {
 }
 
 export interface ForYouState {
+  accountId: number
   // 视频列表数据 - 最关键的状态
   videoList: VideoElement[]
   appVideoList: AppVideoElement[]
@@ -83,74 +87,33 @@ export interface ForYouState {
 }
 
 export const useForYouStore = defineStore('forYou', () => {
-  const state = ref<ForYouState>({
-    // 视频列表数据
-    videoList: [],
-    appVideoList: [],
+  const topBarStore = useTopBarStore()
+  const accountId = computed(() => topBarStore.accountMid ?? 0)
+  const state = shallowRef<ForYouState>()
 
-    // 基础页面状态
-    refreshIdx: 1,
-    webFreshIdx1h: 1,
-    webFreshIdx1hTimestamp: Date.now(),
-    webFetchRow: 1,
-    webRefreshBrush: 0,
-    webLoadMoreBrush: 1,
-    webShowlistGroups: [],
-    webLastClicklist: [],
-    noMoreContent: false,
-
-    // 是否已初始化
-    isInitialized: false,
-    recommendationMode: undefined,
-  })
-
-  // 简化的API - 只保存和恢复完整状态
-  const saveCompleteState = (newState: ForYouState) => {
-    state.value = { ...newState }
+  // 身份校正可能晚于 Cookie 变化。不要把旧列表转交给新账号，也不要在两者不符时恢复。
+  function isCurrentAccount(owner: unknown) {
+    return owner === accountId.value && owner === (parseDedeUserID(document.cookie) ?? 0)
   }
 
-  const getCompleteState = (): ForYouState => {
-    return { ...state.value }
+  function saveCompleteState(snapshot: ForYouState) {
+    if (settings.value.preserveForYouState && isCurrentAccount(snapshot.accountId))
+      state.value = snapshot
   }
 
-  // 重置状态
-  const resetState = () => {
-    state.value = {
-      videoList: [],
-      appVideoList: [],
-      refreshIdx: 1,
-      webFreshIdx1h: 1,
-      webFreshIdx1hTimestamp: Date.now(),
-      webFetchRow: 1,
-      webRefreshBrush: 0,
-      webLoadMoreBrush: 1,
-      webShowlistGroups: [],
-      webLastClicklist: [],
-      noMoreContent: false,
-      isInitialized: false,
-      recommendationMode: undefined,
-    }
+  function resetState() {
+    state.value = undefined
   }
 
-  // The store outlives Home, including while the setting is changed from the Dock.
-  watch(
-    () => settings.value.preserveForYouState,
-    (preserve) => {
-      if (!preserve) resetState()
-    },
-    { flush: 'sync' },
-  )
-
-  // 标记为已初始化
-  const markAsInitialized = () => {
-    state.value.isInitialized = true
+  function takeCompleteState() {
+    const saved = state.value
+    resetState()
+    if (saved && settings.value.preserveForYouState && isCurrentAccount(saved.accountId))
+      return saved
   }
 
-  return {
-    state: readonly(state),
-    saveCompleteState,
-    getCompleteState,
-    resetState,
-    markAsInitialized,
-  }
+  // 首页卸载后，Dock 设置和账号仍会变化。回到原账号也不能恢复跨会话的快照。
+  watch([accountId, () => settings.value.preserveForYouState], resetState, { flush: 'sync' })
+
+  return { state, accountId, isCurrentAccount, saveCompleteState, takeCompleteState, resetState }
 })

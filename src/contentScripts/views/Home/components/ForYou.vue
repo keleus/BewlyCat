@@ -54,7 +54,11 @@ const emit = defineEmits<{
 const toast = useToast()
 const { t } = useI18n()
 const forYouStore = useForYouStore()
-const tabState = useHomeTabState()
+const accountId = forYouStore.accountId
+const tabState = useHomeTabState({
+  canRestore: (snapshot) => forYouStore.isCurrentAccount(snapshot.accountId),
+})
+tabState.capture('accountId', () => accountId)
 
 const { filter: filterFunc, activeFilters: webFilters } = useFilter(
   'web',
@@ -607,22 +611,15 @@ onMounted(() => {
     ensureInitialData()
     return
   }
-  const preservedModeHasItems =
-    settings.value.recommendationMode === 'app'
-      ? forYouStore.state.appVideoList.length > 0
-      : forYouStore.state.videoList.length > 0
-
-  // 如果启用状态保留且store中有数据，则恢复状态
+  const savedState = forYouStore.takeCompleteState()
   if (
-    settings.value.preserveForYouState &&
-    forYouStore.state.isInitialized &&
-    forYouStore.state.recommendationMode === settings.value.recommendationMode &&
-    (settings.value.recommendationMode !== 'app' ||
-      forYouStore.state.appRecommendationColumn === settings.value.appRecommendationColumn) &&
-    preservedModeHasItems
+    savedState?.isInitialized &&
+    savedState.recommendationMode === settings.value.recommendationMode &&
+    (settings.value.recommendationMode === 'app'
+      ? savedState.appRecommendationColumn === settings.value.appRecommendationColumn &&
+        savedState.appVideoList.length > 0
+      : savedState.videoList.length > 0)
   ) {
-    // 恢复关键状态
-    const savedState = forYouStore.getCompleteState()
     videoList.value = [...savedState.videoList]
     appVideoList.value = [...savedState.appVideoList]
     appFeedIdx.value = savedState.appFeedIdx ?? 0
@@ -648,10 +645,6 @@ onMounted(() => {
         (await checkRecommendationViewportFilled(currentVideoList.value.length))
       if (tabState.isCurrent()) markRecommendationViewportFilled(viewportFilled)
     })
-
-    // Store 只负责跨卸载恢复。数据已交还给当前组件后立即释放快照，
-    // 避免 活动列表与 Pinia 同时各持有一整份推荐数据。
-    forYouStore.resetState()
 
     // 确保撤销按钮不显示（因为这是状态恢复，不是刷新操作）
     hasBackState.value = false
@@ -701,9 +694,10 @@ onBeforeUnmount(() => {
   // 如果启用状态保留，保存当前状态到store
   if (settings.value.preserveForYouState && tabState.isActiveTab()) {
     // 获取当前滚动位置
-    const scrollTop = scrollViewportRef.value?.scrollTop || 0
+    const scrollTop = scrollViewportRef.value?.scrollTop ?? window.scrollY
 
     const currentState = {
+      accountId,
       videoList: [...videoList.value],
       appVideoList: [...appVideoList.value],
       appFeedIdx: appFeedIdx.value,
