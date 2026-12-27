@@ -16,14 +16,18 @@ import { animateListRemoval } from '~/utils/animateListRemoval'
 import api from '~/utils/api'
 import { calcCurrentTime, formatUnixDate, formatUnixDateTime } from '~/utils/dataFormatter'
 import { getHistoryUrl } from '~/utils/history'
-import { createHistoryCursor, getHistoryItemKey } from '~/utils/historyPagination'
+import {
+  createHistoryCursor,
+  createHistorySearchPagination,
+  getHistoryItemKey,
+} from '~/utils/historyPagination'
 import { getCSRF, removeHttpFromUrl } from '~/utils/main'
-import { createOffsetPagination } from '~/utils/offsetPagination'
 
 const { t } = useI18n()
 const { isCurrentAccount, confirmAccountAction } = useAccountPage()
 
 const isLoading = ref<boolean>()
+const loadFailed = ref(false)
 const noMoreContent = ref<boolean>(false)
 const historyList = shallowRef<Array<HistoryItem>>([])
 const historyListRef = ref<HTMLElement | null>(null)
@@ -33,7 +37,7 @@ const dateGroupElementDates = new WeakMap<Element, string>()
 const dateGroupHeights = new Map<string, number>()
 let dateGroupResizeObserver: ResizeObserver | undefined
 let cursor = createHistoryCursor()
-let searchPages = createOffsetPagination(20)
+let searchPages = createHistorySearchPagination()
 const keyword = ref<string>()
 let activeKeyword = ''
 let requestVersion = 0
@@ -190,6 +194,7 @@ async function fillViewportIfNeeded() {
     disposed ||
     !getCSRF() ||
     isLoading.value ||
+    loadFailed.value ||
     noMoreContent.value ||
     !historyList.value.length
   ) {
@@ -241,7 +246,9 @@ onBeforeUnmount(() => {
 })
 
 function initPageAction() {
-  handleReachBottom.value = () => void loadHistory()
+  handleReachBottom.value = () => {
+    if (!loadFailed.value) void loadHistory()
+  }
   handlePageRefresh.value = resetHistory
 }
 
@@ -252,24 +259,32 @@ async function loadHistory(): Promise<void> {
   const version = requestVersion
   const searchKeyword = activeKeyword
   isLoading.value = true
+  loadFailed.value = false
 
   try {
     while (true) {
       if (version !== requestVersion || !isCurrentAccount()) return
-      let page: { added: HistoryItem[]; hasMore: boolean }
-      if (searchKeyword) {
-        const res: HistorySearchResult = await api.history.searchHistoryList({
-          pn: searchPages.nextPage,
-          keyword: searchKeyword,
-        })
-        if (version !== requestVersion || !isCurrentAccount() || res.code !== 0) return
-        const items = Array.isArray(res.data?.list) ? res.data.list : []
-        page = searchPages.accept(items, getHistoryItemKey, res.data?.has_more)
-      } else {
-        const res: HistoryResult = await api.history.getHistoryList(cursor.params('all'))
-        if (version !== requestVersion || !isCurrentAccount() || res.code !== 0) return
-        page = cursor.accept(res.data)
+      const res: HistoryResult | HistorySearchResult = searchKeyword
+        ? await api.history.searchHistoryList({ pn: searchPages.nextPage, keyword: searchKeyword })
+        : await api.history.getHistoryList(cursor.params('all'))
+      if (version !== requestVersion || !isCurrentAccount()) return
+      // 搜索无结果时服务端返回 null。缺失 data 或列表异常时保留原页重试。
+      const list =
+        searchKeyword && res?.data?.list === null && res.data.has_more === false
+          ? []
+          : res?.data?.list
+      if (res?.code !== 0 || !Array.isArray(list)) {
+        loadFailed.value = true
+        return
       }
+      const hasMore = res.data.has_more
+      const page = searchKeyword
+        ? searchPages.accept(
+            list,
+            getHistoryItemKey,
+            typeof hasMore === 'boolean' ? hasMore : undefined,
+          )
+        : cursor.accept({ ...res.data, list })
       if (page.added.length) historyList.value = [...historyList.value, ...page.added]
       noMoreContent.value = !page.hasMore
       if (!page.hasMore) return
@@ -281,7 +296,10 @@ async function loadHistory(): Promise<void> {
       if (filled) return
     }
   } catch (error) {
-    if (version === requestVersion) console.error('加载历史记录失败:', error)
+    if (version === requestVersion && isCurrentAccount()) {
+      loadFailed.value = true
+      console.error('加载历史记录失败:', error)
+    }
   } finally {
     if (version === requestVersion) isLoading.value = false
   }
@@ -293,7 +311,7 @@ function resetHistory() {
   isLoading.value = false
   historyList.value = []
   cursor = createHistoryCursor()
-  searchPages = createOffsetPagination(20)
+  searchPages = createHistorySearchPagination()
   noMoreContent.value = false
   void loadHistory()
 }
@@ -362,8 +380,9 @@ async function handleClearAllWatchHistory() {
   hasFilledViewport = false
   isLoading.value = false
   noMoreContent.value = true
+  loadFailed.value = false
   cursor = createHistoryCursor()
-  searchPages = createOffsetPagination(20)
+  searchPages = createHistorySearchPagination()
   historyList.value = []
 }
 
@@ -686,8 +705,13 @@ function jumpToLoginPage() {
         </ALink>
       </div>
 
-      <!-- no more content -->
-      <Empty v-if="noMoreContent" class="py-4" :description="$t('common.no_more_content')" />
+      <div v-if="loadFailed" flex="~ items-center justify-center gap-2" py-4>
+        <span role="status" text="$bew-text-2">{{ t('common.load_failed') }}</span>
+        <Button type="secondary" size="small" @click="loadHistory">
+          {{ t('common.operation.refresh') }}
+        </Button>
+      </div>
+      <Empty v-else-if="noMoreContent" class="py-4" :description="$t('common.no_more_content')" />
 
       <!-- loading -->
       <loading v-if="isLoading && historyList.length !== 0 && !noMoreContent" m="-t-4" />

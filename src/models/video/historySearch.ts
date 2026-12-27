@@ -10,7 +10,8 @@ export interface HistorySearchResult {
 export interface Data {
   has_more: boolean
   page: Page
-  list: List[]
+  /** 搜索无匹配结果时接口返回 null，且 has_more 为 false。 */
+  list: List[] | null
 }
 
 export interface Page {

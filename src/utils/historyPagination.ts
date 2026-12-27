@@ -1,5 +1,13 @@
 import type { Data as HistoryData, List as HistoryItem } from '~/models/history/history'
 
+import { createOffsetPagination } from './offsetPagination'
+
+const MAX_CONSECUTIVE_DUPLICATE_PAGES = 2
+
+export function createHistorySearchPagination() {
+  return createOffsetPagination(20, MAX_CONSECUTIVE_DUPLICATE_PAGES)
+}
+
 export function getHistoryItemKey(item: HistoryItem) {
   return `${item.history.business}_${item.history.oid}_${item.view_at}`
 }
@@ -32,7 +40,9 @@ export function createHistoryCursor() {
         ? data.cursor
         : { view_at: last.view_at, max: last.history.oid, business: last.history.business }
     const viewAt = Number(next?.view_at)
-    const max = Number(next?.max)
+    const rawMax = Number(next?.max)
+    // 去重键必须与下一次实际发送的游标一致。
+    const max = Number.isFinite(rawMax) && rawMax >= 0 ? rawMax : 0
     const business = typeof next?.business === 'string' ? next.business : ''
     const key = `${viewAt}:${max}:${business}`
     duplicatePages = added.length ? 0 : duplicatePages + 1
@@ -41,12 +51,12 @@ export function createHistoryCursor() {
       viewAt <= 0 ||
       (cursor.view_at > 0 && viewAt > cursor.view_at) ||
       visited.has(key) ||
-      duplicatePages >= 2
+      duplicatePages >= MAX_CONSECUTIVE_DUPLICATE_PAGES
     )
       return { added, hasMore: false }
 
     visited.add(key)
-    cursor = { view_at: viewAt, max: Number.isFinite(max) && max >= 0 ? max : 0, business }
+    cursor = { view_at: viewAt, max, business }
     return { added, hasMore: true }
   }
 

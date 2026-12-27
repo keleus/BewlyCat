@@ -83,7 +83,7 @@ async function getHistoryList() {
     while (current === cursor && isCurrentAccount()) {
       const res: HistoryResult = await api.history.getHistoryList(current.params(type))
       if (current !== cursor || !isCurrentAccount()) return
-      if (res.code !== 0) {
+      if (res?.code !== 0 || !Array.isArray(res.data?.list)) {
         loadFailed.value = true
         return
       }

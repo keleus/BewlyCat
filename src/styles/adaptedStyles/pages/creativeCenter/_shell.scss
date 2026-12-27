@@ -379,6 +379,9 @@
     .vui_pagenation--btn:not(.vui_button--active),
     .vui_dialog,
     .vui_dialog--title,
+    .ui-popup .popup-wrap,
+    .ui-popup .popup-wrap .text-box,
+    .ui-popup .popup-wrap .text-box .text,
     .bili-btn:not(.ok),
     input.ui-input {
       color: var(--bew-text-1);
@@ -409,6 +412,8 @@
     .vui_pagenation-go__count,
     .vui_pagenation-go__page,
     .vui_dialog--body,
+    .ui-popup .popup-wrap .text-box .text .sub-tips,
+    .ui-popup .popup-wrap .text-box .subtext,
     .more-btn {
       color: var(--bew-text-2);
     }
@@ -622,6 +627,7 @@
     .vui_popover,
     .vui_popover--content,
     .vui_dialog,
+    .ui-popup .popup-wrap,
     .bili-popover,
     .bili-dropdown {
       background-color: var(--bew-elevated-solid);
@@ -817,6 +823,7 @@
     .vui_pagenation--btn:not(.vui_button--active),
     .vui_popover,
     .vui_dialog,
+    .ui-popup .popup-wrap,
     .bili-btn:not(.ok),
     .more-btn,
     .bili-popover,
@@ -918,8 +925,15 @@
 
     .bcc-dialog,
     .el-dialog,
-    .vui_dialog {
+    .vui_dialog,
+    .ui-popup .popup-wrap,
+    .ui-popup .popup-wrap.shadow {
       box-shadow: var(--bew-shadow-4);
+    }
+
+    // 离开确认框（.ui-popup）无 .shadow 时原样式无边框，暗色下补充语义描边
+    .ui-popup .popup-wrap {
+      border: 1px solid var(--bew-border-color);
     }
     // #endregion
 

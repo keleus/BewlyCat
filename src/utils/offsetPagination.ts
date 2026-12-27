@@ -2,7 +2,7 @@
  * 页码接口按服务端记录数定位。删除使后续条目向前移动，下一次从包含缺口的页
  * 继续读取；占位卡、撤销以及跨页重复不参与服务端偏移量计算。
  */
-export function createOffsetPagination(pageSize: number) {
+export function createOffsetPagination(pageSize: number, maxDuplicatePages = Infinity) {
   let nextPage = 1
   let consumed = 0
   let pendingChanges = 0
@@ -47,7 +47,7 @@ export function createOffsetPagination(pageSize: number) {
     }
     consumed = (nextPage - 1) * pageSize + items.length
     nextPage++
-    // 连续撤销可能产生多页合法重叠。仅在读到相同的无进展页时终止。
+    // 收藏连续撤销后可能有多页合法重叠。历史搜索没有撤销，还需限制乱序重复页。
     if (added.length) duplicatePages.clear()
     else {
       const signature = items
@@ -56,6 +56,7 @@ export function createOffsetPagination(pageSize: number) {
         .join(',')
       if (duplicatePages.has(signature)) return { added, hasMore: false }
       duplicatePages.add(signature)
+      if (duplicatePages.size >= maxDuplicatePages) return { added, hasMore: false }
     }
     return {
       added,

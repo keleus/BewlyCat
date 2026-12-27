@@ -28,7 +28,16 @@
     .comment_wrap .comment-list-item .ci-title .show-parent,
     .comment_wrap .comment-list-item .ci-title .show-parent span,
     .comment_wrap .article-wrap .name:hover,
-    .interActive-wrap .button_wrap:not(.disabled):hover,
+    .interActive-wrap .button_wrap:not(.disabled):not(.primary):not(:has(> .button_wrap)):hover,
+    .danmu-wrp.index-v1 .section .accout-black a,
+    .danmu-wrp .black-expand,
+    .danmu-wrp .black-shrink,
+    .danmu-report .feedback-tabs .bili-tab-v1.is-active,
+    .danmu-report .feedback-tabs .bili-tab-v1:hover,
+    .danmu-report .button_wrap.default:not(.disabled):hover,
+    .danmu-report_wrap .operate .operate-del,
+    .advance_wrap .type,
+    .protect-list_wrap .operate .agree,
     .fans_wrap .title-tip a,
     .fans_wrap .page-tip a.help,
     .fans_wrap .nike a,
@@ -90,6 +99,9 @@
 
     // 主按钮、激活下划线与进度条实底主题色
     .data-center .header-nav .item.selected::after,
+    .danmu-wrp.index-v1 .bili-radio:checked + span::after,
+    .interActive-wrap .button_wrap.primary,
+    .danmu-report .button_wrap.primary,
     .fans_wrap .bili-btn.ok,
     .cc-content-body > .medal .bili-btn.ok,
     micro-app[name='allowance-incomeCenter'] .withdraw-btn,
@@ -112,6 +124,8 @@
     }
 
     .fans_wrap .bili-btn.ok,
+    .interActive-wrap .button_wrap.primary,
+    .danmu-report .button_wrap.primary,
     .cc-content-body > .medal .bili-btn.ok,
     micro-app[name='allowance-incomeCenter'] .withdraw-btn,
     micro-app[name='upower-manage'] .data-overview__right .look_more,
@@ -128,6 +142,8 @@
     }
 
     .fans_wrap .bili-btn.ok:hover,
+    .interActive-wrap .button_wrap.primary:not(.disabled):hover,
+    .danmu-report .button_wrap.primary:not(.disabled):hover,
     .cc-content-body > .medal .bili-btn.ok:hover,
     micro-app[name='allowance-incomeCenter'] .withdraw-btn:hover,
     micro-app[name='upower-manage'] .data-overview__right .look_more:hover,
@@ -139,6 +155,7 @@
       .level-right
       .el-button.el-button--primary:hover,
     .applyPage-container .protect-entry .bcc-button.entry-button:hover {
+      color: #fff;
       background-color: var(--bew-theme-color-80);
       border-color: var(--bew-theme-color-80);
     }
@@ -172,7 +189,10 @@
 
     // 边框主题色
     .cell.item-cell.active,
-    .interActive-wrap .button_wrap:not(.disabled):hover,
+    .interActive-wrap .button_wrap:not(.disabled):not(.primary):not(:has(> .button_wrap)):hover,
+    .danmu-wrp.index-v1 .bili-radio:checked + span::before,
+    .danmu-wrp.index-v1 .section .bili-input:focus,
+    .danmu-report .button_wrap.default:not(.disabled):hover,
     .comment_wrap .check-box:hover,
     micro-app[name='allowance-incomeCenter'] .income-tab.income-tab-color-highlight,
     micro-app[name='allowance-incomeCenter'] .tab-item.active,
@@ -183,7 +203,8 @@
       border-color: var(--bew-theme-color);
     }
 
-    .comment_wrap .title_wrap a.active {
+    .comment_wrap .title_wrap a.active,
+    .danmu-report .feedback-tabs .bili-tab-v1.is-active {
       border-bottom-color: var(--bew-theme-color);
     }
   }
@@ -236,9 +257,26 @@
     .comment_wrap .ci-content,
     .comment_wrap .ci-title-split,
     .interActive-wrap,
-    .interActive-wrap .button_wrap,
+    .interActive-wrap .button_wrap:not(.primary):not(:has(> .button_wrap)),
     .interActive-wrap .cancel.refresh,
     .interActive-wrap .colum-content,
+    .danmu-wrp.index-v1,
+    .danmu-wrp.index-v1 .section .title,
+    .danmu-wrp.index-v1 .section .content,
+    .danmu-wrp.index-v1 .section .accout-black,
+    .danmu-wrp.index-v1 .input-group-inner .bcc-checkbox,
+    .danmu-wrp.index-v1 .section .bili-input,
+    .danmu-wrp.index-v1 .section .filter-item span,
+    .danmu-wrp.index-v1 .section .name-wrp .name,
+    .danmu-report,
+    .danmu-report .button_wrap.default:not(.disabled),
+    .danmu-report_wrap .content,
+    .danmu-report_wrap .row,
+    .danmu-report_wrap .row a,
+    .advance_wrap .title a,
+    .advance_wrap .uname a,
+    .advance_wrap .row,
+    .protect-list_wrap .row,
     .fans_wrap,
     .fans_wrap h2.title,
     .fans_wrap h3.title,
@@ -284,6 +322,18 @@
     .data-card-popper .legend-item,
     .pop-menu-wrapper .pop-menu-left,
     .comment_wrap .parent-user,
+    .danmu-wrp.index-v1 .section .content.title-tip,
+    .danmu-wrp.index-v1 .section .title-tip,
+    .danmu-wrp.index-v1 .section .time,
+    .danmu-wrp.index-v1 .section .name-wrp .name-del,
+    .danmu-wrp.index-v1 .section .name-wrp i,
+    .danmu-wrp.index-v1 .section .filter-item .filter-del,
+    .danmu-wrp .filter-del2,
+    .danmu-report .feedback-tabs .bili-tab-v1:not(.is-active),
+    .danmu-report .bcc-table__wrap thead th .bcc-table__cell,
+    .danmu-report_wrap .operate .ignor,
+    .advance_wrap .operate .ignor,
+    .protect-list_wrap .operate .refuse,
     .fans_wrap .title-tip,
     .fans_wrap .total-title,
     .fans_wrap .current-title,
@@ -305,10 +355,28 @@
       color: var(--bew-text-2);
     }
 
+    // 辅助文字与占位符
+    .danmu-wrp.index-v1 .section .bili-input::placeholder,
+    .danmu-report_wrap .tips,
+    .protect-list_wrap .tips,
+    .danmu-report .bcc-select-list-wrap .search-input .search {
+      color: var(--bew-text-3);
+    }
+
     // 禁用文字
-    .interActive-wrap .button_wrap.disabled,
+    .interActive-wrap .button_wrap.disabled:not(.primary),
     .interActive-wrap .select_wrap.disabled {
       color: var(--bew-text-4);
+    }
+
+    // 弹幕反馈禁用按钮保留较低不透明度且在暗底上可读
+    .danmu-report .button_wrap.default.disabled,
+    .danmu-report .button_wrap.default.disabled:hover {
+      color: var(--bew-text-3);
+      background-color: var(--bew-fill-1);
+      border-color: var(--bew-border-color);
+      cursor: not-allowed;
+      opacity: 0.65;
     }
 
     // 徽章 / 标签高对比度语义文字
@@ -356,6 +424,7 @@
     .arc-compare td,
     .comment_wrap,
     .interActive-wrap,
+    .danmu-report,
     .fans_wrap,
     .fans_wrap .medal,
     .cc-content-body > .medal,
@@ -400,6 +469,7 @@
     // 浮层 / 弹窗容器底色
     .data-card-popper,
     .pop-menu-wrapper,
+    .danmu-wrp.index-v1 .section .name-wrp .name-del,
     .income-popup,
     micro-app[name='allowance-incomeCenter'] .income-popup,
     micro-app[name='allowance-excitation']
@@ -413,10 +483,16 @@
     .arc-compare th,
     .data-center .label-and-sort,
     .arc-compare .label-and-sort,
-    .interActive-wrap .button_wrap,
+    .interActive-wrap .button_wrap:not(.primary):not(:has(> .button_wrap)),
     .interActive-wrap .cancel.refresh,
-    .interActive-wrap .button_wrap.disabled,
+    .interActive-wrap .button_wrap.disabled:not(.primary),
     .interActive-wrap .select_wrap.disabled,
+    .danmu-wrp.index-v1 .section .bili-input,
+    .danmu-wrp.index-v1 .bili-radio + span::before,
+    .danmu-wrp.index-v1 .bili-checkbox + span::before,
+    .danmu-wrp.index-v1 .section .filter-item,
+    .danmu-wrp.index-v1 .section .name-wrp,
+    .danmu-report .button_wrap.default,
     .fans_wrap input.ui-input,
     .cc-content-body > .medal input.ui-input,
     micro-app[name='allowance-incomeCenter'] .income-main,
@@ -433,10 +509,22 @@
     .data-center .arc-comp-col-toggler,
     .arc-compare .arc-comp-col-toggler,
     .pop-menu-wrapper .item:hover,
-    .interActive-wrap .button_wrap:not(.disabled):hover,
+    .interActive-wrap .button_wrap:not(.disabled):not(.primary):not(:has(> .button_wrap)):hover,
     .interActive-wrap .cancel.refresh:hover,
+    .danmu-report .button_wrap.default:not(.disabled):hover,
     micro-app[name='allowance-incomeCenter'] .tab-item:hover {
       background-color: var(--bew-fill-2);
+    }
+
+    // 弹幕反馈操作栏竖向分隔线与禁用单选框圆点
+    .danmu-report_wrap .operate .divid,
+    .advance_wrap .operate .divid,
+    .protect-list_wrap .operate .divid {
+      background-color: var(--bew-border-color);
+    }
+
+    .danmu-wrp.index-v1 .bili-radio:checked:disabled + span::after {
+      background-color: var(--bew-text-4);
     }
 
     // 图片骨架占位底色（严禁对内部 img / .preview-img 施加 filter）
@@ -490,9 +578,15 @@
     .pop-menu-wrapper .pop-menu-left,
     .pop-menu-wrapper .pop-menu-right,
     .comment_wrap .check-box,
-    .interActive-wrap .button_wrap,
+    .interActive-wrap .button_wrap:not(.primary):not(:has(> .button_wrap)),
     .interActive-wrap .cancel.refresh,
     .interActive-wrap .select_wrap.disabled,
+    .danmu-wrp.index-v1 .section .bili-input,
+    .danmu-wrp.index-v1 .section .filter-item,
+    .danmu-wrp.index-v1 .section .name-wrp,
+    .danmu-wrp.index-v1 .section .name-wrp .name-del,
+    .danmu-wrp.index-v1 .bili-radio:disabled + span::before,
+    .danmu-report .button_wrap.default,
     .fans_wrap .total-data,
     .fans_wrap .current-data,
     .fans_wrap .content,
@@ -546,6 +640,12 @@
       border-color: var(--bew-border-color);
     }
 
+    // 弹幕设置未选中单选/复选框描边使用较高对比度，避免在暗底上难以辨认
+    .danmu-wrp.index-v1 .bili-radio:not(:checked):not(:disabled) + span::before,
+    .danmu-wrp.index-v1 .bili-checkbox:not(:checked):not(:disabled) + span::before {
+      border-color: var(--bew-fill-4);
+    }
+
     .arc-comp-tag.a {
       border-color: color-mix(in oklab, var(--bew-bili-pink), transparent 65%);
     }
@@ -569,6 +669,7 @@
 
     .data-card-popper,
     .pop-menu-wrapper,
+    .danmu-wrp.index-v1 .section .name-wrp .name-del,
     .income-popup,
     micro-app[name='allowance-incomeCenter'] .income-popup {
       box-shadow: var(--bew-shadow-3);
