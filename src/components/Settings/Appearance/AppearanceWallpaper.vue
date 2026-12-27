@@ -5,6 +5,7 @@ import Select from '~/components/Select.vue'
 import { localSettings, settings } from '~/logic'
 
 import ChangeWallpaper from '../components/ChangeWallpaper.vue'
+import FontFamilyInput from '../components/FontFamilyInput.vue'
 import SettingsItem from '../components/SettingsItem.vue'
 import SettingsItemGroup from '../components/SettingsItemGroup.vue'
 import SettingsSwitch from '../components/SettingsSwitch.vue'
@@ -41,7 +42,7 @@ const showWallpaperGroup = computed(() => {
       <SettingsItem :title="$t('settings.customize_font')" right-width="auto">
         <Select v-model="settings.customizeFont" :options="fontPreferenceOptions" w="160px" />
         <template v-if="settings.customizeFont === 'custom'" #bottom>
-          <Input v-model="settings.fontFamily" @keydown.stop.passive="() => {}" />
+          <FontFamilyInput v-model="settings.fontFamily" />
           <div
             class="bew-control-text"
             text="$bew-text-2"
