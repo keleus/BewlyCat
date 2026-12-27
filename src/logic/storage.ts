@@ -39,6 +39,11 @@ import {
   localWallpapersLoaded,
   storeLocalWallpaperDataUrl,
 } from '~/utils/localWallpaper'
+import {
+  getLocalWallpaperSlotKey,
+  LOCAL_WALLPAPER_SLOT_KEYS,
+  WALLPAPER_SETTING_KEYS,
+} from '~/utils/localWallpaperStorage'
 import { isInIframe } from '~/utils/main'
 import type { MomentsBlockedUser } from '~/utils/momentsBlockedUsers'
 import { normalizeMomentsBlockedUsers } from '~/utils/momentsBlockedUsers'
@@ -1336,26 +1341,6 @@ export const originalSettings: Settings = {
   minVideosForRandom: 5, // 启用随机播放的最小视频数量
 }
 
-const INLINE_WALLPAPER_SETTING_KEYS = [
-  'wallpaper',
-  'darkModeWallpaper',
-  'searchPageWallpaper',
-  'searchPageDarkModeWallpaper',
-] as const
-type InlineWallpaperSettingKey = (typeof INLINE_WALLPAPER_SETTING_KEYS)[number]
-
-const LOCAL_WALLPAPER_SLOT_KEYS = [
-  'locallyUploadedWallpaper',
-  'locallyUploadedDarkWallpaper',
-] as const
-type LocalWallpaperSlotKey = (typeof LOCAL_WALLPAPER_SLOT_KEYS)[number]
-
-function getLocalWallpaperSlotKey(key: InlineWallpaperSettingKey): LocalWallpaperSlotKey {
-  return key === 'darkModeWallpaper' || key === 'searchPageDarkModeWallpaper'
-    ? 'locallyUploadedDarkWallpaper'
-    : 'locallyUploadedWallpaper'
-}
-
 function hasLegacyInlineWallpaperSlot(value: LocalSettings): boolean {
   return LOCAL_WALLPAPER_SLOT_KEYS.some((slotKey) => {
     const slot = value[slotKey]
@@ -1436,7 +1421,7 @@ async function runInlineWallpaperMigrationPass() {
   }
 
   // 再迁移残留在 settings 四个壁纸字段中的 data URL 到独立 localWallpapers 存储。
-  for (const key of INLINE_WALLPAPER_SETTING_KEYS) {
+  for (const key of WALLPAPER_SETTING_KEYS) {
     const dataUrl = settings.value[key]
     if (typeof dataUrl !== 'string' || !isWallpaperDataUrl(dataUrl)) continue
 
@@ -2376,7 +2361,7 @@ export const settings = useSettingsStorage(originalSettings, {
     // 迁移残留在 settings 中的 data URL 壁纸到独立 localWallpapers 存储，
     // 保持 settings 轻量，避免大体积 base64 拖慢设置序列化与跨页同步。
     if (
-      INLINE_WALLPAPER_SETTING_KEYS.some(
+      WALLPAPER_SETTING_KEYS.some(
         (key) => typeof record[key] === 'string' && isWallpaperDataUrl(record[key]),
       )
     ) {

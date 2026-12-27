@@ -8,75 +8,28 @@
 import { shallowRef } from 'vue'
 import browser from 'webextension-polyfill'
 
-const LOCAL_WALLPAPERS_STORAGE_KEY = 'localWallpapers'
-const LOCAL_WALLPAPERS_INDEX_KEY = 'localWallpapersIndex'
-const LOCAL_WALLPAPER_ITEM_KEY_PREFIX = 'localWallpaper:'
+import {
+  getLocalWallpaperItemKey,
+  LOCAL_WALLPAPER_ITEM_KEY_PREFIX,
+  LOCAL_WALLPAPERS_INDEX_KEY,
+  LOCAL_WALLPAPERS_STORAGE_KEY,
+  type LocalWallpaperData,
+  type LocalWallpaperMeta,
+  parseLegacyLocalWallpapers,
+  parseLocalWallpaperIndex,
+  parseWallpaperDataUrl,
+  toLocalWallpaperMeta,
+} from './localWallpaperStorage'
 
-/** 备份文件中存放本地上传壁纸的字段，与设置项并列；旧版本导入时会按未知设置忽略。 */
-export const LOCAL_WALLPAPER_BACKUP_KEY = 'localWallpaperBackup'
-/** 备份文件中存放深色模式本地上传壁纸的字段。 */
-export const LOCAL_DARK_WALLPAPER_BACKUP_KEY = 'localDarkWallpaperBackup'
+export {
+  extractWallpaperId,
+  isLocalWallpaperUrl,
+  isWallpaperDataUrl,
+} from './localWallpaperStorage'
 
-const BASE64_WALLPAPER_DATA_URL_PATTERN =
-  /^data:(image\/[\w.+-]+)(?:;[a-z0-9.+-]+=[a-z0-9._+-]+)*;base64,([A-Z0-9+/=\s]+)$/i
-const BASE64_PAYLOAD_PATTERN = /^[A-Z0-9+/]+={0,2}$/i
-const SVG_WALLPAPER_DATA_URL_PATTERN =
-  /^data:(image\/svg\+xml)(?:;[a-z0-9.+-]+=[a-z0-9._+-]+)*,([^\r\n]+)$/i
 const DATA_URL_BASE64_HEADER_PATTERN =
   /^data:(image\/[\w.+-]+)(?:;[a-z0-9.+-]+=[a-z0-9._+-]+)*;base64$/i
 const DATA_URL_SVG_HEADER_PATTERN = /^data:(image\/svg\+xml)(?:;[a-z0-9.+-]+=[a-z0-9._+-]+)*$/i
-
-interface ParsedWallpaperDataUrl {
-  type: string
-  ext: string
-  size: number
-  normalizedDataUrl: string
-}
-
-function getExtensionFromImageMime(type: string): string {
-  const subtype = type.split('/')[1]?.toLowerCase() || ''
-  if (subtype === 'jpeg') return 'jpg'
-  if (subtype === 'svg+xml') return 'svg'
-  return subtype.replace(/[^a-z0-9]/gi, '') || 'png'
-}
-
-function parseWallpaperDataUrl(url: string): ParsedWallpaperDataUrl | null {
-  const trimmed = url.trim()
-  if (!trimmed) return null
-
-  const base64Match = BASE64_WALLPAPER_DATA_URL_PATTERN.exec(trimmed)
-  if (base64Match) {
-    const compactPayload = base64Match[2].replace(/\s+/g, '')
-    if (!compactPayload || !BASE64_PAYLOAD_PATTERN.test(compactPayload)) return null
-
-    const type = base64Match[1].toLowerCase()
-    const padding = compactPayload.endsWith('==') ? 2 : compactPayload.endsWith('=') ? 1 : 0
-    return {
-      type,
-      ext: getExtensionFromImageMime(type),
-      size: Math.max(0, Math.floor((compactPayload.length * 3) / 4) - padding),
-      normalizedDataUrl: `data:${type};base64,${compactPayload}`,
-    }
-  }
-
-  const svgMatch = SVG_WALLPAPER_DATA_URL_PATTERN.exec(trimmed)
-  if (svgMatch) {
-    const type = svgMatch[1].toLowerCase()
-    const payload = svgMatch[2]
-    return {
-      type,
-      ext: 'svg',
-      size: new TextEncoder().encode(payload).byteLength,
-      normalizedDataUrl: trimmed,
-    }
-  }
-
-  return null
-}
-
-export function isWallpaperDataUrl(url: string): boolean {
-  return parseWallpaperDataUrl(url) !== null
-}
 
 /**
  * 将图片 data URL 快速转换为 Blob，仅解析前缀头部并直接通过原生 atob 解码，
@@ -128,105 +81,11 @@ export function createWallpaperBlobFromDataUrl(dataUrl: string): Blob | null {
   return null
 }
 
-// 本地壁纸数据接口
-export interface LocalWallpaperData {
-  id: string
-  name: string
-  base64: string
-  size: number
-  type: string
-  lastModified: number
-  timestamp: number
-}
-
-// 本地壁纸索引元信息（不含大图 base64）
-type LocalWallpaperMeta = Omit<LocalWallpaperData, 'base64'>
-
 // 本地壁纸引用接口
 export interface LocalWallpaperRef {
   id: string
   name: string
   isLocal: true
-}
-
-function getLocalWallpaperItemKey(id: string): string {
-  return `${LOCAL_WALLPAPER_ITEM_KEY_PREFIX}${id}`
-}
-
-function toLocalWallpaperMeta(data: LocalWallpaperData): LocalWallpaperMeta {
-  return {
-    id: data.id,
-    name: data.name,
-    size: data.size,
-    type: data.type,
-    lastModified: data.lastModified,
-    timestamp: data.timestamp,
-  }
-}
-
-function isLocalWallpaperMeta(value: unknown): value is LocalWallpaperMeta {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
-
-  const data = value as Partial<LocalWallpaperMeta>
-  return (
-    typeof data.id === 'string' &&
-    data.id.length > 0 &&
-    typeof data.name === 'string' &&
-    typeof data.type === 'string' &&
-    Number.isFinite(data.size) &&
-    Number.isFinite(data.lastModified) &&
-    Number.isFinite(data.timestamp)
-  )
-}
-
-function parseLocalWallpaperIndex(raw: unknown): Record<string, LocalWallpaperMeta> | null {
-  if (raw == null) return null
-
-  let parsed: unknown = raw
-  if (typeof raw === 'string') {
-    try {
-      parsed = JSON.parse(raw)
-    } catch {
-      return null
-    }
-  }
-
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null
-
-  const result: Record<string, LocalWallpaperMeta> = {}
-  for (const [id, entry] of Object.entries(parsed as Record<string, unknown>)) {
-    if (isLocalWallpaperMeta(entry)) {
-      result[id] = entry
-    }
-  }
-  return result
-}
-
-function parseLegacyLocalWallpapers(raw: unknown): Record<string, LocalWallpaperData> | null {
-  if (raw == null) return null
-
-  let parsed: unknown = raw
-  if (typeof raw === 'string') {
-    try {
-      parsed = JSON.parse(raw)
-    } catch {
-      return null
-    }
-  }
-
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null
-
-  const result: Record<string, LocalWallpaperData> = {}
-  for (const [id, entry] of Object.entries(parsed as Record<string, unknown>)) {
-    if (
-      isLocalWallpaperMeta(entry) &&
-      typeof (entry as Partial<LocalWallpaperData>).base64 === 'string' &&
-      (entry as LocalWallpaperData).base64.length > 0
-    ) {
-      result[id] = entry as LocalWallpaperData
-    }
-  }
-  return result
 }
 
 function isSameWallpaperIndex(
@@ -728,63 +587,6 @@ export function generateWallpaperId(fileName: string): string {
   return `wallpaper_${timestamp}_${random}.${extension}`
 }
 
-/**
- * 存储本地壁纸
- * @param file 文件对象
- * @param base64 base64数据
- * @returns 壁纸引用对象
- */
-export async function storeLocalWallpaper(file: File, base64: string): Promise<LocalWallpaperRef> {
-  if (!(await localWallpapersIndexLoaded)) throw new Error('Local wallpapers are unavailable')
-
-  const id = generateWallpaperId(file.name)
-  const wallpaperData: LocalWallpaperData = {
-    id,
-    name: file.name,
-    base64,
-    size: file.size,
-    type: file.type,
-    lastModified: file.lastModified,
-    timestamp: Date.now(),
-  }
-
-  await enqueueLocalWallpaperWrite(async () => {
-    if (legacyStorageMode) {
-      const currentWallpapers = await readFreshLegacyLocalWallpapers()
-      const nextWallpapers = {
-        ...currentWallpapers,
-        [id]: wallpaperData,
-      }
-      await browser.storage.local.set({
-        [LOCAL_WALLPAPERS_STORAGE_KEY]: JSON.stringify(nextWallpapers),
-      })
-      applyAllWallpapersToMemory(nextWallpapers)
-      return
-    }
-
-    const currentIndex = await readFreshLocalWallpaperIndex()
-    const nextIndex: Record<string, LocalWallpaperMeta> = {
-      ...currentIndex,
-      [id]: toLocalWallpaperMeta(wallpaperData),
-    }
-
-    await browser.storage.local.set({
-      [LOCAL_WALLPAPERS_INDEX_KEY]: nextIndex,
-      [getLocalWallpaperItemKey(id)]: base64,
-    })
-
-    localWallpaperPayloads.set(id, base64)
-    localWallpaperIndex.value = nextIndex
-    payloadVersion.value++
-  })
-
-  return {
-    id,
-    name: file.name,
-    isLocal: true,
-  }
-}
-
 async function readFreshLocalWallpapers(): Promise<Record<string, LocalWallpaperData>> {
   if (legacyStorageMode) {
     return readFreshLegacyLocalWallpapers()
@@ -1001,23 +803,6 @@ export function getLocalWallpaperData(id: string): LocalWallpaperData | null {
   }
 }
 
-function isLocalWallpaperData(value: unknown): value is LocalWallpaperData {
-  if (typeof value !== 'object' || value === null) return false
-
-  const data = value as Partial<LocalWallpaperData>
-  return (
-    typeof data.id === 'string' &&
-    data.id.startsWith('wallpaper_') &&
-    typeof data.name === 'string' &&
-    typeof data.base64 === 'string' &&
-    isWallpaperDataUrl(data.base64) &&
-    typeof data.type === 'string' &&
-    Number.isFinite(data.size) &&
-    Number.isFinite(data.lastModified) &&
-    Number.isFinite(data.timestamp)
-  )
-}
-
 /**
  * 转换旧版 locallyUploadedWallpaper。旧版把图片以 data URL 直接保存在该字段中，
  * 只有引用、没有图片数据的记录无法转换。
@@ -1044,59 +829,6 @@ export function convertLegacyUploadedWallpaper(value: unknown): LocalWallpaperDa
     lastModified: timestamp,
     timestamp,
   }
-}
-
-/**
- * 从备份恢复本地壁纸（支持同时恢复浅色/默认与深色本地壁纸）。
- * 与上传入口一致，这里整体替换本地壁纸存储以释放旧图占用的配额。
- * 任意备份项无效、现有数据未读取成功或存储写入失败时抛出错误，且不改动现有壁纸。
- * @param values 备份中的壁纸数据列表
- * @returns 壁纸引用对象列表（顺序与输入一一对应）
- */
-export async function restoreLocalWallpapers(values: unknown[]): Promise<LocalWallpaperRef[]> {
-  if (values.length === 0 || !values.every(isLocalWallpaperData))
-    throw new TypeError('Invalid local wallpaper backup')
-  if (!(await localWallpapersIndexLoaded)) throw new Error('Local wallpapers are unavailable')
-
-  return enqueueLocalWallpaperWrite(async () => {
-    const wallpapers: Record<string, LocalWallpaperData> = {}
-    for (const value of values) wallpapers[value.id] = value
-
-    if (legacyStorageMode) {
-      // 响应式写入不会返回结果，先直接写入存储，让配额不足等错误回到导入流程。
-      await browser.storage.local.set({
-        [LOCAL_WALLPAPERS_STORAGE_KEY]: JSON.stringify(wallpapers),
-      })
-      applyAllWallpapersToMemory(wallpapers)
-    } else {
-      const previousIndex = await readFreshLocalWallpaperIndex()
-      const nextIndex: Record<string, LocalWallpaperMeta> = {}
-      const storagePayload: Record<string, unknown> = {}
-
-      for (const value of values) {
-        nextIndex[value.id] = toLocalWallpaperMeta(value)
-        storagePayload[getLocalWallpaperItemKey(value.id)] = value.base64
-      }
-      storagePayload[LOCAL_WALLPAPERS_INDEX_KEY] = nextIndex
-
-      // 先落盘新数据，失败时抛出错误且不删除现有壁纸。
-      await browser.storage.local.set(storagePayload)
-
-      const obsoleteKeys = Object.keys(previousIndex)
-        .filter((id) => !(id in nextIndex))
-        .map(getLocalWallpaperItemKey)
-      obsoleteKeys.push(LOCAL_WALLPAPERS_STORAGE_KEY)
-      await browser.storage.local.remove(obsoleteKeys).catch(() => {})
-
-      applyAllWallpapersToMemory(wallpapers)
-    }
-
-    return values.map((value) => ({
-      id: value.id,
-      name: value.name,
-      isLocal: true,
-    }))
-  })
 }
 
 /**
@@ -1224,25 +956,4 @@ export function resolveWallpaperUrl(url: string): string | null {
 
   // 普通URL直接返回
   return url
-}
-
-/**
- * 检查是否为本地壁纸URL
- * @param url 壁纸URL
- * @returns 是否为本地壁纸URL
- */
-export function isLocalWallpaperUrl(url: string): boolean {
-  return url.startsWith('local-wallpaper:')
-}
-
-/**
- * 从本地壁纸URL中提取ID
- * @param url 本地壁纸URL
- * @returns 壁纸ID或null
- */
-export function extractWallpaperId(url: string): string | null {
-  if (isLocalWallpaperUrl(url)) {
-    return url.replace('local-wallpaper:', '')
-  }
-  return null
 }

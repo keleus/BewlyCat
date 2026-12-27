@@ -1,3 +1,4 @@
+import type { LocalWallpaperUpdate } from './localWallpaperStorage'
 import type { SettingsCloudSyncVersion } from './settingsCloudSyncProtocol'
 import {
   isSettingsCloudSyncField,
@@ -53,6 +54,7 @@ export interface SettingsStorageImportRequest {
   settings: Record<string, unknown>
   /** 仅携带本次导入涉及的对象模板，供首次写入或旧版缺字段时补齐。 */
   defaults?: Record<string, unknown>
+  wallpapers?: LocalWallpaperUpdate
 }
 
 export interface SettingsStorageWriteMetaHeader {
@@ -281,7 +283,13 @@ export function normalizeSettingsStorageImportRequest(
 
   if (Object.keys(settings).length === 0) return null
   if (candidate.defaults !== undefined && !isPlainObject(candidate.defaults)) return null
-  return { settings, defaults: candidate.defaults }
+  const wallpapers = candidate.wallpapers
+  if (
+    wallpapers !== undefined &&
+    (!Array.isArray(wallpapers?.images) || !isPlainObject(wallpapers.slots))
+  )
+    return null
+  return { settings, defaults: candidate.defaults, wallpapers }
 }
 
 /** 只合并显式导入的叶子。数组（包括空数组）是完整列表，不能按下标合并。 */

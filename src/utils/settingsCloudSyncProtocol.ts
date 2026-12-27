@@ -92,7 +92,7 @@ const textEncoder = new TextEncoder()
 
 // Wallpaper data and its rendering configuration stay device-local. Uploaded
 // files and caches already use separate local-only storage keys.
-const LOCAL_ONLY_WALLPAPER_FIELDS = new Set([
+export const LOCAL_ONLY_WALLPAPER_FIELDS = new Set([
   'individuallySetDarkModeWallpaper',
   'wallpaperMode',
   'wallpaper',

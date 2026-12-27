@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { useToast } from 'vue-toastification'
 
 import SegmentIndicator from '~/components/SegmentIndicator.vue'
 import Select from '~/components/Select.vue'
 import { useDark } from '~/composables/useDark'
+import { importSettingsStorage } from '~/composables/useSettingsStorage'
 import { WALLPAPERS } from '~/constants/imgs'
 import {
   localSettings,
@@ -14,15 +16,15 @@ import {
 } from '~/logic'
 import {
   extractWallpaperId,
+  generateWallpaperId,
   hasLocalWallpaper,
   isLocalWallpaperUrl,
   isWallpaperDataUrl,
   localWallpapersIndexLoaded,
   removeLocalWallpaper,
-  storeLocalWallpaper,
   storeLocalWallpaperDataUrl,
 } from '~/utils/localWallpaper'
-import { compressAndResizeImage } from '~/utils/main'
+import { compressAndResizeImage, readFileAsDataUrl } from '~/utils/main'
 import type { LocalWallpaperSlotKey, WallpaperSettingKey } from '~/utils/wallpaper'
 import {
   acquireWallpaperSource,
@@ -51,6 +53,8 @@ type EditingTheme = 'light' | 'dark'
 type WallpaperCacheMode = 'off' | 'permanent' | 'custom'
 
 const { t } = useI18n()
+const toast = useToast()
+const pendingUploads = new Map<WallpaperSettingKey, File>()
 const { isDark } = useDark()
 const uploadWallpaperRef = ref<HTMLInputElement | null>(null)
 const editingTheme = ref<EditingTheme>(isDark.value ? 'dark' : 'light')
@@ -376,6 +380,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  pendingUploads.clear()
   commitUrlWallpaperPreview('', null)
   commitLocalWallpaperPreview('', null)
 })
@@ -383,22 +388,6 @@ onBeforeUnmount(() => {
 // 检查是否为本地壁纸URL
 function isLocalWallpaper(url: string): boolean {
   return isLocalWallpaperUrl(url)
-}
-
-function isLocalWallpaperIdReferencedElsewhere(
-  id: string,
-  excludeSlotKey: LocalWallpaperSlotKey,
-  excludeSettingKey?: WallpaperSettingKey,
-): boolean {
-  const expectedUrl = `local-wallpaper:${id}`
-  const usedByOtherSlot = LOCAL_WALLPAPER_SLOT_KEYS.some(
-    (slotKey) => slotKey !== excludeSlotKey && localSettings.value[slotKey]?.id === id,
-  )
-  if (usedByOtherSlot) return true
-
-  return WALLPAPER_SETTING_KEYS.some(
-    (settingKey) => settingKey !== excludeSettingKey && settings.value[settingKey] === expectedUrl,
-  )
 }
 
 function setWallpaperForKey(settingKey: WallpaperSettingKey, url: string) {
@@ -416,6 +405,7 @@ function setWallpaperForKey(settingKey: WallpaperSettingKey, url: string) {
 }
 
 function changeWallpaperType(type: WallpaperMode) {
+  pendingUploads.delete(activeWallpaperKey.value)
   if (isGlobal.value) {
     if (isEditingDark.value) settings.value.darkModeWallpaperMode = type
     else settings.value.wallpaperMode = type
@@ -433,6 +423,7 @@ function changeWallpaperType(type: WallpaperMode) {
 
 function changeWallpaper(url: string) {
   const targetSettingKey = activeWallpaperKey.value
+  pendingUploads.delete(targetSettingKey)
   const targetSlotKey = activeLocalSlotKey.value
   if (isWallpaperDataUrl(url)) {
     const preferredIds = LOCAL_WALLPAPER_SLOT_KEYS.map(
@@ -464,15 +455,6 @@ function changeWallpaper(url: string) {
   setWallpaperForKey(targetSettingKey, url)
 }
 
-function fileToBase64(inputFile: File) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.readAsDataURL(inputFile)
-    reader.onload = () => resolve(reader.result)
-    reader.onerror = (error) => reject(error)
-  })
-}
-
 function triggerUploadWallpaper() {
   uploadWallpaperRef.value?.click()
 }
@@ -492,46 +474,50 @@ async function handleUploadWallpaper(e: Event) {
   const targetSlotKey = activeLocalSlotKey.value
   const targetSettingKey = activeWallpaperKey.value
 
-  compressAndResizeImage(file, 2560, 1440, 0.9, async (compressedFile: File) => {
-    try {
-      // 转换为base64
-      const base64 = (await fileToBase64(compressedFile)) as string
+  pendingUploads.set(targetSettingKey, file)
+  try {
+    const compressed = await compressAndResizeImage(file, 2560, 1440, 0.9)
+    const base64 = await readFileAsDataUrl(compressed)
+    await Promise.all([settingsReady, localSettingsReady, waitForInlineWallpaperMigration()])
+    // 同一个位置重新选图或离开页面后，较慢的压缩结果不再生效。
+    if (pendingUploads.get(targetSettingKey) !== file) return
 
-      // 仅在旧本地壁纸不再被其他主题或页面引用时清理存储
-      const previousWallpaper = localSettings.value[targetSlotKey]
-      if (
-        previousWallpaper?.isLocal &&
-        previousWallpaper.id &&
-        !isLocalWallpaperIdReferencedElsewhere(
-          previousWallpaper.id,
-          targetSlotKey,
-          targetSettingKey,
-        )
-      ) {
-        removeLocalWallpaper(previousWallpaper.id)
-      }
-
-      // 存储到本地storage
-      const localWallpaperRef = await storeLocalWallpaper(compressedFile, base64)
-
-      // 使用特殊标识符作为壁纸URL，而不是base64
-      const localWallpaperUrl = `local-wallpaper:${localWallpaperRef.id}`
-      setWallpaperForKey(targetSettingKey, localWallpaperUrl)
-
-      // 保存本地壁纸引用（不包含base64数据）
-      localSettings.value[targetSlotKey] = {
-        ...localWallpaperRef,
-        url: localWallpaperUrl, // 使用标识符而不是base64
-      }
-    } catch (error) {
-      console.error('上传壁纸失败:', error)
+    const id = generateWallpaperId(compressed.name)
+    const image = {
+      id,
+      name: compressed.name,
+      type: compressed.type,
+      size: compressed.size,
+      lastModified: compressed.lastModified,
+      timestamp: Date.now(),
+      base64,
     }
-  })
+    const changes: Record<string, unknown> = { [targetSettingKey]: `local-wallpaper:${id}` }
+    if (
+      (targetSettingKey === 'wallpaper' ||
+        (targetSettingKey === 'darkModeWallpaper' &&
+          settings.value.individuallySetDarkModeWallpaper)) &&
+      !hasAnyActiveGlobalWallpaper()
+    )
+      changes.enableWallpaperMasking = true
+
+    // 等后台提交图片和引用后，统一由 storage.onChanged 更新页面和预览。
+    await importSettingsStorage(changes, {
+      wallpapers: { images: [image], slots: { [targetSlotKey]: id } },
+    })
+  } catch (error) {
+    if (pendingUploads.get(targetSettingKey) !== file) return
+    console.error('Failed to save local wallpaper:', error)
+    toast.error(t('settings.wallpaper_save_failed'))
+  } finally {
+    if (pendingUploads.get(targetSettingKey) === file) pendingUploads.delete(targetSettingKey)
+  }
 }
 
 function handleRemoveCustomWallpaper() {
   const slotKey = activeLocalSlotKey.value
   const settingKey = activeWallpaperKey.value
+  pendingUploads.delete(settingKey)
   const removedWallpaper = localSettings.value[slotKey]
 
   localSettings.value[slotKey] = null

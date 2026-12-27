@@ -348,6 +348,7 @@ settings:
     import_no_matches: No recognized settings were found in this backup.
     import_success: 'Import complete: applied {imported} settings and ignored {ignored} unknown settings.'
     import_wallpaper_failed: Settings were imported, but the wallpaper could not be restored. The backup may be invalid or storage may be full. Your current wallpaper was kept.
+    export_failed: Some wallpapers could not be read. No backup was created. Check your local images and try again.
     migrate_legacy_title: Migrate settings
     migrate_legacy_action: Migrate all
     migrate_legacy_item: '· {name}'
@@ -991,6 +992,7 @@ settings:
     build_in: Built-in
     by_url: By URL
   choose_ur_wallpaper: Choose your wallpaper
+  wallpaper_save_failed: Could not save the wallpaper. Your current image was kept. Check the image and available storage.
   image_url: Image URL
   image_url_hint: >-
     URL examples:

@@ -507,83 +507,43 @@ export function isUserSpacePage(url: string = location.href): boolean {
   return false
 }
 
-/**
- * Compresses and resizes an image file.
- *
- * @param file - The image file to compress and resize.
- * @param maxWidth - The maximum width of the resized image.
- * @param maxHeight - The maximum height of the resized image.
- * @param quality - The quality of the compressed image (0-1).
- * @param callback - The callback function to execute with the compressed file.
- */
-export function compressAndResizeImage(
+export function readFileAsDataUrl(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
+}
+
+export async function compressAndResizeImage(
   file: File,
   maxWidth: number,
   maxHeight: number,
   quality: number,
-  callback: any,
 ) {
-  // Create an Image object
   const img = new Image()
+  img.src = await readFileAsDataUrl(file)
+  await img.decode()
 
-  // Create a FileReader to read the file
-  const reader = new FileReader()
-  reader.onload = function (e) {
-    img.src = e.target?.result as string
+  const scale = Math.min(
+    1,
+    img.naturalWidth > img.naturalHeight
+      ? maxWidth / img.naturalWidth
+      : maxHeight / img.naturalHeight,
+  )
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Image canvas unavailable')
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
 
-    img.onload = function () {
-      // Create a canvas
-      const canvas = document.createElement('canvas')
-      const ctx = canvas.getContext('2d')
-
-      // Calculate new size
-      let width = img.width
-      let height = img.height
-
-      if (width > height) {
-        if (width > maxWidth) {
-          height = Math.round((height * maxWidth) / width)
-          width = maxWidth
-        }
-      } else {
-        if (height > maxHeight) {
-          width = Math.round((width * maxHeight) / height)
-          height = maxHeight
-        }
-      }
-
-      // Set canvas dimensions
-      canvas.width = width
-      canvas.height = height
-
-      if (!ctx) {
-        console.error('compressAndResizeImage => ctx is null')
-        return
-      }
-
-      // Draw the image on the canvas
-      ctx.drawImage(img, 0, 0, width, height)
-
-      // Compress the image
-      canvas.toBlob(
-        (blob) => {
-          // Create a new blob file
-          const compressedFile = new File([blob as Blob], file.name, {
-            type: 'image/jpeg',
-            lastModified: Date.now(),
-          })
-
-          // Execute the callback with the new compressed file
-          callback(compressedFile)
-        },
-        'image/jpeg',
-        quality,
-      )
-    }
-  }
-
-  // Read the file as a Data URL (base64)
-  reader.readAsDataURL(file)
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, 'image/jpeg', quality),
+  )
+  if (!blob) throw new Error('Image compression failed')
+  return new File([blob], file.name, { type: blob.type })
 }
 
 /**

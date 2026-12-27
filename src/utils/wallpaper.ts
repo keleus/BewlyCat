@@ -8,21 +8,12 @@ import {
 } from '~/utils/localWallpaper'
 import { getOrCacheWallpaper } from '~/utils/wallpaperCache'
 
-export const WALLPAPER_SETTING_KEYS = [
-  'wallpaper',
-  'darkModeWallpaper',
-  'searchPageWallpaper',
-  'searchPageDarkModeWallpaper',
-] as const
-
-export type WallpaperSettingKey = (typeof WALLPAPER_SETTING_KEYS)[number]
-
-export const LOCAL_WALLPAPER_SLOT_KEYS = [
-  'locallyUploadedWallpaper',
-  'locallyUploadedDarkWallpaper',
-] as const
-
-export type LocalWallpaperSlotKey = (typeof LOCAL_WALLPAPER_SLOT_KEYS)[number]
+export {
+  LOCAL_WALLPAPER_SLOT_KEYS,
+  type LocalWallpaperSlotKey,
+  WALLPAPER_SETTING_KEYS,
+  type WallpaperSettingKey,
+} from '~/utils/localWallpaperStorage'
 
 type GlobalWallpaperSettings = Pick<
   Settings,

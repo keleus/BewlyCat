@@ -50,6 +50,8 @@ import {
   SETTINGS_STORAGE_READ_MESSAGE,
 } from '~/utils/settingsStorageProtocol'
 
+import { prepareWallpaperUpdate } from './wallpaperStorage'
+
 export interface SettingsCloudSyncReconcileResult {
   uploads: Record<string, SettingsCloudSyncEntry>
 }
@@ -192,13 +194,19 @@ async function importSettings(value: unknown): Promise<SettingsStoragePatchRespo
     nextCloudMetaChanged = true
   }
 
-  const updates: Record<string, unknown> = {}
+  const { updates, obsoleteKeys } = request.wallpapers
+    ? await prepareWallpaperUpdate(currentValue, request.settings, request.wallpapers)
+    : { updates: {} as Record<string, unknown>, obsoleteKeys: [] }
   if (settingsChanged) updates[SETTINGS_STORAGE_KEY] = serializedValue
   if (nextWriteMetaChanged)
     updates[SETTINGS_STORAGE_META_KEY] = serializeSettingsStorageWriteMeta(writeMeta)
   if (nextCloudMetaChanged)
     updates[SETTINGS_CLOUD_SYNC_META_KEY] = serializeSettingsCloudSyncMeta(cloudMeta)
   if (Object.keys(updates).length > 0) await browser.storage.local.set(updates)
+  if (obsoleteKeys.length)
+    await browser.storage.local.remove(obsoleteKeys).catch((error) => {
+      console.warn('[BewlyCat] Failed to clean up unused wallpaper data:', error)
+    })
 
   return {
     accepted: true,

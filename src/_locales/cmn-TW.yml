@@ -348,6 +348,7 @@ settings:
     import_no_matches: 備份中沒有可匯入的設定項目。
     import_success: 匯入成功：已套用 {imported} 項，忽略 {ignored} 項未知設定。
     import_wallpaper_failed: 設定已匯入，但背景圖片未能還原，可能是備份內容無效或儲存空間不足。目前的背景圖片不變。
+    export_failed: 無法讀取所有背景圖片，未建立備份。請檢查本機圖片後再試一次。
     migrate_legacy_title: 設定遷移
     migrate_legacy_action: 一鍵遷移
     migrate_legacy_item: '· {name}'
@@ -928,6 +929,7 @@ settings:
     build_in: 內建
     by_url: 使用網址
   choose_ur_wallpaper: 選擇你的背景
+  wallpaper_save_failed: 無法儲存背景圖片，已保留原圖。請檢查圖片和可用的儲存空間。
   image_url: 圖片網址
   image_url_hint: >
     網址範例:

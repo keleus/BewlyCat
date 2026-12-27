@@ -28,17 +28,7 @@ import {
 import { normalizeCommentAiFilterDimensions } from '~/utils/commentAiFilter'
 import { normalizeCommentStaticFilterPresets } from '~/utils/commentStaticFilter'
 import { isValidGridColumnCount } from '~/utils/gridLayout'
-import type { LocalWallpaperData } from '~/utils/localWallpaper'
-import {
-  convertLegacyUploadedWallpaper,
-  extractWallpaperId,
-  getLocalWallpaperData,
-  hasLocalWallpaper,
-  LOCAL_DARK_WALLPAPER_BACKUP_KEY,
-  LOCAL_WALLPAPER_BACKUP_KEY,
-  localWallpapersLoaded,
-  restoreLocalWallpapers,
-} from '~/utils/localWallpaper'
+import { localWallpapersIndexLoaded } from '~/utils/localWallpaper'
 import { normalizeMomentsBlockedUsers } from '~/utils/momentsBlockedUsers'
 import {
   acceptsMomentsWidget,
@@ -48,13 +38,18 @@ import {
   momentsVisibilityKeys,
   type MomentsWidget,
 } from '~/utils/momentsLayout'
+import { LOCAL_ONLY_WALLPAPER_FIELDS } from '~/utils/settingsCloudSyncProtocol'
 import {
   applyPendingSettingsMigrations,
   formatSettingsMigrationConfirmMessage,
   getPendingSettingsMigrationChoices,
   hasPendingSettingsMigrations,
 } from '~/utils/settingsMigration'
-import { WALLPAPER_SETTING_KEYS } from '~/utils/wallpaper'
+import {
+  createWallpaperBackup,
+  readWallpaperBackup,
+  wallpaperBackupKeys,
+} from '~/utils/wallpaperBackup'
 
 import SettingsItem from '../components/SettingsItem.vue'
 import SettingsItemGroup from '../components/SettingsItemGroup.vue'
@@ -341,77 +336,6 @@ function handleImportSettings() {
   importSettingsRef.value?.click()
 }
 
-/**
- * 恢复备份中的本地壁纸，返回是否成功。旧版备份的壁纸设置直接保存图片数据，成功后改为引用。
- * 失败时保留当前壁纸，避免设置指向不存在的数据或把大体积图片写入设置。
- */
-async function restoreBackupWallpapers(
-  lightBackup: unknown,
-  darkBackup: unknown,
-  recognizedSettings: Record<string, unknown>,
-) {
-  const backupEntries: Array<{ slot: 'light' | 'dark'; backup: unknown; dataUrl: unknown }> = []
-  if (lightBackup != null) {
-    backupEntries.push({
-      slot: 'light',
-      backup: lightBackup,
-      dataUrl: (lightBackup as Partial<LocalWallpaperData>)?.base64,
-    })
-  }
-  if (darkBackup != null) {
-    backupEntries.push({
-      slot: 'dark',
-      backup: darkBackup,
-      dataUrl: (darkBackup as Partial<LocalWallpaperData>)?.base64,
-    })
-  }
-
-  try {
-    await localSettingsReady
-    const restoredRefs = await restoreLocalWallpapers(backupEntries.map((entry) => entry.backup))
-
-    let lightItem: { id: string; name: string; isLocal: true; url: string } | null = null
-    let darkItem: { id: string; name: string; isLocal: true; url: string } | null = null
-
-    for (const [index, entry] of backupEntries.entries()) {
-      const restoredRef = restoredRefs[index]
-      const url = `local-wallpaper:${restoredRef.id}`
-      const item = { ...restoredRef, url }
-      if (entry.slot === 'light') lightItem = item
-      else darkItem = item
-
-      for (const key of WALLPAPER_SETTING_KEYS) {
-        if (entry.dataUrl && recognizedSettings[key] === entry.dataUrl)
-          recognizedSettings[key] = url
-      }
-    }
-
-    // 若深浅色模式共用同一张本地壁纸（导出时未重复打包），同步恢复深色槽位引用。
-    if (!darkItem && lightItem) {
-      if (
-        recognizedSettings.darkModeWallpaper === lightItem.url ||
-        recognizedSettings.searchPageDarkModeWallpaper === lightItem.url
-      ) {
-        darkItem = { ...lightItem }
-      }
-    }
-
-    localSettings.value.locallyUploadedWallpaper = lightItem
-    localSettings.value.locallyUploadedDarkWallpaper = darkItem
-    return true
-  } catch (error) {
-    console.error('Failed to restore local wallpaper:', error)
-    const backupDataUrls = new Set(backupEntries.map((entry) => entry.dataUrl).filter(Boolean))
-    for (const key of WALLPAPER_SETTING_KEYS) {
-      const value = recognizedSettings[key]
-      const id = typeof value === 'string' ? extractWallpaperId(value) : null
-      if (backupDataUrls.has(value) || (id && !hasLocalWallpaper(id)))
-        Reflect.deleteProperty(recognizedSettings, key)
-    }
-    return false
-  }
-}
-
 function handleImportFile(event: Event) {
   const input = event.target as HTMLInputElement
   const selectedFile = input.files?.[0]
@@ -464,18 +388,9 @@ function handleImportFile(event: Event) {
       const template = originalSettings as unknown as Record<string, unknown>
       const recognizedSettings: Record<string, unknown> = {}
       const defaults: Record<string, unknown> = {}
-      const legacyWallpaper = convertLegacyUploadedWallpaper(
-        importedSettings.locallyUploadedWallpaper,
-      )
       let ignoredCount = 0
       Object.entries(importedSettings).forEach(([key, value]) => {
-        if (
-          key === LOCAL_WALLPAPER_BACKUP_KEY ||
-          key === LOCAL_DARK_WALLPAPER_BACKUP_KEY ||
-          (key === 'locallyUploadedWallpaper' && legacyWallpaper)
-        ) {
-          return
-        }
+        if (wallpaperBackupKeys.has(key) || key === 'locallyUploadedWallpaper') return
 
         if (!Object.hasOwn(template, key)) {
           ignoredCount++
@@ -497,15 +412,8 @@ function handleImportFile(event: Event) {
         return
       }
 
-      // 先写入壁纸数据，设置生效时才能解析到其中的本地壁纸引用。
-      const wallpaperBackup = importedSettings[LOCAL_WALLPAPER_BACKUP_KEY] ?? legacyWallpaper
-      const darkWallpaperBackup = importedSettings[LOCAL_DARK_WALLPAPER_BACKUP_KEY]
-      const wallpaperRestored =
-        (wallpaperBackup == null && darkWallpaperBackup == null) ||
-        (await restoreBackupWallpapers(wallpaperBackup, darkWallpaperBackup, recognizedSettings))
-
       // 导入会与本机设置合并。旧备份只有横幅总开关，需覆盖本机已迁移的两个独立开关。
-      const importedCount = Object.keys(recognizedSettings).length
+      let importedCount = Object.keys(recognizedSettings).length
       if (
         typeof recognizedSettings.momentsShowUpList === 'boolean' &&
         !Object.hasOwn(importedSettings, 'momentsLayout') &&
@@ -515,7 +423,32 @@ function handleImportFile(event: Event) {
         recognizedSettings.momentsShowPinnedUsers = recognizedSettings.momentsShowUpList
         recognizedSettings.momentsShowPinnedGroups = recognizedSettings.momentsShowUpList
       }
-      await importSettingsStorage(recognizedSettings, { defaults })
+      await Promise.all([settingsReady, localSettingsReady])
+      await waitForInlineWallpaperMigration()
+      let wallpaperRestored = true
+      let hasWallpaperData = true
+      try {
+        const wallpapers = await readWallpaperBackup(importedSettings, recognizedSettings)
+        hasWallpaperData = !!wallpapers
+        if (wallpapers && !(await localWallpapersIndexLoaded))
+          throw new Error('Wallpapers unavailable')
+        await importSettingsStorage(recognizedSettings, { defaults, wallpapers })
+      } catch (error) {
+        if (!hasWallpaperData) throw error
+        // 无效或缺失的附件、存储配额不足都不能改变当前背景。其余偏好仍可独立导入。
+        wallpaperRestored = false
+        for (const key of Object.keys(recognizedSettings)) {
+          if (key !== 'enableBackground' && !LOCAL_ONLY_WALLPAPER_FIELDS.has(key)) continue
+          delete recognizedSettings[key]
+          ignoredCount++
+          importedCount--
+        }
+        if (importedCount <= 0) {
+          toast.error(t('settings.wallpaper_save_failed'))
+          return
+        }
+        await importSettingsStorage(recognizedSettings, { defaults })
+      }
 
       toast.success(
         t('settings.maintenance.import_success', {
@@ -531,61 +464,26 @@ function handleImportFile(event: Event) {
   reader.readAsText(selectedFile)
 }
 
-function getReferencedLocalWallpaperData(
-  keys: ReadonlyArray<
-    'wallpaper' | 'darkModeWallpaper' | 'searchPageWallpaper' | 'searchPageDarkModeWallpaper'
-  >,
-): LocalWallpaperData | null {
-  for (const key of keys) {
-    const id = extractWallpaperId(settings.value[key])
-    if (!id) continue
-    const data = getLocalWallpaperData(id)
-    if (data) return data
-  }
-  return null
-}
-
 async function handleExportSettings() {
-  await Promise.all([settingsReady, localSettingsReady, localWallpapersLoaded])
-  await waitForInlineWallpaperMigration()
+  try {
+    await Promise.all([settingsReady, localSettingsReady])
+    await waitForInlineWallpaperMigration()
+    const snapshot = JSON.parse(JSON.stringify(settings.value))
+    const wallpapers = await createWallpaperBackup(snapshot, localSettings.value)
+    const jsonStr = JSON.stringify({ ...snapshot, ...wallpapers }, null, 2)
+    const blob = new Blob([jsonStr], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    const dateTimeStr = new Date().toLocaleString('sv-SE').replace(/[- :]/g, '')
 
-  // 本地壁纸不进入设置存储和云同步，只在导出文件中附带完整数据。
-  const uploadedWallpaperItem = localSettings.value.locallyUploadedWallpaper
-  const uploadedWallpaper =
-    (uploadedWallpaperItem?.id
-      ? getLocalWallpaperData(uploadedWallpaperItem.id)
-      : convertLegacyUploadedWallpaper(uploadedWallpaperItem)) ??
-    getReferencedLocalWallpaperData(['wallpaper', 'searchPageWallpaper'])
-  const uploadedDarkWallpaperItem = localSettings.value.locallyUploadedDarkWallpaper
-  const uploadedDarkWallpaperCandidate =
-    (uploadedDarkWallpaperItem?.id
-      ? getLocalWallpaperData(uploadedDarkWallpaperItem.id)
-      : convertLegacyUploadedWallpaper(uploadedDarkWallpaperItem)) ??
-    getReferencedLocalWallpaperData(['darkModeWallpaper', 'searchPageDarkModeWallpaper'])
-  const uploadedDarkWallpaper =
-    uploadedDarkWallpaperCandidate && uploadedDarkWallpaperCandidate.id !== uploadedWallpaper?.id
-      ? uploadedDarkWallpaperCandidate
-      : null
-  const jsonStr = JSON.stringify(
-    {
-      ...settings.value,
-      ...(uploadedWallpaper ? { [LOCAL_WALLPAPER_BACKUP_KEY]: uploadedWallpaper } : {}),
-      ...(uploadedDarkWallpaper
-        ? { [LOCAL_DARK_WALLPAPER_BACKUP_KEY]: uploadedDarkWallpaper }
-        : {}),
-    },
-    null,
-    2,
-  )
-  const blob = new Blob([jsonStr], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  const dateTimeStr = new Date().toLocaleString('sv-SE').replace(/[- :]/g, '')
-
-  link.href = url
-  link.download = `bewly-settings-${dateTimeStr}.json`
-  link.click()
-  URL.revokeObjectURL(url)
+    link.href = url
+    link.download = `bewly-settings-${dateTimeStr}.json`
+    link.click()
+    URL.revokeObjectURL(url)
+  } catch (error) {
+    console.error('Failed to export settings:', error)
+    toast.error(t('settings.maintenance.export_failed'))
+  }
 }
 
 async function handleResetSettings() {
