@@ -65,6 +65,8 @@
     #appeal-main .text-split_wrap .split-item.operate-txt.active .num,
     #appeal-main .text-split_wrap .split-item.operate-txt:hover,
     #appeal-main .ap-con .con-item .it-info .title,
+    #appeal-main .ap-con .it-sta.replying .sta-info,
+    #appeal-main .ap-con .it-sta:not(.replying) .ap-detail-btn:hover,
     .entry-body-content .footer-wrapper .footer-item a,
     micro-app[name='upanimation-dashboard'] .creator-dashboard-benefits-item-title,
     micro-app[name='upanimation-dashboard'] .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn,
@@ -252,6 +254,7 @@
       .archive-problem-diagnosis-footer-button.primary,
     #archive-process .cc-modal .modal .footer .confirm,
     #archive-process .appeal-modal .bili-btn.ok,
+    #appeal-main .ap-con .it-sta.replying .ap-detail-btn,
     micro-app[name='upanimation-dashboard'] .ant-tabs-ink-bar,
     #video-up-app .upload-wrp .upload .upload-btn,
     #video-up-app .upload-btn,
@@ -308,6 +311,7 @@
     .task-item__btn.is-primary:hover,
     .ep-button.ep-button-primary:hover,
     #archive-process .appeal-modal .bili-btn.ok:hover,
+    #appeal-main .ap-con .it-sta.replying .ap-detail-btn:hover,
     #video-up-app .upload-wrp .upload .upload-btn:hover,
     #video-up-app .upload-wrp .upload-area:hover .upload-btn,
     #video-up-app .upload-btn:hover,
@@ -329,6 +333,7 @@
       .archive-problem-diagnosis-footer-button.primary,
     #archive-process .cc-modal .modal .footer .confirm,
     #archive-process .appeal-modal .bili-btn.ok,
+    #appeal-main .ap-con .it-sta.replying .ap-detail-btn,
     #video-up-app .upload-wrp .upload .upload-btn,
     #video-up-app .upload-btn,
     #video-up-app .label-item-v2-container,
@@ -473,6 +478,7 @@
     #archive-process .appeal-modal .modal-body .textarea-wrp textarea:not(.error):focus,
     #archive-process .appeal-modal .modal-body .contact-wrp .input-group input:not(.error):hover,
     #archive-process .appeal-modal .modal-body .contact-wrp .input-group input:not(.error):focus,
+    #appeal-main .ap-con .it-sta:not(.replying) .ap-detail-btn:hover,
     .ep-tag.ep-tag-info,
     .ep-button.ep-button-default:not(.ep-button-disabled):hover,
     .ep-text-input:not(.error):focus-within,
@@ -500,6 +506,20 @@
   // opus/management iframe 根层是 body，需将 :not(foobar) 放在 html 层而非作为 body 的祖先
   &:not(foobar) body:has(.opus-list-header, .opus-card, .opus-card-cover) a.router-link-active {
     color: var(--bew-theme-color);
+  }
+
+  // 稿件管理「更多」三点浮层挂在 body > div > .select-box，限定含 .select-item 子项避免误伤其它 .select-box
+  &:not(foobar) body > div > .select-box:has(> .clearfix > .select-item) {
+    .select-item:hover:not(.is-disabled):not(.disabled-chapter) .text,
+    .option-footer:hover {
+      color: var(--bew-theme-color);
+    }
+
+    .select-item:hover:not(.is-disabled):not(.disabled-chapter) svg,
+    .select-item:hover:not(.is-disabled):not(.disabled-chapter) .api-icon,
+    .option-footer:hover i {
+      color: var(--bew-theme-color) !important;
+    }
   }
   // #endregion
 
@@ -590,6 +610,7 @@
     .ep-list-nav-dropdown,
     .ep-modal .ep-modal-box,
     .ep-modal .tooltip .tooltip-content,
+    .ep-list-card-statistic-item-tip,
     #video-up-app .entrance-card,
     .entrance-card,
     #video-up-app .entrance-card .content .desc .info-wrapper .detail,
@@ -619,6 +640,7 @@
     #video-up-app .cover-editor-head-close:hover::after,
     #video-up-app .cover-editor-sidebar-disabled:hover::after,
     #video-up-app .cover-editor-button .submit .popover,
+    #video-up-app .video-setting .subtitle-setting-wrp .add .hover-tip,
     .cover-editor-dialog,
     .cover-editor-modal,
     .cover-editor-panel,
@@ -741,6 +763,8 @@
     .cover-editor-template-item,
     #appeal-main .appeal-empty,
     #appeal-main .empty-wrap,
+    #appeal-main .ap-con .it-sta:not(.replying) .ap-detail-btn,
+    #video-up-app .video-setting .up .subtitle-list,
     .zimu-empty,
     .lan-table-wrap,
     .cc-zimu-wrp .zimu-card .meta-view .appeal,
@@ -867,6 +891,21 @@
       background-color: var(--bew-content-alt-solid);
     }
 
+    // 申诉管理记录卡片使用次级表面色与语义描边（原样式使用纯白底 + 浅灰外描边投影）
+    #appeal-main .ap-con .con-item {
+      background-color: var(--bew-content-alt-solid);
+      box-shadow: 0 0 0 1px var(--bew-border-color);
+    }
+
+    #appeal-main .ap-con .it-sta:not(.replying) .ap-detail-btn:hover {
+      background-color: var(--bew-fill-2);
+    }
+
+    // 稿件编辑已上传字幕胶囊条补充语义内描边，保持原 32px 高度不变
+    #video-up-app .video-setting .up .subtitle-list {
+      box-shadow: inset 0 0 0 1px var(--bew-border-color);
+    }
+
     #video-up-app .task-list-triangle {
       border-bottom-color: var(--bew-content-alt-solid);
     }
@@ -943,6 +982,7 @@
     .upload-card-wrapper .divider,
     micro-app[name='upanimation-dashboard'] .login-content .divider,
     micro-app[name='upanimation-dashboard'] .empty-guide-step-connector,
+    #appeal-main .text-split_wrap .operate-txt:not(:last-child)::after,
     .cc-zimu-wrp .text-split_wrap .operate-txt:not(:last-child)::after {
       background-color: var(--bew-border-color);
     }
@@ -956,6 +996,7 @@
     .interact-item__avatar,
     .fan-rank__avatar,
     .article-card .cover-wrp,
+    #appeal-main .ap-con .it-info .info-rt,
     .cc-zimu-wrp .zimu-card .cover-wrp,
     .archive-list-wrap .archive-list .archive-item-wrap .archive-item .cover,
     .source-card-cover,
@@ -1189,6 +1230,8 @@
     .ep-edit-info-detail-normal-item .label span,
     .bcc-popover .single-line-title,
     .ep-list-card h3,
+    .ep-list-card .source-card .source-card-title span,
+    .source-card .source-card-title span,
     .ep-table-tr-item,
     .ep-table tbody td,
     .ep-table td,
@@ -1298,6 +1341,7 @@
     #video-up-app .setting-content,
     #video-up-app .setting-label .setting-label-title,
     #video-up-app .fans-container .setting-label-title,
+    #video-up-app .video-setting .up .subtitle-list .text,
     #video-up-app .submit-draft,
     #video-up-app .drop-cascader-list-wrp,
     #video-up-app .drop-list-v2-container,
@@ -1328,6 +1372,7 @@
     .cover-editor-sidebar,
     .cover-editor-toolbar,
     #appeal-main,
+    #appeal-main .ap-con .it-sta:not(.replying) .ap-detail-btn,
     .audience-zimu-wrap,
     .zimu-wrap,
     .cc-zimu-wrp,
@@ -1478,6 +1523,8 @@
       p.warning-info-content:not(.warning-info-content-important),
     #video-up-app .warning-info-content,
     #video-up-app .hover-tip,
+    #video-up-app .video-setting .subtitle-setting-wrp .desc-text,
+    #video-up-app .video-setting .subtitle-setting-wrp .add .hover-tip,
     micro-app[name='upanimation-dashboard'] .creator-dashboard-benefits-item-desc,
     micro-app[name='upanimation-dashboard'] .archive-item-status-tag,
     micro-app[name='upanimation-dashboard'] .archive-item-occupied-tag,
@@ -1488,6 +1535,8 @@
     micro-app[name='upanimation-dashboard'] .achievement-progress-label-cash,
     micro-app[name='upanimation-dashboard'] .app-header-nav-link,
     .ep-list-card p,
+    .ep-list-card-time-state,
+    .ep-list-card-statistic-item-tip,
     .ep-list-card-state,
     .ep-list-card .ep-tag:not(.ep-tag-error):not(.ep-tag-info),
     .ep-tag:not(.ep-tag-error):not(.ep-tag-info),
@@ -1509,6 +1558,12 @@
     .cover-editor-tabs,
     #appeal-main .appeal-empty,
     #appeal-main .empty-wrap,
+    #appeal-main .text-split_wrap .split-item:not(.active),
+    #appeal-main .text-split_wrap .split-item:not(.active) > div,
+    #appeal-main .text-split_wrap .split-item:not(.active) .num,
+    #appeal-main .ap-con .it-info .info-lt .ar-status .txt,
+    #appeal-main .ap-con .it-sta.complete,
+    #appeal-main .ap-con .it-sta.closed,
     .zimu-empty,
     .archive-list-wrap .archive-list .archive-item-wrap .archive-item .video-select,
     .lan-table-wrap table thead tr th,
@@ -1579,6 +1634,12 @@
     #video-up-app .entrance-card .content .desc .info-wrapper .detail-item-label,
     #video-up-app .task:not(.task-selected) .task-status-wait,
     #video-up-app .task:not(.task-selected) .task-status-pending,
+    #video-up-app .video-setting .up .subtitle-list .tip,
+    .source-card .source-card-title i,
+    #appeal-main .ap-con .it-info .info-lt .ar-status,
+    #appeal-main .ap-con .it-sta .sta-info .item.ap-time,
+    #appeal-main .ap-con .it-sta .sta-info .item.ap-id,
+    #appeal-main .ap-con .it-sta .sta-info .item.ap-stat .txt,
     micro-app[name='upanimation-dashboard'] .card-info-ctime,
     micro-app[name='upanimation-dashboard'] .card-info-stats,
     micro-app[name='upanimation-dashboard'] .list-empty-text,
@@ -1802,6 +1863,7 @@
     #video-up-app .cover-editor-head-close:hover::after,
     #video-up-app .cover-editor-sidebar-disabled:hover::after,
     #video-up-app .cover-editor-button .submit .popover,
+    #video-up-app .video-setting .subtitle-setting-wrp .add .hover-tip,
     micro-app[name='upanimation-dashboard'] .app-header,
     micro-app[name='upanimation-dashboard'] .footer,
     micro-app[name='upanimation-dashboard'] .creator-dashboard-benefits-card,
@@ -1833,6 +1895,8 @@
     .cover-editor-template-item,
     #appeal-main .appeal-card,
     #appeal-main .appeal-item,
+    #appeal-main .ap-con .it-sta,
+    #appeal-main .ap-con .it-sta:not(.replying) .ap-detail-btn,
     .zimu-card,
     .cc-zimu-wrp .zimu-card,
     .cc-zimu-wrp .zimu-card .meta-info .meta-user-info .my .time,
@@ -1867,6 +1931,7 @@
 
     .article-card.v2 .meta-wrp .meta-middle .meta-view .corner-tip,
     .ep-modal .tooltip .tooltip-content,
+    .ep-list-card-statistic-item-tip,
     #archive-process .video-selector .selector-header .pager .page-jumper {
       border: 1px solid var(--bew-border-color);
     }
@@ -1905,6 +1970,7 @@
     #video-up-app .vuht-wrapper,
     #video-up-app .cover-recommend-list .group-label .hover-tip .tip,
     #video-up-app .cover-ai-des .hover-tip .tip,
+    #video-up-app .video-setting .subtitle-setting-wrp .add .hover-tip,
     #video-up-app .date-picker-container,
     #video-up-app .video-porder .dropdown,
     #video-up-app .season-list,
@@ -1952,6 +2018,79 @@
       svg
       [stroke='#6D7F9C' i] {
       stroke: currentColor;
+    }
+
+    // ---------------------------------------------------------
+    // 6. 稿件管理「更多」三点浮层（body > div > .select-box）
+    // ---------------------------------------------------------
+    body > div > .select-box:has(> .clearfix > .select-item) {
+      background-color: var(--bew-elevated-solid);
+      border: 1px solid var(--bew-border-color);
+      box-shadow: var(--bew-shadow-3);
+
+      &::before,
+      &::after {
+        background-color: var(--bew-border-color);
+      }
+
+      .select-item {
+        .text {
+          color: var(--bew-text-1);
+        }
+
+        svg,
+        .api-icon {
+          color: var(--bew-text-2);
+        }
+
+        &.is-disabled:hover {
+          background-color: transparent;
+        }
+
+        .hover-tips {
+          background-color: var(--bew-elevated-solid);
+          color: var(--bew-text-1);
+          border-color: var(--bew-border-color);
+          box-shadow: var(--bew-shadow-3);
+          filter: none;
+        }
+
+        .corner-tip,
+        .corner-tip-fail,
+        .disable-tip {
+          background-color: var(--bew-fill-2);
+          color: var(--bew-text-2);
+        }
+
+        .corner-tip-success {
+          color: #52d17c;
+          background-color: rgb(42 200 100 / 16%);
+        }
+
+        .corner-tip-pending {
+          color: #a6b7d0;
+          background-color: rgb(141 159 185 / 18%);
+        }
+      }
+
+      .option-footer {
+        background-color: transparent;
+        color: var(--bew-text-2);
+        border-radius: 0 0 8px 8px;
+
+        i {
+          // 覆盖原站内联 style="color: rgb(80, 80, 80)"
+          color: var(--bew-text-2) !important;
+        }
+
+        &:hover {
+          color: var(--bew-theme-color);
+
+          i {
+            color: var(--bew-theme-color) !important;
+          }
+        }
+      }
     }
   }
   // #endregion

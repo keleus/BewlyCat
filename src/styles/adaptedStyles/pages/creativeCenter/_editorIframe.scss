@@ -81,23 +81,82 @@
       fill: var(--bew-theme-color);
     }
   }
+
+  // 字幕编辑 iframe（www.bilibili.com/web/player/index.html#/editor，挂载 #app > .container）主题色适配
+  // 限定 :has(#app > .container .editor-video)，避免误伤主站外壳 #app.app_wrap 或章节编辑器 #editor-app
+  &:not(foobar):has(#app > .container .editor-video) {
+    #app .el-breadcrumb__inner a:hover,
+    #app .el-breadcrumb__inner.is-link:hover,
+    #app .el-button:not(.el-button--primary):not(.is-disabled):not(.btn-disabled):hover,
+    #app .el-button:not(.el-button--primary):not(.is-disabled):not(.btn-disabled):focus,
+    #app .false-el-button:hover,
+    #app .false-el-button:active,
+    #app .tips-box .yes-btn {
+      color: var(--bew-theme-color);
+    }
+
+    #app .el-button--primary:not(.is-disabled):not(.btn-disabled),
+    #app .pointer-input .pointer-box-left,
+    #app .pointer-input .pointer-box-right,
+    #app .tips-container,
+    #app .tips-box .cancel-btn {
+      background-color: var(--bew-theme-color);
+    }
+
+    #app .el-button--primary:not(.is-disabled):not(.btn-disabled) {
+      color: #fff;
+      border-color: var(--bew-theme-color);
+    }
+
+    #app .el-button--primary:not(.is-disabled):not(.btn-disabled):hover,
+    #app .el-button--primary:not(.is-disabled):not(.btn-disabled):focus {
+      background-color: var(--bew-theme-color-80);
+      border-color: var(--bew-theme-color-80);
+      color: #fff;
+    }
+
+    #app .el-button:not(.el-button--primary):not(.is-disabled):not(.btn-disabled):hover,
+    #app .el-button:not(.el-button--primary):not(.is-disabled):not(.btn-disabled):focus,
+    #app .false-el-button:hover,
+    #app .false-el-button:active,
+    #app .el-input.is-active .el-input__inner,
+    #app .el-input__inner:focus,
+    #app .to-list-box .el-textarea__inner:focus,
+    #app .el-select .el-input.is-focus .el-input__inner,
+    #app .el-select .el-input__inner:focus,
+    #app .pointer-input.active,
+    #app .pointer-input:hover {
+      border-color: var(--bew-theme-color);
+    }
+
+    #app .line-box:hover {
+      border-bottom-color: var(--bew-theme-color);
+    }
+
+    #app .switch-subtitle.el-switch.is-checked .el-switch__core {
+      // 覆盖 Element Switch active-color 内联背景与边框色
+      background-color: var(--bew-theme-color) !important;
+      border-color: var(--bew-theme-color) !important;
+    }
+  }
   // #endregion
 
   // #region dark mode adaption part
   &.dark {
     // 明确禁止对内嵌真实播放器 iframe 施加任何滤镜（#1585）
-    .editor-video > iframe {
+    .editor-video > iframe,
+    .editor-video .video-box iframe {
       filter: none;
     }
 
-    // 主背景与左侧播放器外框
+    // 主背景与左侧播放器外框（限定 #editor-app 避免误染字幕编辑页左列容器 .editor-video）
     #editor-app,
     .editor-body-left,
     .chapter-setting-wrp {
       background-color: var(--bew-bg);
     }
 
-    .editor-video {
+    #editor-app .editor-video {
       background-color: #000;
     }
 
@@ -560,6 +619,208 @@
     .editor-right-list::-webkit-scrollbar-track,
     .timeline-body::-webkit-scrollbar-track {
       background-color: transparent;
+    }
+  }
+
+  // 字幕编辑 iframe（subtitle.js，挂载 #app > .container）原生暗色适配
+  // 注意：严禁对 #canvas、video 或内嵌 editor-player.html iframe 施加任何 filter
+  &.dark:has(#app > .container .editor-video) {
+    &,
+    body,
+    #app {
+      background-color: var(--bew-bg);
+      color: var(--bew-text-1);
+    }
+
+    #app .editor-video {
+      background-color: transparent;
+    }
+
+    #app .editor-video .video-box {
+      background-color: #000;
+    }
+
+    // 面包屑与视频标题
+    #app .el-breadcrumb__inner,
+    #app .el-breadcrumb__inner a,
+    #app .el-breadcrumb__inner.is-link,
+    #app .editor-title h3 {
+      color: var(--bew-text-1);
+    }
+
+    #app .el-breadcrumb__item:last-child .el-breadcrumb__inner,
+    #app .el-breadcrumb__item:last-child .el-breadcrumb__inner:hover,
+    #app .editor-title .subsection-title,
+    #app .editor-to-list .switch-title {
+      color: var(--bew-text-2);
+    }
+
+    #app .el-breadcrumb__separator,
+    #app .editor-to-list .save-message,
+    #app .to-list-none span {
+      color: var(--bew-text-3);
+    }
+
+    // 语言选择器与常规/次级按钮（锁定该版本、退回、保存草稿、退出、上传字幕等）
+    #app .language-selector .el-input__inner,
+    #app .el-button--default,
+    #app .false-el-button {
+      background-color: var(--bew-fill-1);
+      border-color: var(--bew-border-color);
+      color: var(--bew-text-1);
+    }
+
+    #app .language-selector .el-select-dropdown.el-popper {
+      background-color: var(--bew-elevated-solid);
+      border-color: var(--bew-border-color);
+    }
+
+    #app .el-button--default:not(.is-disabled):not(.btn-disabled):hover,
+    #app .el-button--default:not(.is-disabled):not(.btn-disabled):focus,
+    #app .false-el-button:hover,
+    #app .false-el-button:active {
+      background-color: var(--bew-fill-2);
+      border-color: var(--bew-theme-color);
+      color: var(--bew-theme-color);
+    }
+
+    // 禁用态按钮（含锁定/只读时的插入字幕与编辑按钮）
+    #app .el-button.is-disabled,
+    #app .el-button.is-disabled:hover,
+    #app .el-button.is-disabled:focus,
+    #app .el-button.btn-disabled,
+    #app .el-button.btn-disabled:hover {
+      background-color: var(--bew-fill-1);
+      border-color: var(--bew-border-color);
+      color: var(--bew-text-4);
+    }
+
+    // 底部「在此输入字幕」+「插入字幕」组合输入栏
+    #app .el-input-group__append,
+    #app .el-input-group__prepend {
+      background-color: var(--bew-fill-2);
+      border-color: var(--bew-border-color);
+      color: var(--bew-text-2);
+    }
+
+    #app .add-text .el-input-group__append .el-button--primary:not(.is-disabled) {
+      background-color: var(--bew-theme-color);
+      border-color: var(--bew-theme-color);
+      color: #fff;
+    }
+
+    #app .add-text .el-input-group__append .el-button.is-disabled,
+    #app .add-text .el-input-group__append .el-button.is-disabled:hover,
+    #app .add-text .el-input-group__append .el-button.is-disabled:focus {
+      background-color: transparent;
+      border-color: transparent;
+      color: var(--bew-text-4);
+    }
+
+    // 署名开关未开启态（覆盖 Element Switch inactive-color 内联样式）
+    #app .switch-subtitle.el-switch:not(.is-checked) .el-switch__core {
+      background-color: var(--bew-switch-bg) !important;
+      border-color: var(--bew-switch-bg) !important;
+    }
+
+    // 右侧字幕列表（空态、列表项、激活态、当前播放语义红条与只读/编辑输入框）
+    #app .to-list-none {
+      background-color: var(--bew-content-solid);
+      border: 1px solid var(--bew-border-color);
+    }
+
+    #app .to-list {
+      background-color: var(--bew-content-solid);
+      border-color: var(--bew-border-color);
+    }
+
+    #app .to-list .list-item {
+      background-color: var(--bew-content-solid);
+      border-bottom-color: var(--bew-border-color);
+
+      &:hover {
+        background-color: var(--bew-content-solid-hover);
+      }
+
+      &.active {
+        background-color: var(--bew-theme-color-10);
+      }
+
+      &.play-now {
+        border-left-color: var(--bew-bili-pink);
+      }
+    }
+
+    #app .to-list-box .el-input__inner,
+    #app .to-list-box .el-textarea__inner {
+      background-color: var(--bew-fill-1);
+      color: var(--bew-text-1);
+      border-color: transparent;
+    }
+
+    #app .to-list-box:hover .el-input__inner,
+    #app .to-list-box:hover .el-textarea__inner {
+      border-color: var(--bew-border-color);
+    }
+
+    // 锁定/预览态的禁用时间与正文输入框保留可读次级字色，避免在暗底上过淡
+    #app .to-list-box .el-input.is-disabled .el-input__inner,
+    #app .to-list-box .el-textarea.is-disabled .el-textarea__inner {
+      background-color: var(--bew-fill-1);
+      color: var(--bew-text-2);
+      border-color: transparent;
+    }
+
+    // 左下角时间轴容器与字幕块（#canvas 本身使用浅灰刻度线 #ccd0d7/#99A2AA，仅改底色不加滤镜）
+    #app .canvas-box,
+    #app #canvas {
+      background-color: var(--bew-content-alt-solid);
+      border-color: var(--bew-border-color);
+    }
+
+    #app .pointer-box {
+      border-bottom-color: var(--bew-border-color);
+    }
+
+    #app .pointer-input {
+      background-color: var(--bew-elevated-solid);
+      border-color: var(--bew-border-color);
+      color: var(--bew-text-1);
+    }
+
+    // 缩放滑块
+    #app .bili-slider .el-slider__runway {
+      background-color: var(--bew-fill-3);
+    }
+
+    #app .bili-slider .el-slider__bar {
+      background-color: var(--bew-theme-color);
+    }
+
+    #app .bili-slider .el-slider__button {
+      background-color: var(--bew-elevated-solid);
+      border-color: var(--bew-theme-color);
+    }
+
+    // 字幕编辑器确认/提示弹窗（.mask .popup-box）
+    #app .mask .popup-box {
+      background-color: var(--bew-elevated-solid);
+      border: 1px solid var(--bew-border-color);
+      box-shadow: var(--bew-shadow-4);
+
+      .popup-title {
+        border-bottom-color: var(--bew-border-color);
+      }
+
+      h3,
+      .popup-content,
+      .title {
+        color: var(--bew-text-1);
+      }
+
+      .context {
+        color: var(--bew-text-2);
+      }
     }
   }
   // #endregion
