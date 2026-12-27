@@ -13,7 +13,7 @@ const CREATIVE_CENTER_MESSAGE_IFRAME_URL_RE =
 
 // 数据中心、互动管理（评论/弹幕/筛选/反馈/粉丝/勋章）、创作变现（收益/激励/充电）、创作设置与版权保护
 const DATA_AND_TOOLS_PLATFORM_ROUTE_RE =
-  /^\/platform\/(?:data-up|comment|inter-active|danmu|my-fans|medal|allowance|upower|upower-manage|setting|up-setting|my-rights)(?:\/|$)/i
+  /^\/platform\/(?:data-up|comment|inter-active|danmu|fans|my-fans|medal|allowance|upower|upower-manage|setting|up-setting|my-rights)(?:\/|$)/i
 
 // 创作中心首页、投稿页与内容管理（稿件/处理进度/合集/图文/申诉/字幕/动画激励）
 const HOME_AND_CONTENT_PLATFORM_ROUTE_RE =
