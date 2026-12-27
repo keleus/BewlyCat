@@ -235,8 +235,12 @@ function moveSelected(index: number, offset: number) {
   activeChipIndex.value = targetIndex
 }
 
+function isHandledOrComposing(event: KeyboardEvent) {
+  return event.defaultPrevented || event.isComposing || event.keyCode === 229
+}
+
 function handleChipsKeydown(event: KeyboardEvent) {
-  if (event.isComposing || event.keyCode === 229) return
+  if (isHandledOrComposing(event)) return
   const count = selectedFamilies.value.length
   const family = selectedFamilies.value[activeChipIndex.value]
   if (!family) return
@@ -263,7 +267,7 @@ function handleChipsKeydown(event: KeyboardEvent) {
   if (event.key === 'Delete' || event.key === 'Backspace') {
     event.preventDefault()
     event.stopPropagation()
-    removeSelectedFamily(family)
+    if (!event.repeat) removeSelectedFamily(family)
   }
 }
 
@@ -340,12 +344,13 @@ function findTabTarget(
 }
 
 function handlePopoverTab(event: KeyboardEvent) {
-  if (event.key !== 'Tab' || event.isComposing || event.keyCode === 229) return
+  if (event.key !== 'Tab' || isHandledOrComposing(event)) return
   const popover = popoverRef.value
   const input = inputRef.value
   if (!popover || !input) return
 
   event.preventDefault()
+  cancelPreview()
   const current = getActiveElement()
   const next = current && findTabTarget(popover, current, event.shiftKey)
   if (next) {
@@ -418,6 +423,7 @@ function moveActive(step: 1 | -1) {
     openDropdown()
     return
   }
+  cancelPreview()
   if (!visibleFonts.value.length) return
   // 仅向下越过已显示的末项时追加一页，首项向上仍回绕到已显示的末项。
   if (step === 1 && activeIndex.value === visibleFonts.value.length - 1 && hasMoreMatches.value) {
@@ -460,7 +466,9 @@ function openStandaloneSettingsForFont() {
   })
 }
 
-function onOptionMouseenter(family: string, index: number) {
+function onOptionMouseMove(family: string, index: number) {
+  // 键盘滚动也会使静止指针触发 mouseenter。只在鼠标真正移动时接管高亮。
+  if (activeIndex.value === index && (previewTimer !== null || previewing)) return
   activeIndex.value = index
   cancelPendingPreview()
   previewTimer = setTimeout(() => {
@@ -529,7 +537,11 @@ function resetActiveIndex() {
   nextTick(scrollActiveOptionIntoView)
 }
 
-watch(searchQuery, resetActiveIndex)
+watch(searchQuery, () => {
+  // 筛选会直接卸载悬停项，鼠标不动时不会收到 mouseleave。
+  cancelPreview()
+  resetActiveIndex()
+})
 
 function openDropdown() {
   if (!supportsLocalFonts) return
@@ -540,16 +552,19 @@ function openDropdown() {
 }
 
 function onFieldKeydown(event: KeyboardEvent) {
-  if (event.isComposing || event.keyCode === 229) return
+  if (isHandledOrComposing(event) || !supportsLocalFonts) return
+  if (event.key === 'Enter' && event.repeat) {
+    event.preventDefault()
+    return
+  }
   if (event.key === 'ArrowDown' || (event.key === 'Enter' && !open.value)) {
-    if (!supportsLocalFonts) return
     event.preventDefault()
     openDropdown()
   }
 }
 
 function onSearchKeydown(event: KeyboardEvent) {
-  if (event.isComposing || event.keyCode === 229) return
+  if (isHandledOrComposing(event)) return
   const target = visibleFonts.value[activeIndex.value]
   switch (event.key) {
     case 'ArrowDown':
@@ -563,7 +578,7 @@ function onSearchKeydown(event: KeyboardEvent) {
     case 'Enter': {
       event.preventDefault()
       event.stopPropagation()
-      if (target) selectFromOption(target.family)
+      if (target && !event.repeat) selectFromOption(target.family)
       break
     }
   }
@@ -581,7 +596,7 @@ watch(visibleFonts, (fonts) => {
 watchEffect((onCleanup) => {
   if (!open.value) return
   const handleWindowEscape = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return
+    if (event.key !== 'Escape' || event.repeat || isHandledOrComposing(event)) return
     event.preventDefault()
     event.stopPropagation()
     closeDropdown()
@@ -759,7 +774,7 @@ onBeforeUnmount(cancelPreview)
                   'is-selected': isFamilySelected(font.family),
                 }"
                 :title="t('settings.customize_font_select_hint')"
-                @mouseenter="onOptionMouseenter(font.family, index)"
+                @mousemove="onOptionMouseMove(font.family, index)"
                 @click="selectFromOption(font.family)"
               >
                 <span
