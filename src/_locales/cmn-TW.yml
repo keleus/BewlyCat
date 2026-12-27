@@ -647,7 +647,7 @@ settings:
   customize_font_placeholder: "手動輸入字型名稱（可用英文逗號分隔多個），或點擊右側下拉選擇"
   customize_font_select: 選擇本機字型
   customize_font_loading: 正在讀取本機字型…
-  customize_font_denied: 未獲得本機字型存取權限，可重試或直接手動輸入。
+  customize_font_denied: 未獲得本機字型存取權限，可在瀏覽器網站權限中允許後重試，或直接手動輸入。
   customize_font_error: 讀取本機字型失敗，請重試或直接手動輸入。
   customize_font_unsupported: 目前瀏覽器不支援自動列出本機字型，請手動輸入字型名稱。
   customize_font_empty: 沒有找到符合的字型，可以直接在上方輸入框手動輸入。
@@ -663,6 +663,10 @@ settings:
   customize_font_remove: 移除「{name}」
   customize_font_clear: 清空
   customize_font_done: 完成
+  customize_font_selected_keys: 已選字型列表：左右方向鍵切換，Ctrl 加方向鍵調整順序，Delete 刪除
+  customize_font_manual_placeholder: 手動輸入字型名稱（可用英文逗號分隔多個）
+  customize_font_overlay_hint: 為避免向 Bilibili 網頁授予本機字型權限，請在擴充功能獨立設定頁中選擇本機字型，也可直接在此手動輸入。
+  customize_font_open_settings: 在擴充功能設定頁中選擇
   override_danmaku_font: 覆蓋彈幕字型
   override_danmaku_font_desc: |
     設定彈幕字型為你的自訂字型以覆蓋預設值。影片播放器將無法在之後更改彈幕字型。

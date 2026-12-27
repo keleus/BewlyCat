@@ -656,7 +656,7 @@ settings:
   customize_font_placeholder: "Type font names (comma-separated) or choose from the list"
   customize_font_select: Select a local font
   customize_font_loading: Loading local fonts…
-  customize_font_denied: Local font access was denied. Retry or enter a font name manually.
+  customize_font_denied: Local font access was denied. Allow it in browser site permissions and retry, or enter a font name manually.
   customize_font_error: Failed to load local fonts. Retry or enter a font name manually.
   customize_font_unsupported: This browser cannot list local fonts automatically. Enter a font name manually.
   customize_font_empty: No matching fonts found. You can type a font name in the input above.
@@ -672,6 +672,10 @@ settings:
   customize_font_remove: Remove "{name}"
   customize_font_clear: Clear
   customize_font_done: Done
+  customize_font_selected_keys: Selected fonts. Use Left/Right to switch, Ctrl+Left/Right to reorder, Delete to remove
+  customize_font_manual_placeholder: Enter font names (comma-separated)
+  customize_font_overlay_hint: To avoid granting local font access to Bilibili pages, select local fonts in the standalone extension settings page, or enter a font name manually here.
+  customize_font_open_settings: Choose in extension settings
   override_danmaku_font: Override danmaku font
   override_danmaku_font_desc: >
     Set the danmaku font to your customized font to override the default. The
