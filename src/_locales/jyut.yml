@@ -1554,7 +1554,7 @@ settings:
     group_title: 靜態留言過濾
     group_desc: 喺本機按內建規則、關鍵字或者正則表達式過濾留言，唔使發網絡請求，支援 Bilibili 原版留言區同 Bewly 動態留言區。
     enable: 啟用靜態留言過濾
-    enable_desc: 啟用之後喺本機即時按下面嘅內建規則同自訂關鍵字／正則屏蔽或者隱藏留言；如果同時啟用 AI 留言過濾，命中嘅留言會跳過 AI 請求。
+    enable_desc: 啟用之後喺本機即時按下面嘅內建規則同自訂關鍵字／正則過濾留言（會自動跳過 UP 主同而家登入者本人留言）；開下面嘅 AI 留言過濾之前必須先開呢項，命中嘅留言會優先喺本機處理並跳過 AI 請求。
     include_replies: 包含樓中樓子回覆
     include_replies_desc: 一齊對展開咗嘅樓中樓子回覆套用靜態規則過濾。
     display_mode:
@@ -1562,9 +1562,13 @@ settings:
       desc: 揀選命中靜態過濾規則之後嘅留言顯示方式。
     presets:
       title: 內建靜態規則
-      desc: 零開銷本機快速規則，可以按需要開關（都會自動跳過 UP 主本人留言）。
+      desc: 零開銷本機快速規則，可以按需要開關（都會自動跳過 UP 主同而家登入者本人留言）。
       pure_mention: "淨係 {'@'} 其他人"
       pure_mention_desc: "過濾淨係 {'@'} 朋友（連純表情／標點）、冇實質文字嘅留言。"
+      ai_summary_summon: 召喚 AI 總結
+      ai_summary_summon_desc: "過濾明確召喚 {'@'}豆包 或者其他 AI 助手總結影片內容嘅指令留言（唔會攔截正常討論 AI 或者有實質內容嘅留言）。"
+      request_resource: 純粹求文件 / 資料 / 原始碼
+      request_resource_desc: 過濾純粹求文件、求資料、求原始碼等冇實質內容嘅伸手留言（唔會攔截分享資料或者具體技術發問）。
       pure_emote: 純表情 / 純符號
       pure_emote_desc: 過濾淨係得 Bilibili 表情、Emoji 或者無意義重複符號嘅留言。
       check_in_spam: 打卡搶頭位 / 純數字洗版
@@ -1588,7 +1592,9 @@ settings:
     group_title: AI 留言過濾
     group_desc: 使用 Bilibili 內建免費 Index-Translate 介面批次檢查同標記留言區入面嘅低質素留言，支援 Bilibili 原版留言區同 Bewly 動態留言區。
     enable: 啟用 AI 留言過濾
-    enable_desc: 開咗之後，會先用本機規則篩選畫面上嘅留言同查閱快取。仲要判斷嘅留言文字會分批傳送到 Bilibili Index-Translate 介面做質素篩選。
+    enable_desc: 開咗之後，會先執行靜態留言過濾同放行 UP 主及而家登入者本人留言，再查閱快取；仲要判斷嘅留言文字會分批傳送到 Bilibili Index-Translate 介面做質素篩選。
+    requires_static_filter: 啟用 AI 留言過濾之前需要先開上面嘅「靜態留言過濾」。靜態規則會優先喺本機過濾，淨係將剩低嘅留言交俾 AI 篩選。
+    enable_static_filter_btn: 啟用靜態留言過濾
     auto_scan: 自動批次篩選
     auto_scan_desc: 啟用後自動檢查新載入嘅留言；關閉後只會喺你撳留言區按鈕嗰陣手動篩選。
     include_replies: 包含樓中樓子回覆

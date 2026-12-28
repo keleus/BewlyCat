@@ -7,6 +7,7 @@ import type {
   CommentAiFilterInputItem,
   CommentAiFilterTestRequest,
   CommentAiFilterTestResponse,
+  CommentAiFilterVerdict,
 } from '~/utils/commentAiFilter'
 import {
   buildCommentAiFilterMessages,
@@ -16,18 +17,29 @@ import {
   COMMENT_AI_FILTER_FALLBACK_INDEX_TRANSLATE_MODELS,
   COMMENT_AI_FILTER_INDEX_TRANSLATE_BASE_URL,
   COMMENT_AI_FILTER_TEST_MESSAGE,
+  isCommentAiFilterEffective,
+  isCommentStaticFilterEffective,
   normalizeCommentAiFilterDimensions,
   parseCommentAiFilterResponse,
   resolveChatCompletionsUrl,
 } from '~/utils/commentAiFilter'
+import { isExemptCommentAuthor } from '~/utils/commentStaticFilter'
 import { onMessage } from '~/utils/messaging'
 
-const REQUEST_TIMEOUT_MS = 45_000
+const REQUEST_TIMEOUT_MS = 25_000
 const MAX_COMMENTS_PER_CALL = 40
+const FALLBACK_UNAVAILABLE_COOLDOWN_MS = 10 * 60_000
+const FALLBACK_TRANSIENT_COOLDOWN_MS = 2 * 60_000
 const INDEX_TRANSLATE_HEADER_RULE_ID = 1005
 const INDEX_TRANSLATE_ORIGIN = 'https://index-translate.bilibili.com'
 
 let indexTranslateHeaderRuleReady: Promise<void> | null = null
+const fallbackModelCooldownUntil = new Map<string, number>()
+
+interface StoredCommentAiFilterConfig extends CommentAiFilterConfigSnapshot {
+  enabled: boolean
+  staticEnabled: boolean
+}
 
 /**
  * Chromium 后台 Service Worker 发起 POST 请求会自动附带 `Origin: chrome-extension://...`，
@@ -89,11 +101,21 @@ function parseStoredObject(value: unknown): Record<string, unknown> {
 
 async function readCommentAiFilterConfig(
   override?: Partial<CommentAiFilterConfigSnapshot>,
-): Promise<CommentAiFilterConfigSnapshot> {
+): Promise<StoredCommentAiFilterConfig> {
   const stored = await browser.storage.local.get(['settings'])
   const settingsObj = parseStoredObject(stored.settings)
 
-  const base: CommentAiFilterConfigSnapshot = {
+  const settingsLike = {
+    enableCommentEnhancements: settingsObj.enableCommentEnhancements !== false,
+    enableCommentStaticFilter: settingsObj.enableCommentStaticFilter === true,
+    enableCommentAiFilter: settingsObj.enableCommentAiFilter === true,
+  }
+  const staticEnabled = isCommentStaticFilterEffective(settingsLike)
+  const enabled = isCommentAiFilterEffective(settingsLike)
+
+  const base: StoredCommentAiFilterConfig = {
+    enabled,
+    staticEnabled,
     dimensions: normalizeCommentAiFilterDimensions(
       settingsObj.commentAiFilterDimensions ?? COMMENT_AI_FILTER_DEFAULT_DIMENSIONS,
     ),
@@ -106,6 +128,7 @@ async function readCommentAiFilterConfig(
   if (!override) return base
 
   return {
+    ...base,
     dimensions:
       override.dimensions !== undefined
         ? normalizeCommentAiFilterDimensions(override.dimensions)
@@ -118,7 +141,8 @@ async function readCommentAiFilterConfig(
 function resolveEndpoint():
   | {
       url: string
-      models: string[]
+      primaryModel: string
+      fallbackModels: readonly string[]
       apiKey: string
     }
   | {
@@ -127,13 +151,13 @@ function resolveEndpoint():
   const url = resolveChatCompletionsUrl(COMMENT_AI_FILTER_INDEX_TRANSLATE_BASE_URL)
   if (!url) return { error: 'Failed to resolve Index-Translate endpoint URL.' }
 
-  // 暂不开放外部供应商配置，固定使用 B 站内置免费 Index-Translate 接口（优先 35B-A3B，异常时回退 9B）。
+  // 暂不开放外部供应商配置，固定使用 B 站内置免费 Index-Translate 接口：
+  // 规则过滤前置后，剩余评论直接由 Index-Translate-9B 判定；仅在 9B 非致命异常时
+  // 按冷却窗口有界尝试升级回退，绝不降档至 Index-Translate-2B。
   return {
     url,
-    models: [
-      COMMENT_AI_FILTER_DEFAULT_INDEX_TRANSLATE_MODEL,
-      ...COMMENT_AI_FILTER_FALLBACK_INDEX_TRANSLATE_MODELS,
-    ],
+    primaryModel: COMMENT_AI_FILTER_DEFAULT_INDEX_TRANSLATE_MODEL,
+    fallbackModels: COMMENT_AI_FILTER_FALLBACK_INDEX_TRANSLATE_MODELS,
     apiKey: 'index',
   }
 }
@@ -202,7 +226,7 @@ async function callSingleModel(
   messages: Array<{ role: 'system' | 'user'; content: string }>,
   comments: CommentAiFilterInputItem[],
   config: CommentAiFilterConfigSnapshot,
-): Promise<CommentAiFilterClassifyResponse & { fatal?: boolean }> {
+): Promise<CommentAiFilterClassifyResponse & { fatal?: boolean; modelUnsupported?: boolean }> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
 
@@ -217,7 +241,7 @@ async function callSingleModel(
         model,
         messages,
         temperature: 0,
-        max_tokens: comments.length === 1 ? 256 : 1024,
+        max_tokens: Math.min(768, 128 + comments.length * 96),
         stream: false,
       }),
     })
@@ -225,9 +249,12 @@ async function callSingleModel(
     const bodyText = await response.text()
     if (!response.ok) {
       const fatal = response.status === 401 || response.status === 403 || response.status === 412
+      const modelUnsupported =
+        response.status === 400 || response.status === 404 || response.status === 422
       return {
         ok: false,
         fatal,
+        modelUnsupported,
         error: extractApiErrorMessage(response.status, response.statusText, bodyText),
       }
     }
@@ -304,17 +331,57 @@ async function callCommentAiFilterApi(
   }
   if (endpoint.apiKey) headers.Authorization = `Bearer ${endpoint.apiKey}`
 
-  let lastError = 'AI classification failed.'
-  for (const model of endpoint.models) {
-    const result = await callSingleModel(endpoint.url, model, headers, messages, comments, config)
-    if (result.ok) return result
-    lastError = result.error
-    if (result.fatal) break
+  const primaryResult = await callSingleModel(
+    endpoint.url,
+    endpoint.primaryModel,
+    headers,
+    messages,
+    comments,
+    config,
+  )
+  if (primaryResult.ok || primaryResult.fatal) {
+    return primaryResult.ok
+      ? primaryResult
+      : { ok: false, error: primaryResult.error, fatal: primaryResult.fatal }
+  }
+
+  let lastError = primaryResult.error
+  let isFatal = false
+  const now = Date.now()
+  for (const fallbackModel of endpoint.fallbackModels) {
+    if (now < (fallbackModelCooldownUntil.get(fallbackModel) ?? 0)) continue
+
+    const fallbackResult = await callSingleModel(
+      endpoint.url,
+      fallbackModel,
+      headers,
+      messages,
+      comments,
+      config,
+    )
+    if (fallbackResult.ok) {
+      fallbackModelCooldownUntil.delete(fallbackModel)
+      return fallbackResult
+    }
+
+    fallbackModelCooldownUntil.set(
+      fallbackModel,
+      Date.now() +
+        (fallbackResult.modelUnsupported
+          ? FALLBACK_UNAVAILABLE_COOLDOWN_MS
+          : FALLBACK_TRANSIENT_COOLDOWN_MS),
+    )
+    lastError = fallbackResult.error
+    if (fallbackResult.fatal) {
+      isFatal = true
+      break
+    }
   }
 
   return {
     ok: false,
     error: lastError,
+    fatal: isFatal,
   }
 }
 
@@ -324,18 +391,38 @@ async function handleClassifyRequest(
   if (!request || !Array.isArray(request.comments))
     return { ok: false, error: 'Invalid comment batch payload.' }
 
-  const sanitized: CommentAiFilterInputItem[] = []
+  const config = await readCommentAiFilterConfig()
+  if (!config.enabled) {
+    return {
+      ok: false,
+      disabled: true,
+      error: 'AI comment filter is disabled.',
+    }
+  }
+
+  const orderedIds: string[] = []
+  const exemptVerdicts = new Map<string, CommentAiFilterVerdict>()
+  const modelItems: CommentAiFilterInputItem[] = []
+
   for (const item of request.comments.slice(0, MAX_COMMENTS_PER_CALL)) {
     if (!item || typeof item.id !== 'string' || !item.id.trim() || typeof item.text !== 'string')
       continue
+    const id = item.id.trim()
     const text = item.text.trim()
     if (!text) continue
-    sanitized.push({
-      id: item.id.trim(),
+
+    orderedIds.push(id)
+    if (isExemptCommentAuthor(item)) {
+      exemptVerdicts.set(id, { id, lowQuality: false })
+      continue
+    }
+
+    // 仅传递审核所需的非敏感评论字段，绝不传递用户 ID / isSelf / Cookie。
+    modelItems.push({
+      id,
       author: typeof item.author === 'string' ? item.author : undefined,
       text,
       isReply: Boolean(item.isReply),
-      isUp: item.isUp === true,
       isTop: item.isTop === true,
       upLiked: item.upLiked === true,
       likeCount: typeof item.likeCount === 'number' ? item.likeCount : undefined,
@@ -343,10 +430,26 @@ async function handleClassifyRequest(
     })
   }
 
-  if (!sanitized.length) return { ok: true, results: [], model: '' }
+  if (!orderedIds.length) return { ok: true, results: [], model: '' }
+  if (!modelItems.length) {
+    return {
+      ok: true,
+      results: orderedIds.map((id) => exemptVerdicts.get(id) ?? { id, lowQuality: false }),
+      model: '',
+    }
+  }
 
-  const config = await readCommentAiFilterConfig()
-  return callCommentAiFilterApi(sanitized, config, request.context?.title)
+  const response = await callCommentAiFilterApi(modelItems, config, request.context?.title)
+  if (!response.ok) return response
+
+  const modelVerdictById = new Map(response.results.map((verdict) => [verdict.id, verdict]))
+  return {
+    ok: true,
+    model: response.model,
+    results: orderedIds.map(
+      (id) => exemptVerdicts.get(id) ?? modelVerdictById.get(id) ?? { id, lowQuality: false },
+    ),
+  }
 }
 
 async function handleTestRequest(
@@ -354,6 +457,14 @@ async function handleTestRequest(
 ): Promise<CommentAiFilterTestResponse> {
   const startedAt = Date.now()
   const rawConfig = await readCommentAiFilterConfig(request?.config)
+  if (!rawConfig.enabled) {
+    return {
+      ok: false,
+      error: 'Static and AI comment filters must be enabled before testing.',
+      latencyMs: Date.now() - startedAt,
+    }
+  }
+
   const config: CommentAiFilterConfigSnapshot =
     rawConfig.dimensions.length === 0 && !rawConfig.customPrompt
       ? { ...rawConfig, dimensions: [...COMMENT_AI_FILTER_DEFAULT_DIMENSIONS] }
@@ -370,31 +481,22 @@ async function handleTestRequest(
     },
   ]
 
-  // 逐条验证与单条/批量统一协议保持一致。
-  const responses = await Promise.all(
-    sampleComments.map((sample) =>
-      callCommentAiFilterApi([sample], config, 'AI 评论过滤连通性测试'),
-    ),
-  )
+  // 单次批量请求验证完整批量 JSON 协议，避免测试连接产生双倍调用。
+  const response = await callCommentAiFilterApi(sampleComments, config, 'AI 评论过滤连通性测试')
   const latencyMs = Date.now() - startedAt
-  const failed = responses.find((res) => !res.ok)
-  if (failed && !failed.ok) {
+  if (!response.ok) {
     return {
       ok: false,
-      error: failed.error,
+      error: response.error,
       latencyMs,
     }
   }
 
-  const allResults = responses.flatMap((res) => (res.ok ? res.results : []))
-  const model = responses.find((res) => res.ok && res.model)?.ok
-    ? (responses.find((res) => res.ok && res.model) as { ok: true; model: string }).model
-    : ''
-  const flagged = allResults.filter((item) => item.lowQuality)
+  const flagged = response.results.filter((item) => item.lowQuality)
   return {
     ok: true,
     latencyMs,
-    model,
+    model: response.model,
     flaggedCount: flagged.length,
     sampleReason: flagged[0]?.reason || flagged[0]?.category,
   }

@@ -145,6 +145,11 @@ async function alignCloudClockWithCurrentSnapshot(meta: SettingsCloudSyncMeta) {
     meta.cloudClock = Math.max(meta.cloudClock, entry.version.counter)
 }
 
+function enforceCommentFilterDependency(settings: Record<string, unknown>) {
+  if (settings.enableCommentStaticFilter !== true && settings.enableCommentAiFilter === true)
+    settings.enableCommentAiFilter = false
+}
+
 async function importSettings(value: unknown): Promise<SettingsStoragePatchResponse> {
   const request = normalizeSettingsStorageImportRequest(value)
   if (!request) throw new TypeError('Invalid settings storage import')
@@ -166,6 +171,7 @@ async function importSettings(value: unknown): Promise<SettingsStoragePatchRespo
     nextValue.gridColumns = { ...defaultGridColumns, ...parseStoredSettings(nextValue.gridColumns) }
   if (Object.hasOwn(request.settings, 'momentsLayout'))
     nextValue.momentsLayout = normalizeMomentsLayout(nextValue.momentsLayout)
+  enforceCommentFilterDependency(nextValue)
   const serializedValue = JSON.stringify(nextValue)
   const actualPatch = createTopLevelSettingsStoragePatch(currentValue, nextValue)
   const settingsChanged = !isSettingsStoragePatchEmpty(actualPatch)
@@ -270,6 +276,7 @@ async function applyPatch(value: unknown): Promise<SettingsStoragePatchResponse>
   }
 
   const nextValue = applySettingsStoragePatch(currentValue, mergedPatch)
+  enforceCommentFilterDependency(nextValue)
   const serializedValue = JSON.stringify(nextValue)
   const actualPatch = createTopLevelSettingsStoragePatch(currentValue, nextValue)
   const settingsChanged = !isSettingsStoragePatchEmpty(actualPatch)
@@ -533,6 +540,7 @@ export function reconcileSettingsCloudSyncSnapshot(
       }
     }
 
+    enforceCommentFilterDependency(settings)
     await writeCloudMergeResult(
       previousSettings,
       settings,
@@ -592,6 +600,7 @@ export function applySettingsCloudSyncChanges(
       else createUpload(uploads, settings, cloudMeta, field)
     }
 
+    enforceCommentFilterDependency(settings)
     await writeCloudMergeResult(
       previousSettings,
       settings,

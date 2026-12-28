@@ -2218,6 +2218,7 @@ export const settings = useSettingsStorage(originalSettings, {
       record.commentStaticFilterPresets,
     )
     if (typeof record.commentStaticFilterRules !== 'string') record.commentStaticFilterRules = ''
+    if (record.enableCommentStaticFilter !== true) record.enableCommentAiFilter = false
     record.commentAiFilterDisplayMode = normalizeCommentAiFilterDisplayMode(
       record.commentAiFilterDisplayMode,
     )

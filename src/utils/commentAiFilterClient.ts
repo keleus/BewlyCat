@@ -10,23 +10,29 @@ import type {
 } from '~/utils/commentAiFilter'
 import {
   COMMENT_AI_FILTER_CLASSIFY_MESSAGE,
+  COMMENT_AI_FILTER_DEFAULT_INDEX_TRANSLATE_MODEL,
   COMMENT_AI_FILTER_PROMPT_VERSION,
   COMMENT_AI_FILTER_TEST_MESSAGE,
+  isCommentAiFilterEffective,
   matchLocalCommentAiFilterRule,
   normalizeCommentAiFilterBatchSize,
   normalizeCommentTextForAiFilter,
 } from '~/utils/commentAiFilter'
-import { compileCommentStaticFilter, matchStaticCommentFilter } from '~/utils/commentStaticFilter'
+import {
+  compileCommentStaticFilter,
+  isExemptCommentAuthor,
+  matchStaticCommentFilter,
+} from '~/utils/commentStaticFilter'
 import { sendMessage } from '~/utils/messaging'
 
 const MAX_CACHE_ENTRIES = 1200
-const MAX_CONCURRENT_BATCHES = 2
-const MAX_CONCURRENT_SINGLE = 4
-const TRANSIENT_RETRY_DELAY_MS = 500
+const MAX_CONCURRENT_REQUESTS = 2
+const TRANSIENT_RETRY_DELAY_MS = 800
 
-function isTransientError(message: string | undefined): boolean {
+function isRetryableTransientError(message: string | undefined): boolean {
   if (!message) return false
-  return /HTTP (?:429|5\d\d)\b|timed out/iu.test(message)
+  // 仅对限流或网关瞬态 502/503/504 做一次有界重试，不对已超时请求叠加重试放大拥堵。
+  return /HTTP (?:429|502|503|504)\b/iu.test(message)
 }
 
 function delay(ms: number) {
@@ -40,6 +46,25 @@ interface CachedVerdict {
 }
 
 const verdictCache = new Map<string, CachedVerdict>()
+const inFlightByKey = new Map<string, Promise<CachedVerdict | null>>()
+
+let activeRequestCount = 0
+const requestSlotWaiters: Array<() => void> = []
+
+async function acquireRequestSlot() {
+  if (activeRequestCount < MAX_CONCURRENT_REQUESTS) {
+    activeRequestCount += 1
+    return
+  }
+  await new Promise<void>((resolve) => requestSlotWaiters.push(resolve))
+  activeRequestCount += 1
+}
+
+function releaseRequestSlot() {
+  activeRequestCount = Math.max(0, activeRequestCount - 1)
+  const next = requestSlotWaiters.shift()
+  if (next) next()
+}
 
 export function getCommentAiFilterConfigFingerprint(): string {
   const s = settings.value
@@ -47,32 +72,39 @@ export function getCommentAiFilterConfigFingerprint(): string {
   const staticGuard = s.enableCommentStaticFilter
     ? `S1:${s.commentStaticFilterIncludeReplies ? 'R1' : 'R0'}`
     : 'S0'
-  return `${COMMENT_AI_FILTER_PROMPT_VERSION}|${dims}|${staticGuard}|${s.commentAiFilterCustomPrompt.trim()}`
+  return `${COMMENT_AI_FILTER_PROMPT_VERSION}|${COMMENT_AI_FILTER_DEFAULT_INDEX_TRANSLATE_MODEL}|${dims}|${staticGuard}|${s.commentAiFilterCustomPrompt.trim()}`
 }
 
 interface CacheKeyCommentMeta {
   author?: string
   isReply?: boolean
   isUp?: boolean
+  isSelf?: boolean
   isTop?: boolean
   upLiked?: boolean
   hasPictures?: boolean
+}
+
+function normalizeContextKey(context?: CommentAiFilterClassifyRequest['context']): string {
+  const source = context?.source ?? ''
+  const title = context?.title?.replace(/\s+/gu, ' ').trim().slice(0, 120) ?? ''
+  return `${source}|${title}`
 }
 
 function buildCacheKey(
   fingerprint: string,
   normalizedText: string,
   meta?: CacheKeyCommentMeta,
+  context?: CommentAiFilterClassifyRequest['context'],
 ): string {
   const cleanAuthor = meta?.author?.trim() ?? ''
   const flags = [
     meta?.isReply ? 'R' : 'M',
-    meta?.isUp ? 'U' : '',
     meta?.isTop ? 'T' : '',
     meta?.upLiked ? 'L' : '',
     meta?.hasPictures ? 'P' : '',
   ].join('')
-  return `${fingerprint}\n${flags}\n${cleanAuthor}\n${normalizedText}`
+  return `${fingerprint}\n${normalizeContextKey(context)}\n${flags}\n${cleanAuthor}\n${normalizedText}`
 }
 
 function setCacheEntry(key: string, value: CachedVerdict) {
@@ -84,7 +116,10 @@ function setCacheEntry(key: string, value: CachedVerdict) {
   }
 }
 
-export function clearCommentAiFilterCache(comments?: CommentAiFilterInputItem[]) {
+export function clearCommentAiFilterCache(
+  comments?: CommentAiFilterInputItem[],
+  context?: CommentAiFilterClassifyRequest['context'],
+) {
   if (!comments?.length) {
     verdictCache.clear()
     return
@@ -93,17 +128,21 @@ export function clearCommentAiFilterCache(comments?: CommentAiFilterInputItem[])
   const fingerprint = getCommentAiFilterConfigFingerprint()
   for (const comment of comments) {
     const normalized = normalizeCommentTextForAiFilter(comment.text)
-    if (normalized) verdictCache.delete(buildCacheKey(fingerprint, normalized, comment))
+    if (normalized) verdictCache.delete(buildCacheKey(fingerprint, normalized, comment, context))
   }
 }
 
 export function getCachedCommentVerdict(
   text: string,
   meta?: CacheKeyCommentMeta,
+  context?: CommentAiFilterClassifyRequest['context'],
 ): CachedVerdict | undefined {
+  if (!isCommentAiFilterEffective(settings.value)) return undefined
+  if (meta && isExemptCommentAuthor(meta)) return undefined
+
   const normalized = normalizeCommentTextForAiFilter(text)
   if (!normalized) return undefined
-  const key = buildCacheKey(getCommentAiFilterConfigFingerprint(), normalized, meta)
+  const key = buildCacheKey(getCommentAiFilterConfigFingerprint(), normalized, meta, context)
   const hit = verdictCache.get(key)
   if (!hit) return undefined
   // Refresh LRU order
@@ -118,6 +157,19 @@ export interface ClassifyBatchResult {
   error?: string
 }
 
+function stripLocalOnlyFields(item: CommentAiFilterInputItem): CommentAiFilterInputItem {
+  return {
+    id: item.id,
+    author: item.author,
+    text: item.text,
+    isReply: item.isReply,
+    isTop: item.isTop,
+    upLiked: item.upLiked,
+    likeCount: item.likeCount,
+    hasPictures: item.hasPictures,
+  }
+}
+
 export async function classifyCommentsBatch(
   comments: CommentAiFilterInputItem[],
   options?: {
@@ -127,48 +179,59 @@ export async function classifyCommentsBatch(
   },
 ): Promise<ClassifyBatchResult> {
   if (!comments.length) return { ok: true, results: [] }
+  if (!isCommentAiFilterEffective(settings.value)) return { ok: true, results: [] }
 
   const fingerprint = getCommentAiFilterConfigFingerprint()
+  const isCurrentActive = () =>
+    isCommentAiFilterEffective(settings.value) &&
+    getCommentAiFilterConfigFingerprint() === fingerprint
+
   const resultsById = new Map<string, CommentAiFilterVerdict>()
   const initialHits: CommentAiFilterVerdict[] = []
 
-  // 相同正文合并去重，只向模型发送一次，结果回填给所有同文案评论。
-  const uncachedByText = new Map<string, CommentAiFilterInputItem[]>()
-  const uniqueUncachedItems: CommentAiFilterInputItem[] = []
+  // 相同正文（含同上下文与元数据）合并去重，只向模型发送一次，结果回填给所有同文案评论。
+  const uncachedByKey = new Map<string, CommentAiFilterInputItem[]>()
+  const uniqueUncachedItems: Array<{ key: string; item: CommentAiFilterInputItem }> = []
+  const awaitedInFlight: Array<{
+    key: string
+    promise: Promise<CachedVerdict | null>
+    members: CommentAiFilterInputItem[]
+  }> = []
+  const awaitedInFlightByKey = new Map<string, CommentAiFilterInputItem[]>()
 
   const dimensions = settings.value.commentAiFilterDimensions || []
   const customPrompt = settings.value.commentAiFilterCustomPrompt.trim()
-  const staticEnabled = settings.value.enableCommentStaticFilter === true
   const staticIncludeReplies = settings.value.commentStaticFilterIncludeReplies !== false
-  const compiledStaticFilter = staticEnabled
-    ? compileCommentStaticFilter(
-        settings.value.commentStaticFilterPresets,
-        settings.value.commentStaticFilterRules,
-      )
-    : null
-
-  if (dimensions.length === 0 && !customPrompt) {
-    const passthrough = comments.map((comment) => ({
-      id: comment.id,
-      lowQuality: false,
-    }))
-    options?.onChunkResult?.(passthrough)
-    return {
-      ok: true,
-      results: passthrough,
-    }
-  }
+  const compiledStaticFilter = compileCommentStaticFilter(
+    settings.value.commentStaticFilterPresets,
+    settings.value.commentStaticFilterRules,
+  )
 
   for (const comment of comments) {
-    const staticCoversComment = staticEnabled && (!comment.isReply || staticIncludeReplies)
-    // 静态过滤与 AI 过滤同时开启时，始终优先走静态过滤并跳过 AI 检测与本地重复快筛，避免两者冲突。
-    if (staticCoversComment && compiledStaticFilter?.hasAnyRule) {
+    // UP 主与当前登录者本人评论始终最优先放行，跳过静态规则、本地快筛、缓存与模型请求。
+    if (isExemptCommentAuthor(comment)) {
+      const verdict: CommentAiFilterVerdict = { id: comment.id, lowQuality: false }
+      resultsById.set(comment.id, verdict)
+      initialHits.push(verdict)
+      continue
+    }
+
+    const staticCoversComment = !comment.isReply || staticIncludeReplies
+    // 静态过滤是 AI 过滤前提且始终优先执行，命中的评论直接本地判定并跳过 AI 请求。
+    if (staticCoversComment && compiledStaticFilter.hasAnyRule) {
       const staticMatch = matchStaticCommentFilter(comment, compiledStaticFilter)
       if (staticMatch) {
         resultsById.set(comment.id, staticMatch)
         initialHits.push(staticMatch)
         continue
       }
+    }
+
+    if (dimensions.length === 0 && !customPrompt) {
+      const verdict: CommentAiFilterVerdict = { id: comment.id, lowQuality: false }
+      resultsById.set(comment.id, verdict)
+      initialHits.push(verdict)
+      continue
     }
 
     const normalized = normalizeCommentTextForAiFilter(comment.text)
@@ -191,7 +254,7 @@ export async function classifyCommentsBatch(
       continue
     }
 
-    const cacheKey = buildCacheKey(fingerprint, normalized, comment)
+    const cacheKey = buildCacheKey(fingerprint, normalized, comment, options?.context)
     if (!options?.bypassCache) {
       const cached = verdictCache.get(cacheKey)
       if (cached) {
@@ -205,23 +268,39 @@ export async function classifyCommentsBatch(
         initialHits.push(verdict)
         continue
       }
+
+      const existingInFlight = inFlightByKey.get(cacheKey)
+      if (existingInFlight) {
+        const existingMembers = awaitedInFlightByKey.get(cacheKey)
+        if (existingMembers) {
+          existingMembers.push(comment)
+        } else {
+          const members = [comment]
+          awaitedInFlightByKey.set(cacheKey, members)
+          awaitedInFlight.push({ key: cacheKey, promise: existingInFlight, members })
+        }
+        continue
+      }
     }
 
-    const bucket = uncachedByText.get(cacheKey)
+    const bucket = uncachedByKey.get(cacheKey)
     if (bucket) {
       bucket.push(comment)
     } else {
-      uncachedByText.set(cacheKey, [comment])
+      uncachedByKey.set(cacheKey, [comment])
       uniqueUncachedItems.push({
-        ...comment,
-        text: normalized,
+        key: cacheKey,
+        item: {
+          ...stripLocalOnlyFields(comment),
+          text: normalized,
+        },
       })
     }
   }
 
-  if (initialHits.length > 0) options?.onChunkResult?.(initialHits)
+  if (initialHits.length > 0 && isCurrentActive()) options?.onChunkResult?.(initialHits)
 
-  if (!uniqueUncachedItems.length) {
+  if (!uniqueUncachedItems.length && !awaitedInFlight.length) {
     return {
       ok: true,
       results: comments
@@ -230,55 +309,116 @@ export async function classifyCommentsBatch(
     }
   }
 
+  // 为本批次新建的唯一去重项注册在途 Promise，避免并发调用重复发送同文案请求。
+  const keyResolvers = new Map<string, (value: CachedVerdict | null) => void>()
+  const registeredInFlightKeys: string[] = []
+  for (const entry of uniqueUncachedItems) {
+    if (!inFlightByKey.has(entry.key)) {
+      let resolveFn: (value: CachedVerdict | null) => void = () => {}
+      const promise = new Promise<CachedVerdict | null>((resolve) => {
+        resolveFn = resolve
+      })
+      inFlightByKey.set(entry.key, promise)
+      keyResolvers.set(entry.key, resolveFn)
+      registeredInFlightKeys.push(entry.key)
+    }
+  }
+
+  const settleKey = (key: string, value: CachedVerdict | null) => {
+    const resolveFn = keyResolvers.get(key)
+    if (resolveFn) {
+      keyResolvers.delete(key)
+      inFlightByKey.delete(key)
+      resolveFn(value)
+    }
+  }
+
   const batchSize = normalizeCommentAiFilterBatchSize(settings.value.commentAiFilterBatchSize)
-  const chunks: CommentAiFilterInputItem[][] = []
+  const chunks: Array<Array<{ key: string; item: CommentAiFilterInputItem }>> = []
   for (let i = 0; i < uniqueUncachedItems.length; i += batchSize)
     chunks.push(uniqueUncachedItems.slice(i, i + batchSize))
 
   let lastError: string | undefined
+  let stopBatch = false
   let cursor = 0
 
   async function requestChunk(
-    chunk: CommentAiFilterInputItem[],
+    chunkItems: CommentAiFilterInputItem[],
   ): Promise<CommentAiFilterClassifyResponse> {
-    let response = await sendMessage<
-      CommentAiFilterClassifyRequest,
-      CommentAiFilterClassifyResponse
-    >(COMMENT_AI_FILTER_CLASSIFY_MESSAGE, {
-      comments: chunk,
-      context: options?.context,
-    })
-    if (response && !response.ok && isTransientError(response.error)) {
-      await delay(TRANSIENT_RETRY_DELAY_MS)
-      response = await sendMessage<CommentAiFilterClassifyRequest, CommentAiFilterClassifyResponse>(
-        COMMENT_AI_FILTER_CLASSIFY_MESSAGE,
-        {
-          comments: chunk,
+    await acquireRequestSlot()
+    try {
+      if (!isCurrentActive()) {
+        return { ok: false, disabled: true, error: 'AI comment filter is disabled.' }
+      }
+      let response = await sendMessage<
+        CommentAiFilterClassifyRequest,
+        CommentAiFilterClassifyResponse
+      >(COMMENT_AI_FILTER_CLASSIFY_MESSAGE, {
+        comments: chunkItems,
+        context: options?.context,
+      })
+      if (
+        response &&
+        !response.ok &&
+        !response.disabled &&
+        !response.fatal &&
+        isRetryableTransientError(response.error) &&
+        isCurrentActive()
+      ) {
+        await delay(TRANSIENT_RETRY_DELAY_MS)
+        if (!isCurrentActive()) {
+          return { ok: false, disabled: true, error: 'AI comment filter is disabled.' }
+        }
+        response = await sendMessage<
+          CommentAiFilterClassifyRequest,
+          CommentAiFilterClassifyResponse
+        >(COMMENT_AI_FILTER_CLASSIFY_MESSAGE, {
+          comments: chunkItems,
           context: options?.context,
-        },
-      )
+        })
+      }
+      return response
+    } finally {
+      releaseRequestSlot()
     }
-    return response
   }
 
   async function runWorker() {
-    while (cursor < chunks.length) {
+    while (cursor < chunks.length && !stopBatch) {
       const chunkIndex = cursor
       cursor += 1
       const chunk = chunks[chunkIndex]
       if (!chunk?.length) continue
 
+      if (!isCurrentActive()) {
+        stopBatch = true
+        for (const entry of chunk) settleKey(entry.key, null)
+        break
+      }
+
       try {
-        const response = await requestChunk(chunk)
+        const response = await requestChunk(chunk.map((entry) => entry.item))
 
         if (!response || !response.ok) {
+          for (const entry of chunk) settleKey(entry.key, null)
+          if (response?.disabled) {
+            stopBatch = true
+            break
+          }
           lastError = response?.error || 'AI classification failed.'
+          if (response?.fatal) stopBatch = true
           continue
+        }
+
+        if (!isCurrentActive()) {
+          stopBatch = true
+          for (const entry of chunk) settleKey(entry.key, null)
+          break
         }
 
         const verdictByRepresentativeId = new Map(response.results.map((item) => [item.id, item]))
         const chunkVerdicts: CommentAiFilterVerdict[] = []
-        for (const representative of chunk) {
+        for (const { key, item: representative } of chunk) {
           const verdict = verdictByRepresentativeId.get(representative.id) ?? {
             id: representative.id,
             lowQuality: false,
@@ -288,10 +428,10 @@ export async function classifyCommentsBatch(
             category: verdict.category,
             reason: verdict.reason,
           }
-          const repCacheKey = buildCacheKey(fingerprint, representative.text, representative)
-          setCacheEntry(repCacheKey, cacheValue)
+          setCacheEntry(key, cacheValue)
+          settleKey(key, cacheValue)
 
-          const group = uncachedByText.get(repCacheKey) ?? [representative]
+          const group = uncachedByKey.get(key) ?? [representative]
           for (const member of group) {
             const resolved: CommentAiFilterVerdict = {
               id: member.id,
@@ -304,16 +444,39 @@ export async function classifyCommentsBatch(
           }
         }
 
-        if (chunkVerdicts.length > 0) options?.onChunkResult?.(chunkVerdicts)
+        if (chunkVerdicts.length > 0 && isCurrentActive()) options?.onChunkResult?.(chunkVerdicts)
       } catch (error) {
+        for (const entry of chunk) settleKey(entry.key, null)
         lastError = error instanceof Error ? error.message : String(error)
       }
     }
   }
 
-  const maxConcurrency = batchSize === 1 ? MAX_CONCURRENT_SINGLE : MAX_CONCURRENT_BATCHES
-  const workerCount = Math.min(maxConcurrency, chunks.length)
-  await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
+  try {
+    const workerCount = Math.min(MAX_CONCURRENT_REQUESTS, chunks.length)
+    await Promise.all([
+      ...Array.from({ length: workerCount }, () => runWorker()),
+      ...awaitedInFlight.map(async ({ promise, members }) => {
+        const shared = await promise
+        if (!shared || !isCurrentActive()) return
+        const verdicts: CommentAiFilterVerdict[] = members.map((member) => {
+          const resolved: CommentAiFilterVerdict = {
+            id: member.id,
+            lowQuality: shared.lowQuality,
+            category: shared.category,
+            reason: shared.reason,
+          }
+          resultsById.set(member.id, resolved)
+          return resolved
+        })
+        if (verdicts.length > 0 && isCurrentActive()) options?.onChunkResult?.(verdicts)
+      }),
+    ])
+  } finally {
+    for (const key of registeredInFlightKeys) settleKey(key, null)
+  }
+
+  if (!isCurrentActive()) return { ok: true, results: [] }
 
   const orderedResults = comments
     .map((c) => resultsById.get(c.id))

@@ -6,6 +6,7 @@ import {
   COMMENT_AI_FILTER_PAGE_CACHE_CLEAR,
   COMMENT_AI_FILTER_PAGE_REQUEST,
   COMMENT_AI_FILTER_PAGE_RESPONSE,
+  isCommentAiFilterEffective,
 } from '~/utils/commentAiFilter'
 import {
   classifyCommentsBatch,
@@ -22,6 +23,13 @@ export function setupCommentAiFilterBridge() {
   watch(getCommentAiFilterConfigFingerprint, () => {
     clearCommentAiFilterCache()
   })
+
+  watch(
+    () => isCommentAiFilterEffective(settings.value),
+    (effective) => {
+      if (!effective) clearCommentAiFilterCache()
+    },
+  )
 
   window.addEventListener('message', (event) => {
     if (
@@ -64,8 +72,8 @@ export function setupCommentAiFilterBridge() {
       }
     }
 
-    if (!settings.value.enableCommentEnhancements || !settings.value.enableCommentAiFilter) {
-      reply({ ok: true, results: [] })
+    if (!isCommentAiFilterEffective(settings.value)) {
+      reply({ partial: false, ok: true, results: [] })
       return
     }
 
@@ -82,6 +90,7 @@ export function setupCommentAiFilterBridge() {
         text: record.text,
         isReply: record.isReply === true,
         isUp: record.isUp === true,
+        isSelf: record.isSelf === true,
         isTop: record.isTop === true,
         upLiked: record.upLiked === true,
         likeCount: typeof record.likeCount === 'number' ? record.likeCount : undefined,
@@ -95,6 +104,7 @@ export function setupCommentAiFilterBridge() {
       context: { title, source: 'native' },
       bypassCache: payload.bypassCache === true,
       onChunkResult: (chunkResults) => {
+        if (!isCommentAiFilterEffective(settings.value)) return
         reply({
           partial: true,
           ok: true,
@@ -103,6 +113,10 @@ export function setupCommentAiFilterBridge() {
       },
     })
       .then((result) => {
+        if (!isCommentAiFilterEffective(settings.value)) {
+          reply({ partial: false, ok: true, results: [] })
+          return
+        }
         reply({
           partial: false,
           ok: result.ok,
@@ -111,6 +125,10 @@ export function setupCommentAiFilterBridge() {
         })
       })
       .catch((error) => {
+        if (!isCommentAiFilterEffective(settings.value)) {
+          reply({ partial: false, ok: true, results: [] })
+          return
+        }
         reply({
           partial: false,
           ok: false,

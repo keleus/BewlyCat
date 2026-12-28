@@ -1612,7 +1612,7 @@ settings:
     group_title: Static Comment Filter
     group_desc: Filter comments locally with built-in rules, keywords, or regular expressions with zero network requests on native Bilibili pages and Bewly Moments.
     enable: Enable static comment filter
-    enable_desc: Instantly collapse, mark, or hide matching comments locally. When AI comment filter is also enabled, statically matched comments skip AI requests.
+    enable_desc: Instantly collapse, mark, or hide matching comments locally (always skips comments from the uploader and your own account). Required before enabling AI comment filter; statically matched comments skip AI requests.
     include_replies: Include nested replies
     include_replies_desc: Also apply static rules to expanded sub-replies.
     display_mode:
@@ -1620,9 +1620,13 @@ settings:
       desc: Choose how comments matched by static rules are presented.
     presets:
       title: Built-in static rules
-      desc: Zero-cost local rules you can toggle individually (always skips comments from the uploader).
+      desc: Zero-cost local rules you can toggle individually (always skips comments from the uploader and your own account).
       pure_mention: "Mention-only ({'@'} users)"
       pure_mention_desc: "Filter comments that only {'@'} other users (with optional emotes or punctuation)."
+      ai_summary_summon: Summon AI summary
+      ai_summary_summon_desc: Filter comments that explicitly summon an AI assistant to summarize the video (keeps normal AI discussion and substantive comments).
+      request_resource: Resource / source code begging
+      request_resource_desc: Filter comments that only ask for docs, materials, or source code without substantive content (keeps shared links and technical questions).
       pure_emote: Emotes / symbols only
       pure_emote_desc: Filter comments containing only Bilibili emotes, emojis, or repeated punctuation.
       check_in_spam: Check-in / repeated digits
@@ -1646,7 +1650,9 @@ settings:
     group_title: AI Comment Filter
     group_desc: Batch-evaluate visible comments with Bilibili's built-in free Index-Translate endpoint on native Bilibili pages and Bewly Moments.
     enable: Enable AI comment filter
-    enable_desc: Check visible comments against local rules and cached results first. Only comment text that still needs review is sent in batches to Bilibili's Index-Translate API for quality screening.
+    enable_desc: Run static comment filter first, always allow comments from the uploader and your own account, and check cache before sending remaining comment text in batches to Bilibili's Index-Translate API.
+    requires_static_filter: Enable "Static Comment Filter" above first. Static rules run locally first and only remaining comments are sent to AI.
+    enable_static_filter_btn: Enable static comment filter
     auto_scan: Auto-scan new comments
     auto_scan_desc: Automatically inspect newly loaded comments; when off, only scan when you click the button in the comment header.
     include_replies: Include nested replies

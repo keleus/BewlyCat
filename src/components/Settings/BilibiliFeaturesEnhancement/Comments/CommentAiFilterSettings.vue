@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import Button from '~/components/Button.vue'
 import Select from '~/components/Select.vue'
 import Slider from '~/components/Slider.vue'
+import WarningNotice from '~/components/WarningNotice.vue'
 import { settings } from '~/logic'
 import type { CommentAiFilterDimension, CommentAiFilterDisplayMode } from '~/utils/commentAiFilter'
 import {
@@ -23,6 +24,19 @@ const { t } = useI18n()
 
 const testing = ref(false)
 const testResult = ref<{ ok: boolean; message: string } | null>(null)
+
+const staticFilterEnabled = computed(() => settings.value.enableCommentStaticFilter === true)
+const aiFilterEnabled = computed({
+  get: () => staticFilterEnabled.value && settings.value.enableCommentAiFilter === true,
+  set: (enabled: boolean) => {
+    settings.value.enableCommentAiFilter = staticFilterEnabled.value && enabled
+  },
+})
+
+function enableStaticFilterFirst() {
+  // 仅打开前置静态规则过滤，不静默连带开启需要联网的 AI 过滤。
+  settings.value.enableCommentStaticFilter = true
+}
 
 const displayModeOptions = computed<{ label: string; value: CommentAiFilterDisplayMode }[]>(() => [
   {
@@ -91,7 +105,7 @@ function toggleDimension(dimension: CommentAiFilterDimension, enabled: boolean) 
 }
 
 async function runConnectionTest() {
-  if (testing.value) return
+  if (testing.value || !aiFilterEnabled.value) return
   testing.value = true
   testResult.value = null
 
@@ -140,10 +154,22 @@ async function runConnectionTest() {
     <SettingsSwitch
       :title="$t('settings.comment_ai_filter.enable')"
       :desc="$t('settings.comment_ai_filter.enable_desc')"
-      v-model="settings.enableCommentAiFilter"
-    />
+      :disabled="!staticFilterEnabled"
+      v-model="aiFilterEnabled"
+    >
+      <template v-if="!staticFilterEnabled" #bottom>
+        <WarningNotice class="prerequisite-notice" role="status">
+          <div class="prerequisite-notice__body">
+            <span>{{ $t('settings.comment_ai_filter.requires_static_filter') }}</span>
+            <Button type="secondary" size="small" @click="enableStaticFilterFirst">
+              {{ $t('settings.comment_ai_filter.enable_static_filter_btn') }}
+            </Button>
+          </div>
+        </WarningNotice>
+      </template>
+    </SettingsSwitch>
 
-    <template v-if="settings.enableCommentAiFilter">
+    <template v-if="aiFilterEnabled">
       <SettingsItem
         :title="$t('settings.comment_ai_filter.display_mode.title')"
         :desc="$t('settings.comment_ai_filter.display_mode.desc')"
@@ -262,6 +288,18 @@ async function runConnectionTest() {
 </template>
 
 <style lang="scss" scoped>
+.prerequisite-notice {
+  margin-top: var(--bew-space-2);
+}
+
+.prerequisite-notice__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bew-space-2) var(--bew-space-3);
+}
+
 .ai-dimension-tags {
   display: flex;
   flex-wrap: wrap;

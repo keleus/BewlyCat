@@ -15,6 +15,7 @@ import {
   getCommentReplyBranchPath,
   getCommentReplyBranchToggleY,
 } from '~/utils/commentReplyTree'
+import { normalizePositiveMid } from '~/utils/commentStaticFilter'
 import { getCommentSexIcon, normalizeCommentLocation } from '~/utils/commentUserInfo'
 import { isElectron } from '~/utils/main'
 import type { NativeSelectController, NativeSelectOption } from '~/utils/nativeSelectDropdown'
@@ -3378,6 +3379,7 @@ if (isElectronEnv) {
         }
         const result = Reflect.apply(originalUnload, this, args)
         if ('commentBoxDisabledState' in this) this.commentBoxDisabledState = null
+        commentAiFilter.onNavigation()
         return result
       },
     })
@@ -3404,8 +3406,10 @@ if (isElectronEnv) {
           trackOp(this, state, myEpoch, result)
           if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
             return (result as Promise<unknown>).then((value) => {
-              if (myEpoch === state.epoch && this.isConnected && !state.waitingForStaleOps)
+              if (myEpoch === state.epoch && this.isConnected && !state.waitingForStaleOps) {
                 maybeRecoverUnloginState(this, state)
+                commentAiFilter.refreshMetaAndExemptions()
+              }
               return value
             })
           }
@@ -3435,6 +3439,13 @@ if (isElectronEnv) {
           const myEpoch = state.epoch
           const result = Reflect.apply(originalGetList, this, args)
           trackOp(this, state, myEpoch, result)
+          if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+            return (result as Promise<unknown>).then((value) => {
+              if (myEpoch === state.epoch && this.isConnected && !state.waitingForStaleOps)
+                commentAiFilter.refreshMetaAndExemptions()
+              return value
+            })
+          }
           return result
         },
       })
@@ -3451,8 +3462,10 @@ if (isElectronEnv) {
           trackOp(this, state, myEpoch, result)
           if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
             return (result as Promise<unknown>).then((value) => {
-              if (myEpoch === state.epoch && this.isConnected && !state.waitingForStaleOps)
+              if (myEpoch === state.epoch && this.isConnected && !state.waitingForStaleOps) {
                 maybeRecoverUnloginState(this, state)
+                commentAiFilter.refreshMetaAndExemptions()
+              }
               return value
             })
           }
@@ -5575,18 +5588,181 @@ if (isElectronEnv) {
     },
   })
 
+  function readCookieDedeUserId(): string {
+    try {
+      const match = document.cookie.match(/(?:^|;\s*)DedeUserID=([1-9]\d*)(?:;|$)/)
+      return match?.[1] ?? ''
+    } catch {
+      return ''
+    }
+  }
+
+  function findEnclosingBiliComments(element: HTMLElement): any | null {
+    let current: Node | null = element
+    for (let depth = 0; depth < 12 && current; depth += 1) {
+      const rootNode: Node | undefined = current.getRootNode?.()
+      if (!(rootNode instanceof ShadowRoot) || !(rootNode.host instanceof HTMLElement)) break
+      const host: HTMLElement = rootNode.host
+      if (host.localName === 'bili-comments') return host
+      current = host
+    }
+    return null
+  }
+
+  function getBiliCommentsElementOid(biliComments: any): string {
+    if (!biliComments) return ''
+    const directOid = normalizePositiveMid(biliComments.oid ?? biliComments.data?.oid)
+    if (directOid) return directOid
+    const params =
+      typeof biliComments.getAttribute === 'function'
+        ? biliComments.getAttribute('data-params')
+        : null
+    const paramOid = typeof params === 'string' ? params.split(',')[1]?.trim() : ''
+    return normalizePositiveMid(paramOid)
+  }
+
+  function resolveNativeUpperMid(
+    component: HTMLElement,
+    data: any,
+    biliComments: any,
+    commentOid: string | null,
+  ): string {
+    const normalizedCommentOid = normalizePositiveMid(commentOid)
+
+    // 1. 优先读取所属 bili-comments 评论组件持有的 upperMid，校验 oid 防止 SPA 切视频残留。
+    if (biliComments) {
+      const commentsOid = getBiliCommentsElementOid(biliComments)
+      const oidMatches =
+        !normalizedCommentOid || !commentsOid || normalizedCommentOid === commentsOid
+      if (oidMatches) {
+        const candidates = [
+          biliComments.upperMid,
+          biliComments.upper?.mid,
+          biliComments.data?.upper?.mid,
+          biliComments.apiData?.upper?.mid,
+          biliComments.pub?.mid,
+          biliComments.userProfile?.upperMid,
+        ]
+        for (const candidate of candidates) {
+          const mid = normalizePositiveMid(candidate)
+          if (mid) return mid
+        }
+      }
+    }
+
+    // 2. 尝试当前节点或其数据上的 upper 字段。
+    const localCandidates = [
+      data?.upper?.mid,
+      (component as any)?.upperMid,
+      (component.shadowRoot?.querySelector('bili-comment-user-info') as any)?.upperMid,
+    ]
+    for (const candidate of localCandidates) {
+      const mid = normalizePositiveMid(candidate)
+      if (mid) return mid
+    }
+
+    // 3. 回退到原站 __INITIAL_STATE__，仅在与当前评论 oid 或 URL 严格匹配时采信，避免 SPA 串视频。
+    try {
+      const initialState = (window as any).__INITIAL_STATE__
+      const videoData = initialState?.videoData
+      if (videoData && typeof videoData === 'object') {
+        const stateAid = normalizePositiveMid(videoData.aid)
+        const stateBvid = typeof videoData.bvid === 'string' ? videoData.bvid : ''
+        const videoMatched =
+          (normalizedCommentOid && stateAid && normalizedCommentOid === stateAid) ||
+          (!normalizedCommentOid && stateBvid && location.pathname.includes(stateBvid))
+        if (videoMatched) {
+          const upMid =
+            normalizePositiveMid(initialState?.upData?.mid) ||
+            normalizePositiveMid(videoData.owner?.mid)
+          if (upMid) return upMid
+        }
+      }
+
+      const detail = initialState?.detail
+      if (detail && typeof detail === 'object') {
+        const detailOid = normalizePositiveMid(detail.basic?.comment_id_str)
+        const detailId = typeof detail.id_str === 'string' ? detail.id_str : ''
+        const opusMatched =
+          (normalizedCommentOid && detailOid && normalizedCommentOid === detailOid) ||
+          (detailId && location.pathname.includes(detailId))
+        if (opusMatched) {
+          const authorModule = Array.isArray(detail.modules)
+            ? detail.modules.find((mod: any) => mod?.module_author?.mid)
+            : null
+          const opusUpMid =
+            normalizePositiveMid(authorModule?.module_author?.mid) ||
+            normalizePositiveMid(detail.basic?.uid)
+          if (opusUpMid) return opusUpMid
+        }
+      }
+    } catch {
+      // 忽略异常页面状态
+    }
+
+    return ''
+  }
+
+  function getRawCommentMessageText(replyItem: any): string | null {
+    if (!replyItem || typeof replyItem !== 'object') return null
+    const candidates = [
+      replyItem?.content?.message,
+      replyItem?.content?.text,
+      replyItem?.message,
+      replyItem?.text,
+    ]
+    for (const candidate of candidates) {
+      if (typeof candidate === 'string' && candidate.trim()) return candidate.trim()
+    }
+    return null
+  }
+
   function extractNativeCommentMeta(component: HTMLElement, isReplyHint: boolean) {
     const data = getCommentReplyData(component)
     const rpid = getReplyRpid(data)
     if (!rpid) return null
 
-    const text = getReplyMessageText(data) ?? getCommentRendererMessageText(component) ?? ''
+    const isReply = isReplyHint || Boolean(findCommentRepliesRendererHost(component))
+    // 保留原始正文，由 commentStaticFilter.normalizeCommentBodyText 按 isReply 精确剥离「回复 @xxx :」前缀。
+    const text =
+      getRawCommentMessageText(data) ??
+      getReplyMessageText(data) ??
+      getCommentRendererMessageText(component) ??
+      ''
     const author = getReplyAuthorName(data) ?? getCommentRendererAuthorName(component) ?? undefined
     if (!text.trim() && !author) return null
 
-    const isReply = isReplyHint || Boolean(findCommentRepliesRendererHost(component))
-    const userInfo = component.shadowRoot?.querySelector('bili-comment-user-info')
-    const isUp = Boolean(userInfo?.shadowRoot?.querySelector('#user-up'))
+    const userInfo = component.shadowRoot?.querySelector('bili-comment-user-info') as any
+    const rawMid =
+      getReplyMemberMid(data) ??
+      toIdString(data?.mid) ??
+      getReplyMemberMid(userInfo?.data) ??
+      toIdString(userInfo?.data?.mid)
+    const authorMid = normalizePositiveMid(rawMid)
+    const isInvalidExplicitMid = rawMid !== null && rawMid !== '' && !authorMid
+
+    const commentOid = getReplyOid(data)
+    const biliComments = findEnclosingBiliComments(component)
+    const upperMid = resolveNativeUpperMid(component, data, biliComments, commentOid)
+    const currentUserMid = readCookieDedeUserId()
+
+    let isUp = false
+    if (!isInvalidExplicitMid) {
+      if (authorMid && upperMid) {
+        // 有可靠作者 MID 与 UP MID 时严格按 ID 比对，避免异步渲染 UP 标签漏判或 DOM 复用残留误判。
+        isUp = authorMid === upperMid
+      } else {
+        const uiRpid = getReplyRpid(userInfo?.data)
+        const uiMid = normalizePositiveMid(getReplyMemberMid(userInfo?.data))
+        const userInfoMatchesComment =
+          (!uiRpid || uiRpid === rpid) && (!authorMid || !uiMid || uiMid === authorMid)
+        if (userInfoMatchesComment) {
+          isUp = Boolean(userInfo?.shadowRoot?.querySelector('#user-up'))
+        }
+      }
+    }
+
+    const isSelf = Boolean(authorMid && currentUserMid && authorMid === currentUserMid)
     const isTop = Boolean(
       data?.reply_control?.is_up_top || component.shadowRoot?.querySelector('#top'),
     )
@@ -5601,12 +5777,26 @@ if (isElectronEnv) {
       author,
       isReply,
       isUp,
+      isSelf,
       isTop,
       upLiked,
       likeCount: typeof data?.like === 'number' ? data.like : undefined,
       hasPictures,
     }
   }
+
+  let lastObservedUserMid = readCookieDedeUserId()
+  const handleUserIdentityCheck = () => {
+    const nextUserMid = readCookieDedeUserId()
+    if (nextUserMid !== lastObservedUserMid) {
+      lastObservedUserMid = nextUserMid
+      commentAiFilter.refreshMetaAndExemptions()
+    }
+  }
+  window.addEventListener('focus', handleUserIdentityCheck)
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) handleUserIdentityCheck()
+  })
 
   let lastAiFilterPath = `${location.pathname}${location.search}`
   const handleAiFilterRouteCheck = () => {

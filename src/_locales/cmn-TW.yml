@@ -1504,7 +1504,7 @@ settings:
     group_title: 靜態評論過濾
     group_desc: 在本機依內建規則、關鍵字或正規表示式過濾評論，無需網路請求，支援 Bilibili 原版評論區與 Bewly 動態評論區。
     enable: 啟用靜態評論過濾
-    enable_desc: 啟用後在本機即時依下方內建規則及自訂關鍵字／正規表示式屏蔽或隱藏評論；若同時啟用 AI 評論過濾，命中的評論將跳過 AI 請求。
+    enable_desc: 啟用後在本機即時依下方內建規則及自訂關鍵字／正規表示式過濾評論（自動跳過 UP 主與目前登入者本人評論）；啟用下方 AI 評論過濾前須先開啟此項，命中的評論將優先本機處理並跳過 AI 請求。
     include_replies: 包含樓中樓子回覆
     include_replies_desc: 一併對展開的樓中樓子回覆套用靜態規則過濾。
     display_mode:
@@ -1512,9 +1512,13 @@ settings:
       desc: 選擇命中靜態過濾規則後的評論呈現方式。
     presets:
       title: 內建靜態規則
-      desc: 零開銷本機快速規則，可按需開關（均自動跳過 UP 主本人評論）。
+      desc: 零開銷本機快速規則，可按需開關（均自動跳過 UP 主與目前登入者本人評論）。
       pure_mention: "僅 {'@'} 他人"
       pure_mention_desc: "過濾僅 {'@'} 好友（含純表情／標點）、不含實質文字的評論。"
+      ai_summary_summon: 召喚 AI 總結
+      ai_summary_summon_desc: "過濾明確召喚 {'@'}豆包 或其他 AI 助手總結影片內容的指令評論（不攔截正常討論 AI 或帶實質正文的內容）。"
+      request_resource: 單純求文件 / 資料 / 原始碼
+      request_resource_desc: 過濾單純求文件、求資料、求原始碼等無實質內容的索取評論（不攔截分享資料或具體技術提問）。
       pure_emote: 純表情 / 純符號
       pure_emote_desc: 過濾僅包含 Bilibili 表情、Emoji 或無意義重複符號的評論。
       check_in_spam: 打卡搶頭香 / 純數字洗版
@@ -1538,7 +1542,9 @@ settings:
     group_title: AI 評論過濾
     group_desc: 使用 Bilibili 內建免費 Index-Translate 介面批次偵測並標記評論區中的低品質評論，支援 Bilibili 原版評論區與 Bewly 動態評論區。
     enable: 啟用 AI 評論過濾
-    enable_desc: 啟用後，先對可見評論套用本機規則並查詢快取。仍需判斷的評論文字會分批傳送至 Bilibili Index-Translate 介面進行品質篩選。
+    enable_desc: 啟用後，先執行靜態評論過濾並放行 UP 主與目前登入者本人評論，再查詢快取；仍需判斷的評論文字會分批傳送至 Bilibili Index-Translate 介面進行品質篩選。
+    requires_static_filter: 啟用 AI 評論過濾前需先開啟上方的「靜態評論過濾」。靜態規則會優先在本機過濾，僅將剩餘評論交由 AI 篩選。
+    enable_static_filter_btn: 啟用靜態評論過濾
     auto_scan: 自動批次篩選
     auto_scan_desc: 啟用後自動偵測新載入的評論；關閉後僅在點擊評論區按鈕時手動篩選。
     include_replies: 包含樓中樓子回覆

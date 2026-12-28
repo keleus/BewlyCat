@@ -1594,7 +1594,7 @@ settings:
     group_title: 静态评论过滤
     group_desc: 在本地按内置规则、关键词或正则表达式过滤评论，无需网络请求，支持 Bilibili 原版评论区与 Bewly 动态评论区。
     enable: 启用静态评论过滤
-    enable_desc: 启用后在本地即时按下方内置规则及自定义关键词/正则屏蔽或隐藏评论；若同时启用 AI 评论过滤，命中的评论将跳过 AI 请求。
+    enable_desc: 启用后在本地即时按下方内置规则及自定义关键词/正则过滤评论（自动跳过 UP 主与当前登录者本人评论）；启用下方 AI 评论过滤前须先开启此项，命中的评论将优先本地处理并跳过 AI 请求。
     include_replies: 包含楼中楼子回复
     include_replies_desc: 一并对展开的楼中楼子回复应用静态规则过滤。
     display_mode:
@@ -1602,9 +1602,13 @@ settings:
       desc: 选择命中静态过滤规则后的评论呈现方式。
     presets:
       title: 内置静态规则
-      desc: 零开销本地快速规则，可按需开关（均自动跳过 UP 主本人评论）。
+      desc: 零开销本地快速规则，可按需开关（均自动跳过 UP 主与当前登录者本人评论）。
       pure_mention: "仅 {'@'} 他人"
       pure_mention_desc: "过滤仅 {'@'} 好友（含纯表情/标点）、不含实质文字的评论。"
+      ai_summary_summon: 召唤 AI 总结
+      ai_summary_summon_desc: "过滤明确召唤 {'@'}豆包 或其他 AI 助手总结视频内容的指令评论（不拦截正常讨论 AI 或带实质正文的内容）。"
+      request_resource: 单纯求文档 / 资料 / 源码
+      request_resource_desc: 过滤单纯求文档、求资料、求源码等无实质内容的索取评论（不拦截分享资料或具体技术提问）。
       pure_emote: 纯表情 / 纯符号
       pure_emote_desc: 过滤仅包含 Bilibili 表情、Emoji 或无意义重复符号的评论。
       check_in_spam: 打卡占座 / 纯数字刷屏
@@ -1628,7 +1632,9 @@ settings:
     group_title: AI 评论过滤
     group_desc: 使用 Bilibili 内置免费 Index-Translate 接口批量检测并标记评论区中的低质量评论，支持 Bilibili 原版评论区与 Bewly 动态评论区。
     enable: 启用 AI 评论过滤
-    enable_desc: 启用后，先对可见评论应用本地规则并查询缓存。仍需判断的评论文本会分批发送到 Bilibili Index-Translate 接口进行质量筛选。
+    enable_desc: 启用后，先执行静态评论过滤并放行 UP 主与当前登录者本人评论，再查询缓存；仍需判断的评论文本会分批发送到 Bilibili Index-Translate 接口进行质量筛选。
+    requires_static_filter: 启用 AI 评论过滤前需先开启上方的「静态评论过滤」。静态规则会优先在本地过滤，仅将剩余评论交由 AI 筛选。
+    enable_static_filter_btn: 启用静态评论过滤
     auto_scan: 自动批量筛选
     auto_scan_desc: 启用后自动检测新加载的评论；关闭后仅在点击评论区按钮时手动筛选。
     include_replies: 包含楼中楼子回复

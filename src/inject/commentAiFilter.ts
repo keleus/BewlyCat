@@ -16,6 +16,7 @@ import type {
 import {
   COMMENT_STATIC_FILTER_DEFAULT_PRESETS,
   compileCommentStaticFilter,
+  isExemptCommentAuthor,
   matchStaticCommentFilter,
 } from '~/utils/commentStaticFilter'
 
@@ -38,6 +39,7 @@ export interface NativeCommentMeta {
   author?: string
   isReply: boolean
   isUp?: boolean
+  isSelf?: boolean
   isTop?: boolean
   upLiked?: boolean
   likeCount?: number
@@ -548,14 +550,17 @@ export function createNativeCommentAiFilterController(options: {
   }
 
   function isAnyFilterEnabled(): boolean {
-    return config.enabled || config.staticEnabled
+    return config.staticEnabled || config.enabled
   }
 
   function isStaticEligibleInput(input: {
     text: string
     author?: string
     isReply?: boolean
+    isUp?: boolean
+    isSelf?: boolean
   }): boolean {
+    if (isExemptCommentAuthor(input)) return false
     if (!config.staticEnabled || !compiledStaticFilter.hasAnyRule) return false
     if (input.isReply && !config.staticIncludeReplies) return false
     return Boolean(input.text.trim() || input.author?.trim())
@@ -572,6 +577,7 @@ export function createNativeCommentAiFilterController(options: {
         text: item.text,
         isReply: item.isReply,
         isUp: item.isUp === true,
+        isSelf: item.isSelf === true,
         hasPictures: item.hasPictures === true,
       },
       compiledStaticFilter,
@@ -587,6 +593,7 @@ export function createNativeCommentAiFilterController(options: {
         text: meta.text,
         isReply: meta.isReply,
         isUp: meta.isUp === true,
+        isSelf: meta.isSelf === true,
         hasPictures: meta.hasPictures === true,
       },
       compiledStaticFilter,
@@ -594,6 +601,7 @@ export function createNativeCommentAiFilterController(options: {
   }
 
   function isEligibleMeta(meta: NativeCommentMeta): boolean {
+    if (isExemptCommentAuthor(meta)) return false
     if (meta.isReply && !config.includeReplies) return false
     return Boolean(normalizeCommentTextForAiFilter(meta.text))
   }
@@ -605,11 +613,41 @@ export function createNativeCommentAiFilterController(options: {
       text: meta.text,
       isReply: meta.isReply,
       isUp: meta.isUp === true,
+      isSelf: meta.isSelf === true,
       isTop: meta.isTop === true,
       upLiked: meta.upLiked === true,
       likeCount: meta.likeCount,
       hasPictures: meta.hasPictures === true,
     }
+  }
+
+  function toWireFilterInputItem(item: CommentAiFilterInputItem): CommentAiFilterInputItem {
+    return {
+      id: item.id,
+      author: item.author,
+      text: item.text,
+      isReply: item.isReply,
+      isTop: item.isTop === true,
+      upLiked: item.upLiked === true,
+      likeCount: item.likeCount,
+      hasPictures: item.hasPictures === true,
+    }
+  }
+
+  function isRpidCurrentlyExempt(rpid: string): boolean {
+    for (const renderer of renderers) {
+      if (!renderer.isConnected) continue
+      const meta = metaByRenderer.get(renderer)
+      if (meta?.rpid === rpid && isExemptCommentAuthor(meta)) return true
+    }
+    return false
+  }
+
+  function purgeExemptState(rpid: string) {
+    pendingQueue.delete(rpid)
+    verdicts.delete(rpid)
+    failedErrors.delete(rpid)
+    inFlightIds.delete(rpid)
   }
 
   function hasVisibleUnscannedComment() {
@@ -862,7 +900,7 @@ export function createNativeCommentAiFilterController(options: {
     }
 
     const meta = metaByRenderer.get(renderer)
-    if (!meta) {
+    if (!meta || isExemptCommentAuthor(meta)) {
       clearRendererDecorations(renderer)
       return
     }
@@ -919,12 +957,30 @@ export function createNativeCommentAiFilterController(options: {
   }
 
   function sendClassifyRequest(items: CommentAiFilterInputItem[], bypassCache = false) {
-    if (!items.length || !config.enabled || paused) return
+    if (!items.length || !config.enabled || !config.staticEnabled || paused) return
 
-    // 发送给 AI 前再次剔除已命中静态规则或已被用户标记误判的评论，彻底避免两套过滤冲突。
-    const aiTargets = items.filter(
-      (item) => !dismissedIds.has(item.id) && !evaluateStaticVerdictForItem(item),
-    )
+    // 发送给 AI 前再次剔除 UP/本人免过滤项、已命中静态规则、重复在途或已判定评论，彻底避免冲突与重复请求。
+    const seen = new Set<string>()
+    const aiTargets: CommentAiFilterInputItem[] = []
+    for (const item of items) {
+      if (seen.has(item.id)) continue
+      if (isExemptCommentAuthor(item) || isRpidCurrentlyExempt(item.id)) {
+        purgeExemptState(item.id)
+        continue
+      }
+      if (dismissedIds.has(item.id) || evaluateStaticVerdictForItem(item)) {
+        pendingQueue.delete(item.id)
+        continue
+      }
+      if (!bypassCache && (inFlightIds.has(item.id) || verdicts.has(item.id))) {
+        pendingQueue.delete(item.id)
+        continue
+      }
+      seen.add(item.id)
+      pendingQueue.delete(item.id)
+      aiTargets.push(toWireFilterInputItem(item))
+    }
+
     if (!aiTargets.length) {
       refreshAllRenderers()
       refreshToolbars()
@@ -972,7 +1028,7 @@ export function createNativeCommentAiFilterController(options: {
       flushTimer = undefined
     }
 
-    if (!config.enabled || paused || pendingQueue.size === 0) {
+    if (!config.enabled || !config.staticEnabled || paused || pendingQueue.size === 0) {
       pendingQueue.clear()
       refreshToolbars()
       return
@@ -989,8 +1045,16 @@ export function createNativeCommentAiFilterController(options: {
   }
 
   function queueCommentForScan(renderer: HTMLElement, meta: NativeCommentMeta) {
-    if (!config.enabled || paused || !isEligibleMeta(meta)) return
-    if (dismissedIds.has(meta.rpid) || evaluateStaticVerdict(meta)) return
+    if (isExemptCommentAuthor(meta)) {
+      purgeExemptState(meta.rpid)
+      clearRendererDecorations(renderer)
+      return
+    }
+    if (!config.enabled || !config.staticEnabled || paused || !isEligibleMeta(meta)) return
+    if (dismissedIds.has(meta.rpid) || evaluateStaticVerdict(meta)) {
+      pendingQueue.delete(meta.rpid)
+      return
+    }
     if (verdicts.has(meta.rpid) || inFlightIds.has(meta.rpid)) return
 
     const existingQueued = pendingQueue.get(meta.rpid)
@@ -999,7 +1063,8 @@ export function createNativeCommentAiFilterController(options: {
       pendingQueue.set(meta.rpid, {
         ...existingQueued,
         author: meta.author || existingQueued.author,
-        isUp: Boolean(existingQueued.isUp || meta.isUp),
+        isUp: Boolean(meta.isUp),
+        isSelf: Boolean(meta.isSelf),
         isTop: Boolean(existingQueued.isTop || meta.isTop),
         upLiked: Boolean(existingQueued.upLiked || meta.upLiked),
         hasPictures: Boolean(existingQueued.hasPictures || meta.hasPictures),
@@ -1014,7 +1079,7 @@ export function createNativeCommentAiFilterController(options: {
   }
 
   function triggerScanAll(forceRescan: boolean) {
-    if (!config.enabled) return
+    if (!config.enabled || !config.staticEnabled) return
     paused = false
     lastError = ''
 
@@ -1042,7 +1107,11 @@ export function createNativeCommentAiFilterController(options: {
       const meta = metaByRenderer.get(renderer)
       if (!meta || !isEligibleMeta(meta) || seen.has(meta.rpid)) continue
       if (evaluateStaticVerdict(meta)) continue
-      if (!forceRescan && (verdicts.has(meta.rpid) || inFlightIds.has(meta.rpid))) continue
+      if (
+        !forceRescan &&
+        (verdicts.has(meta.rpid) || inFlightIds.has(meta.rpid) || pendingQueue.has(meta.rpid))
+      )
+        continue
       seen.add(meta.rpid)
       toScan.push(toFilterInputItem(meta))
     }
@@ -1144,7 +1213,22 @@ export function createNativeCommentAiFilterController(options: {
         return
       }
       paused = !paused
-      if (!paused && hasAi && config.autoScan) triggerScanAll(false)
+      if (paused) {
+        generation += 1
+        pendingQueue.clear()
+        inFlightIds.clear()
+        pendingRequests.clear()
+        if (flushTimer) {
+          clearTimeout(flushTimer)
+          flushTimer = undefined
+        }
+        if (scrollCheckTimer) {
+          clearTimeout(scrollCheckTimer)
+          scrollCheckTimer = undefined
+        }
+      } else if (hasAi && config.autoScan) {
+        triggerScanAll(false)
+      }
       refreshAllRenderers()
       refreshToolbars()
     })
@@ -1195,7 +1279,7 @@ export function createNativeCommentAiFilterController(options: {
       for (const id of pending.ids) inFlightIds.delete(id)
     }
 
-    if (pending.generation !== generation) {
+    if (!config.enabled || !config.staticEnabled || paused || pending.generation !== generation) {
       if (!isPartial) refreshToolbars()
       return
     }
@@ -1203,6 +1287,10 @@ export function createNativeCommentAiFilterController(options: {
     if (Array.isArray(data.results)) {
       for (const item of data.results as CommentAiFilterVerdict[]) {
         if (item && typeof item.id === 'string') {
+          if (isRpidCurrentlyExempt(item.id)) {
+            purgeExemptState(item.id)
+            continue
+          }
           verdicts.set(item.id, item)
           failedErrors.delete(item.id)
           inFlightIds.delete(item.id)
@@ -1214,7 +1302,7 @@ export function createNativeCommentAiFilterController(options: {
       if (data.ok === false && typeof data.error === 'string' && data.error) {
         lastError = data.error
         for (const id of pending.ids) {
-          if (!verdicts.has(id)) failedErrors.set(id, data.error)
+          if (!verdicts.has(id) && !isRpidCurrentlyExempt(id)) failedErrors.set(id, data.error)
         }
       } else if (data.ok === true) {
         lastError = ''
@@ -1237,6 +1325,15 @@ export function createNativeCommentAiFilterController(options: {
     }
     metaByRenderer.set(renderer, meta)
     if (prevMeta && prevMeta.rpid !== meta.rpid) clearRendererDecorations(renderer)
+    if (isExemptCommentAuthor(meta)) {
+      purgeExemptState(meta.rpid)
+      clearRendererDecorations(renderer)
+    } else if (prevMeta && isExemptCommentAuthor(prevMeta)) {
+      // 账号切换或 DOM 复用后不再免过滤时，清理旧状态以便按当前身份重新评估。
+      verdicts.delete(meta.rpid)
+      failedErrors.delete(meta.rpid)
+      clearRendererDecorations(renderer)
+    }
     return meta
   }
 
@@ -1271,8 +1368,14 @@ export function createNativeCommentAiFilterController(options: {
       const prevStaticPresetsKey = config.staticPresets.join(',')
       const prevStaticRules = config.staticRules
 
+      // 静态过滤是 AI 过滤的前置条件：静态过滤关闭时强制停用 AI 过滤。
+      const effectiveStaticEnabled = Boolean(next.staticEnabled)
+      const effectiveAiEnabled = effectiveStaticEnabled && Boolean(next.enabled)
+
       config = {
         ...next,
+        enabled: effectiveAiEnabled,
+        staticEnabled: effectiveStaticEnabled,
         staticPresets: [...next.staticPresets],
       }
 
@@ -1335,10 +1438,17 @@ export function createNativeCommentAiFilterController(options: {
         pendingQueue.clear()
         inFlightIds.clear()
         pendingRequests.clear()
+        verdicts.clear()
+        failedErrors.clear()
         lastError = ''
         if (flushTimer) {
           clearTimeout(flushTimer)
           flushTimer = undefined
+        }
+        if (!config.staticEnabled) {
+          paused = false
+          expandedIds.clear()
+          dismissedIds.clear()
         }
         refreshAllRenderers()
         refreshToolbars()
@@ -1379,15 +1489,47 @@ export function createNativeCommentAiFilterController(options: {
     },
 
     observeRenderer(renderer: HTMLElement) {
-      if (!isAnyFilterEnabled()) return
+      if (!isAnyFilterEnabled()) {
+        // 关闭过滤后若遇到复用节点仍残留旧标记或隐藏属性，确保立即恢复展示（#1611）。
+        clearRendererDecorations(renderer)
+        return
+      }
       const meta = registerRenderer(renderer)
       if (!meta) return
       applyVerdictToRenderer(renderer)
 
       // 仅对当前处于可视范围内的评论自动入队，滚动进入视口时再由 IntersectionObserver / 滚动兜底触发。
-      if (config.enabled && !paused && config.autoScan && isRendererInViewport(renderer))
+      if (
+        config.enabled &&
+        config.staticEnabled &&
+        !paused &&
+        config.autoScan &&
+        !isExemptCommentAuthor(meta) &&
+        isRendererInViewport(renderer)
+      )
         queueCommentForScan(renderer, meta)
       else if (config.enabled) scheduleToolbarRefresh()
+    },
+
+    refreshMetaAndExemptions() {
+      if (!isAnyFilterEnabled()) return
+      pruneDisconnected()
+      for (const renderer of renderers) {
+        const meta = registerRenderer(renderer)
+        if (!meta) continue
+        applyVerdictToRenderer(renderer)
+        if (
+          config.enabled &&
+          config.staticEnabled &&
+          !paused &&
+          config.autoScan &&
+          !isExemptCommentAuthor(meta) &&
+          isRendererInViewport(renderer)
+        ) {
+          queueCommentForScan(renderer, meta)
+        }
+      }
+      refreshToolbars()
     },
 
     onNavigation() {
@@ -1395,7 +1537,10 @@ export function createNativeCommentAiFilterController(options: {
       pendingQueue.clear()
       inFlightIds.clear()
       pendingRequests.clear()
+      verdicts.clear()
       failedErrors.clear()
+      expandedIds.clear()
+      dismissedIds.clear()
       visibleRenderers.clear()
       lastError = ''
       if (flushTimer) {
@@ -1405,6 +1550,10 @@ export function createNativeCommentAiFilterController(options: {
       if (scrollCheckTimer) {
         clearTimeout(scrollCheckTimer)
         scrollCheckTimer = undefined
+      }
+      for (const renderer of renderers) {
+        metaByRenderer.delete(renderer)
+        clearRendererDecorations(renderer)
       }
       refreshToolbars()
     },

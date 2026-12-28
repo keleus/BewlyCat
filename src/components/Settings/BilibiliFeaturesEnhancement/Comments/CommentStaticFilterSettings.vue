@@ -50,6 +50,18 @@ const presetOptions = computed<PresetOption[]>(() => [
     icon: 'i-tabler-at',
   },
   {
+    value: 'aiSummarySummon',
+    label: t('settings.comment_static_filter.presets.ai_summary_summon'),
+    description: t('settings.comment_static_filter.presets.ai_summary_summon_desc'),
+    icon: 'i-tabler-sparkles',
+  },
+  {
+    value: 'requestResource',
+    label: t('settings.comment_static_filter.presets.request_resource'),
+    description: t('settings.comment_static_filter.presets.request_resource_desc'),
+    icon: 'i-tabler-file-download',
+  },
+  {
     value: 'pureEmote',
     label: t('settings.comment_static_filter.presets.pure_emote'),
     description: t('settings.comment_static_filter.presets.pure_emote_desc'),

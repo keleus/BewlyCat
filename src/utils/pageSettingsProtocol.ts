@@ -87,6 +87,7 @@ export function createPageSettingsPayload(value: unknown): PageSettingsPayload |
   // 页面脚本校验已转换的 payload 时没有总开关字段，此时子项已按总开关计算过。
   const commentsEnabled = value.enableCommentEnhancements !== false
   const playerEnabled = value.enablePlayerEnhancements !== false
+  const staticCommentFilterEnabled = commentsEnabled && value.enableCommentStaticFilter === true
 
   return {
     localLoudnessEnabled: playerEnabled && value.localLoudnessEnabled === true,
@@ -130,8 +131,8 @@ export function createPageSettingsPayload(value: unknown): PageSettingsPayload |
     commentReplyTreeMode: value.commentReplyTreeMode,
     depersonalizeSearchResults: value.depersonalizeSearchResults,
     enableCleanShareLink: value.enableCleanShareLink,
-    enableCommentAiFilter: commentsEnabled && value.enableCommentAiFilter === true,
-    enableCommentStaticFilter: commentsEnabled && value.enableCommentStaticFilter === true,
+    enableCommentAiFilter: staticCommentFilterEnabled && value.enableCommentAiFilter === true,
+    enableCommentStaticFilter: staticCommentFilterEnabled,
     enableCommentReplyTreeContainer: commentsEnabled && value.enableCommentReplyTreeContainer,
     enableCommentReplyTreeDisplay: commentsEnabled && value.enableCommentReplyTreeDisplay,
     language: value.language,

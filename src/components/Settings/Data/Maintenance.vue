@@ -412,6 +412,18 @@ function handleImportFile(event: Event) {
         return
       }
 
+      // 静态评论过滤是 AI 评论过滤的前提：导入显式关闭静态过滤或缺失静态过滤的历史 AI-only 备份时，
+      // 强制关闭 AI 评论过滤，避免绕过前提或稍后打开规则过滤时旧值复活。
+      if (recognizedSettings.enableCommentStaticFilter === false) {
+        recognizedSettings.enableCommentAiFilter = false
+      } else if (
+        recognizedSettings.enableCommentAiFilter === true &&
+        recognizedSettings.enableCommentStaticFilter !== true &&
+        settings.value.enableCommentStaticFilter !== true
+      ) {
+        recognizedSettings.enableCommentAiFilter = false
+      }
+
       // 导入会与本机设置合并。旧备份只有横幅总开关，需覆盖本机已迁移的两个独立开关。
       let importedCount = Object.keys(recognizedSettings).length
       if (

@@ -1,9 +1,18 @@
-export const COMMENT_STATIC_FILTER_PRESETS = ['pureMention', 'pureEmote', 'checkInSpam'] as const
+export const COMMENT_STATIC_FILTER_PRESETS = [
+  'pureMention',
+  'pureEmote',
+  'checkInSpam',
+  'aiSummarySummon',
+  'requestResource',
+] as const
 
 export type CommentStaticFilterPreset = (typeof COMMENT_STATIC_FILTER_PRESETS)[number]
 
+// 新增的「召唤 AI 总结」「求文档/资料/源码」预设默认保守关闭，不擅自改变老用户与默认过滤行为。
 export const COMMENT_STATIC_FILTER_DEFAULT_PRESETS: CommentStaticFilterPreset[] = [
-  ...COMMENT_STATIC_FILTER_PRESETS,
+  'pureMention',
+  'pureEmote',
+  'checkInSpam',
 ]
 
 export interface CommentStaticFilterInput {
@@ -12,7 +21,23 @@ export interface CommentStaticFilterInput {
   text: string
   isReply?: boolean
   isUp?: boolean
+  isSelf?: boolean
   hasPictures?: boolean
+}
+
+export function normalizePositiveMid(value: unknown): string {
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value) || value <= 0) return ''
+    return String(value)
+  }
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim()
+  if (!/^[1-9]\d*$/u.test(trimmed)) return ''
+  return trimmed
+}
+
+export function isExemptCommentAuthor(comment: { isUp?: boolean; isSelf?: boolean }): boolean {
+  return comment.isUp === true || comment.isSelf === true
 }
 
 export interface CommentStaticFilterMatch {
@@ -59,6 +84,48 @@ const AT_MENTION_PATTERN = /(?<![A-Za-z0-9._%+-])@[^\s@[\]，。！？、；：,
 const CHECK_IN_SPAM_PATTERN =
   /^(?:第一|第1|前排|前排占座|沙发|板凳|打卡|路过|来了|签到|水经验|每日一水|每日打卡|占座)[！!。.~～]*$/u
 const REPEATED_DIGIT_SPAM_PATTERN = /^(\d)\1{5,}$/u
+
+const URL_OR_EMAIL_PATTERN =
+  /https?:\/\/|www\.|(?:github|gitee)\.com|pan\.baidu\.com|b23\.tv|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/iu
+
+const AI_SUMMARY_MAX_LENGTH = 60
+const AI_SUMMARY_GUARDRAIL_PATTERN =
+  /好用|难用|错了|不准|漏了|胡说|瞎说|太强|厉害|能力|模型|接口|api|提示词|prompt|部署|显存|训练|微调|原理|对比|评测|为什么|为何|怎么用|如何用|教程|报错|bug|确实|感觉|觉得|认为|其实|但是|不过|虽然|因为|所以|以前|现在|今天我用|我用|自己看|不太行/iu
+const KNOWN_AI_BOT_MENTION_PREFIX_PATTERN =
+  /^@(?:豆包|元宝|腾讯元宝|千问|通义千问|通义|kimi|deepseek|深度求索|文心一言|文心|智谱清言|智谱|讯飞星火|星火|混元|chatgpt|gpt|claude|gemini|grok|copilot|perplexity|ai(?:视频)?小?助[理手]|ai总结|视频总结(?:助手)?|省流(?:小?助手|君|课代表)?|b站ai|哔哩哔哩ai|bilibili[_-]?ai|askai|总结(?:小?助手|机器人|bot))(?:官方|助手|小助手|小助理|机器人|ai|bot)?(?:[\s,，:：]+|$)/iu
+const KNOWN_AI_SUMMARY_CMD_PATTERN =
+  /^(?:请|麻烦|帮我|帮忙|快|来|给我|替我|赶紧)?(?:总结|概括|提炼|归纳|省流|划重点|梳理|整理|记下来|小本本记下来|记小本本|做个?笔记|说说|讲讲|介绍一下|解释一下|分析一下|复盘|tldr|tl;dr)(?:一?下|个)?(?:(?:这个|这期|本期|本|该|上面|原)?(?:视频|内容|重点|要点|核心|大纲|摘要|观点|结论)?(?:讲的|讲了|说的|里的|的)?(?:什么|啥|内容|重点|要点|核心|大纲|摘要|三点|几点|东西|意思)?)?(?:…|\.{2,}|[？?！!。.~～\s])*$/iu
+const ANY_MENTION_EXPLICIT_VIDEO_SUMMARY_PATTERN =
+  /^@[^\s@[\]，。！？、；：,!?;"'()（）]+[\s,，:：]+(?:请|麻烦|帮我|帮忙|给我|替我)?(?:(?:总结|概括|提炼|归纳|省流|划重点)(?:一?下|个)?(?:这个|这期|本期|本|该)?视频(?:讲的|讲了|说的|里的|的)?(?:什么|啥|内容|重点|要点|核心|大纲|摘要|三点|几点|东西|意思)?|(?:省流|划重点|tldr|tl;dr)(?:一?下)?(?:(?:这个|这期|本期|本)?视频(?:的)?(?:内容|重点)?)?)(?:…|\.{2,}|[？?！!。.~～\s])*$/iu
+const AI_NAMED_HANDLE_HINT_PATTERN = /(?:ai|bot|助手|助理|总结|省流|课代表|机器人)/iu
+const AI_NAMED_HANDLE_SUMMARY_CMD_PATTERN =
+  /^@([^\s@[\]，。！？、；：,!?;"'()（）]+)[\s,，:：]+(?:请|麻烦|帮我|帮忙|给我|替我)?(?:总结|概括|提炼|归纳|省流|划重点)(?:一?下|个)?(?:(?:这个|这期|本期|本)?(?:视频(?:的)?|内容|重点|要点|核心|大纲|摘要))?(?:…|\.{2,}|[？?！!。.~～\s])*$/iu
+const DIRECT_AI_SUMMARY_SUMMON_PATTERN =
+  /^(?:(?:召唤|呼叫|请|让|叫|求|麻烦)\s*(?:ai|豆包|元宝|千问|通义千问|kimi|deepseek|chatgpt|省流助手|视频小助理)\s*(?:帮我|帮忙|来|给我)?(?:总结|概括|提炼|归纳|省流|划重点)(?:一?下|个)?(?:(?:这个|这期|本期|本)?视频(?:讲的|讲了|说的|里的|的)?(?:什么|啥|内容|重点|要点|核心|大纲|摘要)?)?|(?:ai|豆包|元宝|千问|通义千问|kimi|deepseek|chatgpt|省流助手|视频小助理)\s*(?:(?:帮我|帮忙|来|给我)(?:总结|概括|提炼|归纳|省流|划重点)(?:一?下|个)?(?:(?:这个|这期|本期|本)?视频(?:讲的|讲了|说的|里的|的)?(?:什么|啥|内容|重点|要点|核心|大纲|摘要)?)?|(?:总结|概括|提炼|归纳|省流|划重点)(?:一?下|个)(?:(?:这个|这期|本期|本)?视频(?:讲的|讲了|说的|里的|的)?(?:什么|啥|内容|重点|要点|核心|大纲|摘要)?)?|(?:总结|概括|提炼|归纳|省流|划重点)(?:这个|这期|本期|本)视频(?:讲的|讲了|说的|里的|的)?(?:什么|啥|内容|重点|要点|核心|大纲|摘要)?))(?:…|\.{2,}|[？?！!。.~～\s])*$/iu
+
+const RESOURCE_REQUEST_MAX_LENGTH = 36
+const RESOURCE_REQUEST_GUARDRAIL_PATTERN =
+  /报错|错误|异常|失败|bug|问题|为什么|为何|怎么写|怎么用|如何|原理|区别|实现|第[一二三四五六七八九十\d]+[页行章段节集课]|配置|安装|运行|编译|调试|复现|已经|已上传|已发|已放|在这[里儿]|放[在到]|简介|置顶|分享给大家|给大家|欢迎|开源了|整理了|写了|做了|看完了|看完|学到了|讲得|不错|很清楚|推荐|哪里错/iu
+const RESOURCE_PREFIX_PART =
+  '(?:(?:已?一键三连|一键三连|已?三连了?|已?关注了?|已?点赞了?|已?投币了?|已?收藏了?|谢谢|感谢|多谢|辛苦了?|大佬|老师|博主|作者|老哥|佬|阿婆主?|up主?|请问|麻烦|拜托|好人一生平安|求问)[\\s,，!！。.~～]*){0,2}'
+const RESOURCE_SCOPE_PART =
+  '(?:一?[份下个套]|视频里的?|视频中的?|这期的?|本期的?|里面的?|上面(?:说的)?|提到的?|同款|完整版?|全套|配套|相关|学习|参考|课程|项目|教学|电子)?'
+const RESOURCE_TARGET_PART =
+  '(?:文档|资料|源码|源代码|代码|课件|笔记|ppt|pdf|工程文件|项目文件|项目源码|开源代码|开源地址|仓库地址|github(?:地址|链接)?|网盘(?:链接)?)(?:链接|地址|文件|包)?'
+const RESOURCE_SUFFIX_PART =
+  '(?:[\\s,，!！。.~～]*(?:吗|嘛|呢|呀|啊|呗|么|不|可以吗|行吗|好吗|谢谢|感谢|多谢|谢谢up主?|感谢up主?|谢谢大佬|感谢大佬|谢谢老师|万分感谢|感激不尽|辛苦了|好人一生平安|已?三连|已?关注))*[\\s？?！!。.~～]*$'
+const RESOURCE_DIRECT_BEG_PATTERN = new RegExp(
+  `^${RESOURCE_PREFIX_PART}(?:跪?求|球|蹲(?:一?个)?)(?:一?[份下个]|(?:up主?|大佬|老师|博主)?(?:发|分享|给|私信?发?)(?:一?下|一?份|个)?)?${RESOURCE_SCOPE_PART}${RESOURCE_TARGET_PART}${RESOURCE_SUFFIX_PART}`,
+  'iu',
+)
+const RESOURCE_MODAL_ASK_PATTERN = new RegExp(
+  `^${RESOURCE_PREFIX_PART}(?:(?:能|可以|能否|能不能|麻烦|帮我|帮忙|求|请问)(?:发|分享|提供|给|私信|私发|传)(?:一?下|一?份|个|我一?份|我一?下|我个)?${RESOURCE_SCOPE_PART}${RESOURCE_TARGET_PART}|(?:发|分享|提供|给|私信|私发)(?:一?下|一?份|个|我一?份|我一?下|我个)?${RESOURCE_SCOPE_PART}${RESOURCE_TARGET_PART}[\\s,，]*(?:吗|嘛|呢|呗|可以吗|行吗|好吗|[?？]))${RESOURCE_SUFFIX_PART}`,
+  'iu',
+)
+const RESOURCE_WHERE_ASK_PATTERN = new RegExp(
+  `^${RESOURCE_PREFIX_PART}(?:(?:有|有没有)${RESOURCE_SCOPE_PART}${RESOURCE_TARGET_PART}|${RESOURCE_SCOPE_PART}${RESOURCE_TARGET_PART}(?:在[哪儿里]+|怎么(?:获取|拿|领|下载|找)|有吗|有没有|在哪领|在哪下|在哪看|能分享吗|可以分享吗|可以发一?下吗|发一?下))${RESOURCE_SUFFIX_PART}`,
+  'iu',
+)
 
 const AUTHOR_RULE_PREFIX_PATTERN = /^author\s*:\s*/iu
 const REGEX_LITERAL_PATTERN = /^\/(.+)\/([a-zA-Z]*)$/u
@@ -175,11 +242,19 @@ export function compileCommentStaticFilter(
   }
 }
 
+function stripEmotesAndCompact(text: string): string {
+  return text
+    .replace(BILIBILI_EMOTE_PATTERN, ' ')
+    .replace(EMOJI_PATTERN, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim()
+}
+
 export function matchPureMentionPreset(
   comment: CommentStaticFilterInput,
   normalizedText: string,
 ): CommentStaticFilterMatch | null {
-  if (!normalizedText || comment.isUp || comment.hasPictures) return null
+  if (!normalizedText || isExemptCommentAuthor(comment) || comment.hasPictures) return null
 
   AT_MENTION_PATTERN.lastIndex = 0
   if (!AT_MENTION_PATTERN.test(normalizedText)) return null
@@ -204,11 +279,89 @@ export function matchPureMentionPreset(
   return null
 }
 
+export function matchAiSummarySummonPreset(
+  comment: CommentStaticFilterInput,
+  normalizedText: string,
+): CommentStaticFilterMatch | null {
+  if (!normalizedText || isExemptCommentAuthor(comment) || comment.hasPictures) return null
+
+  const body = stripEmotesAndCompact(normalizedText)
+  if (!body || body.length > AI_SUMMARY_MAX_LENGTH) return null
+  if (URL_OR_EMAIL_PATTERN.test(body) || AI_SUMMARY_GUARDRAIL_PATTERN.test(body)) return null
+
+  const knownBotMatch = KNOWN_AI_BOT_MENTION_PREFIX_PATTERN.exec(body)
+  if (knownBotMatch) {
+    const rest = body.slice(knownBotMatch[0].length).trim()
+    if (rest && KNOWN_AI_SUMMARY_CMD_PATTERN.test(rest)) {
+      return {
+        id: comment.id,
+        lowQuality: true,
+        source: 'static',
+        category: '召唤 AI 总结',
+        reason: '召唤 AI 总结视频内容',
+      }
+    }
+  }
+
+  const aiHandleMatch = AI_NAMED_HANDLE_SUMMARY_CMD_PATTERN.exec(body)
+  if (aiHandleMatch && AI_NAMED_HANDLE_HINT_PATTERN.test(aiHandleMatch[1])) {
+    return {
+      id: comment.id,
+      lowQuality: true,
+      source: 'static',
+      category: '召唤 AI 总结',
+      reason: '召唤 AI 总结视频内容',
+    }
+  }
+
+  if (
+    ANY_MENTION_EXPLICIT_VIDEO_SUMMARY_PATTERN.test(body) ||
+    DIRECT_AI_SUMMARY_SUMMON_PATTERN.test(body)
+  ) {
+    return {
+      id: comment.id,
+      lowQuality: true,
+      source: 'static',
+      category: '召唤 AI 总结',
+      reason: '召唤 AI 总结视频内容',
+    }
+  }
+
+  return null
+}
+
+export function matchRequestResourcePreset(
+  comment: CommentStaticFilterInput,
+  normalizedText: string,
+): CommentStaticFilterMatch | null {
+  if (!normalizedText || isExemptCommentAuthor(comment) || comment.hasPictures) return null
+
+  const body = stripEmotesAndCompact(normalizedText)
+  if (!body || body.length > RESOURCE_REQUEST_MAX_LENGTH) return null
+  if (URL_OR_EMAIL_PATTERN.test(body) || RESOURCE_REQUEST_GUARDRAIL_PATTERN.test(body)) return null
+
+  if (
+    RESOURCE_DIRECT_BEG_PATTERN.test(body) ||
+    RESOURCE_MODAL_ASK_PATTERN.test(body) ||
+    RESOURCE_WHERE_ASK_PATTERN.test(body)
+  ) {
+    return {
+      id: comment.id,
+      lowQuality: true,
+      source: 'static',
+      category: '求资料/源码',
+      reason: '单纯求文档/资料/源码',
+    }
+  }
+
+  return null
+}
+
 export function matchPureEmotePreset(
   comment: CommentStaticFilterInput,
   normalizedText: string,
 ): CommentStaticFilterMatch | null {
-  if (!normalizedText || comment.isUp || comment.hasPictures) return null
+  if (!normalizedText || isExemptCommentAuthor(comment) || comment.hasPictures) return null
 
   const hasEmote = BILIBILI_EMOTE_PATTERN.test(normalizedText) || EMOJI_PATTERN.test(normalizedText)
   BILIBILI_EMOTE_PATTERN.lastIndex = 0
@@ -248,7 +401,7 @@ export function matchCheckInSpamPreset(
   comment: CommentStaticFilterInput,
   normalizedText: string,
 ): CommentStaticFilterMatch | null {
-  if (!normalizedText || comment.isUp || comment.hasPictures) return null
+  if (!normalizedText || isExemptCommentAuthor(comment) || comment.hasPictures) return null
 
   const withoutEmotes = normalizedText
     .replace(BILIBILI_EMOTE_PATTERN, '')
@@ -289,6 +442,8 @@ export function matchStaticCommentFilter(
   comment: CommentStaticFilterInput,
   compiled: CompiledCommentStaticFilter,
 ): CommentStaticFilterMatch | null {
+  // UP 主与当前登录者本人的主评和回复始终免过滤（包括自定义作者/关键词/正则与全部内置预设）。
+  if (isExemptCommentAuthor(comment)) return null
   if (!compiled.hasAnyRule) return null
 
   const normalizedText = normalizeCommentBodyText(comment.text, comment.isReply).slice(
@@ -326,6 +481,16 @@ export function matchStaticCommentFilter(
 
   if (compiled.presets.has('pureMention')) {
     const hit = matchPureMentionPreset(comment, normalizedText)
+    if (hit) return hit
+  }
+
+  if (compiled.presets.has('aiSummarySummon')) {
+    const hit = matchAiSummarySummonPreset(comment, normalizedText)
+    if (hit) return hit
+  }
+
+  if (compiled.presets.has('requestResource')) {
+    const hit = matchRequestResourcePreset(comment, normalizedText)
     if (hit) return hit
   }
 
