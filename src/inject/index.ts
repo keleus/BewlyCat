@@ -408,6 +408,7 @@ if (isElectronEnv) {
   const COMMENT_COMPONENT_PATCHED = Symbol('bewly-comment-component-patched')
   const COMMENT_REPLY_PAGINATION_PATCHED = Symbol('bewly-comment-reply-pagination-patched')
   const COMMENT_REPLIES_DISCONNECT_PATCHED = Symbol('bewly-comment-replies-disconnect-patched')
+  const COMMENT_RICH_TEXTAREA_PATCHED = Symbol('bewly-comment-rich-textarea-patched')
   const BILI_COMMENTS_LIFECYCLE_PATCHED = Symbol('bewly-bili-comments-lifecycle-patched')
   const BILI_COMMENTS_STALE_OP_WAIT_TIMEOUT_MS = 3000
 
@@ -3481,6 +3482,53 @@ if (isElectronEnv) {
   }
 
   /**
+   * 原站 `bili-comment-rich-textarea` 在 `connectedCallback` 中通过 `setTimeout`
+   * 异步调用 `initEditor()`，但 `disconnectedCallback` 仅执行 `disposables.dispose()`，
+   * 不会取消尚未触发的旧定时器。宽屏搬运或底部吸底重挂期间若短时间内发生断连再重连，
+   * 多个 `initEditor()` 回调会依次在同一 `#input` 容器内重复挂载编辑器与占位节点，
+   * 且旧 `brt` 实例失去引用后无法随卸载清理（#1635）。
+   */
+  function patchCommentRichTextareaLifecycle(classConstructor: any) {
+    const prototype = classConstructor?.prototype as object | undefined
+    if (!prototype || (prototype as any)[COMMENT_RICH_TEXTAREA_PATCHED]) return
+
+    const originalInitEditor = findCommentComponentLifecycleMethod(prototype, 'initEditor')
+    if (!originalInitEditor) return
+
+    Object.defineProperty(prototype, 'initEditor', {
+      configurable: true,
+      writable: true,
+      value(this: any, ...args: any[]) {
+        if (!this.isConnected) return
+
+        const input = this.input
+        const brt = this.brt
+        const currentEl = brt?.el?.current
+        // 仅当编辑器节点仍真实挂载在当前 `#input` 容器内时跳过重复初始化。
+        // 原站 `unmount()` 仅在父节点仍包含旧节点时才清空 `parent`；
+        // 同时核对 `el.current` 仍在当前容器内，确保旧节点先被移除或容器更换后仍能恢复。
+        if (
+          input &&
+          brt?.parent === input &&
+          currentEl &&
+          currentEl !== input &&
+          !(typeof Node !== 'undefined' && input instanceof Node && !(currentEl instanceof Node)) &&
+          typeof input.contains === 'function' &&
+          input.contains(currentEl)
+        ) {
+          return
+        }
+
+        return Reflect.apply(originalInitEditor, this, args)
+      },
+    })
+    Object.defineProperty(prototype, COMMENT_RICH_TEXTAREA_PATCHED, {
+      configurable: true,
+      value: true,
+    })
+  }
+
+  /**
    * 主评论图文加载/展开会把楼中楼整体下推；仅 observe 回复容器时
    * ResizeObserver 不会因「上方变高导致位移」触发，线条会错位。
    * 同时监听楼层 host、主评论与回复容器，并在图片 load 后重算。
@@ -5821,6 +5869,11 @@ if (isElectronEnv) {
         return
       }
 
+      if (name === 'bili-comment-rich-textarea') {
+        patchCommentRichTextareaLifecycle(classConstructor)
+        return
+      }
+
       if (name === 'bili-comment-replies-renderer') {
         patchCommentReplyPaginationPrototype(classConstructor)
         patchCommentRepliesRendererDisconnect(classConstructor)
@@ -6033,6 +6086,7 @@ if (isElectronEnv) {
     const commentElementNames = new Set([
       ...Object.keys(COMMENT_SHADOW_STYLE_PATCHES),
       'bili-comments',
+      'bili-comment-rich-textarea',
       'bili-comment-action-buttons-renderer',
       'bili-comment-reply-renderer',
       'bili-comment-pictures-renderer',
