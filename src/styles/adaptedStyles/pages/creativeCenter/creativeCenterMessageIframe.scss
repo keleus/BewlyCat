@@ -1,0 +1,45 @@
+// 创作中心顶栏消息下拉菜单 iframe（message.bilibili.com/pages/nav/index_creator_pc_sync）原生暗色与主题色适配（#1601）
+.bewly-design.creativeCenterPage {
+  // #region theme color adaption part
+  // 使用 :not(foobar) 提升选择器权重，减少 !important 的使用
+  :not(foobar) {
+    .im-root a:hover,
+    .im-root .im-list:hover {
+      color: var(--bew-theme-color);
+    }
+  }
+  // #endregion
+
+  // #region dark mode adaption part
+  &.dark {
+    &,
+    body,
+    &:has(.im-root),
+    &:has(.im-root) body {
+      background-color: transparent;
+    }
+
+    .im-root a,
+    .im-root a:link,
+    .im-root a:visited,
+    .im-root a:active,
+    .im-root .im-list {
+      color: var(--bew-text-1);
+    }
+
+    .im-root .im-list-box {
+      background-color: var(--bew-elevated-solid);
+    }
+
+    .im-root a:hover,
+    .im-root .im-list:hover {
+      background-color: var(--bew-fill-2);
+    }
+
+    // 创作中心消息下拉 iframe（index_creator_pc_sync）内 16x16 单色 #18191C 线框 SVG 图标
+    .im-root .im-icon {
+      filter: brightness(0) invert(0.92);
+    }
+  }
+  // #endregion
+}

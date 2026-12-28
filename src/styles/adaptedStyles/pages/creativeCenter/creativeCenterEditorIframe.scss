@@ -151,8 +151,7 @@
 
     // 主背景与左侧播放器外框（限定 #editor-app 避免误染字幕编辑页左列容器 .editor-video）
     #editor-app,
-    .editor-body-left,
-    .chapter-setting-wrp {
+    .editor-body-left {
       background-color: var(--bew-bg);
     }
 
@@ -160,7 +159,7 @@
       background-color: #000;
     }
 
-    // 主容器、右侧面板与宿主侧内容区
+    // 主容器与右侧面板
     .editor,
     .editor-head,
     .timeline,
@@ -172,8 +171,7 @@
     .editor-right .chapter-manager-item,
     .editor-right .chapter-list-item,
     .editor-right .chapter-item,
-    .editor-right-list-item,
-    .chapter-setting-body {
+    .editor-right-list-item {
       background-color: var(--bew-content-solid);
     }
 
@@ -351,8 +349,6 @@
     .editor-right-add,
     .empty-add-btn,
     .empty-ai-generate,
-    .chapter-setting-wrp,
-    .chapter-setting-body,
     .editor-right input:not([type='checkbox']):not([type='radio']),
     .editor-right textarea,
     .editor-right select,
@@ -493,7 +489,6 @@
     .editor-right .chapter-item,
     .empty-add-btn,
     .empty-ai-generate,
-    .chapter-setting-body,
     .editor-right input:not([type='checkbox']):not([type='radio']),
     .editor-right textarea,
     .editor-right select,
