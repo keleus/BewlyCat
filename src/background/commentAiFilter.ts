@@ -5,6 +5,7 @@ import type {
   CommentAiFilterClassifyResponse,
   CommentAiFilterConfigSnapshot,
   CommentAiFilterInputItem,
+  CommentAiFilterModelAttempt,
   CommentAiFilterTestRequest,
   CommentAiFilterTestResponse,
   CommentAiFilterVerdict,
@@ -23,7 +24,13 @@ import {
   parseCommentAiFilterResponse,
   resolveChatCompletionsUrl,
 } from '~/utils/commentAiFilter'
-import { isExemptCommentAuthor } from '~/utils/commentStaticFilter'
+import type { CommentStaticFilterPreset } from '~/utils/commentStaticFilter'
+import {
+  compileCommentStaticFilter,
+  isExemptCommentAuthor,
+  matchStaticCommentFilter,
+  normalizeCommentStaticFilterPresets,
+} from '~/utils/commentStaticFilter'
 import { onMessage } from '~/utils/messaging'
 
 const REQUEST_TIMEOUT_MS = 25_000
@@ -39,6 +46,10 @@ const fallbackModelCooldownUntil = new Map<string, number>()
 interface StoredCommentAiFilterConfig extends CommentAiFilterConfigSnapshot {
   enabled: boolean
   staticEnabled: boolean
+  aiIncludeReplies: boolean
+  staticIncludeReplies: boolean
+  staticPresets: CommentStaticFilterPreset[]
+  staticRules: string
 }
 
 /**
@@ -122,6 +133,13 @@ async function readCommentAiFilterConfig(
     customPrompt:
       typeof settingsObj.commentAiFilterCustomPrompt === 'string'
         ? settingsObj.commentAiFilterCustomPrompt.trim()
+        : '',
+    aiIncludeReplies: settingsObj.commentAiFilterIncludeReplies !== false,
+    staticIncludeReplies: settingsObj.commentStaticFilterIncludeReplies !== false,
+    staticPresets: normalizeCommentStaticFilterPresets(settingsObj.commentStaticFilterPresets),
+    staticRules:
+      typeof settingsObj.commentStaticFilterRules === 'string'
+        ? settingsObj.commentStaticFilterRules.trim()
         : '',
   }
 
@@ -301,7 +319,16 @@ async function callSingleModel(
 }
 
 function getBackgroundConfigSignature(config: StoredCommentAiFilterConfig): string {
-  return `${config.enabled ? '1' : '0'}|${[...config.dimensions].sort().join(',')}|${config.customPrompt}`
+  const dims = [...config.dimensions].sort().join(',')
+  const aiReplies = config.aiIncludeReplies ? 'AR1' : 'AR0'
+  const staticReplies = config.staticIncludeReplies ? 'SR1' : 'SR0'
+  const presets = [...config.staticPresets].sort().join(',')
+  return `${config.enabled ? '1' : '0'}|${dims}|${aiReplies}|${staticReplies}|${presets}|${config.staticRules}|${config.customPrompt}`
+}
+
+function hasAvailableFallbackModel(fallbackModels: readonly string[]): boolean {
+  const now = Date.now()
+  return fallbackModels.some((model) => now >= (fallbackModelCooldownUntil.get(model) ?? 0))
 }
 
 async function callCommentAiFilterApi(
@@ -309,6 +336,7 @@ async function callCommentAiFilterApi(
   config: StoredCommentAiFilterConfig,
   contextTitle: string | undefined,
   readLatestConfig: () => Promise<StoredCommentAiFilterConfig>,
+  modelAttempt: CommentAiFilterModelAttempt = 'auto',
 ): Promise<CommentAiFilterClassifyResponse> {
   if (!comments.length) return { ok: true, results: [], model: '' }
 
@@ -345,9 +373,6 @@ async function callCommentAiFilterApi(
 
   await ensureIndexTranslateHeaderRule()
 
-  const abortedBeforePrimary = await checkStillActive()
-  if (abortedBeforePrimary) return abortedBeforePrimary
-
   const messages = buildCommentAiFilterMessages(comments, {
     dimensions: config.dimensions,
     customPrompt: config.customPrompt,
@@ -359,26 +384,42 @@ async function callCommentAiFilterApi(
   }
   if (endpoint.apiKey) headers.Authorization = `Bearer ${endpoint.apiKey}`
 
-  const primaryResult = await callSingleModel(
-    endpoint.url,
-    endpoint.primaryModel,
-    headers,
-    messages,
-    comments,
-    config,
-  )
+  let lastError = 'No fallback model currently available.'
 
-  // 主模型返回后立即重查最新开关与配置：中途关闭或改配置时丢弃迟到结果，严禁继续回退。
-  const abortedAfterPrimary = await checkStillActive()
-  if (abortedAfterPrimary) return abortedAfterPrimary
+  if (modelAttempt !== 'fallback') {
+    const abortedBeforePrimary = await checkStillActive()
+    if (abortedBeforePrimary) return abortedBeforePrimary
 
-  if (primaryResult.ok || primaryResult.fatal) {
-    return primaryResult.ok
-      ? primaryResult
-      : { ok: false, error: primaryResult.error, fatal: primaryResult.fatal }
+    const primaryResult = await callSingleModel(
+      endpoint.url,
+      endpoint.primaryModel,
+      headers,
+      messages,
+      comments,
+      config,
+    )
+
+    // 主模型返回后立即重查最新开关与全量过滤配置：中途关闭或改规则/预设/范围时丢弃迟到结果，严禁继续回退。
+    const abortedAfterPrimary = await checkStillActive()
+    if (abortedAfterPrimary) return abortedAfterPrimary
+
+    if (primaryResult.ok || primaryResult.fatal) {
+      return primaryResult.ok
+        ? primaryResult
+        : { ok: false, error: primaryResult.error, fatal: primaryResult.fatal }
+    }
+
+    if (modelAttempt === 'primary') {
+      return {
+        ok: false,
+        error: primaryResult.error,
+        fallbackAvailable: hasAvailableFallbackModel(endpoint.fallbackModels),
+      }
+    }
+
+    lastError = primaryResult.error
   }
 
-  let lastError = primaryResult.error
   let isFatal = false
   const now = Date.now()
   for (const fallbackModel of endpoint.fallbackModels) {
@@ -440,8 +481,9 @@ async function handleClassifyRequest(
     }
   }
 
+  const compiledStaticFilter = compileCommentStaticFilter(config.staticPresets, config.staticRules)
   const orderedIds: string[] = []
-  const exemptVerdicts = new Map<string, CommentAiFilterVerdict>()
+  const localVerdicts = new Map<string, CommentAiFilterVerdict>()
   const modelItems: CommentAiFilterInputItem[] = []
 
   for (const item of request.comments.slice(0, MAX_COMMENTS_PER_CALL)) {
@@ -453,7 +495,21 @@ async function handleClassifyRequest(
 
     orderedIds.push(id)
     if (isExemptCommentAuthor(item)) {
-      exemptVerdicts.set(id, { id, lowQuality: false })
+      localVerdicts.set(id, { id, lowQuality: false })
+      continue
+    }
+
+    const staticCoversComment = !item.isReply || config.staticIncludeReplies
+    if (staticCoversComment && compiledStaticFilter.hasAnyRule) {
+      const staticMatch = matchStaticCommentFilter({ ...item, id, text }, compiledStaticFilter)
+      if (staticMatch) {
+        localVerdicts.set(id, staticMatch)
+        continue
+      }
+    }
+
+    if (item.isReply && !config.aiIncludeReplies) {
+      localVerdicts.set(id, { id, lowQuality: false })
       continue
     }
 
@@ -474,13 +530,22 @@ async function handleClassifyRequest(
   if (!modelItems.length) {
     return {
       ok: true,
-      results: orderedIds.map((id) => exemptVerdicts.get(id) ?? { id, lowQuality: false }),
+      results: orderedIds.map((id) => localVerdicts.get(id) ?? { id, lowQuality: false }),
       model: '',
     }
   }
 
-  const response = await callCommentAiFilterApi(modelItems, config, request.context?.title, () =>
-    readCommentAiFilterConfig(),
+  const modelAttempt: CommentAiFilterModelAttempt =
+    request.modelAttempt === 'primary' || request.modelAttempt === 'fallback'
+      ? request.modelAttempt
+      : 'auto'
+
+  const response = await callCommentAiFilterApi(
+    modelItems,
+    config,
+    request.context?.title,
+    () => readCommentAiFilterConfig(),
+    modelAttempt,
   )
   if (!response.ok) return response
 
@@ -489,7 +554,7 @@ async function handleClassifyRequest(
     ok: true,
     model: response.model,
     results: orderedIds.map(
-      (id) => exemptVerdicts.get(id) ?? modelVerdictById.get(id) ?? { id, lowQuality: false },
+      (id) => localVerdicts.get(id) ?? modelVerdictById.get(id) ?? { id, lowQuality: false },
     ),
   }
 }

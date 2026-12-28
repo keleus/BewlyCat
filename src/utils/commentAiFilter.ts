@@ -87,12 +87,15 @@ export interface CommentAiFilterConfigSnapshot {
   customPrompt: string
 }
 
+export type CommentAiFilterModelAttempt = 'auto' | 'primary' | 'fallback'
+
 export interface CommentAiFilterClassifyRequest {
   comments: CommentAiFilterInputItem[]
   context?: {
     title?: string
     source?: 'native' | 'moments'
   }
+  modelAttempt?: CommentAiFilterModelAttempt
 }
 
 export type CommentAiFilterClassifyResponse =
@@ -106,6 +109,7 @@ export type CommentAiFilterClassifyResponse =
       error: string
       disabled?: boolean
       fatal?: boolean
+      fallbackAvailable?: boolean
     }
 
 export interface CommentAiFilterTestRequest {

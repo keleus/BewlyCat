@@ -4,6 +4,7 @@ import type {
   CommentAiFilterClassifyResponse,
   CommentAiFilterConfigSnapshot,
   CommentAiFilterInputItem,
+  CommentAiFilterModelAttempt,
   CommentAiFilterTestRequest,
   CommentAiFilterTestResponse,
   CommentAiFilterVerdict,
@@ -287,6 +288,8 @@ export async function classifyCommentsBatch(
       continue
     }
 
+    if (options?.isCommentStillEligible && !options.isCommentStillEligible(comment)) continue
+
     const staticCoversComment = !comment.isReply || staticIncludeReplies
     // 静态过滤是 AI 过滤前提且始终优先执行，命中的评论直接本地判定并跳过 AI 请求。
     if (staticCoversComment && compiledStaticFilter.hasAnyRule) {
@@ -459,8 +462,17 @@ export async function classifyCommentsBatch(
         continue
       }
 
+      // 每次实际发送（含首次、回退、重试）均从当前仍合格成员中重选代表，并剔除本地字段。
+      const representative = stillEligibleMembers[0]
+      const normalizedText = normalizeCommentTextForAiFilter(representative.text) || entry.item.text
       uncachedByKey.set(entry.key, stillEligibleMembers)
-      sendable.push(entry)
+      sendable.push({
+        key: entry.key,
+        item: {
+          ...stripLocalOnlyFields(representative),
+          text: normalizedText,
+        },
+      })
     }
     return sendable
   }
@@ -473,61 +485,76 @@ export async function classifyCommentsBatch(
   }> {
     await acquireRequestSlot()
     try {
-      if (!isCurrentActive()) {
-        return {
-          sentChunk: [],
-          response: { ok: false, disabled: true, error: 'AI comment filter is disabled.' },
-        }
-      }
-
-      const sendableChunk = filterSendableChunk(chunk)
-      if (!sendableChunk.length) {
-        return {
-          sentChunk: [],
-          response: { ok: true, results: [], model: '' },
-        }
-      }
-
-      const chunkItems = sendableChunk.map((entry) => entry.item)
-      let response = await sendMessage<
-        CommentAiFilterClassifyRequest,
-        CommentAiFilterClassifyResponse
-      >(COMMENT_AI_FILTER_CLASSIFY_MESSAGE, {
-        comments: chunkItems,
-        context: options?.context,
-      })
-      if (
-        response &&
-        !response.ok &&
-        !response.disabled &&
-        !response.fatal &&
-        isRetryableTransientError(response.error) &&
-        isCurrentActive()
-      ) {
-        await delay(TRANSIENT_RETRY_DELAY_MS)
+      const dispatchAttempt = async (
+        candidateChunk: Array<{ key: string; item: CommentAiFilterInputItem }>,
+        modelAttempt: CommentAiFilterModelAttempt,
+      ): Promise<{
+        aborted?: boolean
+        sentChunk: Array<{ key: string; item: CommentAiFilterInputItem }>
+        response: CommentAiFilterClassifyResponse
+      }> => {
         if (!isCurrentActive()) {
           return {
+            aborted: true,
             sentChunk: [],
             response: { ok: false, disabled: true, error: 'AI comment filter is disabled.' },
           }
         }
-        const retryableChunk = filterSendableChunk(sendableChunk)
-        if (!retryableChunk.length) {
+
+        const sendableChunk = filterSendableChunk(candidateChunk)
+        if (!sendableChunk.length) {
           return {
             sentChunk: [],
             response: { ok: true, results: [], model: '' },
           }
         }
-        response = await sendMessage<
+
+        const response = await sendMessage<
           CommentAiFilterClassifyRequest,
           CommentAiFilterClassifyResponse
         >(COMMENT_AI_FILTER_CLASSIFY_MESSAGE, {
-          comments: retryableChunk.map((entry) => entry.item),
+          comments: sendableChunk.map((entry) => entry.item),
           context: options?.context,
+          modelAttempt,
         })
-        return { sentChunk: retryableChunk, response }
+        return { sentChunk: sendableChunk, response }
       }
-      return { sentChunk: sendableChunk, response }
+
+      const sendWithOptionalFallback = async (
+        candidateChunk: Array<{ key: string; item: CommentAiFilterInputItem }>,
+      ) => {
+        const primary = await dispatchAttempt(candidateChunk, 'primary')
+        if (
+          primary.aborted ||
+          !primary.sentChunk.length ||
+          primary.response?.ok ||
+          primary.response?.disabled ||
+          primary.response?.fatal ||
+          !primary.response?.fallbackAvailable
+        ) {
+          return primary
+        }
+        // 主模型非致命失败且存在可用回退模型时，回到客户端复核实时开关、规则与页面豁免后再发回退请求。
+        return dispatchAttempt(primary.sentChunk, 'fallback')
+      }
+
+      const firstAttempt = await sendWithOptionalFallback(chunk)
+      if (
+        !firstAttempt.aborted &&
+        firstAttempt.sentChunk.length > 0 &&
+        firstAttempt.response &&
+        !firstAttempt.response.ok &&
+        !firstAttempt.response.disabled &&
+        !firstAttempt.response.fatal &&
+        isRetryableTransientError(firstAttempt.response.error) &&
+        isCurrentActive()
+      ) {
+        await delay(TRANSIENT_RETRY_DELAY_MS)
+        const retriedAttempt = await sendWithOptionalFallback(firstAttempt.sentChunk)
+        return { sentChunk: retriedAttempt.sentChunk, response: retriedAttempt.response }
+      }
+
+      return { sentChunk: firstAttempt.sentChunk, response: firstAttempt.response }
     } finally {
       releaseRequestSlot()
     }
@@ -580,15 +607,21 @@ export async function classifyCommentsBatch(
             category: verdict.category,
             reason: verdict.reason,
           }
-          setCacheEntry(key, cacheValue)
-          settleKey(key, cacheValue)
+          if (verdict.source !== 'static') {
+            setCacheEntry(key, cacheValue)
+            settleKey(key, cacheValue)
+          } else {
+            settleKey(key, null)
+          }
 
           const group = uncachedByKey.get(key) ?? [representative]
           for (const member of group) {
+            if (isExemptCommentAuthor(member)) continue
             if (options?.isCommentStillEligible && !options.isCommentStillEligible(member)) continue
             const resolved: CommentAiFilterVerdict = {
               id: member.id,
               lowQuality: verdict.lowQuality,
+              ...(verdict.source ? { source: verdict.source } : {}),
               category: verdict.category,
               reason: verdict.reason,
             }
