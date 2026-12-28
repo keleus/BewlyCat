@@ -20,6 +20,17 @@ const { t } = useI18n()
 const testCommentText = ref('')
 const testAuthorName = ref('')
 
+const staticFilterEnabled = computed({
+  get: () => settings.value.enableCommentStaticFilter === true,
+  set: (enabled: boolean) => {
+    settings.value.enableCommentStaticFilter = enabled
+    if (!enabled && settings.value.enableCommentAiFilter) {
+      // 关闭静态过滤时同步立即关闭 AI 过滤，防止未等后台写回就重开规则时旧 AI 值复活。
+      settings.value.enableCommentAiFilter = false
+    }
+  },
+})
+
 const displayModeOptions = computed<{ label: string; value: CommentAiFilterDisplayMode }[]>(() => [
   {
     label: t('settings.comment_ai_filter.display_mode.collapse'),
@@ -118,10 +129,10 @@ function togglePreset(preset: CommentStaticFilterPreset, enabled: boolean) {
     <SettingsSwitch
       :title="$t('settings.comment_static_filter.enable')"
       :desc="$t('settings.comment_static_filter.enable_desc')"
-      v-model="settings.enableCommentStaticFilter"
+      v-model="staticFilterEnabled"
     />
 
-    <template v-if="settings.enableCommentStaticFilter">
+    <template v-if="staticFilterEnabled">
       <SettingsItem
         :title="$t('settings.comment_static_filter.display_mode.title')"
         :desc="$t('settings.comment_static_filter.display_mode.desc')"

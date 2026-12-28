@@ -325,6 +325,11 @@ export function useMomentCommentAiFilter(
       const response = await classifyCommentsBatch([target], {
         context: filterContext.value,
         bypassCache: true,
+        shouldContinue: () => currentGen === generation && aiEnabled.value && !paused.value,
+        isCommentStillEligible: (item) =>
+          !exemptIds.value.has(item.id) &&
+          !dismissedIds.has(item.id) &&
+          !staticVerdicts.value.has(item.id),
       })
       if (currentGen !== generation || !aiEnabled.value) return
       for (const item of response.results) {
@@ -338,8 +343,10 @@ export function useMomentCommentAiFilter(
       if (currentGen === generation && aiEnabled.value)
         failedErrors.set(commentId, err instanceof Error ? err.message : String(err))
     } finally {
-      inFlightIds.delete(commentId)
-      if (currentGen === generation) scanning.value = inFlightIds.size > 0
+      if (currentGen === generation) {
+        inFlightIds.delete(commentId)
+        scanning.value = inFlightIds.size > 0
+      }
     }
   }
 
@@ -428,6 +435,11 @@ export function useMomentCommentAiFilter(
       const response = await classifyCommentsBatch(targets, {
         context: filterContext.value,
         bypassCache: forceRescan,
+        shouldContinue: () => currentGen === generation && aiEnabled.value && !paused.value,
+        isCommentStillEligible: (item) =>
+          !exemptIds.value.has(item.id) &&
+          !dismissedIds.has(item.id) &&
+          !staticVerdicts.value.has(item.id),
         onChunkResult: (chunkResults) => {
           if (currentGen !== generation || !aiEnabled.value) return
           for (const item of chunkResults) {
@@ -464,8 +476,10 @@ export function useMomentCommentAiFilter(
         }
       }
     } finally {
-      for (const item of targets) inFlightIds.delete(item.id)
-      if (currentGen === generation) scanning.value = inFlightIds.size > 0
+      if (currentGen === generation) {
+        for (const item of targets) inFlightIds.delete(item.id)
+        scanning.value = inFlightIds.size > 0
+      }
     }
   }
 
@@ -505,6 +519,7 @@ export function useMomentCommentAiFilter(
     if (!isActive) {
       verdicts.clear()
       failedErrors.clear()
+      clearCommentAiFilterCache()
       disconnectObserver()
     } else {
       scheduleAutoScan()
@@ -528,15 +543,36 @@ export function useMomentCommentAiFilter(
     scheduleAutoScan()
   })
 
-  watch(getCommentAiFilterConfigFingerprint, () => {
-    generation += 1
-    verdicts.clear()
-    failedErrors.clear()
-    inFlightIds.clear()
-    error.value = ''
-    scanning.value = false
-    scheduleAutoScan()
+  const aiSemanticFingerprint = computed(() => {
+    const s = settings.value
+    const dims = [...(s.commentAiFilterDimensions || [])].sort().join(',')
+    const staticCoverage = s.enableCommentStaticFilter
+      ? `S1:${s.commentStaticFilterIncludeReplies !== false ? 'R1' : 'R0'}`
+      : 'S0'
+    return `${dims}|${staticCoverage}|${s.commentAiFilterCustomPrompt.trim()}`
   })
+
+  watch(
+    [getCommentAiFilterConfigFingerprint, aiSemanticFingerprint],
+    ([, nextSemantic], [, prevSemantic]) => {
+      generation += 1
+      failedErrors.clear()
+      inFlightIds.clear()
+      error.value = ''
+      scanning.value = false
+      if (nextSemantic !== prevSemantic) {
+        verdicts.clear()
+      } else {
+        // 仅静态规则/预设或回复范围变化时，仅移除新命中静态规则或不再符合范围的旧判定，避免不必要全量重扫。
+        const eligibleIdSet = new Set(eligibleComments.value.map((item) => item.id))
+        for (const id of Array.from(verdicts.keys())) {
+          if (staticVerdicts.value.has(id) || !eligibleIdSet.has(id)) verdicts.delete(id)
+        }
+      }
+      clearCommentAiFilterCache()
+      scheduleAutoScan()
+    },
+  )
 
   watch(
     () => [

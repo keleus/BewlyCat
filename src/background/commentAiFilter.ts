@@ -300,10 +300,15 @@ async function callSingleModel(
   }
 }
 
+function getBackgroundConfigSignature(config: StoredCommentAiFilterConfig): string {
+  return `${config.enabled ? '1' : '0'}|${[...config.dimensions].sort().join(',')}|${config.customPrompt}`
+}
+
 async function callCommentAiFilterApi(
   comments: CommentAiFilterInputItem[],
-  config: CommentAiFilterConfigSnapshot,
-  contextTitle?: string,
+  config: StoredCommentAiFilterConfig,
+  contextTitle: string | undefined,
+  readLatestConfig: () => Promise<StoredCommentAiFilterConfig>,
 ): Promise<CommentAiFilterClassifyResponse> {
   if (!comments.length) return { ok: true, results: [], model: '' }
 
@@ -318,7 +323,30 @@ async function callCommentAiFilterApi(
   const endpoint = resolveEndpoint()
   if ('error' in endpoint) return { ok: false, error: endpoint.error }
 
+  const initialSignature = getBackgroundConfigSignature(config)
+  const checkStillActive = async (): Promise<CommentAiFilterClassifyResponse | null> => {
+    const latest = await readLatestConfig()
+    if (!latest.enabled) {
+      return {
+        ok: false,
+        disabled: true,
+        error: 'AI comment filter is disabled.',
+      }
+    }
+    if (getBackgroundConfigSignature(latest) !== initialSignature) {
+      return {
+        ok: false,
+        disabled: true,
+        error: 'AI comment filter configuration changed.',
+      }
+    }
+    return null
+  }
+
   await ensureIndexTranslateHeaderRule()
+
+  const abortedBeforePrimary = await checkStillActive()
+  if (abortedBeforePrimary) return abortedBeforePrimary
 
   const messages = buildCommentAiFilterMessages(comments, {
     dimensions: config.dimensions,
@@ -339,6 +367,11 @@ async function callCommentAiFilterApi(
     comments,
     config,
   )
+
+  // 主模型返回后立即重查最新开关与配置：中途关闭或改配置时丢弃迟到结果，严禁继续回退。
+  const abortedAfterPrimary = await checkStillActive()
+  if (abortedAfterPrimary) return abortedAfterPrimary
+
   if (primaryResult.ok || primaryResult.fatal) {
     return primaryResult.ok
       ? primaryResult
@@ -351,6 +384,9 @@ async function callCommentAiFilterApi(
   for (const fallbackModel of endpoint.fallbackModels) {
     if (now < (fallbackModelCooldownUntil.get(fallbackModel) ?? 0)) continue
 
+    const abortedBeforeFallback = await checkStillActive()
+    if (abortedBeforeFallback) return abortedBeforeFallback
+
     const fallbackResult = await callSingleModel(
       endpoint.url,
       fallbackModel,
@@ -359,6 +395,10 @@ async function callCommentAiFilterApi(
       comments,
       config,
     )
+
+    const abortedAfterFallback = await checkStillActive()
+    if (abortedAfterFallback) return abortedAfterFallback
+
     if (fallbackResult.ok) {
       fallbackModelCooldownUntil.delete(fallbackModel)
       return fallbackResult
@@ -439,7 +479,9 @@ async function handleClassifyRequest(
     }
   }
 
-  const response = await callCommentAiFilterApi(modelItems, config, request.context?.title)
+  const response = await callCommentAiFilterApi(modelItems, config, request.context?.title, () =>
+    readCommentAiFilterConfig(),
+  )
   if (!response.ok) return response
 
   const modelVerdictById = new Map(response.results.map((verdict) => [verdict.id, verdict]))
@@ -456,19 +498,21 @@ async function handleTestRequest(
   request?: CommentAiFilterTestRequest,
 ): Promise<CommentAiFilterTestResponse> {
   const startedAt = Date.now()
-  const rawConfig = await readCommentAiFilterConfig(request?.config)
-  if (!rawConfig.enabled) {
+  const readTestConfig = async (): Promise<StoredCommentAiFilterConfig> => {
+    const raw = await readCommentAiFilterConfig(request?.config)
+    return raw.dimensions.length === 0 && !raw.customPrompt
+      ? { ...raw, dimensions: [...COMMENT_AI_FILTER_DEFAULT_DIMENSIONS] }
+      : raw
+  }
+
+  const config = await readTestConfig()
+  if (!config.enabled) {
     return {
       ok: false,
       error: 'Static and AI comment filters must be enabled before testing.',
       latencyMs: Date.now() - startedAt,
     }
   }
-
-  const config: CommentAiFilterConfigSnapshot =
-    rawConfig.dimensions.length === 0 && !rawConfig.customPrompt
-      ? { ...rawConfig, dimensions: [...COMMENT_AI_FILTER_DEFAULT_DIMENSIONS] }
-      : rawConfig
 
   const sampleComments: CommentAiFilterInputItem[] = [
     {
@@ -482,7 +526,12 @@ async function handleTestRequest(
   ]
 
   // 单次批量请求验证完整批量 JSON 协议，避免测试连接产生双倍调用。
-  const response = await callCommentAiFilterApi(sampleComments, config, 'AI 评论过滤连通性测试')
+  const response = await callCommentAiFilterApi(
+    sampleComments,
+    config,
+    'AI 评论过滤连通性测试',
+    readTestConfig,
+  )
   const latencyMs = Date.now() - startedAt
   if (!response.ok) {
     return {

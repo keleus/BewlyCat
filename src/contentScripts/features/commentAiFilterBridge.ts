@@ -3,6 +3,7 @@ import { watch } from 'vue'
 import { settings } from '~/logic'
 import type { CommentAiFilterInputItem } from '~/utils/commentAiFilter'
 import {
+  COMMENT_AI_FILTER_PAGE_ABORT,
   COMMENT_AI_FILTER_PAGE_CACHE_CLEAR,
   COMMENT_AI_FILTER_PAGE_REQUEST,
   COMMENT_AI_FILTER_PAGE_RESPONSE,
@@ -16,9 +17,16 @@ import {
 
 let bridgeInstalled = false
 
+interface ActiveBridgeRequest {
+  aborted: boolean
+  exemptIds: Set<string>
+}
+
 export function setupCommentAiFilterBridge() {
   if (bridgeInstalled) return
   bridgeInstalled = true
+
+  const activeRequests = new Map<string, ActiveBridgeRequest>()
 
   watch(getCommentAiFilterConfigFingerprint, () => {
     clearCommentAiFilterCache()
@@ -27,7 +35,10 @@ export function setupCommentAiFilterBridge() {
   watch(
     () => isCommentAiFilterEffective(settings.value),
     (effective) => {
-      if (!effective) clearCommentAiFilterCache()
+      if (!effective) {
+        for (const req of activeRequests.values()) req.aborted = true
+        clearCommentAiFilterCache()
+      }
     },
   )
 
@@ -43,6 +54,31 @@ export function setupCommentAiFilterBridge() {
     const { type } = event.data as { type?: unknown }
     if (type === COMMENT_AI_FILTER_PAGE_CACHE_CLEAR) {
       clearCommentAiFilterCache()
+      return
+    }
+
+    if (type === COMMENT_AI_FILTER_PAGE_ABORT) {
+      const abortPayload = event.data as {
+        all?: unknown
+        requestIds?: unknown
+        exemptIds?: unknown
+      }
+      if (abortPayload.all === true) {
+        for (const req of activeRequests.values()) req.aborted = true
+      } else if (Array.isArray(abortPayload.requestIds)) {
+        for (const id of abortPayload.requestIds) {
+          if (typeof id === 'string') {
+            const req = activeRequests.get(id)
+            if (req) req.aborted = true
+          }
+        }
+      }
+      if (Array.isArray(abortPayload.exemptIds)) {
+        for (const exemptId of abortPayload.exemptIds) {
+          if (typeof exemptId !== 'string' || !exemptId) continue
+          for (const req of activeRequests.values()) req.exemptIds.add(exemptId)
+        }
+      }
       return
     }
 
@@ -98,13 +134,23 @@ export function setupCommentAiFilterBridge() {
       })
     }
 
+    const reqState: ActiveBridgeRequest = {
+      aborted: false,
+      exemptIds: new Set(),
+    }
+    activeRequests.set(requestId, reqState)
+
+    const isRequestActive = () => !reqState.aborted && isCommentAiFilterEffective(settings.value)
+
     const title =
       typeof payload.context?.title === 'string' ? payload.context.title : document.title
     void classifyCommentsBatch(comments, {
       context: { title, source: 'native' },
       bypassCache: payload.bypassCache === true,
+      shouldContinue: isRequestActive,
+      isCommentStillEligible: (item) => !reqState.exemptIds.has(item.id),
       onChunkResult: (chunkResults) => {
-        if (!isCommentAiFilterEffective(settings.value)) return
+        if (!isRequestActive()) return
         reply({
           partial: true,
           ok: true,
@@ -113,7 +159,7 @@ export function setupCommentAiFilterBridge() {
       },
     })
       .then((result) => {
-        if (!isCommentAiFilterEffective(settings.value)) {
+        if (!isRequestActive()) {
           reply({ partial: false, ok: true, results: [] })
           return
         }
@@ -125,7 +171,7 @@ export function setupCommentAiFilterBridge() {
         })
       })
       .catch((error) => {
-        if (!isCommentAiFilterEffective(settings.value)) {
+        if (!isRequestActive()) {
           reply({ partial: false, ok: true, results: [] })
           return
         }
@@ -135,6 +181,9 @@ export function setupCommentAiFilterBridge() {
           results: [],
           error: error instanceof Error ? error.message : String(error),
         })
+      })
+      .finally(() => {
+        activeRequests.delete(requestId)
       })
   })
 }

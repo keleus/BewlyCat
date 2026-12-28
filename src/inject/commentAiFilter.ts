@@ -4,6 +4,7 @@ import type {
   CommentAiFilterVerdict,
 } from '~/utils/commentAiFilter'
 import {
+  COMMENT_AI_FILTER_PAGE_ABORT,
   COMMENT_AI_FILTER_PAGE_CACHE_CLEAR,
   COMMENT_AI_FILTER_PAGE_REQUEST,
   COMMENT_AI_FILTER_PAGE_RESPONSE,
@@ -643,7 +644,23 @@ export function createNativeCommentAiFilterController(options: {
     return false
   }
 
+  function notifyBridgeAbort(payload: { all?: boolean; exemptIds?: string[] }) {
+    if (pendingRequests.size === 0) return
+    try {
+      window.postMessage(
+        {
+          type: COMMENT_AI_FILTER_PAGE_ABORT,
+          ...payload,
+        },
+        window.location.origin,
+      )
+    } catch {
+      // ignore
+    }
+  }
+
   function purgeExemptState(rpid: string) {
+    if (inFlightIds.has(rpid)) notifyBridgeAbort({ exemptIds: [rpid] })
     pendingQueue.delete(rpid)
     verdicts.delete(rpid)
     failedErrors.delete(rpid)
@@ -1214,6 +1231,7 @@ export function createNativeCommentAiFilterController(options: {
       }
       paused = !paused
       if (paused) {
+        notifyBridgeAbort({ all: true })
         generation += 1
         pendingQueue.clear()
         inFlightIds.clear()
@@ -1414,21 +1432,49 @@ export function createNativeCommentAiFilterController(options: {
       }
       if (!firstUpdate && !wasActive && isAnyFilterEnabled()) collectMountedComments(document)
 
-      if (staticChanged) {
+      const aiRepliesChanged = prevIncludeReplies !== config.includeReplies
+      const staticLogicChanged = staticCoverageChanged || staticRulesChanged
+
+      if (staticLogicChanged) {
+        notifyBridgeAbort({ all: true })
+        generation += 1
+        inFlightIds.clear()
+        pendingRequests.clear()
+        failedErrors.clear()
         for (const [id, item] of pendingQueue) {
           if (evaluateStaticVerdictForItem(item)) pendingQueue.delete(id)
         }
-        // 静态过滤总开关或楼中楼范围变化时，清空旧 AI 判定缓存，避免历史本地快筛结果与当前静态规则冲突。
         if (staticCoverageChanged) {
-          generation += 1
-          inFlightIds.clear()
-          pendingRequests.clear()
+          // 静态过滤总开关或楼中楼范围变化时，清空旧 AI 判定缓存，避免历史本地快筛结果与当前静态规则冲突。
           verdicts.clear()
-          failedErrors.clear()
+        } else {
+          // 仅预设或规则文本变化时，仅移除新命中静态规则的旧判定，保留其余未受影响评论的已检结果，避免不必要全量重扫。
+          for (const renderer of renderers) {
+            const meta = metaByRenderer.get(renderer)
+            if (meta && evaluateStaticVerdict(meta)) verdicts.delete(meta.rpid)
+          }
+        }
+      }
+
+      if (aiRepliesChanged && !config.includeReplies) {
+        notifyBridgeAbort({ all: true })
+        generation += 1
+        inFlightIds.clear()
+        pendingRequests.clear()
+        for (const [id, item] of pendingQueue) {
+          if (item.isReply) pendingQueue.delete(id)
+        }
+        for (const renderer of renderers) {
+          const meta = metaByRenderer.get(renderer)
+          if (meta?.isReply) {
+            verdicts.delete(meta.rpid)
+            failedErrors.delete(meta.rpid)
+          }
         }
       }
 
       if (!config.enabled) {
+        notifyBridgeAbort({ all: true })
         if (scrollCheckTimer) clearTimeout(scrollCheckTimer)
         scrollCheckTimer = undefined
         for (const renderer of renderers) unobserveRenderer(renderer)
@@ -1463,7 +1509,7 @@ export function createNativeCommentAiFilterController(options: {
         !wasEnabled ||
         languageChanged ||
         prevDisplayMode !== config.displayMode ||
-        prevIncludeReplies !== config.includeReplies ||
+        aiRepliesChanged ||
         staticChanged
       ) {
         refreshAllRenderers()
@@ -1474,7 +1520,8 @@ export function createNativeCommentAiFilterController(options: {
         (!wasEnabled ||
           !prevAutoScan ||
           (config.includeReplies && !prevIncludeReplies) ||
-          staticChanged)
+          staticLogicChanged ||
+          (aiRepliesChanged && !config.includeReplies))
       ) {
         triggerScanAll(false)
       } else {
@@ -1533,6 +1580,7 @@ export function createNativeCommentAiFilterController(options: {
     },
 
     onNavigation() {
+      notifyBridgeAbort({ all: true })
       generation += 1
       pendingQueue.clear()
       inFlightIds.clear()
