@@ -30,7 +30,8 @@ defineProps<{
   padding-block: var(--bew-space-3);
 }
 
-:is(.b-settings-item, .settings-grid) + .settings-grid {
+:where(.b-settings-item:not(.settings-search-hidden), .settings-grid:not(.settings-search-hidden))
+  ~ .settings-grid {
   border-top: 1px solid var(--bew-border-color);
 }
 

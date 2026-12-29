@@ -6,7 +6,7 @@ const { visible } = useSettingsSearchNode(() => undefined)
 </script>
 
 <template>
-  <div v-show="visible">
+  <div v-show="visible" :class="{ 'settings-search-hidden': !visible }">
     <slot />
   </div>
 </template>

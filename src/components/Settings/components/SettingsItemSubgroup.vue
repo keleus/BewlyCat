@@ -13,7 +13,7 @@ const { visible, selfMatch } = useSettingsSearchNode(() => props.title)
   <section
     v-show="visible"
     class="settings-item-subgroup"
-    :class="{ 'settings-search-match': selfMatch }"
+    :class="{ 'settings-search-match': selfMatch, 'settings-search-hidden': !visible }"
     :data-settings-title="title"
   >
     <header class="subgroup-heading">
@@ -42,11 +42,10 @@ const { visible, selfMatch } = useSettingsSearchNode(() => props.title)
   width: 100%;
   min-width: 0;
   padding: var(--bew-space-3) 0;
-  border-top: 1px solid var(--bew-border-color);
 }
 
-.settings-item-subgroup:first-child {
-  border-top: 0;
+:where(:not(.settings-search-hidden)) ~ .settings-item-subgroup {
+  border-top: 1px solid var(--bew-border-color);
 }
 
 .subgroup-heading {

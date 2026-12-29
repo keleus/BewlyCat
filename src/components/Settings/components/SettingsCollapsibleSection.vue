@@ -27,7 +27,7 @@ const showBody = computed(() => expanded.value || selfMatch.value || isSearchAct
   <div
     v-show="visible"
     class="settings-collapsible"
-    :class="{ 'settings-search-match': selfMatch }"
+    :class="{ 'settings-search-match': selfMatch, 'settings-search-hidden': !visible }"
     :data-settings-title="searchTitle ?? title"
   >
     <button
@@ -54,7 +54,7 @@ const showBody = computed(() => expanded.value || selfMatch.value || isSearchAct
 </template>
 
 <style lang="scss" scoped>
-.settings-collapsible {
+:where(:not(.settings-search-hidden)) ~ .settings-collapsible {
   border-top: 1px solid var(--bew-border-color);
 }
 

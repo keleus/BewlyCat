@@ -35,7 +35,7 @@ defineProps<{ groups: T[] }>()
   padding-block: var(--bew-space-2);
 }
 
-.card-options__row + .card-options__row {
+:where(.card-options__row:not(.settings-search-hidden)) ~ .card-options__row {
   border-top: 1px solid var(--bew-border-color);
 }
 

@@ -29,7 +29,7 @@ const { visible, selfMatch } = useSettingsSearchNode(() => props.title, {
   <div
     v-show="visible"
     class="b-settings-item"
-    :class="{ 'settings-search-match': selfMatch }"
+    :class="{ 'settings-search-match': selfMatch, 'settings-search-hidden': !visible }"
     :data-settings-title="title"
   >
     <div class="b-settings-item-row settings-item-content" :class="`right-width-${rightWidth}`">
@@ -112,7 +112,8 @@ const { visible, selfMatch } = useSettingsSearchNode(() => props.title, {
   margin-top: var(--bew-space-3);
 }
 
-:where(.b-settings-item, .settings-grid) + .b-settings-item {
+:where(.b-settings-item:not(.settings-search-hidden), .settings-grid:not(.settings-search-hidden))
+  ~ .b-settings-item {
   border-top: 1px solid var(--bew-border-color);
 }
 </style>
