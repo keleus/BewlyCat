@@ -455,9 +455,9 @@
     .timeline-icons,
     .timeline-graduation-item span,
     .timeline-graduation span,
-    .timeline-body-line span,
+    .timeline-body-line span:not(.timeline-content),
     .timeline-line > span,
-    .timeline-body .timeline-line span,
+    .timeline-body .timeline-line span:not(.timeline-content),
     .chapter-manager-chapter-count,
     .editor-right-notice,
     .editor-right-notice-tip,
@@ -740,6 +740,75 @@
     .editor-dialog-wrapper {
       border: 1px solid var(--bew-border-color);
       color: var(--bew-text-1);
+    }
+
+    // 时间轴片段（互动引导/关联视频/投票/预告/评分/关注/章节/看点及拖拽把手，#1630）
+    .timeline-box {
+      background-color: color-mix(in oklab, var(--bew-content-solid) 82%, var(--bew-success-color));
+      border-color: var(--bew-content-solid);
+      color: color-mix(in oklab, var(--bew-success-color) 50%, var(--bew-text-1));
+
+      &:hover,
+      &.active {
+        background-color: color-mix(
+          in oklab,
+          var(--bew-content-solid) 75%,
+          var(--bew-success-color)
+        );
+      }
+
+      .timeline-content,
+      .dragbar {
+        color: inherit;
+      }
+
+      &.timeline-box-attentions {
+        background-color: color-mix(in oklab, var(--bew-content-solid) 84%, var(--bew-bili-pink));
+        color: color-mix(in oklab, var(--bew-bili-pink) 64%, var(--bew-text-1));
+
+        &:hover,
+        &.active {
+          background-color: color-mix(in oklab, var(--bew-content-solid) 77%, var(--bew-bili-pink));
+        }
+      }
+
+      &.timeline-box-chapters {
+        background-color: color-mix(in oklab, var(--bew-content-solid) 86%, var(--bew-text-1));
+        color: var(--bew-text-1);
+
+        &:hover,
+        &.active {
+          background-color: color-mix(in oklab, var(--bew-content-solid) 80%, var(--bew-text-1));
+        }
+      }
+
+      &.timeline-box-points {
+        background-color: var(--bew-elevated-solid);
+
+        &:hover,
+        &.active {
+          background-color: var(--bew-elevated-solid-hover);
+        }
+      }
+
+      .handle-ml {
+        background-color: var(--bew-elevated-solid);
+        box-shadow:
+          0 0 0 1px var(--bew-border-color),
+          var(--bew-shadow-1);
+
+        &::after {
+          background-color: var(--bew-text-2);
+        }
+
+        &:hover {
+          background-color: var(--bew-elevated-solid-hover);
+
+          &::after {
+            background-color: var(--bew-text-1);
+          }
+        }
+      }
     }
 
     #editor-app .slider-runBtn,
