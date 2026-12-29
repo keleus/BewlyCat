@@ -22,6 +22,11 @@
     .article-header .secondTabs .split-item.active .txt-item,
     .article-header .secondTabs .split-item:hover,
     .article-header .secondTabs .split-item:hover .txt-item,
+    .article-header .text-split_wrap .split-item.active,
+    .article-header .text-split_wrap .split-item.active .txt-item,
+    .article-header .text-split_wrap .split-item .txt-item.current,
+    .article-header .text-split_wrap .split-item:hover,
+    .article-header .text-split_wrap .split-item:hover .txt-item,
     .article-card.v2 .meta-wrp .meta-title .mission-mark,
     .article-card .mission-mark,
     .mission-mark,
@@ -983,6 +988,7 @@
     micro-app[name='upanimation-dashboard'] .login-content .divider,
     micro-app[name='upanimation-dashboard'] .empty-guide-step-connector,
     #appeal-main .text-split_wrap .operate-txt:not(:last-child)::after,
+    .article-header .text-split_wrap .operate-txt:not(:last-child)::after,
     .cc-zimu-wrp .text-split_wrap .operate-txt:not(:last-child)::after {
       background-color: var(--bew-border-color);
     }
@@ -1112,7 +1118,12 @@
     }
 
     .article-header .tabs .txt-item.current,
-    .article-header .secondTabs .split-item.active .txt-item {
+    .article-header .secondTabs .split-item.active .txt-item,
+    .article-header .text-split_wrap .split-item.active,
+    .article-header .text-split_wrap .split-item.active .txt-item,
+    .article-header .text-split_wrap .split-item .txt-item.current,
+    .article-header .text-split_wrap .split-item:hover,
+    .article-header .text-split_wrap .split-item:hover .txt-item {
       color: var(--bew-theme-color);
     }
 
@@ -1440,6 +1451,8 @@
     .article-card .pubdate .subtitle span,
     .article-header .tabs .txt-item:not(.current),
     .article-header .secondTabs .split-item .txt-item,
+    .article-header .text-split_wrap .split-item:not(.active):not(:hover),
+    .article-header .text-split_wrap .split-item:not(.active):not(:hover) .txt-item:not(.current),
     .article-card .meta-footer,
     .article-card .meta-view,
     .article-card .meta-status,
