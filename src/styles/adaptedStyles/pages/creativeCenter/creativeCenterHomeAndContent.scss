@@ -18,12 +18,15 @@
     .task-item__award-name,
     .article-header .tabs .txt-item.current,
     .article-header .tabs .txt-item:hover,
-    .article-header .secondTabs .split-item.active,
-    .article-header .secondTabs .split-item.active .txt-item,
+    .article-header:not(:has(.txt-item.current)) .secondTabs .split-item.active,
+    .article-header:not(:has(.txt-item.current)) .secondTabs .split-item.active .txt-item,
+    .article-header .secondTabs .split-item:has(.txt-item.current),
+    .article-header .secondTabs .split-item .txt-item.current,
     .article-header .secondTabs .split-item:hover,
     .article-header .secondTabs .split-item:hover .txt-item,
-    .article-header .text-split_wrap .split-item.active,
-    .article-header .text-split_wrap .split-item.active .txt-item,
+    .article-header:not(:has(.txt-item.current)) .text-split_wrap .split-item.active,
+    .article-header:not(:has(.txt-item.current)) .text-split_wrap .split-item.active .txt-item,
+    .article-header .text-split_wrap .split-item:has(.txt-item.current),
     .article-header .text-split_wrap .split-item .txt-item.current,
     .article-header .text-split_wrap .split-item:hover,
     .article-header .text-split_wrap .split-item:hover .txt-item,
@@ -1118,9 +1121,16 @@
     }
 
     .article-header .tabs .txt-item.current,
-    .article-header .secondTabs .split-item.active .txt-item,
-    .article-header .text-split_wrap .split-item.active,
-    .article-header .text-split_wrap .split-item.active .txt-item,
+    .article-header .tabs .txt-item:hover,
+    .article-header:not(:has(.txt-item.current)) .secondTabs .split-item.active,
+    .article-header:not(:has(.txt-item.current)) .secondTabs .split-item.active .txt-item,
+    .article-header .secondTabs .split-item:has(.txt-item.current),
+    .article-header .secondTabs .split-item .txt-item.current,
+    .article-header .secondTabs .split-item:hover,
+    .article-header .secondTabs .split-item:hover .txt-item,
+    .article-header:not(:has(.txt-item.current)) .text-split_wrap .split-item.active,
+    .article-header:not(:has(.txt-item.current)) .text-split_wrap .split-item.active .txt-item,
+    .article-header .text-split_wrap .split-item:has(.txt-item.current),
     .article-header .text-split_wrap .split-item .txt-item.current,
     .article-header .text-split_wrap .split-item:hover,
     .article-header .text-split_wrap .split-item:hover .txt-item {
@@ -1449,10 +1459,33 @@
     .article-card .date,
     .article-card .pubdate .subtitle,
     .article-card .pubdate .subtitle span,
-    .article-header .tabs .txt-item:not(.current),
-    .article-header .secondTabs .split-item .txt-item,
-    .article-header .text-split_wrap .split-item:not(.active):not(:hover),
-    .article-header .text-split_wrap .split-item:not(.active):not(:hover) .txt-item:not(.current),
+    .article-header .tabs .txt-item:not(.current):not(:hover),
+    .article-header:has(.txt-item.current)
+      .secondTabs
+      .split-item:not(:has(.txt-item.current)):not(:hover),
+    .article-header:has(.txt-item.current)
+      .secondTabs
+      .split-item:not(:hover)
+      .txt-item:not(.current),
+    .article-header:not(:has(.txt-item.current)) .secondTabs .split-item:not(.active):not(:hover),
+    .article-header:not(:has(.txt-item.current))
+      .secondTabs
+      .split-item:not(.active):not(:hover)
+      .txt-item,
+    .article-header:has(.txt-item.current)
+      .text-split_wrap
+      .split-item:not(:has(.txt-item.current)):not(:hover),
+    .article-header:has(.txt-item.current)
+      .text-split_wrap
+      .split-item:not(:hover)
+      .txt-item:not(.current),
+    .article-header:not(:has(.txt-item.current))
+      .text-split_wrap
+      .split-item:not(.active):not(:hover),
+    .article-header:not(:has(.txt-item.current))
+      .text-split_wrap
+      .split-item:not(.active):not(:hover)
+      .txt-item,
     .article-card .meta-footer,
     .article-card .meta-view,
     .article-card .meta-status,
