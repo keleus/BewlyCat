@@ -7,7 +7,7 @@ import Select from '~/components/Select.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { FROSTED_GLASS_BLUR_MAX_PX, FROSTED_GLASS_BLUR_MIN_PX, settings } from '~/logic'
 import { requestBilibiliTab } from '~/utils/settingsPage'
-import { DEFAULT_THEME_COLOR, normalizeHexColor, normalizeThemeColor } from '~/utils/themeColor'
+import { DEFAULT_THEME_COLOR, normalizeThemeColor, resolveCssColorToHex } from '~/utils/themeColor'
 
 import SettingsItem from '../components/SettingsItem.vue'
 import SettingsItemGroup from '../components/SettingsItemGroup.vue'
@@ -98,7 +98,7 @@ const isCustomDarkModeBaseColor = computed<boolean>(() => {
 const bilibiliEvolvedThemeColor = ref(DEFAULT_THEME_COLOR)
 requestBilibiliTab<string>({ action: 'getEvolvedThemeColor' })
   .then((color) => {
-    const normalized = normalizeHexColor(color)
+    const normalized = resolveCssColorToHex(color)
     if (normalized) bilibiliEvolvedThemeColor.value = normalized
   })
   .catch(() => {})
@@ -133,7 +133,7 @@ const showGlobalBackgroundSettings = computed(() => {
 })
 
 function changeThemeColor(color: string) {
-  const normalized = normalizeHexColor(color)
+  const normalized = resolveCssColorToHex(color)
   if (!normalized) return
   settings.value.themeColor = normalized
 }

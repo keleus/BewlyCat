@@ -1,5 +1,5 @@
 import { stripBilibiliLocaleUrl } from '~/utils/bilibiliLocale'
-import { DEFAULT_THEME_COLOR, normalizeHexColor } from '~/utils/themeColor'
+import { DEFAULT_THEME_COLOR, normalizeHexColor, resolveCssColorToHex } from '~/utils/themeColor'
 
 let bilibiliCookieSnapshot: ReadonlyMap<string, string> | undefined
 
@@ -78,7 +78,7 @@ export function isElectron(): boolean {
  */
 export function hexToHSL(hex: string, alpha: number | null = null): string {
   const normalizedHex =
-    normalizeHexColor(hex) ??
+    resolveCssColorToHex(hex) ??
     (typeof hex === 'string' && /^(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex.trim())
       ? normalizeHexColor(`#${hex.trim()}`)
       : undefined) ??

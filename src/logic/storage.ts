@@ -51,7 +51,7 @@ import type { MomentsLayout } from '~/utils/momentsLayout'
 import { normalizeMomentsLayout, normalizeMomentsVisibility } from '~/utils/momentsLayout'
 import { normalizePlaybackRate, normalizePlaybackRateStep } from '~/utils/playbackRate'
 import { parseStoredSettings } from '~/utils/settingsStorageProtocol'
-import { DEFAULT_THEME_COLOR, normalizeThemeColor } from '~/utils/themeColor'
+import { DEFAULT_THEME_COLOR, normalizeStoredThemeColor } from '~/utils/themeColor'
 import { normalizeVideoScreenshotSubfolder } from '~/utils/videoScreenshotDownload'
 import { normalizeWheelVolumeStep } from '~/utils/wheelVolume'
 
@@ -2200,8 +2200,8 @@ export const settings = useSettingsStorage(originalSettings, {
       record.videoPageTheme = originalSettings.videoPageTheme
     }
 
-    // 兼容历史被 Bilibili Evolved 写入的 rgb()/rgba()/#rgb 等主题色值，统一落盘为 #rrggbb。
-    record.themeColor = normalizeThemeColor(record.themeColor)
+    // 兼容历史被 Bilibili Evolved 等写入的 rgb()/rgba()/#rgb/命名色等主题色值，统一落盘为 #rrggbb。
+    record.themeColor = normalizeStoredThemeColor(record.themeColor)
 
     // 迁移旧版「仅视频播放页深色模式」：改为关闭视频页跟随并指定深色
     if (record.videoPageDarkMode === true) {
