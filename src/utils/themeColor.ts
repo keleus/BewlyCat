@@ -15,16 +15,37 @@ const NON_COLOR_KEYWORDS = new Set([
 
 const RGB_FUNC_NAMES = ['rgb', 'rgba'] as const
 const HSL_FUNC_NAMES = ['hsl', 'hsla'] as const
-const PLAIN_RGB_HSL_FUNC_NAMES = ['rgb', 'rgba', 'hsl', 'hsla'] as const
+const TOP_LEVEL_ALPHA_FUNC_NAMES = new Set([
+  'color',
+  'oklch',
+  'oklab',
+  'lab',
+  'lch',
+  'hwb',
+  'rgb',
+  'rgba',
+  'hsl',
+  'hsla',
+])
 
 const HEX_COLOR_RE = /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
-const UNSIGNED_CSS_NUMBER_RE = /^\+?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i
-const UNSIGNED_CSS_PERCENT_RE = /^\+?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?%$/i
+const CSS_NUMBER_RE = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i
+const CSS_PERCENT_RE = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?%$/i
 const HUE_RE = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)(deg|grad|rad|turn)?$/i
 const NAMED_COLOR_CANDIDATE_RE = /^[a-z]{3,20}$/i
 const MODERN_COLOR_FUNC_PREFIX_RE = /^(?:oklch|oklab|lab|lch|hwb|color|color-mix|rgba?|hsla?)\(/i
 
 const canvasContextCache = new WeakMap<Document, CanvasRenderingContext2D | null>()
+
+type PureParseResult =
+  | { status: 'ok'; hex: string }
+  | { status: 'rejected' }
+  | { status: 'unsupported' }
+
+type BrowserResolveResult =
+  | { status: 'resolved'; value: string }
+  | { status: 'invalid' }
+  | { status: 'unavailable'; acceptedByBrowser: boolean }
 
 function toHexByte(channel: number): string {
   return Math.min(255, Math.max(0, Math.round(channel)))
@@ -67,27 +88,33 @@ function extractSingleLevelFunctionArgs(
   return inner.trim()
 }
 
-function parseAlphaToken(token: string): number | undefined {
-  // 全透明颜色（alpha === 0）统一拒绝，避免被错误归一化为不透明纯黑或丢失透明语义。
-  if (UNSIGNED_CSS_PERCENT_RE.test(token)) {
+function parseAlphaToken(token: string, allowNone: boolean): number | undefined {
+  // 全透明颜色（alpha === 0 或 CSS Color 4 缺失透明度 none）统一拒绝，
+  // 避免被错误归一化为不透明纯黑或丢失透明语义。
+  if (allowNone && token.toLowerCase() === 'none') return undefined
+  if (CSS_PERCENT_RE.test(token)) {
     const pct = Number(token.slice(0, -1))
     return Number.isFinite(pct) && pct > 0 && pct <= 100 ? pct / 100 : undefined
   }
-  if (UNSIGNED_CSS_NUMBER_RE.test(token)) {
+  if (CSS_NUMBER_RE.test(token)) {
     const num = Number(token)
     return Number.isFinite(num) && num > 0 && num <= 1 ? num : undefined
   }
   return undefined
 }
 
-function parseRgbChannel(token: string): { value: number; isPercent: boolean } | undefined {
-  if (UNSIGNED_CSS_PERCENT_RE.test(token)) {
+function parseRgbChannel(
+  token: string,
+  allowNone: boolean,
+): { value: number; isPercent: boolean } | undefined {
+  if (allowNone && token.toLowerCase() === 'none') return { value: 0, isPercent: false }
+  if (CSS_PERCENT_RE.test(token)) {
     const pct = Number(token.slice(0, -1))
     return Number.isFinite(pct) && pct >= 0 && pct <= 100
       ? { value: (pct / 100) * 255, isPercent: true }
       : undefined
   }
-  if (UNSIGNED_CSS_NUMBER_RE.test(token)) {
+  if (CSS_NUMBER_RE.test(token)) {
     const num = Number(token)
     return Number.isFinite(num) && num >= 0 && num <= 255
       ? { value: num, isPercent: false }
@@ -123,26 +150,33 @@ function splitFunctionalColorArgs(
   return { channels, isCommaSyntax: false }
 }
 
-function parseRgbFunction(value: string): string | undefined {
+function parseRgbFunction(value: string): PureParseResult {
   const inner = extractSingleLevelFunctionArgs(value, RGB_FUNC_NAMES)
-  if (!inner) return undefined
+  if (inner === undefined) return { status: 'unsupported' }
+  if (!inner) return { status: 'rejected' }
+  if (/\bfrom\b/i.test(inner)) return { status: 'unsupported' }
 
   const parsed = splitFunctionalColorArgs(inner)
-  if (!parsed) return undefined
-  if (parsed.alpha !== undefined && parseAlphaToken(parsed.alpha) === undefined) return undefined
+  if (!parsed) return { status: 'rejected' }
 
-  const r = parseRgbChannel(parsed.channels[0])
-  const g = parseRgbChannel(parsed.channels[1])
-  const b = parseRgbChannel(parsed.channels[2])
-  if (!r || !g || !b) return undefined
+  const allowNone = !parsed.isCommaSyntax
+  if (parsed.alpha !== undefined && parseAlphaToken(parsed.alpha, allowNone) === undefined)
+    return { status: 'rejected' }
+
+  const r = parseRgbChannel(parsed.channels[0], allowNone)
+  const g = parseRgbChannel(parsed.channels[1], allowNone)
+  const b = parseRgbChannel(parsed.channels[2], allowNone)
+  if (!r || !g || !b) return { status: 'rejected' }
 
   if (parsed.isCommaSyntax && (r.isPercent !== g.isPercent || r.isPercent !== b.isPercent))
-    return undefined
+    return { status: 'rejected' }
 
-  return rgbToHex(r.value, g.value, b.value)
+  const hex = rgbToHex(r.value, g.value, b.value)
+  return hex ? { status: 'ok', hex } : { status: 'rejected' }
 }
 
-function parseHueDegrees(token: string): number | undefined {
+function parseHueDegrees(token: string, allowNone: boolean): number | undefined {
+  if (allowNone && token.toLowerCase() === 'none') return 0
   const match = token.match(HUE_RE)
   if (!match) return undefined
 
@@ -160,32 +194,41 @@ function parseHueDegrees(token: string): number | undefined {
   return Number.isFinite(normalized) ? normalized : undefined
 }
 
-function parseHslPercentOrNumber(token: string, allowUnitless: boolean): number | undefined {
-  if (UNSIGNED_CSS_PERCENT_RE.test(token)) {
+function parseHslPercentOrNumber(
+  token: string,
+  allowUnitless: boolean,
+  allowNone: boolean,
+): number | undefined {
+  if (allowNone && token.toLowerCase() === 'none') return 0
+  if (CSS_PERCENT_RE.test(token)) {
     const pct = Number(token.slice(0, -1))
     return Number.isFinite(pct) && pct >= 0 && pct <= 100 ? pct / 100 : undefined
   }
-  if (allowUnitless && UNSIGNED_CSS_NUMBER_RE.test(token)) {
+  if (allowUnitless && CSS_NUMBER_RE.test(token)) {
     const num = Number(token)
     return Number.isFinite(num) && num >= 0 && num <= 100 ? num / 100 : undefined
   }
   return undefined
 }
 
-function parseHslFunction(value: string): string | undefined {
+function parseHslFunction(value: string): PureParseResult {
   const inner = extractSingleLevelFunctionArgs(value, HSL_FUNC_NAMES)
-  if (!inner) return undefined
+  if (inner === undefined) return { status: 'unsupported' }
+  if (!inner) return { status: 'rejected' }
+  if (/\bfrom\b/i.test(inner)) return { status: 'unsupported' }
 
   const parsed = splitFunctionalColorArgs(inner)
-  if (!parsed) return undefined
-  if (parsed.alpha !== undefined && parseAlphaToken(parsed.alpha) === undefined) return undefined
+  if (!parsed) return { status: 'rejected' }
 
-  const h = parseHueDegrees(parsed.channels[0])
-  // CSS Color 4 空格语法允许 S/L 省略百分号（如 hsl(120 100 50)），传统逗号语法仍要求百分号。
-  const allowUnitless = !parsed.isCommaSyntax
-  const s = parseHslPercentOrNumber(parsed.channels[1], allowUnitless)
-  const l = parseHslPercentOrNumber(parsed.channels[2], allowUnitless)
-  if (h === undefined || s === undefined || l === undefined) return undefined
+  const allowModernSyntax = !parsed.isCommaSyntax
+  if (parsed.alpha !== undefined && parseAlphaToken(parsed.alpha, allowModernSyntax) === undefined)
+    return { status: 'rejected' }
+
+  const h = parseHueDegrees(parsed.channels[0], allowModernSyntax)
+  // CSS Color 4 空格语法允许 S/L 省略百分号（如 hsl(120 100 50)）或使用 none，传统逗号语法仍要求百分号。
+  const s = parseHslPercentOrNumber(parsed.channels[1], allowModernSyntax, allowModernSyntax)
+  const l = parseHslPercentOrNumber(parsed.channels[2], allowModernSyntax, allowModernSyntax)
+  if (h === undefined || s === undefined || l === undefined) return { status: 'rejected' }
 
   const c = (1 - Math.abs(2 * l - 1)) * s
   const x = c * (1 - Math.abs(((h / 60) % 2) - 1))
@@ -201,7 +244,67 @@ function parseHslFunction(value: string): string | undefined {
   else if (h < 300) [rPrime, gPrime, bPrime] = [x, 0, c]
   else [rPrime, gPrime, bPrime] = [c, 0, x]
 
-  return rgbToHex((rPrime + m) * 255, (gPrime + m) * 255, (bPrime + m) * 255)
+  const hex = rgbToHex((rPrime + m) * 255, (gPrime + m) * 255, (bPrime + m) * 255)
+  return hex ? { status: 'ok', hex } : { status: 'rejected' }
+}
+
+/**
+ * 识别现代 CSS 颜色函数顶层的 `/ <alpha>` 片段：
+ * - `0` / `0%` / `none` / 负值：视为全透明；
+ * - `0 < alpha < 1`：剥离 `/ <alpha>` 返回不透明等价颜色，避免离屏 Canvas 预乘透明度与 8-bit 量化失真；
+ * - `alpha >= 1` 或无 `/ <alpha>`：视为不透明。
+ */
+function inspectModernColorAlpha(value: string): {
+  alphaStatus: 'opaque' | 'translucent' | 'transparent' | 'unknown'
+  opaqueColor?: string
+} {
+  if (!value.endsWith(')')) return { alphaStatus: 'unknown' }
+  const openIndex = value.indexOf('(')
+  if (openIndex <= 0) return { alphaStatus: 'unknown' }
+
+  const fnName = value.slice(0, openIndex).toLowerCase()
+  if (!TOP_LEVEL_ALPHA_FUNC_NAMES.has(fnName)) return { alphaStatus: 'unknown' }
+
+  const inner = value.slice(openIndex + 1, -1)
+  let depth = 0
+  let slashIndex = -1
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i]
+    if (ch === '(') depth++
+    else if (ch === ')') {
+      depth--
+      if (depth < 0) return { alphaStatus: 'unknown' }
+    } else if (ch === '/' && depth === 0) {
+      if (slashIndex !== -1) return { alphaStatus: 'unknown' }
+      slashIndex = i
+    }
+  }
+  if (depth !== 0) return { alphaStatus: 'unknown' }
+  if (slashIndex === -1) return { alphaStatus: 'opaque', opaqueColor: value }
+
+  const colorPart = inner.slice(0, slashIndex).trim()
+  const alphaPart = inner.slice(slashIndex + 1).trim()
+  if (!colorPart || !alphaPart) return { alphaStatus: 'unknown' }
+
+  if (alphaPart.toLowerCase() === 'none') return { alphaStatus: 'transparent' }
+
+  if (CSS_PERCENT_RE.test(alphaPart)) {
+    const pct = Number(alphaPart.slice(0, -1))
+    if (!Number.isFinite(pct)) return { alphaStatus: 'unknown' }
+    if (pct <= 0) return { alphaStatus: 'transparent' }
+    if (pct >= 100) return { alphaStatus: 'opaque', opaqueColor: value }
+    return { alphaStatus: 'translucent', opaqueColor: `${fnName}(${colorPart})` }
+  }
+
+  if (CSS_NUMBER_RE.test(alphaPart)) {
+    const num = Number(alphaPart)
+    if (!Number.isFinite(num)) return { alphaStatus: 'unknown' }
+    if (num <= 0) return { alphaStatus: 'transparent' }
+    if (num >= 1) return { alphaStatus: 'opaque', opaqueColor: value }
+    return { alphaStatus: 'translucent', opaqueColor: `${fnName}(${colorPart})` }
+  }
+
+  return { alphaStatus: 'unknown' }
 }
 
 function getCanvasContext(): CanvasRenderingContext2D | null {
@@ -224,9 +327,9 @@ function getCanvasContext(): CanvasRenderingContext2D | null {
   return ctx
 }
 
-function resolveWithCanvas(trimmed: string): { supported: boolean; value: string | undefined } {
+function resolveWithCanvas(trimmed: string): BrowserResolveResult {
   const ctx = getCanvasContext()
-  if (!ctx) return { supported: false, value: undefined }
+  if (!ctx) return { status: 'unavailable', acceptedByBrowser: false }
 
   // 使用双哨兵判断浏览器是否接受该 CSS 颜色，避免受宿主页面 CSS / !important 干扰。
   ctx.fillStyle = '#010203'
@@ -236,14 +339,26 @@ function resolveWithCanvas(trimmed: string): { supported: boolean; value: string
     ctx.fillStyle = '#040506'
     ctx.fillStyle = trimmed
     serialized = ctx.fillStyle
-    if (serialized === '#040506') return { supported: true, value: undefined }
+    if (serialized === '#040506') return { status: 'invalid' }
   }
 
   if (typeof serialized === 'string') {
     const directHex = normalizeHexColor(serialized)
-    if (directHex) return { supported: true, value: directHex }
+    if (directHex) return { status: 'resolved', value: directHex }
     if (serialized.toLowerCase().startsWith('rgba(') || serialized === 'transparent')
-      return { supported: true, value: undefined }
+      return { status: 'invalid' }
+
+    const alphaInfo = inspectModernColorAlpha(serialized)
+    if (alphaInfo.alphaStatus === 'transparent') return { status: 'invalid' }
+    if (alphaInfo.alphaStatus === 'translucent' && alphaInfo.opaqueColor) {
+      // 剥离低透明度后再送画布绘制，避免预乘透明度与 8-bit 量化造成色偏或透明归零。
+      ctx.fillStyle = alphaInfo.opaqueColor
+      const opaqueSerialized = ctx.fillStyle
+      if (typeof opaqueSerialized === 'string') {
+        const opaqueDirectHex = normalizeHexColor(opaqueSerialized)
+        if (opaqueDirectHex) return { status: 'resolved', value: opaqueDirectHex }
+      }
+    }
   }
 
   // 对 oklch()/lab()/color(display-p3 ...) 等非 #rrggbb/rgba 序列化的现代颜色，用 1x1 离屏画布换算为 sRGB。
@@ -256,27 +371,29 @@ function resolveWithCanvas(trimmed: string): { supported: boolean; value: string
       ctx.clearRect(0, 0, 1, 1)
       ctx.fillRect(0, 0, 1, 1)
       const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
-      if (a === 0) return { supported: true, value: undefined }
-      return { supported: true, value: rgbToHex(r, g, b) }
+      if (a === 0) return { status: 'invalid' }
+      const hex = rgbToHex(r, g, b)
+      return hex ? { status: 'resolved', value: hex } : { status: 'invalid' }
     } catch {
-      return { supported: true, value: undefined }
+      // 浏览器禁用 Canvas 读回（如 --disable-reading-from-canvas）时属于能力受限，而非颜色非法。
+      return { status: 'unavailable', acceptedByBrowser: true }
     }
   }
 
-  return { supported: true, value: undefined }
+  return { status: 'unavailable', acceptedByBrowser: true }
 }
 
-function resolveWithDomProbe(trimmed: string): { supported: boolean; value: string | undefined } {
+function resolveWithDomProbe(trimmed: string): BrowserResolveResult {
   if (
     typeof document === 'undefined' ||
     typeof document.createElement !== 'function' ||
     typeof getComputedStyle !== 'function'
   )
-    return { supported: false, value: undefined }
+    return { status: 'unavailable', acceptedByBrowser: false }
 
   const container = document.body ?? document.documentElement
   if (!container || typeof container.appendChild !== 'function')
-    return { supported: false, value: undefined }
+    return { status: 'unavailable', acceptedByBrowser: false }
 
   const probe = document.createElement('span')
   if (typeof probe.style.setProperty === 'function') {
@@ -289,7 +406,7 @@ function resolveWithDomProbe(trimmed: string): { supported: boolean; value: stri
     typeof probe.style.getPropertyValue === 'function'
       ? probe.style.getPropertyValue('color')
       : probe.style.color
-  if (!applied) return { supported: true, value: undefined }
+  if (!applied) return { status: 'invalid' }
 
   probe.style.position = 'fixed'
   probe.style.pointerEvents = 'none'
@@ -303,7 +420,18 @@ function resolveWithDomProbe(trimmed: string): { supported: boolean; value: stri
     probe.remove()
   }
 
-  return { supported: true, value: normalizeHexColor(resolved) }
+  const hex = normalizeHexColor(resolved)
+  if (hex) return { status: 'resolved', value: hex }
+
+  const lowerResolved = resolved.trim().toLowerCase()
+  if (
+    lowerResolved === 'transparent' ||
+    lowerResolved.startsWith('rgba(') ||
+    inspectModernColorAlpha(resolved.trim()).alphaStatus === 'transparent'
+  )
+    return { status: 'invalid' }
+
+  return { status: 'unavailable', acceptedByBrowser: true }
 }
 
 function isPotentialOfflineCssColor(trimmed: string): boolean {
@@ -313,6 +441,27 @@ function isPotentialOfflineCssColor(trimmed: string): boolean {
     MODERN_COLOR_FUNC_PREFIX_RE.test(trimmed) &&
     hasBalancedParentheses(trimmed)
   )
+}
+
+function parsePureCssColor(trimmed: string): PureParseResult {
+  const hexMatch = trimmed.match(HEX_COLOR_RE)
+  if (hexMatch) {
+    const hex = hexMatch[1].toLowerCase()
+    if (hex.length === 3)
+      return { status: 'ok', hex: `#${hex[0]}${hex[0]}${hex[1]}${hex[1]}${hex[2]}${hex[2]}` }
+    if (hex.length === 4) {
+      if (hex[3] === '0') return { status: 'rejected' }
+      return { status: 'ok', hex: `#${hex[0]}${hex[0]}${hex[1]}${hex[1]}${hex[2]}${hex[2]}` }
+    }
+    if (hex.length === 8 && hex.slice(6) === '00') return { status: 'rejected' }
+    return { status: 'ok', hex: `#${hex.slice(0, 6)}` }
+  }
+  if (trimmed.startsWith('#')) return { status: 'rejected' }
+
+  const rgbResult = parseRgbFunction(trimmed)
+  if (rgbResult.status !== 'unsupported') return rgbResult
+
+  return parseHslFunction(trimmed)
 }
 
 function resolveCssColorDetailed(value: unknown): {
@@ -325,28 +474,27 @@ function resolveCssColorDetailed(value: unknown): {
   const trimmed = value.trim()
   if (!trimmed) return { hex: undefined, definitelyInvalid: true }
 
-  const direct = normalizeHexColor(trimmed)
-  if (direct) return { hex: direct, definitelyInvalid: false }
+  const pureResult = parsePureCssColor(trimmed)
+  if (pureResult.status === 'ok') return { hex: pureResult.hex, definitelyInvalid: false }
+  if (pureResult.status === 'rejected') return { hex: undefined, definitelyInvalid: true }
 
-  if (NON_COLOR_KEYWORDS.has(trimmed.toLowerCase()) || trimmed.startsWith('#'))
-    return { hex: undefined, definitelyInvalid: true }
-
-  // 单层纯 rgb()/rgba()/hsl()/hsla()（非 CSS Color 5 relative `from` 语法）在上面已严格校验，
-  // 失败即表示越界、全透明或语法非法，不交由浏览器做越界夹紧。
-  const plainRgbHslArgs = extractSingleLevelFunctionArgs(trimmed, PLAIN_RGB_HSL_FUNC_NAMES)
-  if (plainRgbHslArgs !== undefined && !/\bfrom\b/i.test(plainRgbHslArgs))
+  if (NON_COLOR_KEYWORDS.has(trimmed.toLowerCase()))
     return { hex: undefined, definitelyInvalid: true }
 
   if ((trimmed.includes('(') || trimmed.includes(')')) && !hasBalancedParentheses(trimmed))
     return { hex: undefined, definitelyInvalid: true }
 
   const canvasResult = resolveWithCanvas(trimmed)
-  if (canvasResult.supported)
-    return { hex: canvasResult.value, definitelyInvalid: canvasResult.value === undefined }
+  if (canvasResult.status === 'resolved')
+    return { hex: canvasResult.value, definitelyInvalid: false }
+  if (canvasResult.status === 'invalid') return { hex: undefined, definitelyInvalid: true }
 
   const domResult = resolveWithDomProbe(trimmed)
-  if (domResult.supported)
-    return { hex: domResult.value, definitelyInvalid: domResult.value === undefined }
+  if (domResult.status === 'resolved') return { hex: domResult.value, definitelyInvalid: false }
+  if (domResult.status === 'invalid') return { hex: undefined, definitelyInvalid: true }
+
+  if (canvasResult.acceptedByBrowser || domResult.acceptedByBrowser)
+    return { hex: undefined, definitelyInvalid: false }
 
   return {
     hex: undefined,
@@ -365,19 +513,8 @@ export function normalizeHexColor(value: unknown): string | undefined {
   const trimmed = value.trim()
   if (!trimmed) return undefined
 
-  const hexMatch = trimmed.match(HEX_COLOR_RE)
-  if (hexMatch) {
-    const hex = hexMatch[1].toLowerCase()
-    if (hex.length === 3) return `#${hex[0]}${hex[0]}${hex[1]}${hex[1]}${hex[2]}${hex[2]}`
-    if (hex.length === 4) {
-      if (hex[3] === '0') return undefined
-      return `#${hex[0]}${hex[0]}${hex[1]}${hex[1]}${hex[2]}${hex[2]}`
-    }
-    if (hex.length === 8 && hex.slice(6) === '00') return undefined
-    return `#${hex.slice(0, 6)}`
-  }
-
-  return parseRgbFunction(trimmed) ?? parseHslFunction(trimmed)
+  const result = parsePureCssColor(trimmed)
+  return result.status === 'ok' ? result.hex : undefined
 }
 
 /**
@@ -403,7 +540,7 @@ export function normalizeThemeColor(value: unknown, fallback = DEFAULT_THEME_COL
  * 存储迁移专用：
  * - 能解析为合法颜色时统一归一化为 `#rrggbb`（含浏览器环境下的命名色与现代 CSS 颜色）；
  * - 确认非法、越界或全透明时回退默认主题色；
- * - 仅在无浏览器解析能力（如离线/无 DOM 环境）且输入可能是合法的命名色或现代 CSS 颜色时，
+ * - 浏览器确认合法但像素读回受限（如禁用 Canvas 读取），或无浏览器解析能力且输入可能是合法的命名色/现代 CSS 颜色时，
  *   保留原值避免不可逆覆盖为默认色。
  */
 export function normalizeStoredThemeColor(value: unknown, fallback = DEFAULT_THEME_COLOR): string {
