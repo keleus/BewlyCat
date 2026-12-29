@@ -7,6 +7,7 @@ import Select from '~/components/Select.vue'
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { FROSTED_GLASS_BLUR_MAX_PX, FROSTED_GLASS_BLUR_MIN_PX, settings } from '~/logic'
 import { requestBilibiliTab } from '~/utils/settingsPage'
+import { DEFAULT_THEME_COLOR, normalizeHexColor, normalizeThemeColor } from '~/utils/themeColor'
 
 import SettingsItem from '../components/SettingsItem.vue'
 import SettingsItemGroup from '../components/SettingsItemGroup.vue'
@@ -83,8 +84,10 @@ const darkModeBaseColorOptions = computed<Array<string>>(() => {
   ]
 })
 
+const normalizedThemeColor = computed(() => normalizeThemeColor(settings.value.themeColor))
+
 const isCustomColor = computed<boolean>(() => {
-  return !themeColorOptions.value.includes(settings.value.themeColor)
+  return !themeColorOptions.value.includes(normalizedThemeColor.value)
 })
 
 const isCustomDarkModeBaseColor = computed<boolean>(() => {
@@ -92,10 +95,11 @@ const isCustomDarkModeBaseColor = computed<boolean>(() => {
 })
 
 // Bilibili Evolved 的主题色只存在于 B 站页面，没有打开的页面时使用默认色。
-const bilibiliEvolvedThemeColor = ref('#00a1d6')
+const bilibiliEvolvedThemeColor = ref(DEFAULT_THEME_COLOR)
 requestBilibiliTab<string>({ action: 'getEvolvedThemeColor' })
   .then((color) => {
-    if (color) bilibiliEvolvedThemeColor.value = color
+    const normalized = normalizeHexColor(color)
+    if (normalized) bilibiliEvolvedThemeColor.value = normalized
   })
   .catch(() => {})
 
@@ -129,7 +133,9 @@ const showGlobalBackgroundSettings = computed(() => {
 })
 
 function changeThemeColor(color: string) {
-  settings.value.themeColor = color
+  const normalized = normalizeHexColor(color)
+  if (!normalized) return
+  settings.value.themeColor = normalized
 }
 const changeThemeColorThrottle = useThrottleFn((color: string) => changeThemeColor(color), 100)
 
@@ -176,10 +182,10 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
             box-border
             :style="{
               background: color,
-              transform: color === settings.themeColor ? 'scale(1.3)' : 'scale(1)',
-              border: color === settings.themeColor ? '2px solid white' : '2px solid transparent',
+              transform: color === normalizedThemeColor ? 'scale(1.3)' : 'scale(1)',
+              border: color === normalizedThemeColor ? '2px solid white' : '2px solid transparent',
               boxShadow:
-                color === settings.themeColor
+                color === normalizedThemeColor
                   ? '0 0 0 1px var(--bew-border-color), var(--bew-shadow-1)'
                   : 'none',
             }"
@@ -197,7 +203,7 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
             flex="~ items-center justify-center"
             :style="{
               transform: isCustomColor ? 'scale(1.3)' : 'scale(1)',
-              border: isCustomColor ? '2px solid white' : `2px solid ${settings.themeColor}`,
+              border: isCustomColor ? '2px solid white' : `2px solid ${normalizedThemeColor}`,
               boxShadow: isCustomColor
                 ? '0 0 0 1px var(--bew-border-color), var(--bew-shadow-1)'
                 : 'none',
@@ -212,7 +218,7 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
               pointer-events-none
             />
             <input
-              :value="settings.themeColor"
+              :value="normalizedThemeColor"
               type="color"
               w-30px
               h-30px
@@ -322,13 +328,13 @@ const changeDarkModeBaseColorThrottle = useThrottleFn(
           :style="{
             background: bilibiliEvolvedThemeColor,
             transform:
-              bilibiliEvolvedThemeColor === settings.themeColor ? 'scale(1.3)' : 'scale(1)',
+              bilibiliEvolvedThemeColor === normalizedThemeColor ? 'scale(1.3)' : 'scale(1)',
             border:
-              bilibiliEvolvedThemeColor === settings.themeColor
+              bilibiliEvolvedThemeColor === normalizedThemeColor
                 ? '2px solid white'
                 : '2px solid transparent',
             boxShadow:
-              bilibiliEvolvedThemeColor === settings.themeColor
+              bilibiliEvolvedThemeColor === normalizedThemeColor
                 ? '0 0 0 1px var(--bew-border-color), var(--bew-shadow-1)'
                 : 'none',
           }"

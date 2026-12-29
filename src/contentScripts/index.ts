@@ -134,6 +134,7 @@ import { installShortcutListener, setupShortcutHandlers } from '~/utils/shortcut
 import { findPendingSsrRoot, SSR_HYDRATION_ATTRIBUTE } from '~/utils/ssrHydration'
 import { loadSvgIcons } from '~/utils/svgIconsLoader'
 import { openLinkInBackground } from '~/utils/tabs'
+import { normalizeThemeColor } from '~/utils/themeColor'
 import { initVerticalVideoZoom, resetVerticalVideoZoom } from '~/utils/verticalVideoZoom'
 import {
   applyBewlyDesignClasses,
@@ -621,7 +622,10 @@ if (isElectronEnv) {
       watch(
         () => settings.value.themeColor,
         (color) => {
-          document.documentElement.style.setProperty('--bew-theme-color', color)
+          document.documentElement.style.setProperty(
+            '--bew-theme-color',
+            normalizeThemeColor(color),
+          )
         },
         { immediate: true },
       )

@@ -1,4 +1,5 @@
 import { stripBilibiliLocaleUrl } from '~/utils/bilibiliLocale'
+import { DEFAULT_THEME_COLOR, normalizeHexColor } from '~/utils/themeColor'
 
 let bilibiliCookieSnapshot: ReadonlyMap<string, string> | undefined
 
@@ -70,24 +71,24 @@ export function isElectron(): boolean {
 }
 
 /**
- * Convert a hex color value to HSLA, thanks ChatGPT 🫡
- * @param hex hex color value
+ * Convert a color value to HSLA; invalid inputs safely fall back to the default theme color.
+ * @param hex color value (hex, rgb/rgba, hsl/hsla)
  * @param alpha color opacity
  * @returns HSLA or HSL color string
  */
 export function hexToHSL(hex: string, alpha: number | null = null): string {
-  // Remove the hash at the start if it's there
-  hex = hex.replace(/^#/, '')
-
-  // Ensure the input is valid
-  if (hex.length !== 6) {
-    throw new Error('Invalid HEX color.')
-  }
+  const normalizedHex =
+    normalizeHexColor(hex) ??
+    (typeof hex === 'string' && /^(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex.trim())
+      ? normalizeHexColor(`#${hex.trim()}`)
+      : undefined) ??
+    DEFAULT_THEME_COLOR
+  const rawHex = normalizedHex.slice(1)
 
   // Parse the r, g, b values
-  let r = Number.parseInt(hex.substring(0, 2), 16)
-  let g = Number.parseInt(hex.substring(2, 4), 16)
-  let b = Number.parseInt(hex.substring(4, 6), 16)
+  let r = Number.parseInt(rawHex.substring(0, 2), 16)
+  let g = Number.parseInt(rawHex.substring(2, 4), 16)
+  let b = Number.parseInt(rawHex.substring(4, 6), 16)
 
   // Convert r, g, b to percentages
   r /= 255

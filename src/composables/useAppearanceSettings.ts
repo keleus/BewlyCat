@@ -8,6 +8,7 @@ import {
 import { syncActionAnimationFilter } from '~/utils/actionAnimationTheme'
 import { setActiveLocale } from '~/utils/i18n'
 import { injectCSS } from '~/utils/main'
+import { normalizeThemeColor } from '~/utils/themeColor'
 
 /** 同步插件界面本身的语言与外观；页面内 App 和独立设置页共用，不改写 B 站页面行为。 */
 export function useAppearanceSettings() {
@@ -197,13 +198,14 @@ export function useAppearanceSettings() {
   watch(
     () => settings.value.themeColor,
     () => {
+      const themeColor = normalizeThemeColor(settings.value.themeColor)
       const bewlyElement = document.querySelector('#bewly') as HTMLElement
       if (bewlyElement) {
-        bewlyElement.style.setProperty('--bew-theme-color', settings.value.themeColor)
+        bewlyElement.style.setProperty('--bew-theme-color', themeColor)
       }
 
-      document.documentElement.style.setProperty('--bew-theme-color', settings.value.themeColor)
-      syncActionAnimationFilter(settings.value.themeColor)
+      document.documentElement.style.setProperty('--bew-theme-color', themeColor)
+      syncActionAnimationFilter(themeColor)
     },
     { immediate: true },
   )

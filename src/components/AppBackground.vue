@@ -10,6 +10,7 @@ import {
   localWallpapersIndexLoaded,
 } from '~/utils/localWallpaper'
 import { hexToHSL } from '~/utils/main'
+import { normalizeThemeColor } from '~/utils/themeColor'
 import { acquireWallpaperSource } from '~/utils/wallpaper'
 import { cleanupExpiredCache } from '~/utils/wallpaperCache'
 
@@ -387,16 +388,18 @@ const wallpaperMaskStyle = computed((): CSSProperties => ({
 }))
 
 const themeColorHsl = computed(() => {
-  return hexToHSL(settings.value.themeColor).replace('hsl(', '').replace(')', '')
+  return hexToHSL(normalizeThemeColor(settings.value.themeColor))
+    .replace('hsl(', '')
+    .replace(')', '')
 })
 const themeColorHue = computed((): number => {
   return Number(themeColorHsl.value.split(',')[0]) || 0
 })
 const themeColorSaturation = computed((): number => {
-  return Number(themeColorHsl.value.split(',')[1].replace('%', '')) || 0
+  return Number(themeColorHsl.value.split(',')[1]?.replace('%', '')) || 0
 })
 const themeColorLightness = computed((): number => {
-  return Number(themeColorHsl.value.split(',')[2].replace('%', '')) || 0
+  return Number(themeColorHsl.value.split(',')[2]?.replace('%', '')) || 0
 })
 const themeColorLinearGradientBackground = computed((): string => {
   return `linear-gradient(180deg, 

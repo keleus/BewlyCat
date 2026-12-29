@@ -1,6 +1,7 @@
 import { getVideoElement, setPlaybackRate } from '~/utils/player'
 import type { BilibiliTabRequest } from '~/utils/settingsPage'
 import { BILIBILI_TAB_REQUEST_MESSAGE } from '~/utils/settingsPage'
+import { resolveCssColorToHex } from '~/utils/themeColor'
 
 function handleRequest(request: BilibiliTabRequest) {
   if (request.action === 'applyPlaybackRate') {
@@ -8,8 +9,8 @@ function handleRequest(request: BilibiliTabRequest) {
     return video && setPlaybackRate(request.rate, video) ? true : undefined
   }
 
-  return (
-    getComputedStyle(document.documentElement).getPropertyValue('--theme-color').trim() || undefined
+  return resolveCssColorToHex(
+    getComputedStyle(document.documentElement).getPropertyValue('--theme-color'),
   )
 }
 
