@@ -610,6 +610,11 @@ if (isElectronEnv) {
           box-shadow: var(--bew-comment-bottom-fixed-active-shadow, var(--bew-comment-bottom-fixed-shadow, none)) !important;
         }
 
+        /* 外层由原站内联设置 width: 100%，在内层留白，避免撑宽面板或挪动左侧头像。 */
+        .bili-comments-bottom-fixed-wrapper > div:focus-within > bili-comment-box {
+          padding-inline-end: var(--bew-comment-bottom-fixed-active-padding-end, 0);
+        }
+
         ${COMMENT_AI_FILTER_HEADER_CSS}
       `,
     },
