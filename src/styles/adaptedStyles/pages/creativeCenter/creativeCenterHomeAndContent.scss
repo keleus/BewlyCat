@@ -2092,6 +2092,70 @@
         }
       }
     }
+
+    // ---------------------------------------------------------
+    // 7. 稿件编辑记录（/platform/upload-manager/article/detail/<bvid>）
+    // 选择器限定到实际子区块，避免误伤稿件列表 .article-card .detail-wrp
+    // ---------------------------------------------------------
+    .detail-wrp .detail-header,
+    .detail-wrp .detail-body .detail-title,
+    .detail-wrp .detail-body .item-meta .meta-title {
+      color: var(--bew-text-1);
+    }
+
+    .detail-wrp .detail-header .article-link,
+    .detail-wrp .detail-body .item-meta .meta-desp {
+      color: var(--bew-text-2);
+    }
+
+    .detail-wrp .detail-header .tips,
+    .detail-wrp .detail-body .item-time,
+    .detail-wrp .detail-empty {
+      color: var(--bew-text-3);
+    }
+
+    .detail-wrp .detail-header .article-link:hover,
+    .detail-wrp .detail-header .article-title,
+    .detail-wrp .detail-body .item-meta .meta-desp .meta-expand {
+      color: var(--bew-theme-color);
+    }
+
+    .detail-wrp .detail-error {
+      color: var(--bew-error-color);
+    }
+
+    .detail-wrp .detail-body {
+      background-color: var(--bew-content-alt-solid);
+      border-color: var(--bew-border-color);
+
+      .detail-title {
+        border-bottom-color: var(--bew-border-color);
+      }
+
+      // 仅适配封面占位底衬，不改动内部 img 本色或加 filter
+      .item-cover {
+        background-color: var(--bew-skeleton);
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 8. 稿件管理「可见范围」弹窗（.cc-article-only-self-dialog .cc-aosd-box）
+    // 覆盖原站 Vue scoped [data-v-*] 浅底浅灰规则，不改动封面图本身
+    // ---------------------------------------------------------
+    .cc-article-only-self-dialog .bcc-dialog .bcc-dialog__header,
+    .cc-article-only-self-dialog .cc-aosd-box .cc-aosd-article-cover-title .cc-aosd-article-title,
+    .cc-article-only-self-dialog .cc-aosd-box .cc-aosd-radio-box .cc-aosd-rb-s-label {
+      color: var(--bew-text-1);
+    }
+
+    .cc-article-only-self-dialog .cc-aosd-box .cc-aosd-article-cover-title {
+      background-color: var(--bew-fill-1);
+      box-shadow: inset 0 0 0 1px var(--bew-border-color);
+    }
+
+    .cc-article-only-self-dialog .cc-aosd-box .cc-aosd-radio-box .cc-aosd-rb-s-text {
+      color: var(--bew-text-3);
+    }
   }
   // #endregion
 }
