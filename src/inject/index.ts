@@ -439,6 +439,12 @@ if (isElectronEnv) {
     fold: any | null
   }
 
+  interface CommentReplyActiveListBaseline {
+    scope: string
+    list: unknown
+    interactions?: Map<string, CommentReplyInteractionState>
+  }
+
   interface CommentReplyRequestQueue {
     /** 每次新请求、原生收起或失效操作递增；用于取消排队中的旧意图并识别过期在途请求。 */
     epoch: number
@@ -446,6 +452,8 @@ if (isElectronEnv) {
     tail: Promise<void> | null
     /** 当前已入队且尚未完成结算的请求数，用于阻塞中间态缓存写入。 */
     pendingCount: number
+    /** 当前在途原生 getList 的 list 基准与期间本地交互，用于区分扩展回写与原站写入。 */
+    activeListBaseline?: CommentReplyActiveListBaseline
     /** 最近一次原生 handleRevert 后的收起态快照，供累计与分页模式迟到请求恢复。 */
     revertedSnapshot?: {
       scope: string
@@ -2564,8 +2572,31 @@ if (isElectronEnv) {
     const repliesRenderer = findCommentRepliesRendererHost(actionRenderer) as any
     if (!rpid || !interaction || !repliesRenderer) return
 
-    const nextList = applyCommentReplyInteractionToList(repliesRenderer.list, rpid, interaction)
-    if (nextList !== repliesRenderer.list) repliesRenderer.list = nextList
+    const previousList = repliesRenderer.list
+    const nextList = applyCommentReplyInteractionToList(previousList, rpid, interaction)
+    const currentScope = getCommentReplyDataScope(repliesRenderer)
+    const queue = commentReplyRequestQueues.get(repliesRenderer)
+    if (nextList !== previousList) {
+      repliesRenderer.list = nextList
+      if (queue?.activeListBaseline && queue.activeListBaseline.scope === currentScope) {
+        // 仅当原站尚未改写 list（仍为上次基准）时推进基准，避免将扩展自身点赞回写误判为原站成功。
+        if (queue.activeListBaseline.list === previousList) queue.activeListBaseline.list = nextList
+        ;(queue.activeListBaseline.interactions ??= new Map()).set(rpid, interaction)
+      }
+    }
+    if (queue?.revertedSnapshot && queue.revertedSnapshot.scope === currentScope) {
+      queue.revertedSnapshot.list =
+        applyCommentReplyInteractionToList(queue.revertedSnapshot.list, rpid, interaction) ??
+        queue.revertedSnapshot.list
+    }
+    const confirmed = commentReplyConfirmedSnapshots.get(repliesRenderer)
+    if (confirmed && confirmed.scope === currentScope) {
+      confirmed.list =
+        confirmed.list === previousList && Array.isArray(nextList)
+          ? nextList
+          : (applyCommentReplyInteractionToList(confirmed.list, rpid, interaction) ??
+            confirmed.list)
+    }
 
     getCommentReplyPageCache(repliesRenderer)?.updateReplies(
       (page) => applyCommentReplyInteractionToList(page, rpid, interaction) ?? page,
@@ -2575,7 +2606,10 @@ if (isElectronEnv) {
     const interactionByRpid = state.interactionByRpid ?? new Map()
     interactionByRpid.set(rpid, interaction)
     state.interactionByRpid = interactionByRpid
-    state.mergedList = applyCommentReplyInteractionToList(state.mergedList, rpid, interaction)
+    state.mergedList =
+      state.mergedList === previousList
+        ? nextList
+        : applyCommentReplyInteractionToList(state.mergedList, rpid, interaction)
     state.collapsedList = applyCommentReplyInteractionToList(state.collapsedList, rpid, interaction)
     if (state.pending) {
       state.pending.beforeList =
@@ -3115,20 +3149,37 @@ if (isElectronEnv) {
               this.currentPage = targetPage
               const ownerScope = commentReplyRendererDataScopes.get(this)
               if (ownerScope && ownerScope !== requestScope && 'fold' in this) this.fold = null
-              const listBeforeCall = this.list
-              const listBeforeSnapshot = Array.isArray(listBeforeCall)
-                ? listBeforeCall.map((reply: any) => getReplyRpid(reply) ?? reply)
+              const listBaseline: CommentReplyActiveListBaseline = {
+                scope: requestScope,
+                list: this.list,
+              }
+              const listBeforeSnapshot = Array.isArray(listBaseline.list)
+                ? listBaseline.list.map((reply: any) => getReplyRpid(reply) ?? reply)
                 : null
+              queue.activeListBaseline = listBaseline
+              const clearActiveListBaseline = () => {
+                if (queue.activeListBaseline === listBaseline) queue.activeListBaseline = undefined
+              }
               const finalizePaginationModeGetList = () => {
+                clearActiveListBaseline()
                 const isLatest =
                   queue.epoch === requestEpoch && getCommentReplyDataScope(this) === requestScope
                 if (!isLatest) {
                   restoreAfterStaleCommentReplyRequest(this, queue)
                   return
                 }
-                if (!hasCommentReplyListChanged(this.list, listBeforeCall, listBeforeSnapshot)) {
+                if (!hasCommentReplyListChanged(this.list, listBaseline.list, listBeforeSnapshot)) {
                   restoreAfterFailedCommentReplyRequest(this)
                   return
+                }
+                if (listBaseline.interactions?.size && Array.isArray(this.list)) {
+                  let updatedList = this.list
+                  listBaseline.interactions.forEach((interaction, rpid) => {
+                    updatedList =
+                      applyCommentReplyInteractionToList(updatedList, rpid, interaction) ??
+                      updatedList
+                  })
+                  this.list = updatedList
                 }
                 this.currentPage = targetPage
                 commentReplyRendererDataScopes.set(this, requestScope)
@@ -3139,12 +3190,24 @@ if (isElectronEnv) {
                   fold: 'fold' in this ? (this.user ? this.fold : null) : null,
                 })
               }
-              const res = Reflect.apply(originalGetList, this, args)
+              let res: any
+              try {
+                res = Reflect.apply(originalGetList, this, args)
+              } catch (error) {
+                clearActiveListBaseline()
+                throw error
+              }
               if (res && typeof (res as PromiseLike<unknown>).then === 'function') {
-                return Promise.resolve(res).then((val) => {
-                  finalizePaginationModeGetList()
-                  return val
-                })
+                return Promise.resolve(res).then(
+                  (val) => {
+                    finalizePaginationModeGetList()
+                    return val
+                  },
+                  (error) => {
+                    clearActiveListBaseline()
+                    throw error
+                  },
+                )
               }
               finalizePaginationModeGetList()
               return res
@@ -3252,7 +3315,10 @@ if (isElectronEnv) {
               const restoreFailedPageJump = () => {
                 if (!pageJump || state.pending !== pending) return
                 this.currentPage = pageJump.previousPage
-                this.list = previousMergedList ?? beforeList
+                this.list = restoreCommentReplyInteractionState(
+                  state,
+                  previousMergedList ?? pending.beforeList,
+                )
                 if (hasFoldProperty) {
                   const restoredFold = this.user
                     ? pending.beforeFold &&
@@ -3266,16 +3332,32 @@ if (isElectronEnv) {
                 }
                 state.mergedList = this.list
                 state.allRepliesExpanded = pageJump.allRepliesExpanded
+                const confirmed = commentReplyConfirmedSnapshots.get(this)
+                if (
+                  confirmed &&
+                  confirmed.scope === requestScope &&
+                  confirmed.page === pageJump.previousPage
+                ) {
+                  confirmed.list = this.list
+                }
                 this.requestUpdate?.()
               }
-              const listBeforeCall = this.list
-              const listBeforeSnapshot = Array.isArray(listBeforeCall)
-                ? listBeforeCall.map((reply: any) => getReplyRpid(reply) ?? reply)
+              const listBaseline: CommentReplyActiveListBaseline = {
+                scope: requestScope,
+                list: this.list,
+              }
+              const listBeforeSnapshot = Array.isArray(listBaseline.list)
+                ? listBaseline.list.map((reply: any) => getReplyRpid(reply) ?? reply)
                 : null
+              queue.activeListBaseline = listBaseline
+              const clearActiveListBaseline = () => {
+                if (queue.activeListBaseline === listBaseline) queue.activeListBaseline = undefined
+              }
               let result: any
               try {
                 result = Reflect.apply(originalGetList, this, args)
               } catch (error) {
+                clearActiveListBaseline()
                 restoreFailedPageJump()
                 if (state.pending === pending) {
                   releaseCommentReplyLayoutReservation(layoutReservation)
@@ -3286,6 +3368,7 @@ if (isElectronEnv) {
               }
               return Promise.resolve(result).then(
                 (value) => {
+                  clearActiveListBaseline()
                   const isLatestRequest =
                     queue.epoch === requestEpoch && getCommentReplyDataScope(this) === requestScope
                   if (state.pending === pending) {
@@ -3297,7 +3380,7 @@ if (isElectronEnv) {
                       return value
                     }
                     if (
-                      !hasCommentReplyListChanged(this.list, listBeforeCall, listBeforeSnapshot)
+                      !hasCommentReplyListChanged(this.list, listBaseline.list, listBeforeSnapshot)
                     ) {
                       // 原站 getList 在网络或业务错误时会内部吞错并直接 resolve，不修改 list；
                       // 区分跳页失败与普通/首次展开失败：首次展开保留可信预览并恢复重试入口。
@@ -3438,6 +3521,7 @@ if (isElectronEnv) {
                   return value
                 },
                 (error) => {
+                  clearActiveListBaseline()
                   restoreFailedPageJump()
                   if (state.pending === pending) {
                     releaseCommentReplyLayoutReservation(layoutReservation)
