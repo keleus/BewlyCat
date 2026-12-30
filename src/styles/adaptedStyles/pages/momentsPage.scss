@@ -1,8 +1,15 @@
+@function moments-empty-aside-guard($aside-selector, $known-items) {
+  @return ':has(#{$aside-selector}):not(:has(#{$aside-selector} > :not(section, #{$known-items}))):not(:has(#{$aside-selector} > section > :not(#{$known-items})))';
+}
+
 $moments-right-known-items: '.bili-dyn-banner, .bili-dyn-topic-box, .bili-dyn-search-trendings, .topic-panel';
 $moments-left-known-items: '.bili-dyn-my-info, .bili-dyn-my-info--skeleton, .bili-dyn-live-users';
-$moments-empty-right-guard: ':has(> aside.right):not(:has(> aside.right > :not(section, #{$moments-right-known-items}))):not(:has(> aside.right > section > :not(#{$moments-right-known-items})))';
-$moments-empty-left-guard: ':has(> aside.left):not(:has(> aside.left > :not(section, #{$moments-left-known-items}))):not(:has(> aside.left > section > :not(#{$moments-left-known-items})))';
-$moments-app-empty-right-guard: ':has(> .bili-dyn-home--member > aside.right):not(:has(> .bili-dyn-home--member > aside.right > :not(section, #{$moments-right-known-items}))):not(:has(> .bili-dyn-home--member > aside.right > section > :not(#{$moments-right-known-items})))';
+$moments-empty-right-guard: moments-empty-aside-guard('> aside.right', $moments-right-known-items);
+$moments-empty-left-guard: moments-empty-aside-guard('> aside.left', $moments-left-known-items);
+$moments-app-empty-right-guard: moments-empty-aside-guard(
+  '> .bili-dyn-home--member > aside.right',
+  $moments-right-known-items
+);
 
 .momentsPage {
   // 原站 bili_dark 下的纹理层（#app:after）会盖住整页并拦截点击（#991, #1333）
@@ -47,6 +54,7 @@ $moments-app-empty-right-guard: ':has(> .bili-dyn-home--member > aside.right):no
   }
 
   // 右栏内置组件均关闭且无其他未知内容时，收起空右栏并让正文在限宽居中容器内自适应加宽。
+  // 两侧预留 64px 安全边距，并将固定工具栏贴齐正文外侧且距视口右缘至少 10px，避免各宽度下压住卡片。
   // 当左栏内置组件同样全部关闭且无未知内容时一并收起空左栏，避免正文偏右。
   &.moments-hide-original-community-center.moments-hide-original-hot-search {
     #app#{$moments-app-empty-right-guard} {
@@ -56,8 +64,8 @@ $moments-app-empty-right-guard: ':has(> .bili-dyn-home--member > aside.right):no
     .bili-dyn-home--member#{$moments-empty-right-guard} {
       box-sizing: border-box;
       width: 100%;
-      max-width: 1320px;
-      padding-inline: 24px;
+      max-width: 1364px;
+      padding-inline: 64px;
       justify-content: center;
 
       > aside.right {
@@ -72,14 +80,14 @@ $moments-app-empty-right-guard: ':has(> .bili-dyn-home--member > aside.right):no
         margin-right: 0;
       }
 
+      > .bili-dyn-sidebar {
+        right: max(10px, calc(50% - 676px));
+        transform: none;
+      }
+
       .bili-dyn-item,
       .bili-dyn-item-draw {
         min-width: 0;
-      }
-
-      @media screen and (max-width: 1319px) {
-        max-width: 1052px;
-        padding-inline: 16px;
       }
     }
 
@@ -87,6 +95,10 @@ $moments-app-empty-right-guard: ':has(> .bili-dyn-home--member > aside.right):no
       .bili-dyn-home--member#{$moments-empty-right-guard}#{$moments-empty-left-guard} {
         > aside.left {
           display: none !important;
+        }
+
+        > .bili-dyn-sidebar {
+          right: max(10px, calc(50% - 538px));
         }
       }
     }
