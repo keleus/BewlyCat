@@ -443,6 +443,8 @@ if (isElectronEnv) {
   const commentReplyRendererDataScopes = new WeakMap<object, string>()
   const commentReplyConfirmedSnapshots = new WeakMap<object, CommentReplyConfirmedSnapshot>()
   const commentReplyRequestEpochs = new WeakMap<object, number>()
+  const commentReplyActiveRequestEpochs = new WeakMap<object, Set<number>>()
+  const commentReplyStaleRollbackLists = new WeakMap<object, unknown>()
   const commentReplyFoldHooked = new WeakSet<object>()
   const commentReplyActiveInFlightFolds = new WeakSet<object>()
   const commentReplySettledInFlightFolds = new WeakSet<object>()
@@ -1684,7 +1686,13 @@ if (isElectronEnv) {
         replies.filter((reply) => !invisibleIds.has(getReplyRpid(reply) ?? '')),
       )
     }
-    if (renderer.showPagination !== true || renderer.showSpinner || state?.loading) return
+    if (
+      renderer.showPagination !== true ||
+      renderer.showSpinner ||
+      state?.loading ||
+      hasActiveCommentReplyRequest(renderer)
+    )
+      return
     const page = Number(renderer.currentPage) || 1
     const isMergedView = state?.mergedList === renderer.list
     // 累计列表并非完整单页，不能当作当前页写进缓存。
@@ -2174,11 +2182,45 @@ if (isElectronEnv) {
     return epoch
   }
 
+  function registerActiveCommentReplyRequest(renderer: any, epoch: number) {
+    let active = commentReplyActiveRequestEpochs.get(renderer)
+    if (!active) {
+      active = new Set()
+      commentReplyActiveRequestEpochs.set(renderer, active)
+    }
+    active.add(epoch)
+  }
+
+  function unregisterActiveCommentReplyRequest(renderer: any, epoch: number) {
+    const active = commentReplyActiveRequestEpochs.get(renderer)
+    if (!active) return
+    active.delete(epoch)
+    if (active.size === 0) commentReplyActiveRequestEpochs.delete(renderer)
+  }
+
+  function hasActiveCommentReplyRequest(renderer: any): boolean {
+    const active = commentReplyActiveRequestEpochs.get(renderer)
+    return Boolean(active && active.size > 0)
+  }
+
+  function hasNewerActiveCommentReplyRequest(renderer: any, epoch: number): boolean {
+    const active = commentReplyActiveRequestEpochs.get(renderer)
+    if (!active || active.size === 0) return false
+    for (const activeEpoch of active) {
+      if (activeEpoch > epoch) return true
+    }
+    return false
+  }
+
   function hasCommentReplyListChanged(
     currentList: unknown,
     listBeforeCall: unknown,
     listBeforeSnapshot: unknown[] | null,
+    rollbackSentinel?: unknown,
   ): boolean {
+    // 若本次请求期间发生过旧请求回滚，且 list 仍等于回滚写入的哨兵引用，
+    // 说明本次请求自身并未写入新列表（例如内部吞错），不能误判为成功。
+    if (rollbackSentinel !== undefined && currentList === rollbackSentinel) return false
     if (currentList !== listBeforeCall) return true
     if (!Array.isArray(currentList) || listBeforeSnapshot === null) return false
     if (currentList.length !== listBeforeSnapshot.length) return true
@@ -2187,12 +2229,17 @@ if (isElectronEnv) {
     )
   }
 
-  function restoreConfirmedSnapshotAfterStaleRequest(renderer: any): boolean {
+  function restoreConfirmedSnapshotAfterStaleRequest(
+    renderer: any,
+    options?: { preserveCurrentPage?: boolean; markRollbackSentinel?: boolean },
+  ): boolean {
     const liveScope = getCommentReplyDataScope(renderer)
     const confirmed = commentReplyConfirmedSnapshots.get(renderer)
     if (confirmed && confirmed.scope === liveScope) {
-      renderer.currentPage = confirmed.page
+      if (!options?.preserveCurrentPage) renderer.currentPage = confirmed.page
       renderer.list = confirmed.list
+      if (options?.markRollbackSentinel) commentReplyStaleRollbackLists.set(renderer, renderer.list)
+      else commentReplyStaleRollbackLists.delete(renderer)
       if ('fold' in renderer) {
         const restoredFold = renderer.user
           ? confirmed.fold &&
@@ -2211,7 +2258,12 @@ if (isElectronEnv) {
       renderer.requestUpdate?.()
       return true
     }
-    // 当前身份尚无已确认快照：撤销旧身份写入的 fold 与归属标记，禁止未确认数据进入新缓存。
+    // 当前身份尚无已确认快照：同时清空旧请求写入的 list 与 fold，并标为未确认，
+    // 防止在途新请求随后吞错失败时把旧身份回复误判为新身份数据并污染缓存。
+    const emptyList: any[] = []
+    renderer.list = emptyList
+    if (options?.markRollbackSentinel) commentReplyStaleRollbackLists.set(renderer, emptyList)
+    else commentReplyStaleRollbackLists.delete(renderer)
     if ('fold' in renderer) renderer.fold = null
     commentReplyRendererDataScopes.set(renderer, '__unconfirmed__')
     const liveState = commentReplyPaginationStates.get(renderer)
@@ -2955,40 +3007,71 @@ if (isElectronEnv) {
           const isScopeStale = Boolean(ownerScope && ownerScope !== currentScope)
           if (!isCommentReplyLoadMoreEnabled()) {
             const requestEpoch = nextCommentReplyRequestEpoch(this)
+            const targetPage = Number(this.currentPage) || 1
+            registerActiveCommentReplyRequest(this, requestEpoch)
             clearCommentReplyPaginationState(this, !isScopeStale)
             if (isScopeStale && 'fold' in this) this.fold = null
+            commentReplyStaleRollbackLists.delete(this)
             const listBeforeCall = this.list
             const listBeforeSnapshot = Array.isArray(listBeforeCall)
               ? listBeforeCall.map((reply: any) => getReplyRpid(reply) ?? reply)
               : null
             const finalizePaginationModeGetList = () => {
+              unregisterActiveCommentReplyRequest(this, requestEpoch)
+              const hasNewerInFlight = hasNewerActiveCommentReplyRequest(this, requestEpoch)
               const isLatest =
                 getCommentReplyDataScope(this) === currentScope &&
                 (commentReplyRequestEpochs.get(this) ?? 0) === requestEpoch
               if (!isLatest) {
-                // 旧身份或过期代次的请求晚于新请求完成，立即撤销其对 list/fold 的改写。
-                restoreConfirmedSnapshotAfterStaleRequest(this)
+                // 旧身份或过期代次的请求晚于新请求完成，立即撤销其对 list/fold 的改写；
+                // 若当前仍有更新代次请求在途，不覆盖新请求的 currentPage 并记录回滚哨兵。
+                restoreConfirmedSnapshotAfterStaleRequest(this, {
+                  preserveCurrentPage: hasNewerInFlight,
+                  markRollbackSentinel: hasNewerInFlight,
+                })
                 return
               }
-              if (!hasCommentReplyListChanged(this.list, listBeforeCall, listBeforeSnapshot)) {
+              const rollbackSentinel = commentReplyStaleRollbackLists.get(this)
+              commentReplyStaleRollbackLists.delete(this)
+              if (
+                !hasCommentReplyListChanged(
+                  this.list,
+                  listBeforeCall,
+                  listBeforeSnapshot,
+                  rollbackSentinel,
+                )
+              ) {
                 // 原站 getList 内部吞错未更新列表，回滚到上一份已确认快照，防止误缓存旧页数据。
                 restoreConfirmedSnapshotAfterStaleRequest(this)
                 return
               }
+              this.currentPage = targetPage
               commentReplyRendererDataScopes.set(this, currentScope)
               commentReplyConfirmedSnapshots.set(this, {
                 scope: currentScope,
-                page: Number(this.currentPage) || 1,
+                page: targetPage,
                 list: this.list,
                 fold: 'fold' in this ? (this.user ? this.fold : null) : null,
               })
             }
-            const res = Reflect.apply(originalGetList, this, args)
+            let res: any
+            try {
+              res = Reflect.apply(originalGetList, this, args)
+            } catch (error) {
+              unregisterActiveCommentReplyRequest(this, requestEpoch)
+              throw error
+            }
             if (res && typeof (res as PromiseLike<unknown>).then === 'function') {
-              return Promise.resolve(res).then((val) => {
-                finalizePaginationModeGetList()
-                return val
-              })
+              return Promise.resolve(res).then(
+                (val) => {
+                  finalizePaginationModeGetList()
+                  return val
+                },
+                (error) => {
+                  unregisterActiveCommentReplyRequest(this, requestEpoch)
+                  throw error
+                },
+              )
             }
             finalizePaginationModeGetList()
             return res
@@ -2996,6 +3079,8 @@ if (isElectronEnv) {
           const state = getCommentReplyPaginationState(this)
           if (state.loading) return state.loading
           const requestEpoch = nextCommentReplyRequestEpoch(this)
+          registerActiveCommentReplyRequest(this, requestEpoch)
+          commentReplyStaleRollbackLists.delete(this)
           const pageJump = state.pageJump
           state.pageJump = undefined
           // 重新展开后进入了新的加载会话，不再受上次原生收起限制。
@@ -3097,6 +3182,7 @@ if (isElectronEnv) {
           try {
             result = Reflect.apply(originalGetList, this, args)
           } catch (error) {
+            unregisterActiveCommentReplyRequest(this, requestEpoch)
             restoreFailedPageJump()
             if (state.pending === pending) {
               releaseCommentReplyLayoutReservation(pending.layoutReservation)
@@ -3107,6 +3193,8 @@ if (isElectronEnv) {
           }
           const promise = Promise.resolve(result).then(
             (value) => {
+              unregisterActiveCommentReplyRequest(this, requestEpoch)
+              const hasNewerInFlight = hasNewerActiveCommentReplyRequest(this, requestEpoch)
               const isLatestRequest =
                 getCommentReplyDataScope(this) === currentScope &&
                 (commentReplyRequestEpochs.get(this) ?? 0) === requestEpoch
@@ -3115,10 +3203,22 @@ if (isElectronEnv) {
                   releaseCommentReplyLayoutReservation(pending.layoutReservation)
                   state.pending = undefined
                   state.loading = undefined
-                  restoreConfirmedSnapshotAfterStaleRequest(this)
+                  restoreConfirmedSnapshotAfterStaleRequest(this, {
+                    preserveCurrentPage: hasNewerInFlight,
+                    markRollbackSentinel: hasNewerInFlight,
+                  })
                   return value
                 }
-                if (!hasCommentReplyListChanged(this.list, listBeforeCall, listBeforeSnapshot)) {
+                const rollbackSentinel = commentReplyStaleRollbackLists.get(this)
+                commentReplyStaleRollbackLists.delete(this)
+                if (
+                  !hasCommentReplyListChanged(
+                    this.list,
+                    listBeforeCall,
+                    listBeforeSnapshot,
+                    rollbackSentinel,
+                  )
+                ) {
                   // 原站 getList 在网络或业务错误时会内部吞错并直接 resolve，不修改 list；
                   // 统一恢复上一份已确认快照（含 currentPage、list、fold 与 state.mergedList 引用），
                   // 避免将旧页或累计列表误登记/缓存为目标页。
@@ -3187,6 +3287,7 @@ if (isElectronEnv) {
                       restoreCommentReplyInteractionState(state, cachedPage),
                     )
                   })
+                  this.currentPage = pending.page
                   state.currentPage = pending.page
                   const merged = mergeCommentReplyLists(retainedBeforeList, page)
                   state.allRepliesExpanded =
@@ -3248,16 +3349,23 @@ if (isElectronEnv) {
                   }
                   scheduleCommentReplyPaginationTreeUpdate(this)
                 } else if (!isLatestRequest) {
-                  restoreConfirmedSnapshotAfterStaleRequest(this)
+                  restoreConfirmedSnapshotAfterStaleRequest(this, {
+                    preserveCurrentPage: hasNewerInFlight,
+                    markRollbackSentinel: hasNewerInFlight,
+                  })
                 }
               } else {
                 // 旧账号/旧楼层请求在身份切换后迟到完成，立即恢复新会话已确认快照，防止污染新缓存。
                 releaseCommentReplyLayoutReservation(pending.layoutReservation)
-                restoreConfirmedSnapshotAfterStaleRequest(this)
+                restoreConfirmedSnapshotAfterStaleRequest(this, {
+                  preserveCurrentPage: hasNewerInFlight,
+                  markRollbackSentinel: hasNewerInFlight,
+                })
               }
               return value
             },
             (error) => {
+              unregisterActiveCommentReplyRequest(this, requestEpoch)
               restoreFailedPageJump()
               if (state.pending === pending) {
                 releaseCommentReplyLayoutReservation(pending.layoutReservation)
