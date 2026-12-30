@@ -779,6 +779,7 @@
     micro-app[name='allowance-excitation'] .tools-item-label,
     micro-app[name='allowance-excitation'] .Signment-title,
     micro-app[name='allowance-excitation'] .singed-title-text,
+    micro-app[name='allowance-excitation'] .Flow .Flow-title,
     micro-app[name='allowance-excitation'] .Flow-video-title,
     micro-app[name='upower-manage'] .charge-num span,
     micro-app[name='upower-manage'] .el-menu-item .name,
@@ -788,6 +789,12 @@
     micro-app[name='upower-manage'] .num,
     micro-app[name='upower-manage'] .data-overview__title,
     micro-app[name='upower-manage'] .tab-item.active,
+    micro-app[name='upower-manage'] .rights .head-wrapper,
+    micro-app[name='upower-manage']
+      .upower-home_row
+      .revision-challenge
+      .revision-challenge-warp
+      .title,
     micro-app[name='upanimation-data-center'] .stats-card,
     micro-app[name='upanimation-data-center'] .stats-card-value,
     micro-app[name='upanimation-data-center'] .data-table-card,
@@ -803,6 +810,8 @@
       color: var(--bew-text-1);
     }
 
+    // 覆盖充电计划数据卡片指标标题原 scoped 规则（原选择器为 6 级类 + 属性，需同等路径权重）
+    micro-app[name='upower-manage'] .upower-data-module .module-content .content-item .title,
     micro-app[name='upanimation-data-center'] .ant-table-thead > tr > th.ant-table-cell,
     micro-app[name='upanimation-data-center'] .ant-table-placeholder {
       color: var(--bew-text-2);
@@ -811,8 +820,11 @@
     // ---------------------------------------------------------
     // 7. 任务中心（/platform/growingUp/taskManage）与创作权益（/york/up-rating-web iframe）
     // ---------------------------------------------------------
-    #cc-body .growing-up.cc-content-body,
-    .growing-up.cc-content-body,
+    // 原站 .growing-up[data-v-30a0c2c7] 写入了 background-color: #f1f4f9 !important，须仅对背景属性使用限定 !important
+    #cc-body #growing-up.growing-up.cc-content-body {
+      background-color: var(--bew-bg) !important;
+    }
+
     .growing-up .task-manage.bgcolor {
       background-color: var(--bew-bg);
     }
@@ -849,7 +861,13 @@
     .growing-up .task-center .name,
     .growing-up .task-center > span,
     .growing-up .icon-with-text .text,
-    .growing-up .task-title,
+    #growing-up
+      .typical-task-progress-bar-wrap
+      .typical-task-progress-bar
+      .progress-bar
+      .task-list
+      .task-item
+      .task-title,
     .growing-up .task-title span,
     .growing-up .title,
     .growing-up .title p,
@@ -858,24 +876,66 @@
     }
 
     // 创作权益同源 iframe（/york/up-rating-web）
-    body:has(.home.lv3, .equities.owned),
-    .home.lv3,
-    .home.lv3 .main {
+    // 以 #app > .home:has(> .main > .equities) 精确限定权益根容器，覆盖所有等级（lv1..lv7）且不误伤其他 .home 页面
+    body:has(> #app > .home > .main > .equities) {
       background-color: var(--bew-content-solid);
       color: var(--bew-text-1);
+
+      > .modal {
+        background-color: var(--bew-elevated-solid);
+        border: 1px solid var(--bew-border-color);
+        box-shadow: var(--bew-shadow-4);
+
+        .title {
+          color: var(--bew-text-1);
+        }
+
+        .content {
+          color: var(--bew-text-2);
+        }
+      }
     }
 
-    .home .equities.owned .equity.active,
-    .home .equities .equity {
-      background-color: var(--bew-fill-1);
-      border-color: var(--bew-border-color);
-    }
-
-    .home .title,
-    .home .title .highlight,
-    .home .header .name,
-    .home .equities .name {
+    #app > .home:has(> .main > .equities) {
+      background-color: var(--bew-content-solid);
       color: var(--bew-text-1);
+
+      > .main {
+        background-color: var(--bew-content-solid);
+
+        .notice {
+          background-color: var(--bew-warning-color-10);
+          color: var(--bew-warning-text-color);
+        }
+
+        .title-bar .highlight .title {
+          color: var(--bew-text-1);
+        }
+
+        .title-bar .credit {
+          color: var(--bew-text-2);
+        }
+
+        .equities .equity {
+          background-color: var(--bew-fill-1);
+          border-color: var(--bew-border-color);
+
+          &.active,
+          &.hover {
+            background-color: var(--bew-fill-2);
+            box-shadow: var(--bew-shadow-2);
+          }
+
+          .name {
+            color: var(--bew-text-1);
+          }
+
+          .desc,
+          .condition {
+            color: var(--bew-text-2);
+          }
+        }
+      }
     }
   }
   // #endregion
