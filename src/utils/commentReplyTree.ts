@@ -1,4 +1,4 @@
-// 共享原生评论区与动态预览的 SVG 几何计算；本模块不访问浏览器或存储。
+// 共享原生评论区与动态预览的评论树几何与布局纯逻辑；本模块不访问浏览器或存储。
 export interface CommentReplyAvatarAnchor {
   bottom: number
   centerX: number
@@ -129,4 +129,100 @@ export function getCommentReplyBranchToggleY(
   }
 
   return getCommentReplyBranchExpandedToggleY(parentAnchor, childAnchors, toggleHitRadius)
+}
+
+export interface CommentReplyFoldLike {
+  expanded?: boolean
+  list?: unknown[]
+  loaded?: boolean
+  loading?: boolean
+  paginationStr?: string
+}
+
+/**
+ * 累计加载模式（「加载更多」/「展开全部」）下合并前后页的原生 `fold` 状态：
+ * - 单页跳转（`pageJump`）或未登录（`!hasUser`）时严格遵循当前页结果；
+ * - 累计加载后续页返回空 `fold` 时保留此前已获取的 `fold` 入口（含展开态与已加载列表）；
+ * - 后续页返回相同 `paginationStr` 且此前已展开/加载时保留交互状态，避免翻页收起已展开的折叠区。
+ */
+export function resolveMergedCommentReplyFold<TFold extends CommentReplyFoldLike>(
+  previousFold: TFold | null | undefined,
+  nextFold: TFold | null | undefined,
+  options: { hasUser: boolean; pageJump: boolean },
+): TFold | null {
+  if (!options.hasUser) return null
+  if (options.pageJump) return nextFold ?? null
+  if (!previousFold) return nextFold ?? null
+  if (!nextFold) return previousFold
+  if (
+    previousFold.paginationStr &&
+    previousFold.paginationStr === nextFold.paginationStr &&
+    (previousFold.loaded || previousFold.loading || previousFold.expanded)
+  ) {
+    return previousFold
+  }
+  return nextFold
+}
+
+/**
+ * 判断待重排的回复节点组是否全部位于同一个连续的 Lit repeat 区块内。
+ * 当 `this.list` 与 `this.newItems` 同时存在，或节点之间夹杂 `#fold`、
+ * Lit part 边界注释（`<!--?lit$...$-->`）等外部节点时返回 null，
+ * 调用方应退回纯 flex `order`，禁止跨区块搬运 DOM 节点。
+ */
+export function findSingleRepeatBlockInsertionReference<TNode>(
+  childNodes: readonly TNode[],
+  groups: readonly (readonly TNode[])[],
+  litGroupStarts: ReadonlySet<TNode>,
+): { hasReference: true; reference: TNode | null } | null {
+  if (groups.length < 2 || litGroupStarts.size === 0) return null
+
+  const groupStarts = new Set<TNode>()
+  const groupNodes = new Set<TNode>()
+  for (const group of groups) {
+    if (group.length === 0) return null
+    groupStarts.add(group[0])
+    for (const node of group) {
+      if (groupNodes.has(node)) return null
+      groupNodes.add(node)
+    }
+  }
+
+  let firstLitIndex = -1
+  let lastLitEndIndex = -1
+  let matchedLitGroups = 0
+  for (let index = 0; index < childNodes.length; index += 1) {
+    const node = childNodes[index]
+    if (!litGroupStarts.has(node)) continue
+
+    // Lit repeat 项固定为 3 个连续节点：<!----> host <!---->
+    if (
+      index + 2 >= childNodes.length ||
+      !groupNodes.has(childNodes[index + 1]) ||
+      !groupNodes.has(childNodes[index + 2])
+    ) {
+      return null
+    }
+    if (firstLitIndex === -1) firstLitIndex = index
+    lastLitEndIndex = index + 2
+    matchedLitGroups += 1
+    index += 2
+  }
+
+  if (firstLitIndex === -1 || lastLitEndIndex === -1 || matchedLitGroups !== litGroupStarts.size)
+    return null
+
+  // 首个到最后一个 Lit repeat 项之间不能夹杂 #fold、Lit 边界注释或空白文本等外部节点
+  for (let index = firstLitIndex; index <= lastLitEndIndex; index += 1) {
+    if (!groupNodes.has(childNodes[index])) return null
+  }
+
+  let referenceIndex = lastLitEndIndex + 1
+  while (referenceIndex < childNodes.length && groupStarts.has(childNodes[referenceIndex])) {
+    referenceIndex += 1
+  }
+  return {
+    hasReference: true,
+    reference: referenceIndex < childNodes.length ? childNodes[referenceIndex] : null,
+  }
 }

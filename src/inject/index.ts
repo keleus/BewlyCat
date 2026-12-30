@@ -11,9 +11,11 @@ import { isInBilibiliLiveContext } from '~/utils/bilibiliLive'
 import { CommentReplyPageCache } from '~/utils/commentReplyPageCache'
 import type { CommentReplyAvatarAnchor, CommentReplyTreeBranch } from '~/utils/commentReplyTree'
 import {
+  findSingleRepeatBlockInsertionReference,
   formatCommentReplyGuideCoordinate,
   getCommentReplyBranchPath,
   getCommentReplyBranchToggleY,
+  resolveMergedCommentReplyFold,
 } from '~/utils/commentReplyTree'
 import { normalizePositiveMid } from '~/utils/commentStaticFilter'
 import { getCommentSexIcon, normalizeCommentLocation } from '~/utils/commentUserInfo'
@@ -525,13 +527,16 @@ if (isElectronEnv) {
   interface CommentReplyPaginationState {
     identity: string
     pages: Map<number, any[]>
+    pageFolds?: Map<number, any>
     currentPage: number
     mergedList?: any[]
+    mergedFold?: any
     collapsedList?: any[]
     suppressInvalidatedResultRestore?: boolean
     pending?: {
       page: number
       beforeList: any[]
+      beforeFold?: any
       layoutReservation?: CommentReplyLayoutReservation
     }
     loading?: Promise<any>
@@ -836,6 +841,24 @@ if (isElectronEnv) {
           padding-inline-start: var(--bew-comment-reply-indent, 0px);
           width: 100%;
           order: var(--bew-comment-reply-order, 0);
+        }
+
+        /*
+         * B 站原生楼中楼折叠区 #fold 与加载指示器 #spinner 等非回复直系子块
+         * 不能以默认 order: 0 插在 order: 0 与 order: 1 的回复之间，否则树线会穿过它们。
+         * 其他未知非回复直系子节点（含未来原生区块或第三方脚本插入节点）兜底排在回复树之后，
+         * 不覆盖其样式且不使用 !important，避免过度侵入。
+         */
+        :host([data-bewly-comment-reply-tree]) #expander-contents > :not(bili-comment-reply-renderer, bili-comment-renderer, .bewly-comment-missing-parent, #fold, #spinner, #expander-footer, #${COMMENT_REPLY_TREE_GUIDES_ID}) {
+          order: 2147483644;
+        }
+
+        :host([data-bewly-comment-reply-tree]) #expander-contents > #fold {
+          order: 2147483645;
+        }
+
+        :host([data-bewly-comment-reply-tree]) #expander-contents > #spinner {
+          order: 2147483646;
         }
 
         :host([data-bewly-comment-reply-tree]) #expander-contents > #expander-footer {
@@ -1839,17 +1862,26 @@ if (isElectronEnv) {
         const restoredPage = state
           ? restoreCommentReplyInteractionState(state, visiblePage)
           : visiblePage
+        const hasCachedFold = Boolean(state?.pageFolds?.has(page))
+        const cachedFold = hasCachedFold ? state?.pageFolds?.get(page) : undefined
         if (state) {
           // 选页后只展示目标页；释放累计旧页前保留相邻页进单页缓存，避免随后空闲预取重复请求。
           preserveAdjacentCommentReplyPages(renderer, state, cache, page, invisibleIds)
           state.pages.clear()
           state.pages.set(page, restoredPage)
+          state.pageFolds?.clear()
+          if (hasCachedFold) (state.pageFolds ??= new Map()).set(page, cachedFold)
           state.currentPage = page
           state.mergedList = restoredPage
+          state.mergedFold = hasCachedFold ? cachedFold : undefined
           state.allRepliesExpanded = false
         }
         renderer.currentPage = page
         renderer.list = restoredPage
+        if ('fold' in renderer) {
+          if (hasCachedFold) renderer.fold = cachedFold
+          else if (page !== previousPage) renderer.fold = null
+        }
         renderer.requestUpdate?.()
         scheduleCommentReplyPaginationTreeUpdate(renderer)
         restoreCommentReplyScrollSnapshot(scrollSnapshot)
@@ -1908,6 +1940,13 @@ if (isElectronEnv) {
     const original = state.pages.get(state.currentPage)
     if (restoreCurrentPage && state.mergedList && renderer.list === state.mergedList && original) {
       renderer.list = original.slice()
+      if ('fold' in renderer && state.pageFolds?.has(state.currentPage)) {
+        const pageFold = state.pageFolds.get(state.currentPage)
+        renderer.fold = resolveMergedCommentReplyFold(renderer.fold, pageFold, {
+          hasUser: Boolean(renderer.user),
+          pageJump: renderer.fold?.paginationStr !== pageFold?.paginationStr,
+        })
+      }
       renderer.requestUpdate?.()
     }
     releaseCommentReplyLayoutReservation(state.pending?.layoutReservation)
@@ -1916,9 +1955,11 @@ if (isElectronEnv) {
     state.expandAllLoading = undefined
     state.frozenTreeIndentStep = undefined
     state.expandAllLayoutKey = undefined
+    state.mergedFold = undefined
     renderer.removeAttribute?.(COMMENT_REPLY_EXPAND_ALL_LOADING_ATTRIBUTE)
     renderer.removeAttribute?.('aria-busy')
     state.pages.clear()
+    state.pageFolds?.clear()
     commentReplyPaginationStates.delete(renderer)
     // 切换分页模式或评论身份时立即刷新，不再等旧 Promise 结算。
     renderer.requestUpdate?.()
@@ -1936,6 +1977,7 @@ if (isElectronEnv) {
     if (!state.mergedList && state.pages.size > 0)
       state.mergedList = mergeCommentReplyPaginationPages(state)
     if (state.mergedList) renderer.list = state.mergedList
+    if ('fold' in renderer && state.pending) state.mergedFold = state.pending.beforeFold
     state.pending = undefined
     state.loading = undefined
     renderer.requestUpdate?.()
@@ -1951,6 +1993,7 @@ if (isElectronEnv) {
     state.allRepliesExpanded = false
     state.frozenTreeIndentStep = undefined
     state.expandAllLayoutKey = undefined
+    state.mergedFold = undefined
     if (captureCollapsedList && Array.isArray(renderer.list))
       state.collapsedList = renderer.list.slice()
     invalidateCommentReplyPaginationLoading(renderer)
@@ -2654,16 +2697,21 @@ if (isElectronEnv) {
             ),
           )
           state.mergedList = beforeList
+          const hasFoldProperty = 'fold' in this
+          const beforeFold = hasFoldProperty ? this.fold : undefined
           const pending = {
             page: Number(this.currentPage) || 1,
             beforeList,
+            beforeFold,
             layoutReservation: reserveCommentReplyLayoutHeight(this),
           }
           const restoreFailedPageJump = () => {
             if (!pageJump || state.pending !== pending) return
             this.currentPage = pageJump.previousPage
             this.list = beforeList
+            if (hasFoldProperty) this.fold = pending.beforeFold
             state.mergedList = beforeList
+            state.mergedFold = pending.beforeFold
             state.allRepliesExpanded = pageJump.allRepliesExpanded
             this.requestUpdate?.()
           }
@@ -2700,6 +2748,7 @@ if (isElectronEnv) {
                       (reply: any) => !latestInvisibleIds.has(getReplyRpid(reply) ?? ''),
                     ),
                   )
+                  const loadedFold = hasFoldProperty ? this.fold : undefined
                   const page = getNewCommentReplyPage(retainedBeforeList, loadedList)
                   if (pageJump) {
                     preserveAdjacentCommentReplyPages(
@@ -2710,6 +2759,7 @@ if (isElectronEnv) {
                       latestInvisibleIds,
                     )
                     state.pages.clear()
+                    state.pageFolds?.clear()
                   }
                   state.pages.forEach((cachedPage, pageNumber) => {
                     state.pages.set(
@@ -2721,6 +2771,7 @@ if (isElectronEnv) {
                   })
                   // pages 始终保存原生完整单页，供切回「分页」模式时恢复。
                   state.pages.set(pending.page, loadedList)
+                  if (hasFoldProperty) (state.pageFolds ??= new Map()).set(pending.page, loadedFold)
                   state.pages.forEach((cachedPage, pageNumber) => {
                     state.pages.set(
                       pageNumber,
@@ -2735,6 +2786,18 @@ if (isElectronEnv) {
                     merged.length === mergeCommentReplyPaginationPages(state).length
                   state.mergedList = merged
                   this.list = merged
+                  if (hasFoldProperty) {
+                    const mergedFold = resolveMergedCommentReplyFold(
+                      pending.beforeFold,
+                      loadedFold,
+                      {
+                        hasUser: Boolean(this.user),
+                        pageJump: Boolean(pageJump),
+                      },
+                    )
+                    state.mergedFold = mergedFold
+                    this.fold = mergedFold
+                  }
                   scheduleCommentReplyPaginationTreeUpdate(this, pending.layoutReservation)
                 } else {
                   releaseCommentReplyLayoutReservation(pending.layoutReservation)
@@ -2744,12 +2807,19 @@ if (isElectronEnv) {
                 state.identity === getCommentReplyPaginationIdentity(this)
               ) {
                 if (state.suppressInvalidatedResultRestore && state.collapsedList) {
-                  // 原生收起后迟到的请求会先将 list 改成单页，立即恢复收起态缓存。
+                  // 原生收起后迟到的请求会先将 list/fold 改成展开单页，立即恢复收起态缓存。
                   this.list = state.collapsedList
+                  if (hasFoldProperty) this.fold = null
                   this.requestUpdate?.()
                 } else if (!state.pending && !state.loading && state.mergedList) {
-                  // 树分支折叠后的迟到请求恢复折叠前累计列表。
+                  // 树分支折叠后的迟到请求恢复折叠前累计列表与折叠区入口。
                   this.list = state.mergedList
+                  if (hasFoldProperty) {
+                    this.fold = resolveMergedCommentReplyFold(state.mergedFold, this.fold, {
+                      hasUser: Boolean(this.user),
+                      pageJump: false,
+                    })
+                  }
                   scheduleCommentReplyPaginationTreeUpdate(this)
                 }
               }
@@ -3575,7 +3645,7 @@ if (isElectronEnv) {
     // 主评论图片和正文可能分别位于多层 shadow root；只观察外层 renderer
     // 在某些布局下无法捕获内部图片高度变化，导致回复坐标仍停留在旧位置。
     const layoutTargetSelector =
-      '#body, #main, #header, #content, #pictures, #footer, #user-avatar, bili-comment-pictures-renderer, bili-rich-text, img'
+      '#body, #main, #header, #content, #pictures, #footer, #user-avatar, #fold, bili-comment-pictures-renderer, bili-rich-text, img'
     const collectNestedLayoutTargets = (root: ParentNode) => {
       root.querySelectorAll<HTMLElement>(layoutTargetSelector).forEach(addTarget)
       root.querySelectorAll<HTMLElement>('*').forEach((element) => {
@@ -5024,31 +5094,25 @@ if (isElectronEnv) {
     orderedRenderers: HTMLElement[],
   ): boolean {
     const groups: Node[][] = []
+    const litGroupStarts = new Set<Node>()
     for (const renderer of orderedRenderers) {
       if (renderer.parentNode !== replyContainer) return false
       const group = getCommentReplyRendererNodeGroup(renderer)
       if (!group) return false
+      if (isCommentReplyRenderer(renderer)) litGroupStarts.add(group[0])
       groups.push(group)
     }
-    if (groups.length < 2) return false
 
-    // 以 DOM 中最后一个 repeat 项之后的节点为插入终点，它属于 repeat 的结束
-    // 边界；占位节点可能停在其前后，跳过它们以免落到 #expander-footer 之后。
-    const groupStarts = new Set(groups.map((group) => group[0]))
-    let lastLitGroupEnd: Node | null = null
-    for (const node of Array.from(replyContainer.childNodes)) {
-      if (
-        isLitRepeatItemMarker(node) &&
-        node.nextSibling instanceof HTMLElement &&
-        isCommentReplyRenderer(node.nextSibling) &&
-        groupStarts.has(node)
-      ) {
-        lastLitGroupEnd = node.nextSibling.nextSibling
-      }
-    }
-    if (!lastLitGroupEnd) return false
-    let reference: Node | null = lastLitGroupEnd.nextSibling
-    while (reference && groupStarts.has(reference)) reference = reference.nextSibling
+    // 仅当全部 Lit repeat 回复位于同一个连续 repeat 区块内时才同步 DOM 顺序；
+    // 存在 #fold 或 this.list + this.newItems 等多区块边界时退回纯 flex order，
+    // 避免把节点跨过 #fold 或 repeat 边界搬入另一区块破坏 Lit 渲染。
+    const insertion = findSingleRepeatBlockInsertionReference(
+      Array.from(replyContainer.childNodes),
+      groups,
+      litGroupStarts,
+    )
+    if (!insertion) return false
+    let reference: Node | null = insertion.reference
 
     let moved = false
     for (let index = groups.length - 1; index >= 0; index--) {
