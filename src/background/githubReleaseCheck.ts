@@ -4,42 +4,33 @@ import browser from 'webextension-polyfill'
 import { isContentScriptTargetUrl } from '~/constants/contentScript'
 import { waitWithSignal } from '~/utils/abort'
 import type { GitHubReleaseCheckResult } from '~/utils/githubReleaseCheck'
-import {
-  GET_LATEST_GITHUB_RELEASE_MESSAGE,
-  GITHUB_LATEST_RELEASE_API_URL,
-  GITHUB_RELEASE_CACHE_STORAGE_KEY,
-  GITHUB_RELEASE_CACHE_TTL_MS,
-  isValidReleaseTag,
-} from '~/utils/githubReleaseCheck'
+import { GET_LATEST_GITHUB_RELEASE_MESSAGE, isValidReleaseTag } from '~/utils/githubReleaseCheck'
 import { onMessage } from '~/utils/messaging'
 
-export interface GitHubReleaseCacheRecord {
+interface GitHubReleaseCacheRecord {
   latestTag?: string
   checkedAt?: number
   cooldownUntil?: number
   cooldownSetAt?: number
 }
 
-export interface GitHubReleaseCheckerDeps {
+interface GitHubReleaseCheckerDeps {
   storage?: Pick<Browser.Storage.StorageArea, 'get' | 'set'>
   fetch?: typeof fetch
   now?: () => number
   runtime?: Pick<Browser.Runtime.Static, 'id' | 'getURL'>
-  cacheTtlMs?: number
   requestTimeoutMs?: number
-  defaultErrorCooldownMs?: number
-  defaultRateLimitCooldownMs?: number
-  minCooldownMs?: number
-  maxCooldownMs?: number
-  clockSkewToleranceMs?: number
 }
 
-export const GITHUB_RELEASE_REQUEST_TIMEOUT_MS = 15_000
-export const GITHUB_RELEASE_DEFAULT_ERROR_COOLDOWN_MS = 10 * 60 * 1000
-export const GITHUB_RELEASE_DEFAULT_RATE_LIMIT_COOLDOWN_MS = 60 * 60 * 1000
-export const GITHUB_RELEASE_MIN_COOLDOWN_MS = 60 * 1000
-export const GITHUB_RELEASE_MAX_COOLDOWN_MS = GITHUB_RELEASE_CACHE_TTL_MS
-export const GITHUB_RELEASE_CLOCK_SKEW_TOLERANCE_MS = 60 * 1000
+const GITHUB_RELEASE_CACHE_STORAGE_KEY = 'githubReleaseCheck:v1'
+const GITHUB_LATEST_RELEASE_API_URL = 'https://api.github.com/repos/keleus/BewlyCat/releases/latest'
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000
+const REQUEST_TIMEOUT_MS = 15_000
+const DEFAULT_ERROR_COOLDOWN_MS = 10 * 60 * 1000
+const DEFAULT_RATE_LIMIT_COOLDOWN_MS = 60 * 60 * 1000
+const MIN_COOLDOWN_MS = 60 * 1000
+const MAX_COOLDOWN_MS = CACHE_TTL_MS
+const CLOCK_SKEW_TOLERANCE_MS = 60 * 1000
 
 const DECIMAL_SECONDS_PATTERN = /^\d+(?:\.\d+)?$/
 const INTEGER_SECONDS_PATTERN = /^\d+$/
@@ -56,7 +47,7 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
 }
 
-export function sanitizeGitHubReleaseCacheRecord(raw: unknown): GitHubReleaseCacheRecord {
+function sanitizeCacheRecord(raw: unknown): GitHubReleaseCacheRecord {
   if (!isRecord(raw)) return {}
 
   const record: GitHubReleaseCacheRecord = {}
@@ -73,9 +64,9 @@ export function sanitizeGitHubReleaseCacheRecord(raw: unknown): GitHubReleaseCac
   return record
 }
 
-export function isAuthorizedGitHubReleaseSender(
+function isAuthorizedSender(
   sender: Browser.Runtime.MessageSender | undefined,
-  runtime: Pick<Browser.Runtime.Static, 'id' | 'getURL'> = browser.runtime,
+  runtime: Pick<Browser.Runtime.Static, 'id' | 'getURL'>,
 ): boolean {
   if (
     !sender ||
@@ -117,8 +108,7 @@ function parseRetryAfterMs(headerValue: string | null, nowMs: number): number | 
 
   if (DECIMAL_SECONDS_PATTERN.test(trimmed)) {
     const seconds = Number(trimmed)
-    if (!Number.isFinite(seconds) || seconds <= 0) return null
-    return seconds * 1000
+    return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null
   }
 
   const targetMs = Date.parse(trimmed)
@@ -151,25 +141,11 @@ function parseRateLimitResetMs(
   return delayMs > 0 ? delayMs : null
 }
 
-export function computeFailureCooldownMs(
+function computeFailureCooldownMs(
   response: Pick<Response, 'status' | 'headers'> | undefined,
   nowMs: number,
-  options: {
-    defaultErrorCooldownMs?: number
-    defaultRateLimitCooldownMs?: number
-    minCooldownMs?: number
-    maxCooldownMs?: number
-  } = {},
 ): number {
-  const defaultErrorCooldownMs =
-    options.defaultErrorCooldownMs ?? GITHUB_RELEASE_DEFAULT_ERROR_COOLDOWN_MS
-  const defaultRateLimitCooldownMs =
-    options.defaultRateLimitCooldownMs ?? GITHUB_RELEASE_DEFAULT_RATE_LIMIT_COOLDOWN_MS
-  const minCooldownMs = options.minCooldownMs ?? GITHUB_RELEASE_MIN_COOLDOWN_MS
-  const maxCooldownMs = options.maxCooldownMs ?? GITHUB_RELEASE_MAX_COOLDOWN_MS
-
-  if (!response || response.status < 400)
-    return clamp(defaultErrorCooldownMs, minCooldownMs, maxCooldownMs)
+  if (!response || response.status < 400) return DEFAULT_ERROR_COOLDOWN_MS
 
   const isRateLimitStatus = response.status === 403 || response.status === 429
   const retryAfterMs = parseRetryAfterMs(response.headers?.get('retry-after') ?? null, nowMs)
@@ -185,11 +161,10 @@ export function computeFailureCooldownMs(
     (value): value is number => value !== null && Number.isFinite(value) && value > 0,
   )
   if (headerDelayCandidates.length > 0) {
-    return clamp(Math.max(...headerDelayCandidates), minCooldownMs, maxCooldownMs)
+    return clamp(Math.max(...headerDelayCandidates), MIN_COOLDOWN_MS, MAX_COOLDOWN_MS)
   }
 
-  const fallback = isRateLimitStatus ? defaultRateLimitCooldownMs : defaultErrorCooldownMs
-  return clamp(fallback, minCooldownMs, maxCooldownMs)
+  return isRateLimitStatus ? DEFAULT_RATE_LIMIT_COOLDOWN_MS : DEFAULT_ERROR_COOLDOWN_MS
 }
 
 function parseReleaseTagFromPayload(payload: unknown): string | null {
@@ -221,48 +196,45 @@ async function fetchWithTimeout<T>(
   }
 }
 
+function hasTrustedSuccess(
+  record: GitHubReleaseCacheRecord,
+  currentMs: number,
+): record is GitHubReleaseCacheRecord & { latestTag: string; checkedAt: number } {
+  return (
+    record.latestTag !== undefined &&
+    record.checkedAt !== undefined &&
+    record.checkedAt <= currentMs
+  )
+}
+
+function isCooldownActive(record: GitHubReleaseCacheRecord, currentMs: number): boolean {
+  if (record.cooldownUntil === undefined) return false
+  const remaining = record.cooldownUntil - currentMs
+  if (remaining <= 0 || remaining > MAX_COOLDOWN_MS) return false
+  if (record.cooldownSetAt !== undefined) {
+    if (record.cooldownSetAt > currentMs + CLOCK_SKEW_TOLERANCE_MS) return false
+    if (record.cooldownUntil < record.cooldownSetAt) return false
+  }
+  return true
+}
+
 export function createGitHubReleaseChecker(deps: GitHubReleaseCheckerDeps = {}) {
   const storage = deps.storage ?? browser.storage.local
   const fetchImpl = deps.fetch ?? ((input, init) => fetch(input, init))
   const now = deps.now ?? (() => Date.now())
   const runtime = deps.runtime ?? browser.runtime
-  const cacheTtlMs = deps.cacheTtlMs ?? GITHUB_RELEASE_CACHE_TTL_MS
-  const requestTimeoutMs = deps.requestTimeoutMs ?? GITHUB_RELEASE_REQUEST_TIMEOUT_MS
-  const defaultErrorCooldownMs =
-    deps.defaultErrorCooldownMs ?? GITHUB_RELEASE_DEFAULT_ERROR_COOLDOWN_MS
-  const defaultRateLimitCooldownMs =
-    deps.defaultRateLimitCooldownMs ?? GITHUB_RELEASE_DEFAULT_RATE_LIMIT_COOLDOWN_MS
-  const minCooldownMs = deps.minCooldownMs ?? GITHUB_RELEASE_MIN_COOLDOWN_MS
-  const maxCooldownMs = deps.maxCooldownMs ?? GITHUB_RELEASE_MAX_COOLDOWN_MS
-  const clockSkewToleranceMs = deps.clockSkewToleranceMs ?? GITHUB_RELEASE_CLOCK_SKEW_TOLERANCE_MS
+  const requestTimeoutMs = deps.requestTimeoutMs ?? REQUEST_TIMEOUT_MS
 
   let inFlightCheck: Promise<GitHubReleaseCheckResult> | null = null
   // 当 browser.storage.local 暂时不可读或不可写时保留内存兜底，避免后台存活期内发生重试风暴。
   let lastKnownRecord: GitHubReleaseCacheRecord | null = null
   let storageWriteDirty = false
 
-  function isCacheFresh(record: GitHubReleaseCacheRecord, currentMs: number): boolean {
-    if (record.latestTag === undefined || record.checkedAt === undefined) return false
-    const age = currentMs - record.checkedAt
-    return age >= 0 && age < cacheTtlMs
-  }
-
-  function isCooldownActive(record: GitHubReleaseCacheRecord, currentMs: number): boolean {
-    if (record.cooldownUntil === undefined) return false
-    const remaining = record.cooldownUntil - currentMs
-    if (remaining <= 0 || remaining > maxCooldownMs) return false
-    if (record.cooldownSetAt !== undefined) {
-      if (record.cooldownSetAt > currentMs + clockSkewToleranceMs) return false
-      if (record.cooldownUntil < record.cooldownSetAt) return false
-    }
-    return true
-  }
-
   async function readCacheRecord(): Promise<GitHubReleaseCacheRecord> {
     try {
       const stored = await storage.get(GITHUB_RELEASE_CACHE_STORAGE_KEY)
       if (storageWriteDirty && lastKnownRecord) return lastKnownRecord
-      return sanitizeGitHubReleaseCacheRecord(stored?.[GITHUB_RELEASE_CACHE_STORAGE_KEY])
+      return sanitizeCacheRecord(stored?.[GITHUB_RELEASE_CACHE_STORAGE_KEY])
     } catch {
       return lastKnownRecord ?? {}
     }
@@ -281,9 +253,14 @@ export function createGitHubReleaseChecker(deps: GitHubReleaseCheckerDeps = {}) 
   async function runCheck(): Promise<GitHubReleaseCheckResult> {
     const existing = await readCacheRecord()
     const startNow = now()
+    const trustedExisting = hasTrustedSuccess(existing, startNow) ? existing : null
 
-    if (isCacheFresh(existing, startNow)) return { latestTag: existing.latestTag! }
-    if (isCooldownActive(existing, startNow)) return { latestTag: existing.latestTag ?? null }
+    if (trustedExisting && startNow - trustedExisting.checkedAt < CACHE_TTL_MS) {
+      return { latestTag: trustedExisting.latestTag }
+    }
+    if (isCooldownActive(existing, startNow)) {
+      return { latestTag: trustedExisting?.latestTag ?? null }
+    }
 
     let httpResponse: Pick<Response, 'status' | 'headers'> | undefined
     try {
@@ -302,33 +279,33 @@ export function createGitHubReleaseChecker(deps: GitHubReleaseCheckerDeps = {}) 
         return tag
       })
 
-      const finishNow = now()
       await writeCacheRecord({
         latestTag,
-        checkedAt: finishNow,
+        checkedAt: now(),
       })
       return { latestTag }
     } catch {
       const finishNow = now()
-      const cooldownMs = computeFailureCooldownMs(httpResponse, finishNow, {
-        defaultErrorCooldownMs,
-        defaultRateLimitCooldownMs,
-        minCooldownMs,
-        maxCooldownMs,
-      })
+      const cooldownMs = computeFailureCooldownMs(httpResponse, finishNow)
       const nextRecord: GitHubReleaseCacheRecord = {
-        ...(existing.latestTag !== undefined && existing.checkedAt !== undefined
-          ? { latestTag: existing.latestTag, checkedAt: existing.checkedAt }
+        ...(trustedExisting
+          ? { latestTag: trustedExisting.latestTag, checkedAt: trustedExisting.checkedAt }
           : {}),
         cooldownUntil: finishNow + cooldownMs,
         cooldownSetAt: finishNow,
       }
       await writeCacheRecord(nextRecord)
-      return { latestTag: existing.latestTag ?? null }
+      return { latestTag: trustedExisting?.latestTag ?? null }
     }
   }
 
-  function getLatestRelease(): Promise<GitHubReleaseCheckResult> {
+  return function handleMessage(
+    _data?: unknown,
+    sender?: Browser.Runtime.MessageSender,
+  ): Promise<GitHubReleaseCheckResult> {
+    if (!isAuthorizedSender(sender, runtime)) {
+      return Promise.reject(new Error('Unauthorized GitHub release check request'))
+    }
     if (!inFlightCheck) {
       inFlightCheck = runCheck().finally(() => {
         inFlightCheck = null
@@ -336,26 +313,9 @@ export function createGitHubReleaseChecker(deps: GitHubReleaseCheckerDeps = {}) 
     }
     return inFlightCheck
   }
-
-  function handleMessage(
-    _data?: unknown,
-    sender?: Browser.Runtime.MessageSender,
-  ): Promise<GitHubReleaseCheckResult> {
-    if (!isAuthorizedGitHubReleaseSender(sender, runtime)) {
-      return Promise.reject(new Error('Unauthorized GitHub release check request'))
-    }
-    return getLatestRelease()
-  }
-
-  return {
-    getLatestRelease,
-    handleMessage,
-  }
 }
 
 export function setupGitHubReleaseCheck(): void {
-  const checker = createGitHubReleaseChecker()
-  onMessage<unknown, GitHubReleaseCheckResult>(GET_LATEST_GITHUB_RELEASE_MESSAGE, (data, sender) =>
-    checker.handleMessage(data, sender),
-  )
+  const handleMessage = createGitHubReleaseChecker()
+  onMessage<unknown, GitHubReleaseCheckResult>(GET_LATEST_GITHUB_RELEASE_MESSAGE, handleMessage)
 }
