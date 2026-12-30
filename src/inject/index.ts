@@ -16,6 +16,8 @@ import {
   getCommentReplyBranchPath,
   getCommentReplyBranchToggleY,
   resolveMergedCommentReplyFold,
+  resolvePendingCommentReplyFoldTransition,
+  sanitizeCommentReplyFoldForCache,
 } from '~/utils/commentReplyTree'
 import { normalizePositiveMid } from '~/utils/commentStaticFilter'
 import { getCommentSexIcon, normalizeCommentLocation } from '~/utils/commentUserInfo'
@@ -431,6 +433,8 @@ if (isElectronEnv) {
   const commentReplyTreeStates = new WeakMap<object, CommentReplyTreeState>()
   const commentReplyTreeEpochs = new WeakMap<object, number>()
   const commentReplyPaginationStates = new WeakMap<object, CommentReplyPaginationState>()
+  const commentReplyFoldHooked = new WeakSet<object>()
+  const commentReplySettledInFlightFolds = new WeakSet<object>()
   const commentReplyPaginationModeStates = new WeakMap<object, boolean>()
   const commentReplyPageSelectControllers = new WeakMap<object, NativeSelectController>()
   // B 站切页时可能销毁并重建 replies renderer；按楼层身份保留已见回复的
@@ -490,7 +494,7 @@ if (isElectronEnv) {
     enabled: boolean
     nextOriginalOrder: number
     originalOrderByRenderer: WeakMap<HTMLElement, number>
-    observedTargetsKey?: string
+    observedTargets?: Set<HTMLElement>
     resizeObserver?: ResizeObserver
     observedReplyContainer?: HTMLElement
     replyContainerMutationObserver?: MutationObserver
@@ -526,6 +530,7 @@ if (isElectronEnv) {
 
   interface CommentReplyPaginationState {
     identity: string
+    userScope: string
     pages: Map<number, any[]>
     pageFolds?: Map<number, any>
     currentPage: number
@@ -846,10 +851,10 @@ if (isElectronEnv) {
         /*
          * B 站原生楼中楼折叠区 #fold 与加载指示器 #spinner 等非回复直系子块
          * 不能以默认 order: 0 插在 order: 0 与 order: 1 的回复之间，否则树线会穿过它们。
-         * 其他未知非回复直系子节点（含未来原生区块或第三方脚本插入节点）兜底排在回复树之后，
+         * 其他未知非回复直系子节点（含未来原生区块或第三方脚本插入节点）用 :where() 降权兜底排在回复树之后，
          * 不覆盖其样式且不使用 !important，避免过度侵入。
          */
-        :host([data-bewly-comment-reply-tree]) #expander-contents > :not(bili-comment-reply-renderer, bili-comment-renderer, .bewly-comment-missing-parent, #fold, #spinner, #expander-footer, #${COMMENT_REPLY_TREE_GUIDES_ID}) {
+        :host([data-bewly-comment-reply-tree]) #expander-contents > :where(:not(bili-comment-reply-renderer, bili-comment-renderer, .bewly-comment-missing-parent, #fold, #spinner, #expander-footer, #${COMMENT_REPLY_TREE_GUIDES_ID})) {
           order: 2147483644;
         }
 
@@ -1624,12 +1629,19 @@ if (isElectronEnv) {
     )
   }
 
+  function getCommentReplyUserScope(renderer: any): string {
+    const user = renderer?.user
+    if (!user) return 'guest'
+    const mid = toIdString(user.mid ?? user.uid ?? user.id)
+    return mid ? `u:${mid}` : 'auth'
+  }
+
   function getCommentReplyPageCache(renderer: any): CommentReplyPageCache | undefined {
     const identity = getCommentReplyPaginationIdentity(renderer)
     if (!identity.split('|').every((part) => /^\d+$/.test(part))) return undefined
     const pageSize = Number(renderer.pageSize) || 20
     if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) return undefined
-    const key = `${identity}|${pageSize}`
+    const key = `${identity}|${pageSize}|${getCommentReplyUserScope(renderer)}`
     let cache = commentReplyPageCaches.get(key)
     if (!cache) cache = new CommentReplyPageCache(pageSize)
     // 按最近使用淘汰；同一楼层的组件重建后仍可复用完整单页。
@@ -1653,12 +1665,41 @@ if (isElectronEnv) {
     }
     if (renderer.showPagination !== true || renderer.showSpinner || state?.loading) return
     const page = Number(renderer.currentPage) || 1
+    const isMergedView = state?.mergedList === renderer.list
     // 累计列表并非完整单页，不能当作当前页写进缓存。
-    const replies = state?.mergedList === renderer.list ? state?.pages.get(page) : renderer.list
+    const replies = isMergedView ? state?.pages.get(page) : renderer.list
     if (Array.isArray(replies)) {
       // 原生组件可能原地修改 list，缓存保留独立的单页数组。
       const visible = replies.filter((reply) => !invisibleIds.has(getReplyRpid(reply) ?? ''))
-      cache.remember(page, visible)
+      const hasFoldProperty = 'fold' in renderer
+      let foldMeta: { hasFoldMeta: boolean; fold: any | null } | undefined
+      if (hasFoldProperty) {
+        if (isMergedView) {
+          if (state?.pageFolds?.has(page)) {
+            const pageFold = state.pageFolds.get(page)
+            const syncedFold =
+              pageFold &&
+              renderer.fold &&
+              !renderer.fold.loading &&
+              pageFold.paginationStr &&
+              pageFold.paginationStr === renderer.fold.paginationStr
+                ? renderer.fold
+                : pageFold
+            foldMeta = {
+              hasFoldMeta: true,
+              fold: renderer.user ? sanitizeCommentReplyFoldForCache(syncedFold) : null,
+            }
+          } else {
+            foldMeta = { hasFoldMeta: false, fold: null }
+          }
+        } else {
+          foldMeta = {
+            hasFoldMeta: true,
+            fold: renderer.user ? sanitizeCommentReplyFoldForCache(renderer.fold) : null,
+          }
+        }
+      }
+      cache.remember(page, visible, foldMeta)
       rememberCommentReplyRelations(renderer, visible)
     }
   }
@@ -1671,8 +1712,10 @@ if (isElectronEnv) {
     invisibleIds: Set<string>,
   ) {
     if (!cache) return
+    const hasFoldProperty = 'fold' in renderer
     for (const neighborPage of [targetPage - 1, targetPage + 1]) {
-      if (cache.get(neighborPage)) continue
+      const existing = cache.getEntry(neighborPage)
+      if (existing && (!hasFoldProperty || existing.hasFoldMeta)) continue
       const neighbor = state.pages.get(neighborPage)
       if (!Array.isArray(neighbor)) continue
       const visible = restoreCommentReplyInteractionState(
@@ -1681,7 +1724,17 @@ if (isElectronEnv) {
           ? neighbor.filter((reply) => !invisibleIds.has(getReplyRpid(reply) ?? ''))
           : neighbor.slice(),
       )
-      cache.remember(neighborPage, visible)
+      const foldMeta = hasFoldProperty
+        ? state.pageFolds?.has(neighborPage)
+          ? {
+              hasFoldMeta: true,
+              fold: renderer.user
+                ? sanitizeCommentReplyFoldForCache(state.pageFolds.get(neighborPage))
+                : null,
+            }
+          : { hasFoldMeta: false, fold: null }
+        : undefined
+      cache.remember(neighborPage, visible, foldMeta)
       rememberCommentReplyRelations(renderer, visible)
     }
   }
@@ -1691,6 +1744,7 @@ if (isElectronEnv) {
     if (!cache || getCommentReplyTreeMode() === null) return
     rememberCommentReplyPages(renderer, cache)
     const identity = getCommentReplyPaginationIdentity(renderer)
+    const userScope = getCommentReplyUserScope(renderer)
     const [oid, type, root] = identity.split('|')
     const currentPage = Number(renderer.currentPage) || 1
     const isActive = () =>
@@ -1701,7 +1755,8 @@ if (isElectronEnv) {
       (Number(renderer.currentPage) || 1) === currentPage &&
       renderer.showPagination === true &&
       getCommentReplyTreeMode() !== null &&
-      identity === getCommentReplyPaginationIdentity(renderer)
+      identity === getCommentReplyPaginationIdentity(renderer) &&
+      userScope === getCommentReplyUserScope(renderer)
     const refreshParents = (replies?: any[]) => {
       if (
         !isActive() ||
@@ -1725,7 +1780,14 @@ if (isElectronEnv) {
     }
     void cache
       .prefetch(
-        { oid, type, root, currentPage, totalPage: getCommentReplyTotalPage(renderer) },
+        {
+          oid,
+          type,
+          root,
+          currentPage,
+          totalPage: getCommentReplyTotalPage(renderer),
+          hasUser: Boolean(renderer.user),
+        },
         isActive,
         (replies) => {
           rememberCommentReplyRelations(renderer, replies)
@@ -1820,9 +1882,16 @@ if (isElectronEnv) {
   }
 
   async function jumpToCommentReplyPage(renderer: any, page: number) {
+    const identity = getCommentReplyPaginationIdentity(renderer)
+    const userScope = getCommentReplyUserScope(renderer)
+    const existingState = commentReplyPaginationStates.get(renderer)
+    const scopeChanged = Boolean(
+      existingState &&
+      (existingState.identity !== identity || existingState.userScope !== userScope),
+    )
     const state = isCommentReplyLoadMoreEnabled()
       ? getCommentReplyPaginationState(renderer)
-      : commentReplyPaginationStates.get(renderer)
+      : existingState
     if (
       !Number.isInteger(page) ||
       page < 1 ||
@@ -1837,14 +1906,14 @@ if (isElectronEnv) {
     }
     const previousPage = Number(renderer.currentPage) || 1
     const previousList = Array.isArray(renderer.list) ? renderer.list.slice() : []
-    const identity = getCommentReplyPaginationIdentity(renderer)
     const cache = getCommentReplyPageCache(renderer)
     if (cache) {
-      rememberCommentReplyPages(renderer, cache)
+      if (!scopeChanged) rememberCommentReplyPages(renderer, cache)
       // 用户选页优先于后台预取；迟到的旧请求不能覆盖选中的页。
       cache.stop()
     }
     if (page === previousPage && !state?.mergedList) {
+      if (!renderer.user && 'fold' in renderer) renderer.fold = null
       updateCommentReplyPaginationHead(renderer)
       prefetchAdjacentCommentReplyPages(renderer)
       return
@@ -1852,9 +1921,17 @@ if (isElectronEnv) {
     const scrollSnapshot = captureCommentReplyScrollSnapshot(renderer)
     // 已访问过的页直接从缓存恢复，避免再次请求时 B 站暂时只返回当前页，
     // 也避免切页过程中旧回复短暂消失导致树关系被判定为「不在本页」。
+    // 折叠元数据未知时回退原生请求，避免误清空原生折叠入口。
     {
-      const cachedPage = cache?.get(page) ?? state?.pages.get(page)
-      if (cachedPage) {
+      const hasFoldProperty = 'fold' in renderer
+      const cachedEntry = cache?.getEntry(page)
+      const statePage = state?.pages.get(page)
+      const hasStateFold = Boolean(state?.pageFolds?.has(page))
+      const cachedPage = cachedEntry?.replies ?? statePage
+      const foldMetaKnown = !hasFoldProperty
+        ? true
+        : Boolean(cachedEntry?.hasFoldMeta || hasStateFold)
+      if (cachedPage && foldMetaKnown) {
         const invisibleIds = getCommentReplyInvisibleIds(renderer)
         const visiblePage = cachedPage.filter(
           (reply) => !invisibleIds.has(getReplyRpid(reply) ?? ''),
@@ -1862,26 +1939,24 @@ if (isElectronEnv) {
         const restoredPage = state
           ? restoreCommentReplyInteractionState(state, visiblePage)
           : visiblePage
-        const hasCachedFold = Boolean(state?.pageFolds?.has(page))
-        const cachedFold = hasCachedFold ? state?.pageFolds?.get(page) : undefined
+        const rawFold = cachedEntry?.hasFoldMeta ? cachedEntry.fold : state?.pageFolds?.get(page)
+        const restoredFold =
+          hasFoldProperty && renderer.user ? sanitizeCommentReplyFoldForCache(rawFold) : null
         if (state) {
           // 选页后只展示目标页；释放累计旧页前保留相邻页进单页缓存，避免随后空闲预取重复请求。
           preserveAdjacentCommentReplyPages(renderer, state, cache, page, invisibleIds)
           state.pages.clear()
           state.pages.set(page, restoredPage)
           state.pageFolds?.clear()
-          if (hasCachedFold) (state.pageFolds ??= new Map()).set(page, cachedFold)
+          if (hasFoldProperty) (state.pageFolds ??= new Map()).set(page, restoredFold)
           state.currentPage = page
           state.mergedList = restoredPage
-          state.mergedFold = hasCachedFold ? cachedFold : undefined
+          state.mergedFold = hasFoldProperty ? restoredFold : undefined
           state.allRepliesExpanded = false
         }
         renderer.currentPage = page
         renderer.list = restoredPage
-        if ('fold' in renderer) {
-          if (hasCachedFold) renderer.fold = cachedFold
-          else if (page !== previousPage) renderer.fold = null
-        }
+        if (hasFoldProperty) renderer.fold = restoredFold
         renderer.requestUpdate?.()
         scheduleCommentReplyPaginationTreeUpdate(renderer)
         restoreCommentReplyScrollSnapshot(scrollSnapshot)
@@ -1948,6 +2023,8 @@ if (isElectronEnv) {
         })
       }
       renderer.requestUpdate?.()
+    } else if (!renderer.user && 'fold' in renderer) {
+      renderer.fold = null
     }
     releaseCommentReplyLayoutReservation(state.pending?.layoutReservation)
     state.pending = undefined
@@ -2001,17 +2078,102 @@ if (isElectronEnv) {
 
   function getCommentReplyPaginationState(renderer: any): CommentReplyPaginationState {
     const identity = getCommentReplyPaginationIdentity(renderer)
+    const userScope = getCommentReplyUserScope(renderer)
     const existing = commentReplyPaginationStates.get(renderer)
-    if (existing && existing.identity === identity) return existing
+    if (existing && existing.identity === identity && existing.userScope === userScope)
+      return existing
     if (existing) clearCommentReplyPaginationState(renderer, false)
     const state: CommentReplyPaginationState = {
       identity,
+      userScope,
       pages: new Map(),
       currentPage: Number(renderer.currentPage) || 1,
       allRepliesExpanded: false,
     }
     commentReplyPaginationStates.set(renderer, state)
     return state
+  }
+
+  function mergeCommentReplyPaginationPageFolds(
+    state: CommentReplyPaginationState,
+    hasUser: boolean,
+  ): any | null {
+    if (!hasUser || !state.pageFolds?.size) return null
+    let mergedFold: any = null
+    for (const [, pageFold] of [...state.pageFolds.entries()].sort(([a], [b]) => a - b)) {
+      mergedFold = resolveMergedCommentReplyFold(mergedFold, pageFold, {
+        hasUser,
+        pageJump: false,
+      })
+    }
+    return mergedFold
+  }
+
+  function onCommentReplyFoldWrite(renderer: any, _previousFold: any, nextFold: any) {
+    const state = commentReplyPaginationStates.get(renderer)
+    if (!state) return
+    const pending = state.pending
+    if (!pending) {
+      // 无在途分页请求时，用户在当前页展开/收起/加载折叠区后同步最新结算状态。
+      if (nextFold && !nextFold.loading) {
+        if (
+          state.mergedFold &&
+          nextFold.paginationStr &&
+          state.mergedFold.paginationStr === nextFold.paginationStr
+        ) {
+          state.mergedFold = nextFold
+        }
+        state.pageFolds?.forEach((pageFold, pageNumber) => {
+          if (
+            pageFold &&
+            nextFold.paginationStr &&
+            pageFold.paginationStr === nextFold.paginationStr
+          ) {
+            state.pageFolds?.set(pageNumber, nextFold)
+          }
+        })
+      }
+      return
+    }
+    pending.beforeFold = resolvePendingCommentReplyFoldTransition(pending.beforeFold, nextFold)
+  }
+
+  function ensureCommentReplyFoldObserver(renderer: any) {
+    if (!renderer || typeof renderer !== 'object' || commentReplyFoldHooked.has(renderer)) return
+    const ownDescriptor = Object.getOwnPropertyDescriptor(renderer, 'fold')
+    if (!ownDescriptor || !ownDescriptor.configurable) return
+    if ('value' in ownDescriptor) {
+      let currentValue = ownDescriptor.value
+      Object.defineProperty(renderer, 'fold', {
+        configurable: true,
+        enumerable: ownDescriptor.enumerable ?? true,
+        get() {
+          return currentValue
+        },
+        set(value: any) {
+          const previousFold = currentValue
+          currentValue = value
+          onCommentReplyFoldWrite(renderer, previousFold, value)
+        },
+      })
+      commentReplyFoldHooked.add(renderer)
+    } else if (typeof ownDescriptor.set === 'function') {
+      Object.defineProperty(renderer, 'fold', {
+        configurable: true,
+        enumerable: ownDescriptor.enumerable ?? true,
+        get() {
+          return ownDescriptor.get ? Reflect.apply(ownDescriptor.get, renderer, []) : undefined
+        },
+        set(value: any) {
+          const previousFold = ownDescriptor.get
+            ? Reflect.apply(ownDescriptor.get, renderer, [])
+            : undefined
+          Reflect.apply(ownDescriptor.set!, renderer, [value])
+          onCommentReplyFoldWrite(renderer, previousFold, value)
+        },
+      })
+      commentReplyFoldHooked.add(renderer)
+    }
   }
 
   function mergeCommentReplyPaginationPages(state: CommentReplyPaginationState): any[] {
@@ -2698,7 +2860,12 @@ if (isElectronEnv) {
           )
           state.mergedList = beforeList
           const hasFoldProperty = 'fold' in this
-          const beforeFold = hasFoldProperty ? this.fold : undefined
+          if (hasFoldProperty) ensureCommentReplyFoldObserver(this)
+          const retainedPageFold =
+            !pageJump && hasFoldProperty
+              ? mergeCommentReplyPaginationPageFolds(state, Boolean(this.user))
+              : null
+          const beforeFold = hasFoldProperty ? (this.fold ?? retainedPageFold) : undefined
           const pending = {
             page: Number(this.currentPage) || 1,
             beforeList,
@@ -2709,9 +2876,16 @@ if (isElectronEnv) {
             if (!pageJump || state.pending !== pending) return
             this.currentPage = pageJump.previousPage
             this.list = beforeList
-            if (hasFoldProperty) this.fold = pending.beforeFold
+            if (hasFoldProperty) {
+              const restoredFold = this.user
+                ? commentReplySettledInFlightFolds.has(pending.beforeFold)
+                  ? sanitizeCommentReplyFoldForCache(pending.beforeFold)
+                  : pending.beforeFold
+                : null
+              this.fold = restoredFold
+              state.mergedFold = restoredFold
+            }
             state.mergedList = beforeList
-            state.mergedFold = pending.beforeFold
             state.allRepliesExpanded = pageJump.allRepliesExpanded
             this.requestUpdate?.()
           }
@@ -2736,6 +2910,7 @@ if (isElectronEnv) {
                 if (
                   isCommentReplyLoadMoreEnabled() &&
                   state.identity === getCommentReplyPaginationIdentity(this) &&
+                  state.userScope === getCommentReplyUserScope(this) &&
                   Array.isArray(this.list)
                 ) {
                   const latestInvisibleIds = getCommentReplyInvisibleIds(this)
@@ -2771,7 +2946,12 @@ if (isElectronEnv) {
                   })
                   // pages 始终保存原生完整单页，供切回「分页」模式时恢复。
                   state.pages.set(pending.page, loadedList)
-                  if (hasFoldProperty) (state.pageFolds ??= new Map()).set(pending.page, loadedFold)
+                  if (hasFoldProperty) {
+                    ;(state.pageFolds ??= new Map()).set(
+                      pending.page,
+                      this.user ? sanitizeCommentReplyFoldForCache(loadedFold) : null,
+                    )
+                  }
                   state.pages.forEach((cachedPage, pageNumber) => {
                     state.pages.set(
                       pageNumber,
@@ -2787,8 +2967,14 @@ if (isElectronEnv) {
                   state.mergedList = merged
                   this.list = merged
                   if (hasFoldProperty) {
+                    const effectiveBeforeFold =
+                      pending.beforeFold &&
+                      typeof pending.beforeFold === 'object' &&
+                      commentReplySettledInFlightFolds.has(pending.beforeFold)
+                        ? sanitizeCommentReplyFoldForCache(pending.beforeFold)
+                        : pending.beforeFold
                     const mergedFold = resolveMergedCommentReplyFold(
-                      pending.beforeFold,
+                      effectiveBeforeFold,
                       loadedFold,
                       {
                         hasUser: Boolean(this.user),
@@ -2804,7 +2990,8 @@ if (isElectronEnv) {
                 }
               } else if (
                 commentReplyPaginationStates.get(this) === state &&
-                state.identity === getCommentReplyPaginationIdentity(this)
+                state.identity === getCommentReplyPaginationIdentity(this) &&
+                state.userScope === getCommentReplyUserScope(this)
               ) {
                 if (state.suppressInvalidatedResultRestore && state.collapsedList) {
                   // 原生收起后迟到的请求会先将 list/fold 改成展开单页，立即恢复收起态缓存。
@@ -2812,13 +2999,17 @@ if (isElectronEnv) {
                   if (hasFoldProperty) this.fold = null
                   this.requestUpdate?.()
                 } else if (!state.pending && !state.loading && state.mergedList) {
-                  // 树分支折叠后的迟到请求恢复折叠前累计列表与折叠区入口。
+                  // 树分支折叠后的迟到请求恢复折叠前有效会话的列表与折叠区，丢弃失效请求的折叠结果。
                   this.list = state.mergedList
                   if (hasFoldProperty) {
-                    this.fold = resolveMergedCommentReplyFold(state.mergedFold, this.fold, {
-                      hasUser: Boolean(this.user),
-                      pageJump: false,
-                    })
+                    const restoredFold = this.user
+                      ? state.mergedFold &&
+                        typeof state.mergedFold === 'object' &&
+                        commentReplySettledInFlightFolds.has(state.mergedFold)
+                        ? sanitizeCommentReplyFoldForCache(state.mergedFold)
+                        : (state.mergedFold ?? null)
+                      : null
+                    this.fold = restoredFold
                   }
                   scheduleCommentReplyPaginationTreeUpdate(this)
                 }
@@ -2948,6 +3139,59 @@ if (isElectronEnv) {
         },
       })
     }
+
+    const foldDescriptor = findCommentPropertyDescriptor(prototype, 'fold')
+    if (
+      foldDescriptor &&
+      foldDescriptor.configurable !== false &&
+      (typeof foldDescriptor.get === 'function' || typeof foldDescriptor.set === 'function')
+    ) {
+      Object.defineProperty(prototype, 'fold', {
+        configurable: true,
+        enumerable: foldDescriptor.enumerable ?? false,
+        get(this: any) {
+          return foldDescriptor.get ? Reflect.apply(foldDescriptor.get, this, []) : undefined
+        },
+        set(this: any, value: any) {
+          const previousFold = foldDescriptor.get
+            ? Reflect.apply(foldDescriptor.get, this, [])
+            : undefined
+          if (foldDescriptor.set) Reflect.apply(foldDescriptor.set, this, [value])
+          onCommentReplyFoldWrite(this, previousFold, value)
+        },
+      })
+    }
+
+    const foldToggleDescriptor = findCommentPropertyDescriptor(prototype, 'handleFoldToggle')
+    const originalFoldToggle = foldToggleDescriptor?.value
+    if (typeof originalFoldToggle === 'function') {
+      Object.defineProperty(prototype, 'handleFoldToggle', {
+        configurable: true,
+        writable: true,
+        value(this: any, ...args: any[]) {
+          const foldBefore = 'fold' in this ? this.fold : undefined
+          const result = Reflect.apply(originalFoldToggle, this, args)
+          const foldAfterStart = 'fold' in this ? this.fold : undefined
+          if (
+            foldAfterStart &&
+            foldAfterStart !== foldBefore &&
+            foldAfterStart.loading === true &&
+            result &&
+            typeof (result as PromiseLike<unknown>).then === 'function'
+          ) {
+            const inFlight = foldAfterStart
+            return Promise.resolve(result).finally(() => {
+              commentReplySettledInFlightFolds.add(inFlight)
+              if ('fold' in this && this.fold === inFlight && this.fold?.loading) {
+                this.fold = sanitizeCommentReplyFoldForCache(inFlight)
+              }
+            })
+          }
+          return result
+        },
+      })
+    }
+
     Object.defineProperty(prototype, COMMENT_REPLY_PAGINATION_PATCHED, {
       configurable: true,
       value: true,
@@ -3192,7 +3436,7 @@ if (isElectronEnv) {
   function disconnectCommentReplyTreeResizeObserver(state: CommentReplyTreeState) {
     state.resizeObserver?.disconnect()
     state.resizeObserver = undefined
-    state.observedTargetsKey = undefined
+    state.observedTargets = undefined
     state.replyContainerMutationObserver?.disconnect()
     state.replyContainerMutationObserver = undefined
     state.replyContainerScrollAbort?.abort()
@@ -3656,12 +3900,14 @@ if (isElectronEnv) {
     else if (component instanceof HTMLElement && component.shadowRoot)
       collectNestedLayoutTargets(component.shadowRoot)
 
-    const targetList = [...targets]
-    const targetsKey = targetList.map((el) => `${el.localName}#${el.id || ''}`).join('|')
+    const targetsUnchanged =
+      Boolean(state.resizeObserver) &&
+      state.observedTargets?.size === targets.size &&
+      Array.from(targets).every((target) => state.observedTargets!.has(target))
 
-    if (state.observedTargetsKey !== targetsKey || !state.resizeObserver) {
+    if (!targetsUnchanged) {
       disconnectCommentReplyTreeResizeObserver(state)
-      state.observedTargetsKey = targetsKey
+      state.observedTargets = targets
       state.resizeObserver = new ResizeObserver(() => {
         if (!component?.isConnected) {
           disconnectCommentReplyTreeResizeObserver(state)
@@ -3669,7 +3915,7 @@ if (isElectronEnv) {
         }
         scheduleCommentReplyTreeLayoutUpdate(component)
       })
-      targetList.forEach((target) => state.resizeObserver?.observe(target))
+      targets.forEach((target) => state.resizeObserver?.observe(target))
     }
 
     // 删除/屏蔽回复时，B 站有时直接从列表移除 renderer，不触发回复组件自身的

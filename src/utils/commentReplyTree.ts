@@ -165,6 +165,43 @@ export function resolveMergedCommentReplyFold<TFold extends CommentReplyFoldLike
 }
 
 /**
+ * 写入单页缓存或脱离在途折叠请求恢复前剥离瞬态 `loading: true`，
+ * 避免恢复一个已没有对应在途请求的永久加载态。
+ */
+export function sanitizeCommentReplyFoldForCache<TFold extends CommentReplyFoldLike>(
+  fold: TFold | null | undefined,
+): TFold | null {
+  if (!fold) return null
+  return fold.loading ? { ...fold, loading: false } : fold
+}
+
+/**
+ * 在分页请求在途期间观察到 `this.fold` 写入时，判断是否应推进 `beforeFold` 快照：
+ * - `loading: true -> loading: false`（折叠请求成功或失败结算）：必须推进，防止后续用过期 `loading: true` 快照覆盖；
+ * - 同 `paginationStr` 已加载态切换展开/收起（`nextFold.loaded`）：保留最新交互态；
+ * - 分页在途期间用户新触发折叠加载（`!beforeFold.loading && nextFold.loading`）：跟踪新的在途引用；
+ * - 原站 `getList` 清空为 `null` 或回写未加载初始态时保持既有快照不变。
+ */
+export function resolvePendingCommentReplyFoldTransition<TFold extends CommentReplyFoldLike>(
+  beforeFold: TFold | null | undefined,
+  nextFold: TFold | null | undefined,
+): TFold | null | undefined {
+  if (
+    !beforeFold ||
+    !nextFold ||
+    nextFold === beforeFold ||
+    !beforeFold.paginationStr ||
+    nextFold.paginationStr !== beforeFold.paginationStr
+  ) {
+    return beforeFold
+  }
+  const isSettlingFromLoading = Boolean(beforeFold.loading) && !nextFold.loading
+  const isToggleLoaded = Boolean(nextFold.loaded)
+  const isStartingLoad = !beforeFold.loading && Boolean(nextFold.loading)
+  return isSettlingFromLoading || isToggleLoaded || isStartingLoad ? nextFold : beforeFold
+}
+
+/**
  * 判断待重排的回复节点组是否全部位于同一个连续的 Lit repeat 区块内。
  * 当 `this.list` 与 `this.newItems` 同时存在，或节点之间夹杂 `#fold`、
  * Lit part 边界注释（`<!--?lit$...$-->`）等外部节点时返回 null，
