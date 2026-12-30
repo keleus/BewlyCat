@@ -8,6 +8,7 @@ import Dialog from '~/components/Dialog.vue'
 import { settings } from '~/logic'
 import type { BrowserInfo } from '~/utils/browserInfo'
 import { GET_BROWSER_INFO_MESSAGE, getBrowserInfo } from '~/utils/browserInfo'
+import { getLatestGitHubRelease, isNewReleaseAvailable } from '~/utils/githubReleaseCheck'
 import { sendMessage } from '~/utils/messaging'
 
 import licenseText from '../../../../LICENSE?raw'
@@ -53,19 +54,9 @@ onMounted(async () => {
 })
 
 async function checkGitHubRelease() {
-  const apiUrl = `https://api.github.com/repos/keleus/BewlyCat/releases/latest`
-
   try {
-    const response = await fetch(apiUrl)
-    if (!response.ok) throw new Error('Network response was not ok')
-
-    const data = await response.json()
-    const latestVersion = data.tag_name
-
-    // Here you can compare `latestVersion` with your current version
-    const currentVersion = `v${version}` // Replace with your actual current version
-
-    if (latestVersion !== currentVersion) hasNewVersion.value = true
+    const latestTag = await getLatestGitHubRelease()
+    hasNewVersion.value = isNewReleaseAvailable(latestTag, version)
   } catch {}
 }
 

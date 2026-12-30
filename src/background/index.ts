@@ -20,6 +20,7 @@ import { version as extensionVersion } from '../../package.json'
 import { isAppClientRequestUrl, setupAppClient } from './appClient'
 import { setupCommentAiFilter } from './commentAiFilter'
 import { setupContentScriptRefreshPrompt } from './contentScriptRefreshPrompt'
+import { setupGitHubReleaseCheck } from './githubReleaseCheck'
 import { setupHostPermissionsDiagnostics } from './hostPermissions'
 import { setupLoginStateWatcher } from './loginStateWatcher'
 import { setupApiMsgListeners } from './messageListeners/api'
@@ -292,6 +293,7 @@ function runBackgroundSetup(name: string, setup: () => void) {
 runBackgroundSetup('browserInfo', () => {
   onMessage(GET_BROWSER_INFO_MESSAGE, getExtensionBrowserInfo)
 })
+runBackgroundSetup('githubReleaseCheck', setupGitHubReleaseCheck)
 runBackgroundSetup('settingsPage', setupSettingsPage)
 runBackgroundSetup('settingsStorageCoordinator', setupSettingsStorageCoordinator)
 runBackgroundSetup('settingsCloudSync', setupSettingsCloudSync)
