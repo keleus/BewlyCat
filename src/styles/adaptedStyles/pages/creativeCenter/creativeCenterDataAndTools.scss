@@ -79,7 +79,11 @@
     .setting_box .section-edit,
     .setting_box .section-edit span,
     .setting_box .setting-card-open,
-    .applyPage-container .protect-appeal a {
+    .applyPage-container .protect-appeal a,
+    micro-app[name='upanimation-data-center'] .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn,
+    micro-app[name='upanimation-data-center'] .ant-tabs-tab:hover .ant-tabs-tab-btn,
+    .dc-radio-button.is-active .dc-radio-button_inner,
+    .tabs__header-item.is-active span {
       color: var(--bew-theme-color);
     }
 
@@ -119,7 +123,8 @@
       .list
       .level-right
       .el-button.el-button--primary,
-    .applyPage-container .protect-entry .bcc-button.entry-button {
+    .applyPage-container .protect-entry .bcc-button.entry-button,
+    micro-app[name='upanimation-data-center'] .ant-tabs-ink-bar {
       background-color: var(--bew-theme-color);
     }
 
@@ -680,6 +685,197 @@
     .interActive-wrap .select_wrap.disabled {
       cursor: not-allowed;
       opacity: 0.7;
+    }
+
+    // ---------------------------------------------------------
+    // 5. 新版数据中心宿主页（/platform/data-up/index）
+    // ---------------------------------------------------------
+    #cc-body .cc-content-body.pos-center:has(.dc-section1),
+    .cc-content-body.pos-center:has(.dc-section1),
+    .dc-section1-body {
+      background-color: var(--bew-content-solid);
+    }
+
+    .dc-button.dc-button-text {
+      background-color: transparent;
+      color: var(--bew-text-2);
+
+      &:hover {
+        color: var(--bew-theme-color);
+      }
+    }
+
+    #cc-body .source-rank-stretch-button,
+    .source-rank-list .source-rank-stretch-button {
+      background-color: var(--bew-fill-1);
+      color: var(--bew-text-2);
+      border-color: var(--bew-border-color);
+
+      &:hover {
+        background-color: var(--bew-fill-2);
+        color: var(--bew-text-1);
+      }
+    }
+
+    .dc-section-item1_title_custom .sectionTitle,
+    .video-info-title a,
+    #cc-body .cc-content-body.pos-center:has(.dc-section1) .source-rank-list a {
+      color: var(--bew-text-1);
+    }
+
+    .dc-radio-button:not(.is-active) .dc-radio-button_inner,
+    .tabs__header-item:not(.is-active) span {
+      color: var(--bew-text-2);
+    }
+
+    // ---------------------------------------------------------
+    // 6. 创作激励（allowance-excitation）、充电计划（upower-manage）、
+    //    UP动画激励数据中心（upanimation-data-center）、版权保护（copyright-protect）
+    // ---------------------------------------------------------
+    micro-app[name='allowance-excitation'] .wrapper-pc,
+    micro-app[name='upower-manage'] .upower-manage-container,
+    micro-app[name='copyright-protect'] micro-app-body,
+    micro-app[name='copyright-protect'] .upcpw-g-bg-grey {
+      background-color: var(--bew-bg);
+    }
+
+    micro-app[name='allowance-excitation'] .wallet,
+    micro-app[name='allowance-excitation'] .Signment,
+    micro-app[name='allowance-excitation'] .up-mission,
+    micro-app[name='allowance-excitation'] .Flow,
+    micro-app[name='upower-manage'] .my-income,
+    micro-app[name='upower-manage'] .data-overview,
+    micro-app[name='upower-manage'] .rights,
+    micro-app[name='upower-manage'] .revision-challenge-warp,
+    micro-app[name='upower-manage'] .dynamic-preview,
+    micro-app[name='upower-manage'] .helper-drag,
+    micro-app[name='upanimation-data-center'] .stats-card,
+    micro-app[name='upanimation-data-center'] .data-table-card,
+    micro-app[name='upanimation-data-center'] .ant-table,
+    micro-app[name='upanimation-data-center'] .ant-table-placeholder,
+    micro-app[name='copyright-protect'] .applyPage-container.upcpw-g-page-box {
+      background-color: var(--bew-content-solid);
+      border-color: var(--bew-border-color);
+    }
+
+    micro-app[name='allowance-excitation'] .tools-item,
+    micro-app[name='allowance-excitation'] .singed-warpper,
+    micro-app[name='upower-manage'] .my-income__content .content-item,
+    micro-app[name='upower-manage'] .module-content .content-item,
+    micro-app[name='upower-manage'] .level-right,
+    micro-app[name='upower-manage'] .card.card-upgrade,
+    micro-app[name='upanimation-data-center'] .ant-table-thead > tr > th.ant-table-cell {
+      background-color: var(--bew-fill-1);
+      border-color: var(--bew-border-color);
+    }
+
+    micro-app[name='upower-manage'] .fans-group-label {
+      background-color: var(--bew-warning-color-20);
+      color: var(--bew-warning-text-color);
+    }
+
+    micro-app[name='allowance-excitation'] .income-block .money,
+    micro-app[name='allowance-excitation'] .title,
+    micro-app[name='allowance-excitation'] .tools-item-label,
+    micro-app[name='allowance-excitation'] .Signment-title,
+    micro-app[name='allowance-excitation'] .singed-title-text,
+    micro-app[name='allowance-excitation'] .Flow-video-title,
+    micro-app[name='upower-manage'] .charge-num span,
+    micro-app[name='upower-manage'] .el-menu-item .name,
+    micro-app[name='upower-manage'] .no-suggestions-title,
+    micro-app[name='upower-manage'] .video_text,
+    micro-app[name='upower-manage'] .title,
+    micro-app[name='upower-manage'] .num,
+    micro-app[name='upower-manage'] .data-overview__title,
+    micro-app[name='upower-manage'] .tab-item.active,
+    micro-app[name='upanimation-data-center'] .stats-card,
+    micro-app[name='upanimation-data-center'] .stats-card-value,
+    micro-app[name='upanimation-data-center'] .data-table-card,
+    micro-app[name='upanimation-data-center'] .data-table-title,
+    micro-app[name='upanimation-data-center'] .ant-table,
+    micro-app[name='upanimation-data-center']
+      .ant-tabs-tab:not(.ant-tabs-tab-active)
+      .ant-tabs-tab-btn,
+    micro-app[name='copyright-protect'] .data-block .block-title,
+    micro-app[name='copyright-protect'] .data-block .digits,
+    micro-app[name='copyright-protect'] .protect-item .protect-item-tips,
+    micro-app[name='copyright-protect'] .protect-appeal {
+      color: var(--bew-text-1);
+    }
+
+    micro-app[name='upanimation-data-center'] .ant-table-thead > tr > th.ant-table-cell,
+    micro-app[name='upanimation-data-center'] .ant-table-placeholder {
+      color: var(--bew-text-2);
+    }
+
+    // ---------------------------------------------------------
+    // 7. 任务中心（/platform/growingUp/taskManage）与创作权益（/york/up-rating-web iframe）
+    // ---------------------------------------------------------
+    #cc-body .growing-up.cc-content-body,
+    .growing-up.cc-content-body,
+    .growing-up .task-manage.bgcolor {
+      background-color: var(--bew-bg);
+    }
+
+    .growing-up .theme-task-item,
+    .growing-up .limit-task-module,
+    .growing-up .adplacement-module,
+    .growing-up .my-reward {
+      background-color: var(--bew-content-solid);
+      border-color: var(--bew-border-color);
+    }
+
+    .growing-up .content .cardCon,
+    .growing-up .typical-task-progress-bar .progress-bar {
+      background-color: var(--bew-fill-1);
+    }
+
+    #cc-body .growing-up .game-label,
+    #cc-body .growing-up .game-label p {
+      background-color: rgb(42 200 100 / 16%);
+      color: #52d17c;
+    }
+
+    .growing-up .reward-tag.flow {
+      background-color: var(--bew-warning-color-20);
+      color: var(--bew-warning-text-color);
+    }
+
+    .growing-up .task-item-button.light-pink {
+      background-color: color-mix(in oklab, var(--bew-bili-pink), transparent 82%);
+      color: color-mix(in oklab, var(--bew-bili-pink), white 25%);
+    }
+
+    .growing-up .task-center .name,
+    .growing-up .task-center > span,
+    .growing-up .icon-with-text .text,
+    .growing-up .task-title,
+    .growing-up .task-title span,
+    .growing-up .title,
+    .growing-up .title p,
+    .growing-up .my-reward-title {
+      color: var(--bew-text-1);
+    }
+
+    // 创作权益同源 iframe（/york/up-rating-web）
+    body:has(.home.lv3, .equities.owned),
+    .home.lv3,
+    .home.lv3 .main {
+      background-color: var(--bew-content-solid);
+      color: var(--bew-text-1);
+    }
+
+    .home .equities.owned .equity.active,
+    .home .equities .equity {
+      background-color: var(--bew-fill-1);
+      border-color: var(--bew-border-color);
+    }
+
+    .home .title,
+    .home .title .highlight,
+    .home .header .name,
+    .home .equities .name {
+      color: var(--bew-text-1);
     }
   }
   // #endregion

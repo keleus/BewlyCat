@@ -14,14 +14,15 @@
   --composer-shadow-focus: 0 14px 38px rgb(15 23 42 / 10%), 0 0 0 3px var(--bew-theme-color-10);
   --shadow-glow-pink: 0 0 0 3px var(--bew-theme-color-20);
 
+  // 顶栏 SVG <use> symbol 浅色默认变量（<use> 内部 shadow tree 无法匹配外部祖先选择器，改由变量继承穿透）
+  --bew-cc-header-logo-accent: var(--bew-theme-color);
+  --bew-cc-header-icon-bg: rgb(255 255 255 / 80%);
+  --bew-cc-header-icon-stroke: #18191c;
+  --bew-cc-header-assistant-open-bg: #fff;
+
   // #region theme color adaption part
   // 使用 :not(foobar) 提升选择器权重，减少 !important 的使用
   :not(foobar) {
-    // 左上角「bilibili 创作中心」Logo 跟随主题色（保留其他多色品牌图标原色）
-    #icon-headerV2-logo path[fill='#00AEEC' i] {
-      fill: var(--bew-theme-color);
-    }
-
     // 文字主题色
     a.cc-header-v2__main-site:hover,
     .cc-header-v2__icon-btn:hover,
@@ -265,6 +266,11 @@
 
   // #region dark mode adaption part
   &.dark {
+    // 顶栏 SVG <use> symbol 暗色变量（供下方 symbol 规则继承穿透 <use> shadow tree）
+    --bew-cc-header-icon-bg: var(--bew-fill-2);
+    --bew-cc-header-icon-stroke: var(--bew-text-1);
+    --bew-cc-header-assistant-open-bg: var(--bew-elevated-solid);
+
     // 根文档背景与默认文字（html.bewly-design.creativeCenterPage.dark）
     // 同时清除 html.cc-layout-v2 的浅蓝白线性渐变，避免加载与切换时闪白
     background-color: var(--bew-bg);
@@ -347,6 +353,9 @@
     .bcc-option,
     .bcc-button:not(.bcc-button--primary):not(.bcc-button--text):not(.bcc-button--blueLine),
     .bcc-button--default,
+    .bcc-button--sub,
+    .bcc-notification,
+    .bcc-notification p,
     .bcc-checkbox-label,
     .bcc-checkbox-text,
     .bcc-radio-label,
@@ -652,6 +661,7 @@
     .bcc-tooltip,
     .bcc-dropdown,
     .bcc-dropdown-menu,
+    .bcc-notification,
     .el-popover,
     .el-popper,
     .el-dropdown-menu,
@@ -682,6 +692,7 @@
     .bcc-select-input-inner,
     .bcc-button:not(.bcc-button--primary):not(.bcc-button--text):not(.bcc-button--blueLine),
     .bcc-button--default,
+    .bcc-button--sub,
     .bcc-button.is-disabled,
     .bcc-button--default.is-disabled,
     .bcc-checkbox-checkbox,
@@ -713,6 +724,9 @@
     .el-table--striped .el-table__body tr.el-table__row--striped td,
     .el-date-table td.disabled div,
     .vui_button:not(.vui_button--blue):not(.vui_button--active),
+    .vui_button--grey,
+    .vui_button.topic-button,
+    .vui_button.collection-button,
     .vui_button--disabled,
     .vui_button[disabled],
     .vui_button--tab:hover,
@@ -731,6 +745,10 @@
     .bcc-select-item:hover,
     .bcc-select-item.is-hover,
     .bcc-option:not(.is-disabled):hover,
+    .bcc-button--sub:not(.is-disabled):hover,
+    .vui_button--grey:not(.vui_button--disabled):hover,
+    .vui_button.topic-button:not(.vui_button--disabled):hover,
+    .vui_button.collection-button:not(.vui_button--disabled):hover,
     .bcc-pagination-item:not(.bcc-pagination-item-active):not(.active):not(.selected):not(
         .bcc-pagination-disabled
       ):not(.disabled):hover,
@@ -761,10 +779,15 @@
       background-color: var(--bew-border-color);
     }
 
-    // 顶部暖色通知条暗底
+    // 顶部暖色通知条与公共通知卡片语义暗底
     .notify-tips,
-    .notify-tips.layout {
+    .notify-tips.layout,
+    .bcc-notification.bcc-notification--warning {
       background-color: var(--bew-warning-color-10);
+    }
+
+    .bcc-notification.bcc-notification--error {
+      background-color: var(--bew-error-color-10);
     }
 
     .notify-tips.layout.hover:hover {
@@ -817,6 +840,8 @@
     .bcc-select-list-wrap,
     .bcc-button:not(.bcc-button--primary):not(.bcc-button--text):not(.bcc-button--blueLine),
     .bcc-button--default,
+    .bcc-button--sub,
+    .bcc-notification,
     .bcc-button.is-disabled,
     .bcc-button--default.is-disabled,
     .bcc-checkbox-checkbox,
@@ -986,19 +1011,28 @@
       border: 1px solid var(--bew-border-color);
     }
     // #endregion
-
-    // #region 顶栏图标 SVG symbol 暗色适配
-    #icon-headerV2-message rect,
-    #icon-headerV2-service rect {
-      fill: var(--bew-fill-2);
-      fill-opacity: 1;
-    }
-
-    #icon-headerV2-message path,
-    #icon-headerV2-service path {
-      stroke: var(--bew-text-1);
-    }
-    // #endregion
   }
   // #endregion
+}
+
+// 顶栏 SVG <use> symbol 适配：
+// SVG2 <use> 将 <symbol> 克隆至封闭 shadow tree，无法匹配位于 shadow tree 外的祖先选择器；
+// 此处仅按具体 symbol ID 匹配并读取上方继承的变量，且以原站浅色值兜底，确保亮暗切换与退出创作中心后无残留。
+#icon-headerV2-logo path[fill='#00AEEC' i] {
+  fill: var(--bew-cc-header-logo-accent, #00aeec);
+}
+
+#icon-headerV2-message rect,
+#icon-headerV2-service rect {
+  fill: var(--bew-cc-header-icon-bg, rgb(255 255 255 / 80%));
+  fill-opacity: 1;
+}
+
+#icon-headerV2-message path,
+#icon-headerV2-service path {
+  stroke: var(--bew-cc-header-icon-stroke, #18191c);
+}
+
+#icon-headerV2-assistant-open rect {
+  fill: var(--bew-cc-header-assistant-open-bg, #fff);
 }

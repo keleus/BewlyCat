@@ -1,0 +1,1434 @@
+// 创作中心视频投稿与稿件编辑页（/platform/upload/*、/york/videoup*，micro-app[name^='video-up']）原生暗色与主题色适配
+// 注意：严禁对封面图（.cover-img / img）、封面编辑器画布（canvas）及手机端浅色预览卡片（.cover-phone-view*）施加 filter 或改动预览原色。
+.bewly-design.creativeCenterPage {
+  // #region theme color adaption part
+  :not(foobar) {
+    #video-up-app .upload-nav-item.active,
+    .upload-nav-item.active,
+    #video-up-app .banner-entry i.banner-entry-icon,
+    #video-up-app .banner-entry .enter-btn,
+    #video-up-app .banner-entry .enter-btn span,
+    #video-up-app .footer-item span > a:hover,
+    #video-up-app .file-item-content-operate .operate-btns .icon-text-btn,
+    #video-up-app .file-item-content-operate .operate-btns .icon-btn:hover,
+    #video-up-app .file-item-content-operate .operate-btns .icon-btn :hover,
+    #video-up-app .file-item-content-text .title .pure-text .quality-flag,
+    #video-up-app .file-list .btns .btn.fold,
+    #video-up-app .task-status,
+    #video-up-app .tag-wrp .tag-more,
+    #video-up-app .tag-wrp .tag-refresh,
+    #video-up-app .tag-wrp .empty-retry-wrp-des,
+    #video-up-app .relevant-topic:hover .relevant-topic__title,
+    #video-up-app .topic-panel__nav-more:hover,
+    #video-up-app .bili-create-topic__hint .highlight,
+    #video-up-app .bili-topic-item__normal__prefix,
+    #video-up-app .bili-topic-item__normal__name,
+    #video-up-app .bili-topic-item__stela__prefix,
+    #video-up-app .bili-topic-item__stela__name,
+    #video-up-app .bili-topic-item__cloud__prefix,
+    #video-up-app .bili-topic-new__default__create__text,
+    #video-up-app .bili-topic-new__custom__icon,
+    #video-up-app .bili-topic-new__custom__create,
+    #video-up-app .bili-topic-rcmd-more__action,
+    #video-up-app .bili-topic-selector__bulletin__clear__icon,
+    #video-up-app .bili-dyn-topic__icon,
+    #video-up-app .bili-dyn-topic__text,
+    #video-up-app .bili-rich-text-link,
+    #video-up-app .bili-rich-text-module,
+    #video-up-app .bili-rich-text-topic,
+    #video-up-app .bili-rich-textarea-highlight.at,
+    #video-up-app .bili-rich-textarea-highlight.lottery,
+    #video-up-app .bili-rich-textarea-highlight.vote,
+    #video-up-app .bili-rich-textarea-highlight.bv,
+    #video-up-app .archive-info-editor-mention,
+    #video-up-app
+      .check-radio-v2-container
+      .check-radio-v2-box.check-radio-v2-box-checked
+      + .check-radio-v2-name,
+    #video-up-app .d-c-radio.selected,
+    #video-up-app .drop-container .drop-f-wrp .drop-f-item-selected .f-item-content,
+    #video-up-app .drop-container .drop-t-wrp .drop-t-item-selected p.item-main,
+    #video-up-app .drop-list-v2-container .drop-list-v2-item i.drop-list-v2-item-icon,
+    #video-up-app
+      .vu-flow-coupon
+      .list
+      .drop-list-v2-content-wrp
+      .drop-list-v2-item.drop-list-v2-item-selected
+      .drop-list-v2-item-cont
+      .item-cont-sub,
+    #video-up-app
+      .time-picker-container
+      .time-picker-body-wrp
+      .time-picker-panel-select-wrp
+      .time-picker-panel-select-item.time-selected,
+    #video-up-app
+      .picker-popup-container
+      .picker-popup-body-wrp
+      .picker-popup-panel-select-wrp
+      .picker-popup-panel-select-item.time-selected,
+    #video-up-app .bili-picker__option.active,
+    #video-up-app .bili-date-table tbody tr td.active,
+    #video-up-app .season-list .season-item-active,
+    #video-up-app .season-list .season-add,
+    #video-up-app .video-season-tip a,
+    #video-up-app .quick-fill-content-tab .active,
+    #video-up-app .creation-statement-container .auth-content .option-text-selected,
+    #video-up-app .up-protocol-content-agree .text .highlight,
+    #video-up-app .video-recreate .protocol .bcc-checkbox-label,
+    #video-up-app .video-porder-tab-active,
+    #video-up-app .video-porder .dropdown-item-active,
+    #video-up-app .video-porder .dropdown-item-huahuo-item.dropdown-item-active,
+    #video-up-app .video-porder-huahuo .tips a,
+    #video-up-app .video-porder-other .tips a,
+    #video-up-app .video-porder .content .link-text,
+    #video-up-app .video-setting .video-setting-href,
+    #video-up-app .video-setting .up .subtitle-list .operate,
+    #video-up-app .charging-pay-staff-tip a,
+    #video-up-app .charge-level .mark-item-active,
+    #video-up-app .charge-qa .qa-intro .change-btn,
+    #video-up-app .charge-qa .select-btn,
+    #video-up-app .staff-list .staff-list-item .operate .edit:hover,
+    #video-up-app .staff-list .staff-list-item .operate .del:hover,
+    #video-up-app .template-item-btn-item:hover,
+    #video-up-app .template-item-btn .dropdown-item:hover,
+    #video-up-app .template-item-add:hover .add-icon,
+    #video-up-app .archive-list-loading,
+    #video-up-app .batch-fill-dialog .form-item.bf-cover .bf-cover-change .bfcc-text,
+    #video-up-app .cover-recommend-list .group-label .label-progress,
+    #video-up-app .cover-ai-des.ai .progress,
+    #video-up-app .category-item.active,
+    #video-up-app .tool-bar-layer-dropdown-item-active,
+    #video-up-app .tool-bar-layer-dropdown-item:hover,
+    #video-up-app .tool-bar-warning .link,
+    #video-up-app .cover-editor-sidebar-active,
+    #video-up-app .cover-editor-sidebar-active .cover-editor-sidebar-item-icon,
+    #video-up-app .submit-container .submit-draft:not(.btn-disabled):hover,
+    #video-up-app .video-complete .step-control-item .circle,
+    #video-up-app .video-complete .bihuo-guide .bihuo-guide-link,
+    #video-up-app .video-complete .bihuo-guide .bihuo-guide-link .arrow-right,
+    #video-up-app .pwa-guide-title,
+    #video-up-app .tabs .tabs__header .tabs__header-item.is-active,
+    #video-up-app .tabs .tabs__header .tabs__header-item:not(.is-disabled):not(.is-active):hover,
+    #video-up-app .delete-confirm-container .delete-confirm-btn div:last-child:hover,
+    #video-up-app .v-popover-icon {
+      color: var(--bew-theme-color);
+    }
+
+    #video-up-app
+      .drop-list-v2-container
+      .drop-list-v2-item-selected
+      .drop-list-v2-item-cont
+      p.item-cont-main,
+    #video-up-app .subtitle-upload .selected .modal-content-upload-select-option-text {
+      color: var(--bew-theme-color) !important;
+    }
+
+    // 图标单色填充 / 描边跟随主题色（不影响彩色图标）
+    #video-up-app .file-item-content-operate .operate-btns .icon-text-btn svg,
+    #video-up-app .template-item-btn-item:hover,
+    #video-up-app .cover-ai-list-page .button :hover {
+      fill: var(--bew-theme-color);
+    }
+
+    #video-up-app .cover-editor-sidebar-active .cover-editor-sidebar-item-icon {
+      stroke: var(--bew-theme-color);
+      fill: var(--bew-theme-color) !important;
+    }
+
+    #video-up-app .upload-wrp .upload .upload-btn,
+    #video-up-app .upload-btn,
+    #video-up-app .label-item-v2-container,
+    #video-up-app .hot-tag-container.hot-tag-container-selected,
+    #video-up-app .submit-container .submit-add:not(.btn-disabled),
+    #video-up-app .file-item-content-progress .pending,
+    #video-up-app
+      .batch-submit-loading-content
+      .loading-progress-bar
+      .loading-progress-bar__outer
+      .loading-progress-bar__inner,
+    #video-up-app .task-selected,
+    #video-up-app .check-radio-v2-container .check-radio-v2-box.check-radio-v2-box-checked::after,
+    #video-up-app .switch-container.switch-container-active,
+    #video-up-app .d-c-switch.opened,
+    #video-up-app .d-c-button.primary,
+    #video-up-app .bili-popover-modal__button.confirm:not(.disabled),
+    #video-up-app .bili-reserve-item__radio::after,
+    #video-up-app .bili-topic-new__default__create__icon::before,
+    #video-up-app .bili-topic-new__default__create__icon::after,
+    #video-up-app .tabs .tabs__header .tabs__header-item.is-active::after,
+    #video-up-app .cover-editor-button .submit,
+    #video-up-app .scale .vue-slider-process,
+    #video-up-app .scale .vue-slider-dot-handle,
+    #video-up-app .color-picker-size input[type='range']::-webkit-slider-thumb,
+    #video-up-app .tool-bar-filter .intensity input[type='range']::-webkit-slider-thumb,
+    #video-up-app .game-search-nav-active,
+    #video-up-app .game-item-active,
+    #video-up-app .date-picker-container .date-picker-body-wrp .weekend-wrp .date-item-selected,
+    #video-up-app .date-picker-container .date-picker-body-wrp .date-wrp .date-item-selected,
+    #video-up-app .video-recreate .close-confirm .bcc-button--primary:not(:hover),
+    #video-up-app .ui-popup .popup-wrap .btn-group .bili-btn.ok,
+    #video-up-app .delete-confirm-container .delete-confirm-btn div:first-child,
+    #video-up-app .video-complete .step-control-line,
+    #video-up-app .video-complete .doing .circle,
+    #video-up-app .video-complete .op-buttons .group-2-btn,
+    #video-up-app .v-popover {
+      background-color: var(--bew-theme-color);
+    }
+
+    #video-up-app .upload-wrp .upload .upload-btn:hover,
+    #video-up-app .upload-wrp .upload-area:hover .upload-btn,
+    #video-up-app .upload-btn:hover,
+    #video-up-app .submit-container .submit-add:not(.btn-disabled):hover,
+    #video-up-app .cover-editor-button .submit:hover,
+    #video-up-app .ui-popup .popup-wrap .btn-group .bili-btn.ok:hover,
+    #video-up-app .delete-confirm-container .delete-confirm-btn div:first-child:hover,
+    #video-up-app .video-complete .op-buttons .group-2-btn:hover {
+      background-color: var(--bew-theme-color-80);
+    }
+
+    #video-up-app .upload-wrp .upload .upload-btn,
+    #video-up-app .upload-btn,
+    #video-up-app .label-item-v2-container,
+    #video-up-app .hot-tag-container.hot-tag-container-selected,
+    #video-up-app .submit-container .submit-add:not(.btn-disabled),
+    #video-up-app .cover-editor-button .submit,
+    #video-up-app .game-item-active,
+    #video-up-app .video-recreate .close-confirm .bcc-button--primary:not(:hover) {
+      color: #fff;
+      border-color: var(--bew-theme-color);
+    }
+
+    // 花生 Pro / 互动视频横幅按钮悬停态反色高亮
+    #video-up-app .banner-entry .enter-btn:hover,
+    #video-up-app .banner-entry .enter-btn:hover span {
+      background-color: var(--bew-theme-color);
+      border-color: var(--bew-theme-color);
+      color: #fff;
+    }
+
+    #video-up-app .cover-editor-button .submit:hover {
+      border-color: var(--bew-theme-color-80);
+    }
+
+    #video-up-app .banner-entry,
+    #video-up-app .quick-fill-content-tab .active,
+    #video-up-app .cover-editor-sidebar-active,
+    #video-up-app .cover-editor-sidebar-active .cover-editor-sidebar-item-icon,
+    #video-up-app .category-item.active,
+    #video-up-app .bili-topic-item__normal:hover,
+    #video-up-app .bili-topic-item__stela,
+    #video-up-app .bili-topic-new__default__create__icon,
+    #video-up-app .bili-topic-new__custom,
+    #video-up-app .bili-topic-rcmd-more__action,
+    #video-up-app .bili-topic-selector__bulletin__clear,
+    #video-up-app .bili-dyn-topic__card:hover {
+      background-color: var(--bew-theme-color-10);
+    }
+
+    #video-up-app .category-item.active {
+      background-image: none;
+      border-color: var(--bew-theme-color-20);
+    }
+
+    #video-up-app .quick-fill-content-tab .active {
+      border-color: var(--bew-theme-color-20);
+    }
+
+    #video-up-app .upload-nav > .upload-nav-item.active,
+    .upload-nav-item.active,
+    #video-up-app .upload-wrp:hover,
+    .upload-wrp:hover,
+    #video-up-app .banner-entry .enter-btn,
+    #video-up-app .file-item-content-text .title .pure-text .quality-flag,
+    #video-up-app .input-container:hover,
+    #video-up-app .input-container.input-container-active,
+    #video-up-app .textarea-container:hover,
+    #video-up-app .textarea-container.textarea-container-active,
+    #video-up-app .select-container .select-controller:hover,
+    #video-up-app .select-container .select-controller-selected,
+    #video-up-app .video-title-edit:hover,
+    #video-up-app .video-title-edit.edit-active,
+    #video-up-app .season-select .season-enter:hover:not(.disabled),
+    #video-up-app .season-select .season-enter-active,
+    #video-up-app
+      .creation-statement-container
+      .bcc-select:not(.disabled)
+      .bcc-select-input-wrap:hover,
+    #video-up-app .creation-statement-container .bcc-select .bcc-select-input-wrap:focus-within,
+    #video-up-app .creation-statement-container .bcc-select .bcc-select-input-wrap:has(.is-focus),
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .date-picker-date:hover,
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .date-picker-timer:hover,
+    #video-up-app .duration-picker .duration-picker-wrp .duration-picker-selector:hover,
+    #video-up-app .charging-pay .opt-line .single-charge .price-input:focus,
+    #video-up-app .template-item-add:hover,
+    #video-up-app .bili-create-topic-input__inner:focus,
+    #video-up-app .bili-date-table tbody tr td.active,
+    #video-up-app .bili-reserve-item__radio.selected,
+    #video-up-app .check-radio-v2-container .check-radio-v2-box.check-radio-v2-box-checked,
+    #video-up-app
+      .vu-only-self
+      .check-radio-v2-container
+      .check-radio-v2-box.check-radio-v2-box-checked,
+    #video-up-app .submit-container .submit-draft:not(.btn-disabled):hover,
+    #video-up-app .cover-test-dialog .dialog-content .cover-item.selected::before,
+    #video-up-app .ai-cover-list .card-clear-active,
+    #video-up-app .ai-cover-list .card-image-active,
+    #video-up-app .filter-list .card-wrp-active,
+    #video-up-app .sticker-list .card-active,
+    #video-up-app .template-list .card-active,
+    #video-up-app .text-list-box .card-active,
+    #video-up-app .video-complete .step-control-item .circle {
+      border-color: var(--bew-theme-color);
+    }
+
+    #video-up-app .video-porder-tab-active {
+      border-bottom-color: var(--bew-theme-color);
+    }
+
+    #video-up-app .tpl-edit-container .input-container:hover,
+    #video-up-app .tpl-edit-container .input-container.input-container-active,
+    #video-up-app .tpl-edit-container .bcc-input-inner:hover,
+    #video-up-app .tpl-edit-container .bcc-input-inner.input-container-active,
+    #video-up-app .tpl-edit-container .select-controller:hover,
+    #video-up-app .tpl-edit-container .select-controller.input-container-active {
+      border-color: var(--bew-theme-color) !important;
+    }
+  }
+  // #endregion
+
+  // #region dark mode adaption part
+  &.dark {
+    micro-app[name^='video-up'],
+    micro-app-body#video-up {
+      background-color: var(--bew-bg);
+    }
+
+    #video-up-app,
+    #video-up-app.video-up-app,
+    #video-up-app .video-basic,
+    #video-up-app .video-basic .form,
+    #video-up-app .setting-card,
+    #video-up-app .video-setting-card,
+    #video-up-app .setting-card.video-setting-card,
+    #video-up-app .cover-editor-button,
+    #video-up-app .cover-editor-panel-canvas-empty,
+    .cover-editor-content,
+    .cover-editor-sidebar,
+    .cover-editor-toolbar,
+    .cover-editor-tabs {
+      background-color: var(--bew-content-solid);
+    }
+
+    #video-up-app .entrance-card,
+    .entrance-card,
+    #video-up-app .entrance-card .content .desc .info-wrapper .detail,
+    #video-up-app .entrance-card .content .desc .info-wrapper .detail::before,
+    #video-up-app .warning-info-container,
+    #video-up-app .vuht-wrapper,
+    #video-up-app .quick-fill-header-title .help-tip,
+    #video-up-app .cover-recommend-list .group-label .hover-tip .tip,
+    #video-up-app .cover-recommend-list .cover-hover-tip-fixed.tip-disabled,
+    #video-up-app .cover-ai-des .hover-tip .tip,
+    #video-up-app .cover-ai-list .img-item-cover .ai-cover-hover-tip,
+    #video-up-app .date-picker-container,
+    #video-up-app .video-porder .dropdown,
+    #video-up-app .season-list,
+    #video-up-app .season-list .title-tips,
+    #video-up-app .season-list .season-item-disabled-hover-tip,
+    #video-up-app .season-select .season-enter-disabled-hover-tip,
+    #video-up-app .topic-panel,
+    #video-up-app .select-dropdown,
+    #video-up-app .drop-list,
+    #video-up-app .drop-list-v2-container,
+    #video-up-app .drop-cascader-container,
+    #video-up-app .drop-cascader-pre-wrp,
+    #video-up-app .drop-cascader-list-wrp,
+    #video-up-app .cover-editor-panel,
+    #video-up-app .cover-editor-panel-tool,
+    #video-up-app .cover-editor-head-close:hover::after,
+    #video-up-app .cover-editor-sidebar-disabled:hover::after,
+    #video-up-app .cover-editor-button .submit .popover,
+    #video-up-app .video-setting .subtitle-setting-wrp .add .hover-tip,
+    .cover-editor-dialog,
+    .cover-editor-modal,
+    .cover-editor-panel,
+    .cover-editor-wrapper,
+    .cover-editor-header,
+    .cover-editor-footer {
+      background-color: var(--bew-elevated-solid);
+    }
+
+    #video-up-app .upload-wrp,
+    .upload-wrp,
+    #video-up-app .entrance-tip,
+    #video-up-app .task-list-content-btn,
+    #video-up-app .task:not(.task-selected),
+    #video-up-app .askb-form-entrance,
+    #video-up-app .cover-empty,
+    #video-up-app .cover-ai,
+    #video-up-app .d-time-container .d-time-date-picker-wrp .date-picker-date-wrp .date-picker-date,
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .date-picker-timer,
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .data-picker-disabled,
+    #video-up-app .video-porder-content-wrp-disabled,
+    #video-up-app .video-porder-other-wrp .brand-name,
+    #video-up-app .video-porder-other-wrp .promotion .select-container .select-controller-disabled,
+    #video-up-app .select-container .select-controller-disabled,
+    #video-up-app .season-select .season-enter.disabled,
+    #video-up-app .tag-container .tag-edit-mod-wrp,
+    #video-up-app .tag-container .tag-other-tag-error-wrp,
+    #video-up-app .quick-fill-content-tab .item,
+    #video-up-app .quick-fill-disabled,
+    #video-up-app .quick-fill-disabled:hover,
+    #video-up-app .staff-list .staff-list-header,
+    #video-up-app .submit-container .submit-add-disabled,
+    #video-up-app .submit-container .submit-add.btn-disabled,
+    #video-up-app .submit-container .submit-draft.btn-disabled,
+    #video-up-app .cover-editor-materials .ai-generate-bar,
+    #video-up-app .cover-editor-panel-canvas,
+    #video-up-app .cover-editor-button .button,
+    #video-up-app .video-title-edit,
+    .video-title-edit,
+    #video-up-app .input-container,
+    #video-up-app .select-controller,
+    #video-up-app .bcc-select.disabled .bcc-select-input-wrap,
+    #video-up-app .hot-tag-container:not(.hot-tag-container-selected),
+    #video-up-app .editor.ql-container,
+    #video-up-app .season-enter,
+    #video-up-app .quick-fill-entrance,
+    #video-up-app .submit-draft,
+    .cover-editor-panel-item,
+    .cover-editor-template-item,
+    #video-up-app .video-setting .up .subtitle-list {
+      background-color: var(--bew-fill-1);
+    }
+
+    #video-up-app .upload-wrp:hover,
+    .upload-wrp:hover,
+    #video-up-app .upload-wrp .upload .upload-audit-progress .tag-block,
+    #video-up-app .task-list-content-btn:hover,
+    #video-up-app .task:not(.task-selected):hover,
+    #video-up-app .file-item-content-operate .operate-btns .icon-btn,
+    #video-up-app .askb-form-entrance:hover,
+    #video-up-app .cover-empty:hover,
+    #video-up-app .cover-recommend-list .img-item-failed,
+    #video-up-app .cover-ai-list .img-item-failed,
+    #video-up-app .drop-list-v2-container .drop-list-v2-item:hover,
+    #video-up-app .video-porder .dropdown-item:hover:not(.dropdown-item-disabled),
+    #video-up-app .check-radio-v2-container-disabled .check-radio-v2-box,
+    #video-up-app .cover-editor-materials .ai-generate-bar:not(.is-disabled):hover,
+    #video-up-app .cover-editor-button .button:hover,
+    .entrance-card span.enter-btn,
+    .upload-wrp span.enter-btn,
+    .cover-editor-panel-item:hover,
+    .cover-editor-template-item:hover {
+      background-color: var(--bew-fill-2);
+    }
+
+    // 入口卡片悬停与更强填充 / 非激活指示点
+    #video-up-app .entrance-card:hover,
+    .entrance-card:hover {
+      background-color: var(--bew-elevated-solid-hover);
+    }
+
+    // 投稿队列卡片使用不透明次级表面色，确保顶部三角指示器与卡片底色无缝衔接
+    #video-up-app .task-list {
+      background-color: var(--bew-content-alt-solid);
+    }
+
+    // 稿件编辑已上传字幕胶囊条补充语义内描边，保持原 32px 高度不变
+    #video-up-app .video-setting .up .subtitle-list {
+      box-shadow: inset 0 0 0 1px var(--bew-border-color);
+    }
+
+    #video-up-app .task-list-triangle {
+      border-bottom-color: var(--bew-content-alt-solid);
+    }
+
+    // 存在本地未提交视频提示时，B 站会给 .upload-wrp 写入内联浅灰背景色
+    #video-up-app .upload-wrp,
+    .upload-wrp {
+      background-color: var(--bew-fill-1) !important;
+    }
+
+    #video-up-app .upload-wrp:hover,
+    .upload-wrp:hover {
+      background-color: var(--bew-fill-2) !important;
+    }
+
+    // 发布视频页顶栏分割线使用 1px 浅灰投影，暗色下切换为语义边框色
+    #video-up-app .upload-header-top {
+      box-shadow: 0 1px 0 var(--bew-border-color);
+    }
+
+    .entrance-card span.enter-btn:hover,
+    .upload-wrp span.enter-btn:hover,
+    #video-up-app .file-item-content-operate .operate-btns .icon-btn:hover {
+      background-color: var(--bew-fill-3);
+    }
+
+    // 花生 Pro / 互动视频横幅按钮在暗色模式下保持主题色轮廓与清晰暗底对比度
+    #video-up-app .banner-entry .enter-btn {
+      background-color: var(--bew-content-solid);
+      color: var(--bew-theme-color);
+      border-color: var(--bew-theme-color);
+    }
+
+    #video-up-app .banner-entry .enter-btn:hover,
+    #video-up-app .banner-entry .enter-btn:hover span {
+      background-color: var(--bew-theme-color);
+      color: #fff;
+      border-color: var(--bew-theme-color);
+    }
+
+    #video-up-app .quick-fill-content-tab .active,
+    #video-up-app .season-list .season-item-active,
+    #video-up-app .cover-editor-sidebar-active,
+    #video-up-app .cover-editor-sidebar-active .cover-editor-sidebar-item-icon {
+      background-color: var(--bew-theme-color-10);
+    }
+
+    #video-up-app .upload-card-wrapper .divider,
+    #video-up-app .upload-body-content .upload-card .divider,
+    .upload-card-wrapper .divider {
+      background-color: var(--bew-border-color);
+    }
+
+    // 投稿 / 编辑子应用白色加载遮罩
+    #video-up-app .draft-loading,
+    #video-up-app .bili-dyn-list-loading,
+    #video-up-app .bili-user-profile__loading,
+    #video-up-app .bili-user-profile__error {
+      background-color: var(--bew-content-solid);
+      color: var(--bew-text-2);
+    }
+
+    #video-up-app .topic-dialog .modal-content .loading-modal {
+      background-color: rgb(0 0 0 / 50%);
+    }
+
+    .video-title-edit > input,
+    #video-up-app .mention-max {
+      background-color: transparent;
+    }
+
+    #video-up-app .file-item-content-progress {
+      background-color: var(--bew-fill-3);
+    }
+
+    #video-up-app .hot-tag-container:not(.hot-tag-container-selected):hover,
+    #video-up-app .quick-fill-entrance:hover,
+    #video-up-app .submit-draft:hover {
+      background-color: var(--bew-fill-2);
+    }
+
+    micro-app[name^='video-up'],
+    micro-app-body#video-up,
+    #video-up-app,
+    #video-up-app .upload-nav-item:hover,
+    .upload-nav-item:hover,
+    .entrance-card span.enter-btn,
+    .upload-wrp span.enter-btn,
+    #video-up-app div.title,
+    .entrance-card div.title,
+    .upload-card-wrapper div.title,
+    #video-up-app .entrance-card .content .desc .info-wrapper .detail-item-value,
+    #video-up-app .entrance-tip .tip-text,
+    #video-up-app .entrance-tip .tip-btn-group > div:first-child,
+    #video-up-app .upload-wrp .upload .upload-audit-progress .tag-block,
+    #video-up-app .module-header .tip .tip-main,
+    .module-header .tip .tip-main,
+    #video-up-app p.main-text,
+    .upload-wrp p.main-text,
+    .video-title-edit > input,
+    #video-up-app .upload-header-top,
+    #video-up-app .upload-header-top-text,
+    #video-up-app .upload-header-bottom .text,
+    #video-up-app .task:not(.task-selected),
+    #video-up-app .task-list-content-btn:hover,
+    #video-up-app .task-list-content-btn:hover > div,
+    #video-up-app .file-item-content-text,
+    #video-up-app .file-item-content-text .title .pure-text,
+    #video-up-app .askb-form-entrance,
+    #video-up-app .askb-form-entrance span,
+    #video-up-app .cover-recommend-list .group-label.ai-label,
+    #video-up-app .cover-recommend-list .group-label.local-label,
+    #video-up-app .cover-recommend-list .cover-hover-tip-fixed.tip-disabled,
+    #video-up-app .cover-ai-des.ai,
+    #video-up-app .cover-ai-list .img-item-cover .ai-cover-hover-tip,
+    #video-up-app .warning-info-container,
+    #video-up-app .vuht-wrapper,
+    #video-up-app .d-time-container .d-time-date-picker-wrp .date-picker-date-wrp .date-picker-date,
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .date-picker-timer,
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .date-picker-date
+      p.date-show,
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .date-picker-timer
+      p.date-show,
+    #video-up-app .date-picker-container,
+    #video-up-app .video-porder .dropdown-item-huahuo-item,
+    #video-up-app .video-porder .dropdown-item-huahuo-item .service-provider-info,
+    #video-up-app .select-container .select-controller .select-item-cont-inserted,
+    #video-up-app
+      .drop-list-v2-container
+      .drop-list-v2-item
+      .drop-list-v2-item-cont
+      p.item-cont-main,
+    #video-up-app .season-select .season-enter-text,
+    #video-up-app .quick-fill-header,
+    #video-up-app .staff-list .staff-list-item > div,
+    #video-up-app .topic-panel__nav-title,
+    #video-up-app .topic-card,
+    #video-up-app .topic-dialog .modal-content .loading-text,
+    #video-up-app .submit-draft-tip .modal-header,
+    #video-up-app .cover-editor-head,
+    #video-up-app .cover-editor-materials .ai-generate-bar .bar-text,
+    #video-up-app .cover-editor-button .button,
+    #video-up-app .title-text,
+    #video-up-app .pure-text,
+    #video-up-app .section-title-content-main,
+    #video-up-app .select-controller,
+    #video-up-app .select-item-cont,
+    #video-up-app .tag-label,
+    #video-up-app .season-enter-text-name,
+    #video-up-app .input-instance .input-val,
+    #video-up-app .setting-card,
+    #video-up-app .video-setting-card,
+    #video-up-app .video-setting-head,
+    #video-up-app .video-setting-title,
+    #video-up-app .setting-card-body,
+    #video-up-app .setting-content,
+    #video-up-app .setting-label .setting-label-title,
+    #video-up-app .fans-container .setting-label-title,
+    #video-up-app .video-setting .up .subtitle-list .text,
+    #video-up-app .submit-draft,
+    #video-up-app .drop-cascader-list-wrp,
+    #video-up-app .drop-list-v2-container,
+    #video-up-app .drop-list-v2-item-cont .item-cont-main,
+    #video-up-app .bcc-dialog__header .close-confirm-title,
+    #video-up-app .bcc-dialog__body .modal-content,
+    #video-up-app .modal-header .title,
+    #video-up-app .modal-content .tip,
+    .cover-editor-dialog,
+    .cover-editor-modal,
+    .cover-editor-panel,
+    .cover-editor-header,
+    .cover-editor-footer,
+    .cover-editor-sidebar,
+    .cover-editor-toolbar {
+      color: var(--bew-text-1);
+    }
+
+    #video-up-app .quick-fill-entrance,
+    #video-up-app .quick-fill-header-title .help-tip,
+    #video-up-app .quick-fill-content-tab .item,
+    #video-up-app .entrance-card .content .desc,
+    #video-up-app .entrance-card .content .desc span,
+    #video-up-app .entrance-tip .tip-btn-group > div:last-child,
+    #video-up-app .module-header .tip .tip-sub,
+    .module-header .tip .tip-sub,
+    #video-up-app .upload-header-top-btn .btn,
+    #video-up-app .task-list-content-btn,
+    #video-up-app .task-list-content-btn > div,
+    #video-up-app .file-item-content-status-text,
+    #video-up-app .file-item-content-operate .progress-text,
+    #video-up-app .file-item-content-operate .operate-btns .icon-btn .icon,
+    #video-up-app .cover-ai-des.local,
+    #video-up-app .cover .cover-edit-save-tip .tip-text,
+    #video-up-app .cover-recommend-list .group-label .hover-tip .tip .content .detail,
+    #video-up-app .cover-ai-des .hover-tip .tip .content .detail,
+    #video-up-app .video-porder,
+    #video-up-app .video-porder-tab:not(.video-porder-tab-active),
+    #video-up-app .video-porder-other-wrp .brand-name-search-content,
+    #video-up-app .video-porder-other-wrp .brand-name-search-content.create .item,
+    #video-up-app .check-radio-v2-container .check-radio-v2-name,
+    #video-up-app .vu-only-self .check-radio-v2-container .check-radio-v2-name,
+    #video-up-app .season-list .season-item:not(.season-item-active),
+    #video-up-app .season-list .season-item-disabled-hover-tip,
+    #video-up-app .season-select .season-enter-disabled-hover-tip,
+    #video-up-app .staff-list .staff-list-header > div,
+    #video-up-app .topic-card .topic-icon,
+    #video-up-app .hot-tag-container .topic-icon,
+    #video-up-app .topic-dialog-search .off,
+    #video-up-app .topic-dialog-add-search .off,
+    #video-up-app .draft-loading .draft-loading-text,
+    #video-up-app .cover-editor-sidebar,
+    #video-up-app .cover-editor-panel-canvas-empty .empty-uploader-text,
+    #video-up-app .cover-editor-head-close:hover::after,
+    #video-up-app .cover-editor-sidebar-disabled:hover::after,
+    #video-up-app .cover-editor-button .submit .popover,
+    #video-up-app .hot-tag-container:not(.hot-tag-container-selected),
+    #video-up-app .time-switch-wrp-text,
+    #video-up-app .video-season-select .clear,
+    #video-up-app .mention-max,
+    #video-up-app
+      .warning-info-container
+      p.warning-info-content:not(.warning-info-content-important),
+    #video-up-app .warning-info-content,
+    #video-up-app .hover-tip,
+    #video-up-app .video-setting .subtitle-setting-wrp .desc-text,
+    #video-up-app .video-setting .subtitle-setting-wrp .add .hover-tip,
+    #video-up-app .upload-nav-item,
+    .upload-nav-item,
+    .cover-editor-tabs {
+      color: var(--bew-text-2);
+    }
+
+    #video-up-app .sub-text,
+    #video-up-app .entrance-card .content .desc .info-wrapper .detail-item-label,
+    #video-up-app .task:not(.task-selected) .task-status-wait,
+    #video-up-app .task:not(.task-selected) .task-status-pending,
+    #video-up-app .video-setting .up .subtitle-list .tip,
+    .upload-wrp .sub-text {
+      color: var(--bew-text-3);
+    }
+
+    .video-title-edit > input::placeholder,
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .data-picker-disabled,
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .data-picker-disabled
+      p.date-show,
+    #video-up-app .check-radio-v2-container-disabled .check-radio-v2-name,
+    #video-up-app .select-container .select-controller-disabled .select-item-cont-inserted,
+    #video-up-app .quick-fill-disabled,
+    #video-up-app .tag-container .tag-edit-mod-wrp,
+    #video-up-app .tag-container .tag-other-tag-error-wrp,
+    #video-up-app .submit-container .submit-add-disabled,
+    #video-up-app .submit-container .submit-add.btn-disabled,
+    #video-up-app .submit-container .submit-draft.btn-disabled {
+      color: var(--bew-text-4);
+    }
+
+    #video-up-app .entrance-card,
+    .entrance-card,
+    #video-up-app .entrance-card .content .desc .info-wrapper .detail,
+    #video-up-app .upload-nav,
+    #video-up-app .upload-card-wrapper .divider,
+    .upload-card-wrapper .divider,
+    #video-up-app .upload-wrp,
+    .upload-wrp,
+    #video-up-app .entrance-tip,
+    .entrance-card span.enter-btn,
+    .upload-wrp span.enter-btn,
+    #video-up-app .video-title-edit,
+    .video-title-edit,
+    #video-up-app .upload-header,
+    #video-up-app .upload-header-top,
+    #video-up-app .task-list-content-btn,
+    #video-up-app .askb-form-entrance,
+    #video-up-app .cover-empty,
+    #video-up-app .cover-ai,
+    #video-up-app .cover-recommend-list .group-label .hover-tip .tip,
+    #video-up-app .cover-recommend-list .group-label .hover-tip .tip .title,
+    #video-up-app .cover-ai-des .hover-tip .tip,
+    #video-up-app .cover-ai-des .hover-tip .tip .title,
+    #video-up-app .warning-info-container,
+    #video-up-app .vuht-wrapper,
+    #video-up-app .d-time-container .d-time-date-picker-wrp .date-picker-date-wrp .date-picker-date,
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .date-picker-timer,
+    #video-up-app
+      .d-time-container
+      .d-time-date-picker-wrp
+      .date-picker-date-wrp
+      .data-picker-disabled,
+    #video-up-app .date-picker-container,
+    #video-up-app .video-porder-content-wrp,
+    #video-up-app .video-porder-tab-wrp,
+    #video-up-app .video-porder .dropdown,
+    #video-up-app .video-porder .select-container .select-controller,
+    #video-up-app .video-porder-other-wrp .brand-name,
+    #video-up-app .video-porder-other-wrp .brand-name-search-content:last-child.create,
+    #video-up-app .video-porder-other-wrp .promotion .select-container .select-controller-disabled,
+    #video-up-app .video-porder-other-wrp .promotion .label-item-v2-container-disabled,
+    #video-up-app .check-radio-v2-container-disabled .check-radio-v2-box,
+    #video-up-app .select-container .select-controller-disabled,
+    #video-up-app .season-list,
+    #video-up-app .season-list .title-tips,
+    #video-up-app .season-list .season-item-disabled-hover-tip,
+    #video-up-app .season-select .season-enter.disabled,
+    #video-up-app .season-select .season-enter-disabled-hover-tip,
+    #video-up-app .season-add .modal-title,
+    #video-up-app .tag-container .tag-edit-mod-wrp,
+    #video-up-app .tag-container .tag-other-tag-error-wrp,
+    #video-up-app .quick-fill-header-title .help-tip,
+    #video-up-app .quick-fill-content-tab .item,
+    #video-up-app .quick-fill .bcc-dialog__wrap .bcc-dialog .bcc-dialog__header,
+    #video-up-app .submit-container .submit-add-disabled,
+    #video-up-app .cover-editor-materials .ai-generate-bar,
+    #video-up-app .cover-editor-button .button,
+    #video-up-app .cover-editor-head-close:hover::after,
+    #video-up-app .cover-editor-sidebar-disabled:hover::after,
+    #video-up-app .cover-editor-button .submit .popover,
+    #video-up-app .video-setting .subtitle-setting-wrp .add .hover-tip,
+    #video-up-app .quick-fill-entrance,
+    #video-up-app .input-container,
+    #video-up-app .bcc-select-input-wrap,
+    #video-up-app .select-controller,
+    #video-up-app .hot-tag-container:not(.hot-tag-container-selected),
+    #video-up-app .editor.ql-container,
+    #video-up-app .season-enter,
+    #video-up-app .submit-draft,
+    #video-up-app .drop-cascader-container,
+    #video-up-app .drop-list-v2-container,
+    .cover-editor-dialog,
+    .cover-editor-modal,
+    .cover-editor-panel,
+    .cover-editor-wrapper,
+    .cover-editor-header,
+    .cover-editor-footer,
+    .cover-editor-sidebar,
+    .cover-editor-toolbar,
+    .cover-editor-tabs,
+    .cover-editor-panel-item,
+    .cover-editor-template-item {
+      border-color: var(--bew-border-color);
+    }
+
+    #video-up-app .entrance-card .content .desc .info-wrapper .detail,
+    #video-up-app .warning-info-container,
+    #video-up-app .vuht-wrapper,
+    #video-up-app .cover-recommend-list .group-label .hover-tip .tip,
+    #video-up-app .cover-ai-des .hover-tip .tip,
+    #video-up-app .video-setting .subtitle-setting-wrp .add .hover-tip,
+    #video-up-app .date-picker-container,
+    #video-up-app .video-porder .dropdown,
+    #video-up-app .season-list,
+    #video-up-app .topic-panel,
+    .cover-editor-dialog,
+    .cover-editor-modal {
+      box-shadow: var(--bew-shadow-3);
+    }
+
+    // ---------------------------------------------------------
+    // 封面制作弹窗（.cover-editor）与封面模块（.cover / 推荐 / 实验 / 同步确认）
+    // 保留右侧手机端预览卡片（.cover-phone-view*）、封面图/画布与取色块原色
+    // ---------------------------------------------------------
+    #video-up-app .tool-bar,
+    #video-up-app .tool-bar-warning {
+      background-color: var(--bew-content-alt-solid);
+      box-shadow: inset 0 -1px var(--bew-border-color);
+    }
+
+    #video-up-app .tool-bar-warning .text {
+      color: var(--bew-text-2);
+    }
+
+    #video-up-app .cover-editor-head {
+      box-shadow: inset 0 -1px var(--bew-border-color);
+    }
+
+    #video-up-app .cover-editor-sidebar,
+    #video-up-app .cover-editor-materials {
+      box-shadow: inset -1px 0 var(--bew-border-color);
+    }
+
+    #video-up-app .cover-editor-panel-tool {
+      box-shadow: inset 0 -1px var(--bew-border-color);
+    }
+
+    #video-up-app .cover-editor-button {
+      box-shadow: inset 0 1px var(--bew-border-color);
+    }
+
+    #video-up-app .cover-editor-button .submit-disabled {
+      border-color: var(--bew-border-color);
+    }
+
+    #video-up-app .cover-upload .upload-area {
+      background-color: var(--bew-fill-1);
+      border-color: var(--bew-border-color);
+
+      &:hover {
+        background-color: var(--bew-fill-2);
+      }
+
+      &.has-image::before {
+        background-color: color-mix(in oklab, var(--bew-content-solid) 76%, transparent);
+        border-color: var(--bew-border-color);
+      }
+
+      .main-text .upload-text {
+        color: var(--bew-text-1);
+      }
+
+      .main-text .upload-icon .icon,
+      .sub-text {
+        color: var(--bew-text-3);
+      }
+    }
+
+    #video-up-app .cover-app-preview-buttons {
+      border-color: var(--bew-border-color);
+
+      .button {
+        background-color: var(--bew-fill-1);
+        color: var(--bew-text-2);
+      }
+
+      .button.active {
+        background-color: var(--bew-elevated-solid);
+        color: var(--bew-text-1);
+      }
+    }
+
+    #video-up-app .cover-app-preview-tips {
+      color: var(--bew-text-2);
+
+      .help-tip {
+        background-color: var(--bew-elevated-solid);
+        color: var(--bew-text-2);
+        border-color: var(--bew-border-color);
+        box-shadow: var(--bew-shadow-3);
+      }
+    }
+
+    #video-up-app .cover-editor-panel-canvas .upload-mask {
+      background-color: color-mix(in oklab, var(--bew-content-solid) 92%, transparent);
+      color: var(--bew-text-2);
+    }
+
+    #video-up-app .cover-editor-panel-canvas-title .operation .sync.ratio_16_9:hover::before,
+    #video-up-app
+      .cover-editor-panel-canvas-title
+      .operation
+      .sync.ratio_4_3.show-bubble-auto::before,
+    #video-up-app .cover-editor-panel-canvas-title .operation .sync.ratio_4_3:hover::before {
+      background-color: var(--bew-elevated-solid);
+      color: var(--bew-text-2);
+      border-color: var(--bew-border-color);
+      box-shadow: var(--bew-shadow-3);
+    }
+
+    #video-up-app .sync :not(.bcc-checkbox-checked) .bcc-checkbox-checkbox {
+      background-color: var(--bew-fill-1);
+    }
+
+    #video-up-app .tool-bar-layer-dropdown,
+    #video-up-app .tool-bar-text .dropdown {
+      background-color: var(--bew-elevated-solid);
+      border: 1px solid var(--bew-border-color);
+      box-shadow: var(--bew-shadow-3);
+    }
+
+    #video-up-app .tool-bar-layer-dropdown-item {
+      color: var(--bew-text-1);
+      border-bottom-color: var(--bew-border-color);
+    }
+
+    #video-up-app .tool-bar-text .text-wrp {
+      color: var(--bew-text-1);
+    }
+
+    #video-up-app .tool-bar-text .btn:not(.btn-color):not(.btn-border):not(.btn-shadow) {
+      background-color: var(--bew-fill-1);
+      color: var(--bew-text-1);
+      border-color: var(--bew-border-color);
+    }
+
+    #video-up-app .tool-bar-text .btn-text-style,
+    #video-up-app .tool-bar-filter .clear {
+      border-left-color: var(--bew-border-color);
+    }
+
+    #video-up-app .tool-bar-text .dropdown-style-item,
+    #video-up-app .tool-bar-text .dropdown-size-item {
+      color: var(--bew-text-1);
+
+      &:hover {
+        background-color: var(--bew-fill-2);
+      }
+    }
+
+    #video-up-app .tool-bar-filter .text,
+    #video-up-app .color-picker .name {
+      color: var(--bew-text-3);
+    }
+
+    #video-up-app .tool-bar-filter .num,
+    #video-up-app .color-picker-size .num {
+      color: var(--bew-text-1);
+    }
+
+    #video-up-app .tool-bar-filter .intensity input[type='range'],
+    #video-up-app .color-picker-size input[type='range'] {
+      background-color: var(--bew-fill-3);
+      box-shadow: none;
+    }
+
+    #video-up-app .color-picker-color .box.clear {
+      background-color: var(--bew-fill-2);
+    }
+
+    #video-up-app .text-list-add,
+    #video-up-app .category-item:not(.active) {
+      background-color: var(--bew-fill-1);
+      color: var(--bew-text-1);
+      border-color: var(--bew-border-color);
+
+      &:hover {
+        background-color: var(--bew-fill-2);
+      }
+    }
+
+    #video-up-app .filter-list .card-name {
+      color: var(--bew-text-2);
+      border-color: var(--bew-border-color);
+    }
+
+    #video-up-app .sticker-list .card:not(.card-active) {
+      background-color: var(--bew-fill-1);
+      border-color: var(--bew-border-color);
+    }
+
+    #video-up-app .ai-cover-list .card-clear:not(.card-clear-active),
+    #video-up-app .ai-cover-list .card-image:not(.card-image-active),
+    #video-up-app .template-list .card:not(.card-active),
+    #video-up-app .text-list-box .card:not(.card-active),
+    #video-up-app .filter-list .card-wrp:not(.card-wrp-active) {
+      border-color: var(--bew-border-color);
+    }
+
+    #video-up-app .ai-cover-list .card-failed,
+    #video-up-app .ai-cover-list .card.card-failed-stack .card-failed-front {
+      background-color: var(--bew-fill-1);
+    }
+
+    #video-up-app .ai-cover-list .card.card-failed-stack::before,
+    #video-up-app .ai-cover-list .card.card-failed-stack::after {
+      background-color: var(--bew-fill-2);
+    }
+
+    #video-up-app .cover-editor-materials .ai-generate-bar .ai-badge,
+    #video-up-app .cover-recommend-list .ai-generate-btn .ai-badge {
+      background-color: var(--bew-theme-color-20);
+    }
+
+    #video-up-app .cover .cover-module-title,
+    #video-up-app .cover-title .title-text,
+    #video-up-app .cover-statistics .statistics-item .value,
+    #video-up-app
+      .cover-test-dialog
+      .dialog-content
+      .cover-item
+      .cover-statistics
+      .statistics-item
+      .value,
+    #video-up-app .sync-confirm-desc {
+      color: var(--bew-text-1);
+    }
+
+    #video-up-app .cover .cover-module-title .module-title-chip {
+      background-color: var(--bew-fill-2);
+      color: var(--bew-text-1);
+    }
+
+    #video-up-app .cover .cover-module-title .matrix-count,
+    #video-up-app .cover-statistics .statistics-item .label {
+      color: var(--bew-text-2);
+    }
+
+    #video-up-app .cover .cover-module-title .module-title-tip {
+      background-color: var(--bew-elevated-solid);
+      color: var(--bew-text-2);
+      border-color: var(--bew-border-color);
+      box-shadow: var(--bew-shadow-3);
+    }
+
+    #video-up-app .cover .scroll-arrow.left .scroll-arrow-fade,
+    #video-up-app .cover-recommend-list .scroll-arrow.left .scroll-arrow-fade {
+      background-image: linear-gradient(90deg, var(--bew-content-solid) 0%, transparent 100%);
+    }
+
+    #video-up-app .cover .scroll-arrow.right .scroll-arrow-fade,
+    #video-up-app .cover-recommend-list .scroll-arrow.right .scroll-arrow-fade {
+      background-image: linear-gradient(270deg, var(--bew-content-solid) 0%, transparent 100%);
+    }
+
+    #video-up-app .cover-statistics,
+    #video-up-app .cover-test-dialog .dialog-content .cover-item .cover-statistics,
+    #video-up-app .sync-confirm-preview {
+      background-color: var(--bew-fill-1);
+    }
+
+    #video-up-app .sync-confirm-preview-item {
+      background-color: var(--bew-fill-2);
+    }
+
+    #video-up-app .cover-slot-offline .cover-img {
+      background-color: rgb(0 0 0 / 45%);
+    }
+
+    // ---------------------------------------------------------
+    // 创作声明下拉面板（.creation-statement-container）
+    // ---------------------------------------------------------
+    #video-up-app .creation-statement-container .option-divider {
+      background-color: var(--bew-border-color);
+    }
+
+    #video-up-app .creation-statement-container .auth-title {
+      color: var(--bew-text-3);
+    }
+
+    #video-up-app
+      .creation-statement-container
+      .auth-content
+      .option-text:not(.option-text-selected) {
+      color: var(--bew-text-1);
+    }
+
+    #video-up-app .creation-statement-container .auth-content.is-disabled .option-text {
+      color: var(--bew-text-4);
+    }
+
+    #video-up-app .creation-statement-container .auth-content:hover:not(.is-disabled) {
+      background-color: var(--bew-fill-2);
+    }
+
+    // ---------------------------------------------------------
+    // 上传字幕弹窗（.subtitle-upload）
+    // ---------------------------------------------------------
+    #video-up-app .subtitle-upload .modal-header,
+    #video-up-app .subtitle-upload .modal-header h3,
+    #video-up-app .subtitle-upload .modal-content-upload-select-option-text,
+    #video-up-app .subtitle-upload .bcc-select-input-wrap,
+    #video-up-app .subtitle-upload .bcc-select-input-inner,
+    #video-up-app .subtitle-upload .modal-content-file-list-item .name {
+      color: var(--bew-text-1);
+    }
+
+    #video-up-app .subtitle-upload .modal-header .sub-text,
+    #video-up-app .subtitle-upload .modal-content-file-list-text {
+      color: var(--bew-text-3);
+    }
+
+    #video-up-app .subtitle-upload .modal-content-file-list-item {
+      background-color: var(--bew-fill-2);
+      border: 1px solid var(--bew-border-color);
+
+      .type {
+        color: var(--bew-text-2);
+      }
+
+      .line {
+        border-right-color: var(--bew-border-color);
+      }
+    }
+
+    #video-up-app .subtitle-upload .is-disabled .modal-content-upload-select-option-text {
+      color: var(--bew-text-4) !important;
+    }
+
+    #video-up-app .subtitle-upload .modal-footer {
+      border-top-color: var(--bew-border-color);
+    }
+
+    #video-up-app .subtitle-upload .modal-content-upload-select-option-text .hover-tip,
+    #video-up-app .subtitle-upload .modal-content-upload-button .hover-tip,
+    #video-up-app .subtitle-upload .modal-content-file-list-item .icon .tip {
+      background-color: var(--bew-elevated-solid);
+      color: var(--bew-text-2);
+      border-color: var(--bew-border-color);
+      box-shadow: var(--bew-shadow-3);
+      filter: none;
+    }
+
+    // ---------------------------------------------------------
+    // 简介与粉丝动态富文本编辑器（Quill / AtEditor）与 @ 提及弹层（.bili-at-popup）
+    // ---------------------------------------------------------
+    #video-up-app .desc-container,
+    #video-up-app .archive-info-editor,
+    #video-up-app .editor.ql-container,
+    #video-up-app .ql-editor {
+      color: var(--bew-text-1);
+    }
+
+    #video-up-app .ql-editor.ql-blank::before {
+      color: var(--bew-text-3);
+    }
+
+    #video-up-app .fans-container .fans-input-wrp .fans-input-disable {
+      background-color: var(--bew-fill-1);
+      border-color: var(--bew-border-color);
+
+      .fans-input-disable-val,
+      .fans-input-disable-val-length {
+        color: var(--bew-text-4);
+      }
+    }
+
+    micro-app[name^='video-up'] .bili-at-popup,
+    #video-up-app .bili-at-popup {
+      background-color: var(--bew-elevated-solid);
+      border-color: var(--bew-border-color);
+      box-shadow: var(--bew-shadow-3);
+    }
+
+    micro-app[name^='video-up'] .bili-at-popup__hint,
+    micro-app[name^='video-up'] .bili-at-popup__user-fans,
+    #video-up-app .bili-at-popup__hint,
+    #video-up-app .bili-at-popup__user-fans {
+      color: var(--bew-text-3);
+    }
+
+    micro-app[name^='video-up'] .bili-at-popup__group-name,
+    #video-up-app .bili-at-popup__group-name {
+      color: var(--bew-text-2);
+    }
+
+    micro-app[name^='video-up'] .bili-at-popup__user-name,
+    #video-up-app .bili-at-popup__user-name {
+      color: var(--bew-text-1);
+    }
+
+    micro-app[name^='video-up'] .bili-at-popup__user--selected,
+    #video-up-app .bili-at-popup__user--selected {
+      background-color: var(--bew-fill-2);
+    }
+
+    // ---------------------------------------------------------
+    // 投稿全流程同类弹层、选择器、禁用态、商业/充电/合集/批量与完成页组件
+    // ---------------------------------------------------------
+    #video-up-app .date-picker-container .date-picker-nav-wrp p.date-picker-nav-title,
+    #video-up-app .time-picker-container .time-picker-head-wrp .time-picker-show,
+    #video-up-app .picker-popup-container .picker-popup-head-wrp .picker-popup-show,
+    #video-up-app .duration-picker .duration-picker-wrp .duration-picker-selector .duration-text,
+    #video-up-app .d-c-select > .text.placeholder,
+    #video-up-app .d-c-options,
+    #video-up-app .d-c-time-input,
+    #video-up-app .d-c-time-input > input,
+    #video-up-app .bihuo-promotion,
+    #video-up-app .charge-qa .qa-list-item .qa-content,
+    #video-up-app .charging-pay .opt-line-switch,
+    #video-up-app .video-setting > .setting-title,
+    #video-up-app .video-season-text,
+    #video-up-app .section-title-container .section-title-content-main,
+    #video-up-app .label-item-v2-container-style-2 .label-item-v2-content,
+    #video-up-app .label-item-v2-container-style-2 .label-item-v2-close,
+    #video-up-app .banner-entry-text .main-text,
+    #video-up-app .archive-selector-item-main,
+    #video-up-app .archive-selector-item-sub-tag,
+    #video-up-app .tpl-edit-container .form-title,
+    #video-up-app .batch-submit-exception-title,
+    #video-up-app .batch-submit-loading-title,
+    #video-up-app .batch-add-season-title .title,
+    #video-up-app .batch-add-season-content .name,
+    #video-up-app .batch-dialog .modal-content .item,
+    #video-up-app .time-release-dialog .trd-header,
+    #video-up-app .up-protocol-header,
+    #video-up-app .max-draft-count .modal-header,
+    #video-up-app .videoup-confirm-modal .modal-header,
+    #video-up-app .videoup-notification-dialog .vp-nd-t,
+    #video-up-app .modal-content .modal-tip,
+    #video-up-app .bs-dm-transfer-dialog .c-t1,
+    #video-up-app .video-complete .step-des,
+    #video-up-app .video-thumbnail-bottom,
+    #video-up-app .status-bar-avatar-list span,
+    #video-up-app .bili-topic-search__popover.active .bili-topic-search__input__inner,
+    #video-up-app .bili-rich-textarea__inner,
+    #video-up-app .bili-modal__title,
+    #video-up-app .bili-popup__header__title,
+    #video-up-app .bili-popup-alert__content,
+    #video-up-app .bili-checkbox__label,
+    #video-up-app .bili-form-item__label,
+    #video-up-app .bili-topic-item__cloud__name,
+    #video-up-app .bili-topic-new__custom__name,
+    #video-up-app .bili-reserve-item__title,
+    #video-up-app .bili-dyn-publishing-attachment-preview-info__title,
+    #video-up-app .bili-popularize-attachment,
+    #video-up-app .bili-popularize-attachment__item,
+    #video-up-app .bili-comment-option__item,
+    #video-up-app .bili-emoji,
+    #video-up-app .bili-rich-text__content,
+    #video-up-app .bili-user-profile-view__info__uname,
+    #video-up-app .bili-user-profile-view__info__stat span,
+    #video-up-app .bili-dyn-card-article__title,
+    micro-app[name^='video-up'] .toaster-v2-wrp .msg-text,
+    #video-up-app .toaster-v2-wrp .msg-text {
+      color: var(--bew-text-1);
+    }
+
+    #video-up-app .date-picker-container .date-picker-body-wrp .weekend-wrp .weekend-item,
+    #video-up-app .date-picker-container .date-picker-body-wrp .date-wrp .weekend-item,
+    #video-up-app .date-picker-container .date-picker-nav-wrp .prev-btn-month,
+    #video-up-app .date-picker-container .date-picker-nav-wrp .next-btn-month,
+    #video-up-app .date-picker-container .date-picker-nav-wrp .prev-btn-day,
+    #video-up-app .date-picker-container .date-picker-nav-wrp .next-btn-day,
+    #video-up-app .d-c-select > .dm-num,
+    #video-up-app .bihuo-promotion .add .desc-text,
+    #video-up-app .bihuo-promotion .add .hover-tip,
+    #video-up-app .charge-qa .qa-intro-content,
+    #video-up-app .self-release-container .switch-wrp,
+    #video-up-app .time-container .time-switch-wrp,
+    #video-up-app .video-porder .dropdown .into-icon,
+    #video-up-app .video-recreate .close-confirm-tip,
+    #video-up-app .staff .no-staff-tip,
+    #video-up-app .banner-entry-text .sub-text,
+    #video-up-app .banner-entry-text .sub-text .text-toast,
+    #video-up-app .hot-tag-container .hot-tag-protocol,
+    #video-up-app .file-list .btns .btn.add .add-btn-disabled-hover-tip,
+    #video-up-app .video-notify .video-notify-content .name,
+    #video-up-app .archive-selector-item-sub,
+    #video-up-app .archive-list-content-item.isSelf::after,
+    #video-up-app .change-origin-tip-list,
+    #video-up-app .arrow-pagination-container div,
+    #video-up-app .batch-dialog-close .off,
+    #video-up-app .chapter-setting-close .off,
+    #video-up-app .player-setting-close .off,
+    #video-up-app .bs-dm-transfer-dialog .c-t2,
+    #video-up-app .video-complete .qa-wrapper,
+    #video-up-app .bcc-image-list .item-title,
+    #video-up-app .bili-create-topic__follow__tip__content,
+    #video-up-app .bili-dyn-report,
+    #video-up-app .bili-dyn-report__option,
+    #video-up-app .bili-dyn-report__remark__field {
+      color: var(--bew-text-2);
+    }
+
+    // 容器与卡片背景
+    #video-up-app .bs-dm-transfer-dialog .bc-1,
+    #video-up-app .video-thumbnail-container,
+    #video-up-app .status-bar,
+    #video-up-app .children-sub-container,
+    #video-up-app .charge-level .mark-list,
+    #video-up-app .bili-dyn-publishing,
+    #video-up-app .bili-dyn-up-list,
+    #video-up-app .bili-dyn-card-article,
+    #video-up-app .huahuo-banner {
+      background-color: var(--bew-content-solid);
+    }
+
+    #video-up-app .bs-dm-transfer-dialog .bc-2,
+    #video-up-app .batch-fill-dialog .form-item.season,
+    #video-up-app .askb-panel {
+      background-color: var(--bew-content-alt-solid);
+    }
+
+    // 浮层、弹框与气泡背景
+    #video-up-app .d-c-options,
+    #video-up-app .bihuo-promotion .add .hover-tip,
+    #video-up-app .file-list .btns .btn.add .add-btn-disabled-hover-tip,
+    #video-up-app .banner-entry-text .sub-text .text-toast,
+    #video-up-app .hot-tag-container .hot-tag-protocol,
+    #video-up-app .archive-list-content-item.isSelf::after,
+    #video-up-app .bili-select-dropdown,
+    #video-up-app .bili-picker-panel,
+    #video-up-app .bili-modal,
+    #video-up-app .bili-popover__arrow,
+    #video-up-app .bili-dyn-report,
+    micro-app[name^='video-up'] .toaster-v2-wrp .msg-text,
+    #video-up-app .toaster-v2-wrp .msg-text {
+      background-color: var(--bew-elevated-solid);
+      border-color: var(--bew-border-color);
+      box-shadow: var(--bew-shadow-3);
+    }
+
+    // 输入框、禁用态与次级填充
+    #video-up-app .input-container.input-container-disabled,
+    #video-up-app .textarea-container.textarea-container-disabled,
+    #video-up-app .duration-picker .duration-picker-wrp .duration-picker-disabled,
+    #video-up-app .charging-pay .opt-line .single-charge .price-input-disabled,
+    #video-up-app .d-c-select,
+    #video-up-app .d-c-time-input > input,
+    #video-up-app .charge-qa .qa-list-item .qa-content,
+    #video-up-app .label-item-v2-container-style-2,
+    #video-up-app .bili-topic-search__popover,
+    #video-up-app .bili-input__inner,
+    #video-up-app .bili-input__inner[disabled],
+    #video-up-app .bili-rich-textarea__inner,
+    #video-up-app .bili-emoji__footer,
+    #video-up-app .bili-dyn-publishing-attachment-preview,
+    #video-up-app .bili-dyn-publishing__action.toarticle,
+    #video-up-app .bili-user-profile-view__info__button.chat,
+    #video-up-app .bili-pics-uploader__item,
+    #video-up-app .bili-create-lottery__add,
+    #video-up-app .bili-create-lottery-upload {
+      background-color: var(--bew-fill-1);
+      border-color: var(--bew-border-color);
+    }
+
+    // 覆盖原站带 !important 的浅白输入背景（含原站类名前缀拼写 viedo-porder）
+    #video-up-app .viedo-porder .bcc-select-input-inner {
+      background-color: transparent !important;
+    }
+
+    #video-up-app .d-c-select > .dm-num,
+    #video-up-app .d-c-options .options-scroll-wrap > .option.key-selected,
+    #video-up-app .bili-topic-search__popover.active .bili-topic-search__input,
+    #video-up-app .bili-select-dropdown__item:hover,
+    #video-up-app .bili-emoji__list__item:hover,
+    #video-up-app .bili-popularize-attachment__item:hover,
+    #video-up-app .bili-create-lottery__add:hover {
+      background-color: var(--bew-fill-2);
+    }
+
+    #video-up-app .bcc-image-list .item-pending-bar,
+    #video-up-app
+      .check-radio-v2-container-disabled
+      .check-radio-v2-box.check-radio-v2-box-checked::after {
+      background-color: var(--bew-fill-3);
+    }
+
+    #video-up-app .bs-dm-transfer-dialog .dialog-split-line,
+    #video-up-app .video-complete .line,
+    #video-up-app .videoup-anchor-message .divider {
+      background-color: var(--bew-border-color);
+    }
+
+    #video-up-app .staff-list .staff-list-item {
+      box-shadow: inset 0 -1px var(--bew-border-color);
+    }
+
+    #video-up-app .video-complete .qa-wrapper,
+    #video-up-app .video-notify .video-notify-content {
+      background-color: var(--bew-warning-color-10);
+      border-color: var(--bew-warning-color-20);
+    }
+
+    #video-up-app .video-complete .new-up-complete {
+      background-image: none;
+      background-color: var(--bew-content-alt-solid);
+    }
+
+    #video-up-app .bili-create-topic__intro__footer {
+      background-image: linear-gradient(transparent, var(--bew-elevated-solid) 50%);
+    }
+  }
+  // #endregion
+}

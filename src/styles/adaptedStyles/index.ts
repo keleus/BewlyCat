@@ -54,6 +54,7 @@ const PAGE_STYLE_LOADERS: Record<PageStyleKey, () => Promise<{ default: string }
     import('./pages/creativeCenter/creativeCenterMessageIframe.scss?inline'),
   creativeCenterHomeAndContent: () =>
     import('./pages/creativeCenter/creativeCenterHomeAndContent.scss?inline'),
+  creativeCenterUpload: () => import('./pages/creativeCenter/creativeCenterUpload.scss?inline'),
   creativeCenterEditorIframe: () =>
     import('./pages/creativeCenter/creativeCenterEditorIframe.scss?inline'),
   creativeCenterDataAndTools: () =>
