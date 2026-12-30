@@ -625,6 +625,7 @@ function toggleTabContentLoading(loading: boolean) {
             :darken-on-focus="settings.searchPageDarkenOnSearchFocus"
             :blurred-on-focus="settings.searchPageBlurredOnSearchFocus"
             :focused-character="settings.searchPageSearchBarFocusCharacter"
+            :show-hot-search="settings.showHotSearchInTopBar"
           />
         </div>
       </Transition>

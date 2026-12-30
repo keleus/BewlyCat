@@ -70,15 +70,20 @@ interface SearchRecommendationResponse {
 
 type KeyboardSelectionMode = 'none' | 'suggestions' | 'history'
 
-const props = defineProps<{
-  darkenOnFocus?: boolean
-  blurredOnFocus?: boolean
-  focusedCharacter?: string
-  showHotSearch?: boolean
-  modelValue?: string
-  searchBehavior?: 'navigate' | 'stay'
-  topBarMode?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    darkenOnFocus?: boolean
+    blurredOnFocus?: boolean
+    focusedCharacter?: string
+    showHotSearch?: boolean
+    modelValue?: string
+    searchBehavior?: 'navigate' | 'stay'
+    topBarMode?: boolean
+  }>(),
+  {
+    showHotSearch: undefined,
+  },
+)
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
@@ -144,11 +149,13 @@ const visibleKeyboardSelectionMode = computed<KeyboardSelectionMode>(() => {
     return 'history'
   return 'none'
 })
+const isHotSearchEnabled = computed(
+  () => props.showHotSearch ?? settings.value.showHotSearchInTopBar,
+)
 const shouldShowSearchDropdown = computed(() => {
   if (!isFocus.value) return false
 
-  const hasHotSearch =
-    (props.showHotSearch ?? settings.value.showHotSearchInTopBar) && hotSearchList.value.length > 0
+  const hasHotSearch = isHotSearchEnabled.value && hotSearchList.value.length > 0
   const hasSearchHistory = searchHistory.value.length !== 0
   if (!hasHotSearch && !hasSearchHistory) return false
 
@@ -202,7 +209,7 @@ watch(isFocus, async (focus) => {
       searchHistory.value = []
     }
     // 加载热搜数据
-    if (props.showHotSearch ?? settings.value.showHotSearchInTopBar) {
+    if (isHotSearchEnabled.value) {
       try {
         await loadHotSearchData()
       } catch (error) {
@@ -776,10 +783,7 @@ function handleClearKeyword() {
         :style="narrowTopBarPopupStyle"
       >
         <!-- 热搜区块 -->
-        <div
-          v-if="(showHotSearch ?? settings.showHotSearchInTopBar) && hotSearchList.length > 0"
-          class="hot-search-section"
-        >
+        <div v-if="isHotSearchEnabled && hotSearchList.length > 0" class="hot-search-section">
           <div class="title p-2 pb-0">
             <span>{{ $t('search_bar.hot_search_title') }}</span>
           </div>
@@ -827,11 +831,7 @@ function handleClearKeyword() {
 
         <!-- 分割线 -->
         <div
-          v-if="
-            (showHotSearch ?? settings.showHotSearchInTopBar) &&
-            hotSearchList.length > 0 &&
-            searchHistory.length > 0
-          "
+          v-if="isHotSearchEnabled && hotSearchList.length > 0 && searchHistory.length > 0"
           class="divider"
           mx-2
           my-1
