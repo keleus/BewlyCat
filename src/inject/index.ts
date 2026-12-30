@@ -432,8 +432,17 @@ if (isElectronEnv) {
   const commentRepliesRenderers = new Set<any>()
   const commentReplyTreeStates = new WeakMap<object, CommentReplyTreeState>()
   const commentReplyTreeEpochs = new WeakMap<object, number>()
+  interface CommentReplyConfirmedSnapshot {
+    scope: string
+    page: number
+    list: any[]
+    fold: any | null
+  }
+
   const commentReplyPaginationStates = new WeakMap<object, CommentReplyPaginationState>()
   const commentReplyRendererDataScopes = new WeakMap<object, string>()
+  const commentReplyConfirmedSnapshots = new WeakMap<object, CommentReplyConfirmedSnapshot>()
+  const commentReplyRequestEpochs = new WeakMap<object, number>()
   const commentReplyFoldHooked = new WeakSet<object>()
   const commentReplyActiveInFlightFolds = new WeakSet<object>()
   const commentReplySettledInFlightFolds = new WeakSet<object>()
@@ -1982,6 +1991,12 @@ if (isElectronEnv) {
         renderer.list = restoredPage
         if (hasFoldProperty) renderer.fold = restoredFold
         commentReplyRendererDataScopes.set(renderer, currentScope)
+        commentReplyConfirmedSnapshots.set(renderer, {
+          scope: currentScope,
+          page,
+          list: restoredPage,
+          fold: hasFoldProperty ? restoredFold : null,
+        })
         renderer.requestUpdate?.()
         scheduleCommentReplyPaginationTreeUpdate(renderer)
         restoreCommentReplyScrollSnapshot(scrollSnapshot)
@@ -2039,7 +2054,8 @@ if (isElectronEnv) {
     if (!state) return
     const original = state.pages.get(state.currentPage)
     if (restoreCurrentPage && state.mergedList && renderer.list === state.mergedList && original) {
-      renderer.list = original.slice()
+      const restoredList = original.slice()
+      renderer.list = restoredList
       if ('fold' in renderer && state.pageFolds?.has(state.currentPage)) {
         const pageFold = state.pageFolds.get(state.currentPage)
         renderer.fold = resolveMergedCommentReplyFold(renderer.fold, pageFold, {
@@ -2047,6 +2063,12 @@ if (isElectronEnv) {
           pageJump: renderer.fold?.paginationStr !== pageFold?.paginationStr,
         })
       }
+      commentReplyConfirmedSnapshots.set(renderer, {
+        scope: getCommentReplyDataScope(renderer),
+        page: state.currentPage,
+        list: restoredList,
+        fold: 'fold' in renderer ? (renderer.user ? renderer.fold : null) : null,
+      })
       renderer.requestUpdate?.()
     } else if ((!restoreCurrentPage || !renderer.user) && 'fold' in renderer) {
       // 评论身份/账号切换或登出时立即清空旧折叠区，避免残留到新会话或污染新账号缓存。
@@ -2146,30 +2168,96 @@ if (isElectronEnv) {
     return mergedFold
   }
 
+  function nextCommentReplyRequestEpoch(renderer: any): number {
+    const epoch = (commentReplyRequestEpochs.get(renderer) ?? 0) + 1
+    commentReplyRequestEpochs.set(renderer, epoch)
+    return epoch
+  }
+
+  function hasCommentReplyListChanged(
+    currentList: unknown,
+    listBeforeCall: unknown,
+    listBeforeSnapshot: unknown[] | null,
+  ): boolean {
+    if (currentList !== listBeforeCall) return true
+    if (!Array.isArray(currentList) || listBeforeSnapshot === null) return false
+    if (currentList.length !== listBeforeSnapshot.length) return true
+    return currentList.some(
+      (reply: any, idx: number) => (getReplyRpid(reply) ?? reply) !== listBeforeSnapshot[idx],
+    )
+  }
+
+  function restoreConfirmedSnapshotAfterStaleRequest(renderer: any): boolean {
+    const liveScope = getCommentReplyDataScope(renderer)
+    const confirmed = commentReplyConfirmedSnapshots.get(renderer)
+    if (confirmed && confirmed.scope === liveScope) {
+      renderer.currentPage = confirmed.page
+      renderer.list = confirmed.list
+      if ('fold' in renderer) {
+        const restoredFold = renderer.user
+          ? confirmed.fold &&
+            typeof confirmed.fold === 'object' &&
+            commentReplySettledInFlightFolds.has(confirmed.fold)
+            ? sanitizeCommentReplyFoldForCache(confirmed.fold)
+            : confirmed.fold
+          : null
+        renderer.fold = restoredFold
+      }
+      const liveState = commentReplyPaginationStates.get(renderer)
+      if (liveState && `${liveState.identity}|${liveState.userScope}` === liveScope) {
+        liveState.mergedList = confirmed.list
+        if ('fold' in renderer) liveState.mergedFold = renderer.fold
+      }
+      renderer.requestUpdate?.()
+      return true
+    }
+    // 当前身份尚无已确认快照：撤销旧身份写入的 fold 与归属标记，禁止未确认数据进入新缓存。
+    if ('fold' in renderer) renderer.fold = null
+    commentReplyRendererDataScopes.set(renderer, '__unconfirmed__')
+    const liveState = commentReplyPaginationStates.get(renderer)
+    if (liveState && `${liveState.identity}|${liveState.userScope}` === liveScope) {
+      liveState.mergedList = undefined
+      liveState.mergedFold = undefined
+    }
+    renderer.requestUpdate?.()
+    return false
+  }
+
   function onCommentReplyFoldWrite(renderer: any, _previousFold: any, nextFold: any) {
     const state = commentReplyPaginationStates.get(renderer)
-    if (!state) return
-    const pending = state.pending
+    const pending = state?.pending
     if (!pending) {
       // 无在途分页请求时，仅同步已加载态（`nextFold.loaded`）的用户交互/折叠成功结果，
       // 避免失效的迟到 getList 写入同 paginationStr 的未加载初始对象覆盖 state.mergedFold。
       if (nextFold && !nextFold.loading && nextFold.loaded) {
-        if (
-          state.mergedFold &&
-          nextFold.paginationStr &&
-          state.mergedFold.paginationStr === nextFold.paginationStr
-        ) {
-          state.mergedFold = nextFold
-        }
-        state.pageFolds?.forEach((pageFold, pageNumber) => {
+        if (state) {
           if (
-            pageFold &&
+            state.mergedFold &&
             nextFold.paginationStr &&
-            pageFold.paginationStr === nextFold.paginationStr
+            state.mergedFold.paginationStr === nextFold.paginationStr
           ) {
-            state.pageFolds?.set(pageNumber, nextFold)
+            state.mergedFold = nextFold
           }
-        })
+          state.pageFolds?.forEach((pageFold, pageNumber) => {
+            if (
+              pageFold &&
+              nextFold.paginationStr &&
+              pageFold.paginationStr === nextFold.paginationStr
+            ) {
+              state.pageFolds?.set(pageNumber, nextFold)
+            }
+          })
+        }
+        const confirmed = commentReplyConfirmedSnapshots.get(renderer)
+        if (
+          confirmed &&
+          confirmed.scope === getCommentReplyDataScope(renderer) &&
+          confirmed.fold &&
+          nextFold.paginationStr &&
+          confirmed.fold.paginationStr === nextFold.paginationStr
+        ) {
+          confirmed.fold = nextFold
+        }
       }
       return
     }
@@ -2544,13 +2632,23 @@ if (isElectronEnv) {
       // 每批完成后合并已加载页；跳页后也能重新显示之前加载的回复。
       if (
         renderer.showPagination === true &&
-        commentReplyPaginationStates.get(renderer) === state
+        commentReplyPaginationStates.get(renderer) === state &&
+        state.pages.size > 0
       ) {
         state.mergedList = restoreCommentReplyInteractionState(
           state,
           mergeCommentReplyPaginationPages(state),
         )
         renderer.list = state.mergedList
+        const currentScope = getCommentReplyDataScope(renderer)
+        if (`${state.identity}|${state.userScope}` === currentScope) {
+          commentReplyConfirmedSnapshots.set(renderer, {
+            scope: currentScope,
+            page: Number(renderer.currentPage) || state.currentPage,
+            list: state.mergedList,
+            fold: 'fold' in renderer ? (renderer.user ? renderer.fold : null) : null,
+          })
+        }
         scheduleCommentReplyPaginationTreeUpdate(renderer)
       }
     })()
@@ -2856,25 +2954,48 @@ if (isElectronEnv) {
           const ownerScope = commentReplyRendererDataScopes.get(this)
           const isScopeStale = Boolean(ownerScope && ownerScope !== currentScope)
           if (!isCommentReplyLoadMoreEnabled()) {
+            const requestEpoch = nextCommentReplyRequestEpoch(this)
             clearCommentReplyPaginationState(this, !isScopeStale)
             if (isScopeStale && 'fold' in this) this.fold = null
-            const listBefore = this.list
+            const listBeforeCall = this.list
+            const listBeforeSnapshot = Array.isArray(listBeforeCall)
+              ? listBeforeCall.map((reply: any) => getReplyRpid(reply) ?? reply)
+              : null
+            const finalizePaginationModeGetList = () => {
+              const isLatest =
+                getCommentReplyDataScope(this) === currentScope &&
+                (commentReplyRequestEpochs.get(this) ?? 0) === requestEpoch
+              if (!isLatest) {
+                // 旧身份或过期代次的请求晚于新请求完成，立即撤销其对 list/fold 的改写。
+                restoreConfirmedSnapshotAfterStaleRequest(this)
+                return
+              }
+              if (!hasCommentReplyListChanged(this.list, listBeforeCall, listBeforeSnapshot)) {
+                // 原站 getList 内部吞错未更新列表，回滚到上一份已确认快照，防止误缓存旧页数据。
+                restoreConfirmedSnapshotAfterStaleRequest(this)
+                return
+              }
+              commentReplyRendererDataScopes.set(this, currentScope)
+              commentReplyConfirmedSnapshots.set(this, {
+                scope: currentScope,
+                page: Number(this.currentPage) || 1,
+                list: this.list,
+                fold: 'fold' in this ? (this.user ? this.fold : null) : null,
+              })
+            }
             const res = Reflect.apply(originalGetList, this, args)
             if (res && typeof (res as PromiseLike<unknown>).then === 'function') {
               return Promise.resolve(res).then((val) => {
-                if (this.list !== listBefore && getCommentReplyDataScope(this) === currentScope) {
-                  commentReplyRendererDataScopes.set(this, currentScope)
-                }
+                finalizePaginationModeGetList()
                 return val
               })
             }
-            if (this.list !== listBefore && getCommentReplyDataScope(this) === currentScope) {
-              commentReplyRendererDataScopes.set(this, currentScope)
-            }
+            finalizePaginationModeGetList()
             return res
           }
           const state = getCommentReplyPaginationState(this)
           if (state.loading) return state.loading
+          const requestEpoch = nextCommentReplyRequestEpoch(this)
           const pageJump = state.pageJump
           state.pageJump = undefined
           // 重新展开后进入了新的加载会话，不再受上次原生收起限制。
@@ -2925,6 +3046,7 @@ if (isElectronEnv) {
                   renderedList,
                 ),
               )
+          const previousMergedList = state.mergedList
           state.mergedList = beforeList
           const hasFoldProperty = 'fold' in this
           if (hasFoldProperty) ensureCommentReplyFoldObserver(this)
@@ -2950,7 +3072,7 @@ if (isElectronEnv) {
           const restoreFailedPageJump = () => {
             if (!pageJump || state.pending !== pending) return
             this.currentPage = pageJump.previousPage
-            this.list = beforeList
+            this.list = previousMergedList ?? beforeList
             if (hasFoldProperty) {
               const restoredFold = this.user
                 ? pending.beforeFold &&
@@ -2962,7 +3084,7 @@ if (isElectronEnv) {
               this.fold = restoredFold
               state.mergedFold = restoredFold
             }
-            state.mergedList = beforeList
+            state.mergedList = this.list
             state.allRepliesExpanded = pageJump.allRepliesExpanded
             this.requestUpdate?.()
           }
@@ -2985,21 +3107,26 @@ if (isElectronEnv) {
           }
           const promise = Promise.resolve(result).then(
             (value) => {
+              const isLatestRequest =
+                getCommentReplyDataScope(this) === currentScope &&
+                (commentReplyRequestEpochs.get(this) ?? 0) === requestEpoch
               if (state.pending === pending) {
-                const didListChange =
-                  this.list !== listBeforeCall ||
-                  (Array.isArray(this.list) &&
-                    listBeforeSnapshot !== null &&
-                    (this.list.length !== listBeforeSnapshot.length ||
-                      this.list.some(
-                        (reply: any, idx: number) =>
-                          (getReplyRpid(reply) ?? reply) !== listBeforeSnapshot[idx],
-                      )))
-                if (!didListChange) {
-                  // 原站 getList 在网络或业务错误时会内部吞错并直接 resolve，不修改 list/fold；
-                  // 不能把上一页旧数据误登记成目标页并污染缓存。
-                  restoreFailedPageJump()
-                  if (!pageJump && state.pages.size > 0) this.currentPage = state.currentPage
+                if (!isLatestRequest) {
+                  releaseCommentReplyLayoutReservation(pending.layoutReservation)
+                  state.pending = undefined
+                  state.loading = undefined
+                  restoreConfirmedSnapshotAfterStaleRequest(this)
+                  return value
+                }
+                if (!hasCommentReplyListChanged(this.list, listBeforeCall, listBeforeSnapshot)) {
+                  // 原站 getList 在网络或业务错误时会内部吞错并直接 resolve，不修改 list；
+                  // 统一恢复上一份已确认快照（含 currentPage、list、fold 与 state.mergedList 引用），
+                  // 避免将旧页或累计列表误登记/缓存为目标页。
+                  if (pageJump) {
+                    restoreFailedPageJump()
+                  } else {
+                    restoreConfirmedSnapshotAfterStaleRequest(this)
+                  }
                   releaseCommentReplyLayoutReservation(pending.layoutReservation)
                   state.pending = undefined
                   state.loading = undefined
@@ -3086,6 +3213,12 @@ if (isElectronEnv) {
                     state.mergedFold = mergedFold
                     this.fold = mergedFold
                   }
+                  commentReplyConfirmedSnapshots.set(this, {
+                    scope: currentScope,
+                    page: pending.page,
+                    list: merged,
+                    fold: hasFoldProperty ? this.fold : null,
+                  })
                   scheduleCommentReplyPaginationTreeUpdate(this, pending.layoutReservation)
                 } else {
                   releaseCommentReplyLayoutReservation(pending.layoutReservation)
@@ -3114,7 +3247,13 @@ if (isElectronEnv) {
                     this.fold = restoredFold
                   }
                   scheduleCommentReplyPaginationTreeUpdate(this)
+                } else if (!isLatestRequest) {
+                  restoreConfirmedSnapshotAfterStaleRequest(this)
                 }
+              } else {
+                // 旧账号/旧楼层请求在身份切换后迟到完成，立即恢复新会话已确认快照，防止污染新缓存。
+                releaseCommentReplyLayoutReservation(pending.layoutReservation)
+                restoreConfirmedSnapshotAfterStaleRequest(this)
               }
               return value
             },
@@ -3149,10 +3288,14 @@ if (isElectronEnv) {
               console.warn('[BewlyCat] Failed to expand all comment replies.', error)
             })
           }
+          const currentScope = getCommentReplyDataScope(this)
+          const ownerScope = commentReplyRendererDataScopes.get(this)
+          const isScopeCurrent = ownerScope === currentScope
           const state = getCommentReplyPaginationState(this)
           if (state.loading) return state.loading
           const currentPage = Number(this.currentPage) || 1
           if (
+            isScopeCurrent &&
             !state.pages.has(currentPage) &&
             Array.isArray(this.list) &&
             this.list !== state.mergedList
@@ -3160,8 +3303,13 @@ if (isElectronEnv) {
             state.pages.set(currentPage, this.list.slice())
             state.currentPage = currentPage
           }
-          // 有些原生版本会忽略相同页码；累计多页后仍应允许只查看当前页。
-          if (state.pageJump && pageItem?.idx === currentPage - 1) return this.getList()
+          // 有些原生版本会忽略相同页码；跳页、展开全部补齐缺失页或身份切换后当前页未加载时直接发起 getList。
+          if (
+            pageItem?.idx === currentPage - 1 &&
+            (state.pageJump || !state.pages.has(currentPage) || !isScopeCurrent)
+          ) {
+            return this.getList()
+          }
           return Reflect.apply(originalChangePage, this, args)
         },
       })
