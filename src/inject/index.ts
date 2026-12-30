@@ -433,7 +433,9 @@ if (isElectronEnv) {
   const commentReplyTreeStates = new WeakMap<object, CommentReplyTreeState>()
   const commentReplyTreeEpochs = new WeakMap<object, number>()
   const commentReplyPaginationStates = new WeakMap<object, CommentReplyPaginationState>()
+  const commentReplyRendererDataScopes = new WeakMap<object, string>()
   const commentReplyFoldHooked = new WeakSet<object>()
+  const commentReplyActiveInFlightFolds = new WeakSet<object>()
   const commentReplySettledInFlightFolds = new WeakSet<object>()
   const commentReplyPaginationModeStates = new WeakMap<object, boolean>()
   const commentReplyPageSelectControllers = new WeakMap<object, NativeSelectController>()
@@ -1636,6 +1638,10 @@ if (isElectronEnv) {
     return mid ? `u:${mid}` : 'auth'
   }
 
+  function getCommentReplyDataScope(renderer: any): string {
+    return `${getCommentReplyPaginationIdentity(renderer)}|${getCommentReplyUserScope(renderer)}`
+  }
+
   function getCommentReplyPageCache(renderer: any): CommentReplyPageCache | undefined {
     const identity = getCommentReplyPaginationIdentity(renderer)
     if (!identity.split('|').every((part) => /^\d+$/.test(part))) return undefined
@@ -1656,6 +1662,12 @@ if (isElectronEnv) {
   }
 
   function rememberCommentReplyPages(renderer: any, cache: CommentReplyPageCache) {
+    const currentScope = getCommentReplyDataScope(renderer)
+    const ownerScope = commentReplyRendererDataScopes.get(renderer)
+    // 身份或账号变更后、新身份尚未完成有效请求前，renderer 上的 list/fold 仍属旧身份，禁止写入新缓存。
+    if (ownerScope && ownerScope !== currentScope) return
+    if (!ownerScope) commentReplyRendererDataScopes.set(renderer, currentScope)
+
     const state = commentReplyPaginationStates.get(renderer)
     const invisibleIds = getCommentReplyInvisibleIds(renderer)
     if (invisibleIds.size) {
@@ -1715,7 +1727,11 @@ if (isElectronEnv) {
     const hasFoldProperty = 'fold' in renderer
     for (const neighborPage of [targetPage - 1, targetPage + 1]) {
       const existing = cache.getEntry(neighborPage)
-      if (existing && (!hasFoldProperty || existing.hasFoldMeta)) continue
+      const neighborFold = hasFoldProperty ? state.pageFolds?.get(neighborPage) : undefined
+      const hasNewerLoadedFold = Boolean(
+        hasFoldProperty && neighborFold?.loaded && !existing?.fold?.loaded,
+      )
+      if (existing && (!hasFoldProperty || (existing.hasFoldMeta && !hasNewerLoadedFold))) continue
       const neighbor = state.pages.get(neighborPage)
       if (!Array.isArray(neighbor)) continue
       const visible = restoreCommentReplyInteractionState(
@@ -1884,10 +1900,13 @@ if (isElectronEnv) {
   async function jumpToCommentReplyPage(renderer: any, page: number) {
     const identity = getCommentReplyPaginationIdentity(renderer)
     const userScope = getCommentReplyUserScope(renderer)
+    const currentScope = `${identity}|${userScope}`
+    const ownerScope = commentReplyRendererDataScopes.get(renderer)
     const existingState = commentReplyPaginationStates.get(renderer)
     const scopeChanged = Boolean(
-      existingState &&
-      (existingState.identity !== identity || existingState.userScope !== userScope),
+      (ownerScope && ownerScope !== currentScope) ||
+      (existingState &&
+        (existingState.identity !== identity || existingState.userScope !== userScope)),
     )
     const state = isCommentReplyLoadMoreEnabled()
       ? getCommentReplyPaginationState(renderer)
@@ -1904,6 +1923,7 @@ if (isElectronEnv) {
       updateCommentReplyPaginationHead(renderer)
       return
     }
+    if (scopeChanged && 'fold' in renderer) renderer.fold = null
     const previousPage = Number(renderer.currentPage) || 1
     const previousList = Array.isArray(renderer.list) ? renderer.list.slice() : []
     const cache = getCommentReplyPageCache(renderer)
@@ -1912,7 +1932,7 @@ if (isElectronEnv) {
       // 用户选页优先于后台预取；迟到的旧请求不能覆盖选中的页。
       cache.stop()
     }
-    if (page === previousPage && !state?.mergedList) {
+    if (page === previousPage && !state?.mergedList && !scopeChanged) {
       if (!renderer.user && 'fold' in renderer) renderer.fold = null
       updateCommentReplyPaginationHead(renderer)
       prefetchAdjacentCommentReplyPages(renderer)
@@ -1939,7 +1959,11 @@ if (isElectronEnv) {
         const restoredPage = state
           ? restoreCommentReplyInteractionState(state, visiblePage)
           : visiblePage
-        const rawFold = cachedEntry?.hasFoldMeta ? cachedEntry.fold : state?.pageFolds?.get(page)
+        const rawFold = hasStateFold
+          ? state?.pageFolds?.get(page)
+          : cachedEntry?.hasFoldMeta
+            ? cachedEntry.fold
+            : null
         const restoredFold =
           hasFoldProperty && renderer.user ? sanitizeCommentReplyFoldForCache(rawFold) : null
         if (state) {
@@ -1957,6 +1981,7 @@ if (isElectronEnv) {
         renderer.currentPage = page
         renderer.list = restoredPage
         if (hasFoldProperty) renderer.fold = restoredFold
+        commentReplyRendererDataScopes.set(renderer, currentScope)
         renderer.requestUpdate?.()
         scheduleCommentReplyPaginationTreeUpdate(renderer)
         restoreCommentReplyScrollSnapshot(scrollSnapshot)
@@ -2023,7 +2048,8 @@ if (isElectronEnv) {
         })
       }
       renderer.requestUpdate?.()
-    } else if (!renderer.user && 'fold' in renderer) {
+    } else if ((!restoreCurrentPage || !renderer.user) && 'fold' in renderer) {
+      // 评论身份/账号切换或登出时立即清空旧折叠区，避免残留到新会话或污染新账号缓存。
       renderer.fold = null
     }
     releaseCommentReplyLayoutReservation(state.pending?.layoutReservation)
@@ -2079,10 +2105,19 @@ if (isElectronEnv) {
   function getCommentReplyPaginationState(renderer: any): CommentReplyPaginationState {
     const identity = getCommentReplyPaginationIdentity(renderer)
     const userScope = getCommentReplyUserScope(renderer)
+    const currentScope = `${identity}|${userScope}`
     const existing = commentReplyPaginationStates.get(renderer)
     if (existing && existing.identity === identity && existing.userScope === userScope)
       return existing
-    if (existing) clearCommentReplyPaginationState(renderer, false)
+    if (existing) {
+      // 确保记录旧数据归属，防止清空状态后紧接着的缓存写入把旧数据写进新账号缓存。
+      if (!commentReplyRendererDataScopes.has(renderer)) {
+        commentReplyRendererDataScopes.set(renderer, `${existing.identity}|${existing.userScope}`)
+      }
+      clearCommentReplyPaginationState(renderer, false)
+    } else if (!commentReplyRendererDataScopes.has(renderer)) {
+      commentReplyRendererDataScopes.set(renderer, currentScope)
+    }
     const state: CommentReplyPaginationState = {
       identity,
       userScope,
@@ -2097,10 +2132,12 @@ if (isElectronEnv) {
   function mergeCommentReplyPaginationPageFolds(
     state: CommentReplyPaginationState,
     hasUser: boolean,
+    excludePage?: number,
   ): any | null {
     if (!hasUser || !state.pageFolds?.size) return null
     let mergedFold: any = null
-    for (const [, pageFold] of [...state.pageFolds.entries()].sort(([a], [b]) => a - b)) {
+    for (const [pageNumber, pageFold] of [...state.pageFolds.entries()].sort(([a], [b]) => a - b)) {
+      if (excludePage !== undefined && pageNumber === excludePage) continue
       mergedFold = resolveMergedCommentReplyFold(mergedFold, pageFold, {
         hasUser,
         pageJump: false,
@@ -2114,8 +2151,9 @@ if (isElectronEnv) {
     if (!state) return
     const pending = state.pending
     if (!pending) {
-      // 无在途分页请求时，用户在当前页展开/收起/加载折叠区后同步最新结算状态。
-      if (nextFold && !nextFold.loading) {
+      // 无在途分页请求时，仅同步已加载态（`nextFold.loaded`）的用户交互/折叠成功结果，
+      // 避免失效的迟到 getList 写入同 paginationStr 的未加载初始对象覆盖 state.mergedFold。
+      if (nextFold && !nextFold.loading && nextFold.loaded) {
         if (
           state.mergedFold &&
           nextFold.paginationStr &&
@@ -2135,7 +2173,13 @@ if (isElectronEnv) {
       }
       return
     }
-    pending.beforeFold = resolvePendingCommentReplyFoldTransition(pending.beforeFold, nextFold)
+    pending.beforeFold = resolvePendingCommentReplyFoldTransition(pending.beforeFold, nextFold, {
+      beforeFoldStillActive: Boolean(
+        pending.beforeFold &&
+        typeof pending.beforeFold === 'object' &&
+        commentReplyActiveInFlightFolds.has(pending.beforeFold),
+      ),
+    })
   }
 
   function ensureCommentReplyFoldObserver(renderer: any) {
@@ -2808,9 +2852,26 @@ if (isElectronEnv) {
         writable: true,
         value(this: any, ...args: any[]) {
           getCommentReplyPageCache(this)?.stop()
+          const currentScope = getCommentReplyDataScope(this)
+          const ownerScope = commentReplyRendererDataScopes.get(this)
+          const isScopeStale = Boolean(ownerScope && ownerScope !== currentScope)
           if (!isCommentReplyLoadMoreEnabled()) {
-            clearCommentReplyPaginationState(this, true)
-            return Reflect.apply(originalGetList, this, args)
+            clearCommentReplyPaginationState(this, !isScopeStale)
+            if (isScopeStale && 'fold' in this) this.fold = null
+            const listBefore = this.list
+            const res = Reflect.apply(originalGetList, this, args)
+            if (res && typeof (res as PromiseLike<unknown>).then === 'function') {
+              return Promise.resolve(res).then((val) => {
+                if (this.list !== listBefore && getCommentReplyDataScope(this) === currentScope) {
+                  commentReplyRendererDataScopes.set(this, currentScope)
+                }
+                return val
+              })
+            }
+            if (this.list !== listBefore && getCommentReplyDataScope(this) === currentScope) {
+              commentReplyRendererDataScopes.set(this, currentScope)
+            }
+            return res
           }
           const state = getCommentReplyPaginationState(this)
           if (state.loading) return state.loading
@@ -2839,35 +2900,49 @@ if (isElectronEnv) {
             }
           }
           // 原生组件可能替换 list，也可能原地改写。请求前先保存独立的
-          // 累计列表快照，后续始终以它为基础追加新页。
-          const currentList = Array.isArray(this.list)
-            ? this.list.filter((reply: any) => !invisibleIds.has(getReplyRpid(reply) ?? ''))
+          // 累计列表快照，后续始终以它为基础追加新页；若身份或账号已切换，
+          // 禁止携带旧身份的展示列表与折叠态进入新会话。
+          const currentList =
+            !isScopeStale && Array.isArray(this.list)
+              ? this.list.filter((reply: any) => !invisibleIds.has(getReplyRpid(reply) ?? ''))
+              : []
+          const renderedList = !isScopeStale
+            ? getRenderedCommentReplyData(this).filter(
+                (reply: any) => !invisibleIds.has(getReplyRpid(reply) ?? ''),
+              )
             : []
-          const renderedList = getRenderedCommentReplyData(this).filter(
-            (reply: any) => !invisibleIds.has(getReplyRpid(reply) ?? ''),
-          )
           // 回复组件会先更新本地点赞/发表评论结果，但 renderer.list 与分页
           // 缓存不一定同步。保留原顺序，同时让当前 list 和实际 DOM 数据
           // 覆盖旧缓存，避免下一页返回的旧数据把交互状态回滚。
           captureCommentReplyInteractionState(state, renderedList)
-          const beforeList = restoreCommentReplyInteractionState(
-            state,
-            mergeCommentReplyListsPreferringLatest(
-              state.mergedList ?? [],
-              currentList,
-              renderedList,
-            ),
-          )
+          const beforeList = isScopeStale
+            ? []
+            : restoreCommentReplyInteractionState(
+                state,
+                mergeCommentReplyListsPreferringLatest(
+                  state.mergedList ?? [],
+                  currentList,
+                  renderedList,
+                ),
+              )
           state.mergedList = beforeList
           const hasFoldProperty = 'fold' in this
           if (hasFoldProperty) ensureCommentReplyFoldObserver(this)
+          if (isScopeStale && hasFoldProperty) this.fold = null
+          const targetPage = Number(this.currentPage) || 1
+          // 重建收起前保留的累计折叠状态时排除本次正在重新请求的页，
+          // 避免同页服务端已取消折叠时把该页旧折叠内容重新拼回来。
           const retainedPageFold =
-            !pageJump && hasFoldProperty
-              ? mergeCommentReplyPaginationPageFolds(state, Boolean(this.user))
+            !pageJump && !isScopeStale && hasFoldProperty
+              ? mergeCommentReplyPaginationPageFolds(state, Boolean(this.user), targetPage)
               : null
-          const beforeFold = hasFoldProperty ? (this.fold ?? retainedPageFold) : undefined
+          const beforeFold = hasFoldProperty
+            ? isScopeStale
+              ? null
+              : (this.fold ?? retainedPageFold)
+            : undefined
           const pending = {
-            page: Number(this.currentPage) || 1,
+            page: targetPage,
             beforeList,
             beforeFold,
             layoutReservation: reserveCommentReplyLayoutHeight(this),
@@ -2878,7 +2953,9 @@ if (isElectronEnv) {
             this.list = beforeList
             if (hasFoldProperty) {
               const restoredFold = this.user
-                ? commentReplySettledInFlightFolds.has(pending.beforeFold)
+                ? pending.beforeFold &&
+                  typeof pending.beforeFold === 'object' &&
+                  commentReplySettledInFlightFolds.has(pending.beforeFold)
                   ? sanitizeCommentReplyFoldForCache(pending.beforeFold)
                   : pending.beforeFold
                 : null
@@ -2890,6 +2967,10 @@ if (isElectronEnv) {
             this.requestUpdate?.()
           }
           state.pending = pending
+          const listBeforeCall = this.list
+          const listBeforeSnapshot = Array.isArray(listBeforeCall)
+            ? listBeforeCall.map((reply: any) => getReplyRpid(reply) ?? reply)
+            : null
           let result: any
           try {
             result = Reflect.apply(originalGetList, this, args)
@@ -2905,6 +2986,26 @@ if (isElectronEnv) {
           const promise = Promise.resolve(result).then(
             (value) => {
               if (state.pending === pending) {
+                const didListChange =
+                  this.list !== listBeforeCall ||
+                  (Array.isArray(this.list) &&
+                    listBeforeSnapshot !== null &&
+                    (this.list.length !== listBeforeSnapshot.length ||
+                      this.list.some(
+                        (reply: any, idx: number) =>
+                          (getReplyRpid(reply) ?? reply) !== listBeforeSnapshot[idx],
+                      )))
+                if (!didListChange) {
+                  // 原站 getList 在网络或业务错误时会内部吞错并直接 resolve，不修改 list/fold；
+                  // 不能把上一页旧数据误登记成目标页并污染缓存。
+                  restoreFailedPageJump()
+                  if (!pageJump && state.pages.size > 0) this.currentPage = state.currentPage
+                  releaseCommentReplyLayoutReservation(pending.layoutReservation)
+                  state.pending = undefined
+                  state.loading = undefined
+                  this.requestUpdate?.()
+                  return value
+                }
                 state.pending = undefined
                 state.loading = undefined
                 if (
@@ -2913,6 +3014,7 @@ if (isElectronEnv) {
                   state.userScope === getCommentReplyUserScope(this) &&
                   Array.isArray(this.list)
                 ) {
+                  commentReplyRendererDataScopes.set(this, currentScope)
                   const latestInvisibleIds = getCommentReplyInvisibleIds(this)
                   const retainedBeforeList = (pageJump ? [] : pending.beforeList).filter(
                     (reply: any) => !latestInvisibleIds.has(getReplyRpid(reply) ?? ''),
@@ -3180,8 +3282,21 @@ if (isElectronEnv) {
             typeof (result as PromiseLike<unknown>).then === 'function'
           ) {
             const inFlight = foldAfterStart
+            commentReplyActiveInFlightFolds.add(inFlight)
             return Promise.resolve(result).finally(() => {
+              commentReplyActiveInFlightFolds.delete(inFlight)
               commentReplySettledInFlightFolds.add(inFlight)
+              const currentPending = commentReplyPaginationStates.get(this)?.pending
+              if (currentPending && currentPending.beforeFold === inFlight) {
+                const liveFold = 'fold' in this ? this.fold : undefined
+                currentPending.beforeFold =
+                  liveFold &&
+                  !liveFold.loading &&
+                  liveFold.paginationStr &&
+                  liveFold.paginationStr === inFlight.paginationStr
+                    ? liveFold
+                    : sanitizeCommentReplyFoldForCache(inFlight)
+              }
               if ('fold' in this && this.fold === inFlight && this.fold?.loading) {
                 this.fold = sanitizeCommentReplyFoldForCache(inFlight)
               }

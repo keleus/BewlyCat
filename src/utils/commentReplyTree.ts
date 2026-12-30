@@ -177,14 +177,15 @@ export function sanitizeCommentReplyFoldForCache<TFold extends CommentReplyFoldL
 
 /**
  * 在分页请求在途期间观察到 `this.fold` 写入时，判断是否应推进 `beforeFold` 快照：
- * - `loading: true -> loading: false`（折叠请求成功或失败结算）：必须推进，防止后续用过期 `loading: true` 快照覆盖；
- * - 同 `paginationStr` 已加载态切换展开/收起（`nextFold.loaded`）：保留最新交互态；
+ * - 同 `paginationStr` 已加载态（`nextFold.loaded`）：折叠请求成功或用户切换展开态，立即推进；
  * - 分页在途期间用户新触发折叠加载（`!beforeFold.loading && nextFold.loading`）：跟踪新的在途引用；
- * - 原站 `getList` 清空为 `null` 或回写未加载初始态时保持既有快照不变。
+ * - `loading: true -> loading: false` 且未标记 `beforeFoldStillActive` 时推进（兼容未经过 `handleFoldToggle` 包装的结算）；
+ *   若 `beforeFold` 仍处于 `handleFoldToggle` 在途期，则忽略同 token 未加载初始对象（原站 `getList` 覆写），避免丢弃即将到达的折叠结果。
  */
 export function resolvePendingCommentReplyFoldTransition<TFold extends CommentReplyFoldLike>(
   beforeFold: TFold | null | undefined,
   nextFold: TFold | null | undefined,
+  options?: { beforeFoldStillActive?: boolean },
 ): TFold | null | undefined {
   if (
     !beforeFold ||
@@ -195,9 +196,10 @@ export function resolvePendingCommentReplyFoldTransition<TFold extends CommentRe
   ) {
     return beforeFold
   }
-  const isSettlingFromLoading = Boolean(beforeFold.loading) && !nextFold.loading
   const isToggleLoaded = Boolean(nextFold.loaded)
   const isStartingLoad = !beforeFold.loading && Boolean(nextFold.loading)
+  const isSettlingFromLoading =
+    Boolean(beforeFold.loading) && !nextFold.loading && !options?.beforeFoldStillActive
   return isSettlingFromLoading || isToggleLoaded || isStartingLoad ? nextFold : beforeFold
 }
 
