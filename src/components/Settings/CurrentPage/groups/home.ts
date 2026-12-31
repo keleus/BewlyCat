@@ -1,3 +1,4 @@
+import type { HomeSettingsSection } from '~/components/Settings/PluginComponentsAndPages/Home/sections'
 import { HomeSubPage } from '~/contentScripts/views/Home/types'
 import { settings } from '~/logic'
 
@@ -6,21 +7,28 @@ import { componentBlock, group, groupBlock, pageView, to, toggle } from './share
 
 const HOME = 'home'
 
-const HOME_BASE_SECTIONS = ['home-tabs', 'search-page-mode'] as const
-const HOME_FOR_YOU_SECTIONS = [
-  ...HOME_BASE_SECTIONS,
+const HOME_BASE_SECTIONS: readonly HomeSettingsSection[] = ['search-page-mode', 'home-tabs']
+const HOME_FOR_YOU_SECTIONS: readonly HomeSettingsSection[] = [
   'recommendation-mode',
   'immersive-mode',
   'recommendation-filters',
-] as const
-const HOME_FOLLOWING_SECTIONS = [...HOME_BASE_SECTIONS, 'following'] as const
+  ...HOME_BASE_SECTIONS,
+]
+const HOME_FOLLOWING_SECTIONS: readonly HomeSettingsSection[] = ['following', ...HOME_BASE_SECTIONS]
+
+export function getHomeCurrentPageSections(
+  homeSubPage?: HomeSubPage,
+): readonly HomeSettingsSection[] {
+  if (homeSubPage === HomeSubPage.ForYou) return HOME_FOR_YOU_SECTIONS
+  if (homeSubPage === HomeSubPage.Following) return HOME_FOLLOWING_SECTIONS
+  return HOME_BASE_SECTIONS
+}
 
 /**
- * Bewly 首页：直接复用 `Home.vue` 并按当前子页切片展示完整分组：
- * - 所有子页：完整首页标签栏 + 搜索页模式；
- * - 为你推荐（ForYou）：补充完整推荐模式 + 沉浸式模式 + 推荐过滤（含规则表与阈值）；
- * - 正在关注（Following）：补充完整正在关注设置；
- * - 其余子页（热门/排行/每周必看/入站必刷/直播/订阅番剧）：仅展示首页级分组。
+ * Bewly 首页：直接复用 `Home.vue` 并按当前子页优先展示专属分组，再按原顺序展示首页通用分组：
+ * - 为你推荐（ForYou）：推荐模式 + 沉浸式模式 + 推荐过滤优先，其次搜索页模式 + 首页标签栏；
+ * - 正在关注（Following）：正在关注设置优先，其次搜索页模式 + 首页标签栏；
+ * - 其余子页（热门/排行/每周必看/入站必刷/直播/订阅番剧）：保留搜索页模式 + 首页标签栏原相对顺序。
  * 原版首页：展示原站推荐前进后退按钮；若因关闭「Bewly 页面」模块处于原版首页，
  * 额外提供由 `ModuleSettings` 转化的单条「启用 Bewly 页面」开关以便一键切回。
  */
@@ -53,12 +61,7 @@ export const resolveHomeView: CurrentPageViewResolver = (context) => {
     ])
   }
 
-  const sections =
-    context.homeSubPage === HomeSubPage.ForYou
-      ? HOME_FOR_YOU_SECTIONS
-      : context.homeSubPage === HomeSubPage.Following
-        ? HOME_FOLLOWING_SECTIONS
-        : HOME_BASE_SECTIONS
+  const sections = getHomeCurrentPageSections(context.homeSubPage)
 
   return pageView([
     componentBlock('bewly-home', 'home', to('BewlyPages', HOME, 'settings.group_home_tabs'), {
