@@ -1640,6 +1640,38 @@ settings:
       author:bot
     rules_active_count: '{count} custom rule(s) active'
     rule_error_line: 'Invalid regex on line {line}: {error}'
+    import_rules:
+      title: Import danmaku blocklist file
+      desc: Import a local Bilibili danmaku blocklist JSON or XML file and append to the custom rules above. User IDs and duplicates are skipped automatically without enabling filtering or uploading anything. Only import trusted files; large rule lists may affect comment rendering performance.
+      button: Choose file
+      preview_title: Import preview
+      preview_file_meta: '{name} · {format} · {total} entries parsed'
+      preview_append_summary: 'Will append {count} rule(s) ({keywords} keyword(s), {regexes} regex(es))'
+      preview_nothing_to_append: No new rules to append (all entries were skipped or already exist).
+      preview_skipped_summary: 'Skipped {count} entry(ies)'
+      skip_duplicate: 'Duplicates: {count}'
+      skip_uid: 'User IDs (unsupported): {count}'
+      skip_disabled: 'Disabled: {count}'
+      skip_empty: 'Empty: {count}'
+      skip_multiline: 'Multiline: {count}'
+      skip_invalid: 'Invalid: {count}'
+      skip_unknown: 'Unknown type: {count}'
+      preview_sample_title: 'Rule preview (first {shown} of {total})'
+      preview_preserve_notice: Confirmed rules are appended to the end of your existing custom rules. Existing rules, drafts, and all other settings stay unchanged.
+      preview_trust_notice: Parsed locally only with no network upload. Only import files from trusted sources.
+      preview_perf_warning: 'Appending will result in {total} custom rules ({regexes} regex rules in this import). A large number of rules or complex regular expressions may slow down comment filtering.'
+      confirm_append: Append rules
+      import_success: 'Appended {added} rule(s) to static comment filter'
+      import_no_new: No new rules were added; existing rules remain unchanged
+      error_read_failed: Failed to read the selected local file. Please try again.
+      error_file_too_large: 'File size exceeds the {limit} MB limit. Import rejected.'
+      error_unsupported_format: Only Bilibili danmaku blocklist JSON or XML files are supported.
+      error_invalid_json: The JSON file is malformed or corrupted. Import rejected.
+      error_invalid_xml: The XML file is malformed or corrupted. Import rejected.
+      error_unsafe_xml: Unsupported XML document type or entity declaration detected. Import rejected.
+      error_invalid_structure: File structure is not a recognized Bilibili danmaku blocklist. Import rejected.
+      error_too_many_entries: 'The file exceeds the maximum of {limit} entries. Import rejected.'
+      error_too_many_rules: 'The import exceeds the maximum of {limit} rules at once. Import rejected.'
     test_rule: Rule tester
     test_rule_desc: Enter a sample comment to test your current built-in and custom rules locally.
     test_text_placeholder: "Sample comment text (e.g. {'@'}friend or [doge])"

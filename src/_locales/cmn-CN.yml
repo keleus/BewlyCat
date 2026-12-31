@@ -1622,6 +1622,38 @@ settings:
       author:大肥鱼
     rules_active_count: '已生效 {count} 条自定义规则'
     rule_error_line: '第 {line} 行正则无效：{error}'
+    import_rules:
+      title: 导入弹幕屏蔽词文件
+      desc: 从本地导入 Bilibili 弹幕屏蔽词 JSON / XML 文件并追加到上方规则列表，自动跳过用户 ID 与重复项，不会自动启用过滤或上传网络。请仅导入可信文件，规则过多可能影响评论区性能。
+      button: 选择文件
+      preview_title: 导入屏蔽词预览
+      preview_file_meta: '{name} · {format} · 共解析 {total} 条记录'
+      preview_append_summary: '将追加 {count} 条规则（关键词 {keywords} 条、正则 {regexes} 条）'
+      preview_nothing_to_append: 没有可追加的新规则（全部记录已跳过或已存在）。
+      preview_skipped_summary: '已跳过 {count} 条记录'
+      skip_duplicate: '重复规则：{count}'
+      skip_uid: '用户 ID（不支持）：{count}'
+      skip_disabled: '未启用项：{count}'
+      skip_empty: '空规则：{count}'
+      skip_multiline: '多行规则：{count}'
+      skip_invalid: '无效规则：{count}'
+      skip_unknown: '未知类型：{count}'
+      preview_sample_title: '规则预览（前 {shown} / {total} 条）'
+      preview_preserve_notice: 确认后仅追加到现有自定义规则末尾，原有规则与草稿内容会完整保留，且不会自动更改开关或其他设置。
+      preview_trust_notice: 仅在本地解析，不会上传文件内容；请仅导入来源可信的屏蔽词文件。
+      preview_perf_warning: '追加后将有 {total} 条自定义规则（含本次 {regexes} 条正则）。规则数量较多或正则较复杂时，可能影响评论区过滤与渲染性能。'
+      confirm_append: 确认追加
+      import_success: '已追加 {added} 条规则到静态评论过滤'
+      import_no_new: 没有新增规则，原有规则保持不变
+      error_read_failed: 读取本地文件失败，请重试。
+      error_file_too_large: '文件体积超过上限（最大 {limit} MB），已拒绝导入。'
+      error_unsupported_format: 仅支持 Bilibili 弹幕屏蔽词 JSON 或 XML 文件。
+      error_invalid_json: JSON 文件损坏或格式无效，已拒绝导入。
+      error_invalid_xml: XML 文件损坏或格式无效，已拒绝导入。
+      error_unsafe_xml: 检测到不受支持的 XML 文档类型或实体声明，已拒绝导入。
+      error_invalid_structure: 未识别为 Bilibili 弹幕屏蔽词文件结构，已拒绝导入。
+      error_too_many_entries: '文件条目数量超过上限（最多 {limit} 条），已拒绝导入。'
+      error_too_many_rules: '单次可导入规则超过上限（最多 {limit} 条），已拒绝导入。'
     test_rule: 规则测试
     test_rule_desc: 输入示例评论即时测试当前内置规则与自定义规则是否命中。
     test_text_placeholder: "输入示例评论正文（如 {'@'}好友 或 [doge]）"
