@@ -488,6 +488,7 @@ settings:
     Keep videos that meet all conditions. Leave a field blank for no limit.
   group_following: Following
   group_following_desc: Configure the Following page layout, live content, and video filters.
+  group_live: Live
   group_favorites: Favorites
   group_favorite_organizer: Favorites Organizer
   sidebar_cover_blur: Sidebar cover blur gradient
@@ -1274,6 +1275,8 @@ settings:
   following_filter_dynamic_videos_desc: When enabled, videos marked as dynamic videos will be hidden in the "Following" page.
   use_following_new_layout: Use new layout for Following tab
   use_following_new_layout_desc: Display followed uploaders list on the left and video feed on the right.
+  show_recommended_live: Show recommended live streams
+  show_recommended_live_desc: When enabled, the homepage Live tab shows live followed streams above recommended live streams. When disabled, only the followed live list is shown.
   collected_season_play_all_mode: Starting point for "Play ALL" in saved series
   collected_season_play_all_mode_desc: Choose where playback starts for saved series in Bewly Favorites and on Bilibili profile pages. Playback starts at the beginning if the list is incomplete, the video ID is missing or "Last watched" has no matching history.
   collected_season_play_all_mode_beginning: Series beginning
@@ -2033,6 +2036,12 @@ home:
   search_issue: Search issues…
   issue_not_found: No matching issue found
   collaboration: Collaboration
+  live_following_title: Following
+  live_recommended_title: Recommended live
+  live_expand: Expand
+  live_collapse: Collapse
+  live_following_load_failed: Failed to load followed live streams
+  live_retry: Retry
 ranking:
   all: All
 anime:

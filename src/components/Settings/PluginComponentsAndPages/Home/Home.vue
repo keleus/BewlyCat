@@ -557,6 +557,14 @@ function handleToggleHomeTab(tab: Settings['homePageTabVisibilityList'][number],
           v-model="settings.followingFilterDynamicVideos"
         />
       </SettingsItemGroup>
+
+      <SettingsItemGroup v-else-if="section === 'live'" :title="$t('settings.group_live')">
+        <SettingsSwitch
+          :title="$t('settings.show_recommended_live')"
+          :desc="$t('settings.show_recommended_live_desc')"
+          v-model="settings.showRecommendedLive"
+        />
+      </SettingsItemGroup>
     </template>
 
     <AppAuthorizationDialog v-if="showQRCodeDialog" @close="handleCloseQRCodeDialog" />

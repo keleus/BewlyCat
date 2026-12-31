@@ -5,6 +5,7 @@ export const DEFAULT_HOME_SETTINGS_SECTIONS = [
   'immersive-mode',
   'recommendation-filters',
   'following',
+  'live',
 ] as const
 
 export type HomeSettingsSection = (typeof DEFAULT_HOME_SETTINGS_SECTIONS)[number]

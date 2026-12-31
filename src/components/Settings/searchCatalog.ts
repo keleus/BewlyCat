@@ -472,6 +472,8 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
     'settings.following_tab_show_livestreaming_videos',
     'settings.following_filter_charging_videos',
     'settings.following_filter_dynamic_videos',
+    'settings.group_live',
+    'settings.show_recommended_live',
   ]),
   ...createEntries(homeRoute, ['settings.recommendation_mode'], {
     keywordKeys: [

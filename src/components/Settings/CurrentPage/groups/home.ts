@@ -8,6 +8,7 @@ import { componentBlock, group, groupBlock, pageView, to, toggle } from './share
 const HOME = 'home'
 
 const HOME_BASE_SECTIONS: readonly HomeSettingsSection[] = ['search-page-mode', 'home-tabs']
+const HOME_LIVE_SECTIONS: readonly HomeSettingsSection[] = ['live', ...HOME_BASE_SECTIONS]
 const HOME_FOR_YOU_SECTIONS: readonly HomeSettingsSection[] = [
   'recommendation-mode',
   'immersive-mode',
@@ -19,6 +20,7 @@ const HOME_FOLLOWING_SECTIONS: readonly HomeSettingsSection[] = ['following', ..
 export function getHomeCurrentPageSections(
   homeSubPage?: HomeSubPage,
 ): readonly HomeSettingsSection[] {
+  if (homeSubPage === HomeSubPage.Live) return HOME_LIVE_SECTIONS
   if (homeSubPage === HomeSubPage.ForYou) return HOME_FOR_YOU_SECTIONS
   if (homeSubPage === HomeSubPage.Following) return HOME_FOLLOWING_SECTIONS
   return HOME_BASE_SECTIONS
@@ -26,9 +28,10 @@ export function getHomeCurrentPageSections(
 
 /**
  * Bewly 首页：直接复用 `Home.vue` 并按当前子页优先展示专属分组，再按原顺序展示首页通用分组：
+ * - 直播（Live）：直播推荐开关优先，其次搜索页模式 + 首页标签栏；
  * - 为你推荐（ForYou）：推荐模式 + 沉浸式模式 + 推荐过滤优先，其次搜索页模式 + 首页标签栏；
  * - 正在关注（Following）：正在关注设置优先，其次搜索页模式 + 首页标签栏；
- * - 其余子页（热门/排行/每周必看/入站必刷/直播/订阅番剧）：保留搜索页模式 + 首页标签栏原相对顺序。
+ * - 其余子页（热门/排行/每周必看/入站必刷/订阅番剧）：保留搜索页模式 + 首页标签栏原相对顺序。
  * 原版首页：展示原站推荐前进后退按钮；若因关闭「Bewly 页面」模块处于原版首页，
  * 额外提供由 `ModuleSettings` 转化的单条「启用 Bewly 页面」开关以便一键切回。
  */

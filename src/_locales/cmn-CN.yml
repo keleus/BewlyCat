@@ -486,6 +486,7 @@ settings:
     只保留符合全部条件的视频。数值留空表示不限。
   group_following: 正在关注
   group_following_desc: 配置「正在关注」页面的布局、直播内容与视频过滤规则。
+  group_live: 直播
   group_favorites: 收藏
   group_favorite_organizer: 收藏夹整理
   sidebar_cover_blur: 侧栏封面高斯渐变
@@ -1376,6 +1377,8 @@ settings:
   following_filter_dynamic_videos_desc: 启用后，在「正在关注」页面中将隐藏标记为动态视频的内容。
   use_following_new_layout: 使用正在关注新布局
   use_following_new_layout_desc: 左侧显示关注的 UP 主列表，右侧显示视频流。
+  show_recommended_live: 显示推荐直播
+  show_recommended_live_desc: 启用后，首页「直播」页先展示正在开播的关注，再展示推荐直播；关闭后仅展示原有关注直播列表。
   collected_season_play_all_mode: 订阅合集「播放全部」起播位置
   collected_season_play_all_mode_desc: 设置 Bewly 收藏页和 Bilibili 个人空间里订阅合集的起播位置。列表不完整或无法定位目标视频时，从合集开头播放。选择「上次观看」但找不到记录时也从开头播放。
   collected_season_play_all_mode_beginning: 合集开头
@@ -1960,6 +1963,12 @@ home:
   search_issue: 搜索期号…
   issue_not_found: 未找到匹配的期号
   collaboration: 联合投稿
+  live_following_title: 我的关注
+  live_recommended_title: 推荐直播
+  live_expand: 展开
+  live_collapse: 收起
+  live_following_load_failed: 关注直播加载失败
+  live_retry: 重试
 ranking:
   all: 全部
 anime:

@@ -782,6 +782,7 @@ export interface Settings {
   followingFilterDynamicVideos: boolean // 过滤动态视频
   useFollowingNewLayout: boolean
   followingUploaderSort: 'updated' | 'group' | 'groupAggregate'
+  showRecommendedLive: boolean // 首页「直播」展示推荐直播
   collectedSeasonPlayAllMode: CollectedSeasonPlayAllMode // 订阅合集「播放全部」起播：开头 / 最新 / 上次观看
 
   homePageTabVisibilityList: { page: HomeSubPage; visible: boolean }[]
@@ -1202,6 +1203,7 @@ export const originalSettings: Settings = {
   followingFilterDynamicVideos: false, // 默认不过滤动态视频
   useFollowingNewLayout: false, // 默认使用旧布局
   followingUploaderSort: 'updated',
+  showRecommendedLive: true,
   collectedSeasonPlayAllMode: 'beginning', // 默认从合集开头播放
 
   homePageTabVisibilityList: [],
@@ -2299,6 +2301,9 @@ export const settings = useSettingsStorage(originalSettings, {
     ) {
       record.searchBarLinkOpenMode = originalSettings.searchBarLinkOpenMode
     }
+
+    if (typeof record.showRecommendedLive !== 'boolean')
+      record.showRecommendedLive = originalSettings.showRecommendedLive
 
     if (typeof record.individuallySetDarkModeWallpaper !== 'boolean')
       record.individuallySetDarkModeWallpaper = originalSettings.individuallySetDarkModeWallpaper

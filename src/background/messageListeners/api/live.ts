@@ -17,6 +17,23 @@ const API_LIVE = {
     afterHandle: AHS.J_D,
   },
 
+  // 公开直播分区房间列表（parent_area_id=0&area_id=0 返回全站热门在播，支持真实页码分页且无需登录）
+  getRecommendedLiveList: {
+    url: 'https://api.live.bilibili.com/room/v3/area/getRoomList',
+    _fetch: {
+      method: 'get',
+    },
+    params: {
+      platform: 'web',
+      parent_area_id: 0,
+      area_id: 0,
+      sort_type: 'online',
+      page: 1,
+      page_size: 30,
+    },
+    afterHandle: AHS.J_D,
+  },
+
   // https://socialsisteryi.github.io/bilibili-API-collect/docs/live/live_stream.html
   getLivePlayUrl: {
     url: 'https://api.live.bilibili.com/room/v1/Room/playUrl',

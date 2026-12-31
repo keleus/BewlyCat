@@ -514,6 +514,7 @@ settings:
     淨係保留符合晒所有條件嘅片。數值留空即係不限。
   group_following: 跟緊啲人
   group_following_desc: 設定「跟緊啲人」頁面嘅版面、直播內容同影片過濾規則。
+  group_live: 直播
   group_favorites: 收藏
   group_favorite_organizer: 收藏夾整理
   sidebar_cover_blur: 側欄封面高斯漸變
@@ -1204,6 +1205,8 @@ settings:
   following_filter_dynamic_videos_desc: 啟用後，喺「跟緊啲人」頁面入邊會隱藏標記為動態影片嘅內容。
   use_following_new_layout: 用跟緊啲人新版面
   use_following_new_layout_desc: 左邊顯示關注嘅 UP 主名單，右邊顯示影片流。
+  show_recommended_live: 顯示推薦直播
+  show_recommended_live_desc: 啟用後，主頁「直播」頁先顯示開緊播嘅關注，再顯示推薦直播；關閉後只顯示原有關注直播列表。
   collected_season_play_all_mode: 訂閱合集「播晒佢哋」起播位置
   collected_season_play_all_mode_desc: 設定 Bewly 收藏頁同 Bilibili 個人空間入面嘅訂閱合集由邊度開始播。如果清單唔齊或者搵唔到目標影片，就由合集開頭播。揀咗「上次觀看」但搵唔到記錄，亦會由頭播。
   collected_season_play_all_mode_beginning: 合集開頭
@@ -1975,6 +1978,12 @@ home:
   search_issue: 搜尋期號…
   issue_not_found: 搵唔到符合嘅期號
   collaboration: 聯合投稿
+  live_following_title: 我嘅關注
+  live_recommended_title: 推薦直播
+  live_expand: 展開
+  live_collapse: 收起
+  live_following_load_failed: 關注直播載入失敗
+  live_retry: 重試
 ranking:
   all: 全部
 anime:
