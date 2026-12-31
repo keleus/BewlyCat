@@ -179,8 +179,12 @@ function createRuleDeduper(existingRulesText: string) {
   const parsed = parseCommentStaticRules(existingRulesText)
   for (const rule of parsed.rules) {
     if (rule.target !== 'text') continue
-    if (rule.kind === 'keyword' && rule.keywordLower && isAsciiOnly(rule.raw)) {
-      asciiKeywordsLower.add(rule.keywordLower)
+    if (rule.kind === 'keyword') {
+      if (rule.raw.length <= MAX_RULE_PAYLOAD_LENGTH) {
+        const equivalentRuleLine = convertKeywordToRuleLine(rule.raw)
+        if (equivalentRuleLine) exactLines.add(equivalentRuleLine)
+      }
+      if (rule.keywordLower && isAsciiOnly(rule.raw)) asciiKeywordsLower.add(rule.keywordLower)
       continue
     }
     if (rule.kind === 'regex') {
