@@ -2093,7 +2093,7 @@ function injectLayoutStyle() {
     #${ROOT_ID} .bewly-widescreen-sidebar-actions {
       position: sticky;
       bottom: var(--bewly-widescreen-back-to-top-inset);
-      z-index: 4;
+      z-index: 40;
       display: flex;
       justify-content: flex-end;
       align-items: flex-end;
@@ -2387,7 +2387,7 @@ function injectLayoutStyle() {
     #${ROOT_ID} .bewly-widescreen-sidebar-top {
       position: sticky;
       top: 0;
-      z-index: 3;
+      z-index: 30;
     }
 
     #${ROOT_ID} .bewly-widescreen-sidebar-details {
@@ -2589,7 +2589,7 @@ function injectLayoutStyle() {
 
     /* 订阅状态菜单展开时越过下方选集/评论面板，关闭后恢复原层级（由 JS 同步，避免 :has([class*="..."])）。 */
     #${ROOT_ID} .bewly-widescreen-sidebar-details[data-follow-menu-open="true"] {
-      z-index: 4;
+      z-index: 40;
     }
 
     ${BANGUMI_SCOPE} #${ROOT_ID} .bewly-widescreen-info-slot [class*="mediainfo_mediaToolbar"] > * {
@@ -3124,7 +3124,7 @@ function injectLayoutStyle() {
     #${ROOT_ID} .bewly-widescreen-tabs {
       position: sticky;
       top: var(--bewly-widescreen-header-height, 0px);
-      z-index: 2;
+      z-index: 20;
       display: flex;
       flex: 0 0 auto;
       height: 42px;
@@ -3169,7 +3169,7 @@ function injectLayoutStyle() {
 
     #${ROOT_ID} .bewly-widescreen-panels {
       position: relative;
-      z-index: 1;
+      z-index: auto;
       width: 100%;
       flex: 0 0 auto;
       min-height: auto;
@@ -3235,6 +3235,14 @@ function injectLayoutStyle() {
       max-width: 100% !important;
       margin-left: 0 !important;
       margin-right: 0 !important;
+    }
+
+    /* 仅隔离弹幕与选集面板内部的高层级元素；评论面板保持无独立层叠上下文，
+       让评论表情弹层向上展开时可以越过吸顶 Tab 与顶部栏。 */
+    #${ROOT_ID} .bewly-widescreen-panel-danmaku,
+    #${ROOT_ID} .bewly-widescreen-panel-playlist {
+      position: relative;
+      z-index: 1;
     }
 
     /* Keep the playlist panel in the sidebar's outer scroll flow. */

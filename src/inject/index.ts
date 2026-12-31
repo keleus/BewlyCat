@@ -797,6 +797,7 @@ if (isElectronEnv) {
         :host([${COMMENT_REPLY_EXPAND_ALL_LOADING_ATTRIBUTE}]) #expander-contents {
           position: relative;
           min-height: var(--bew-space-10, 40px);
+          isolation: isolate;
         }
 
         :host([${COMMENT_REPLY_EXPAND_ALL_LOADING_ATTRIBUTE}]) #expander-contents::before {
