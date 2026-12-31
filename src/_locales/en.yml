@@ -2044,6 +2044,15 @@ home:
   live_collapse: Collapse
   live_following_load_failed: Failed to load followed live streams
   live_retry: Retry
+  live_area_filter: Filter by category
+  live_area_all: All categories
+  live_area_parent_all: All {name}
+  live_area_reset: Reset
+  live_area_load_failed: Failed to load categories
+  live_refresh_batch: Next batch
+  live_refresh_batch_failed: Failed to load the next batch; current streams kept
+  live_refresh_batch_exhausted: No more unseen streams in this category
+  live_refresh_batch_wrapped: Reached the end of this category; starting over
 ranking:
   all: All
 anime:

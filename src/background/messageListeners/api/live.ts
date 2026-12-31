@@ -34,6 +34,19 @@ const API_LIVE = {
     afterHandle: AHS.J_D,
   },
 
+  // 公开直播父/子分区目录（无需登录，用于首页推荐直播分区筛选；仅在前端缓存有效非空目录）
+  getLiveAreaList: {
+    url: 'https://api.live.bilibili.com/xlive/web-interface/v1/index/getWebAreaList',
+    _fetch: {
+      method: 'get',
+      credentials: 'omit',
+    },
+    params: {
+      source_id: 2,
+    },
+    afterHandle: AHS.J_D,
+  },
+
   // https://socialsisteryi.github.io/bilibili-API-collect/docs/live/live_stream.html
   getLivePlayUrl: {
     url: 'https://api.live.bilibili.com/room/v1/Room/playUrl',

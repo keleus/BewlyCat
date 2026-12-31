@@ -10,13 +10,12 @@ import { useHomeTabState } from '~/composables/useHomeTabState'
 import type { GridLayoutType } from '~/logic'
 import { settings } from '~/logic'
 import type { FollowingLiveResult } from '~/models/live/getFollowingLiveList'
-import type { RecommendedLiveResult } from '~/models/live/getRecommendedLiveList'
 import api from '~/utils/api'
 import type { ApiErrorReportSource } from '~/utils/apiDiagnostics'
 
+import LiveAreaFilter from './LiveAreaFilter.vue'
 import type { LiveCardElement } from './liveFeed'
 import {
-  filterRecommendedByFollowing,
   FOLLOWING_EXPAND_BATCH_PAGE_LIMIT,
   FOLLOWING_LIVE_PAGE_SIZE,
   getFollowingLiveCollapsedLimit,
@@ -24,13 +23,10 @@ import {
   hasFollowingLiveOverflow,
   LEGACY_FOLLOWING_LIVE_PAGE_SIZE,
   MAX_CONSECUTIVE_DUPLICATE_FOLLOWING_PAGES,
-  MAX_CONSECUTIVE_DUPLICATE_RECOMMENDED_PAGES,
-  MAX_CONSECUTIVE_EMPTY_RECOMMENDED_PAGES,
   parseFollowingLiveStreamingPage,
   parseLegacyFollowingLivePage,
-  parseRecommendedLivePage,
-  RECOMMENDED_LIVE_PAGE_SIZE,
 } from './liveFeed'
+import { useRecommendedLiveFeed } from './useRecommendedLiveFeed'
 
 const props = defineProps<{
   gridLayout: GridLayoutType
@@ -64,7 +60,7 @@ const legacyNoMoreContent = tabState.ref<boolean>('noMoreContent', false)
 const legacyRequestFailed = tabState.ref<boolean>('requestFailed', false)
 const legacyHasLoaded = tabState.ref<boolean>('hasLoaded', false)
 
-// ── 开启「显示推荐直播」时的分区状态 ──────────────────────────────────
+// ── 开启「显示推荐直播」时的关注分区状态 ────────────────────────────────
 const followingLiveList = shallowRef<LiveCardElement[]>([])
 const followingLiveCount = ref<number | undefined>(undefined)
 const followingPage = ref<number>(1)
@@ -78,16 +74,6 @@ const followingHasLoaded = ref<boolean>(false)
 const followingSeenIds = new Set<string>()
 let followingConsecutiveDuplicatePages = 0
 
-const recommendedRawList = shallowRef<LiveCardElement[]>([])
-const recommendedPage = ref<number>(1)
-const recommendedLoading = ref<boolean>(false)
-const recommendedNoMore = ref<boolean>(false)
-const recommendedFailed = ref<boolean>(false)
-const recommendedHasLoaded = ref<boolean>(false)
-const recommendedAutoRefillPaused = ref<boolean>(false)
-const recommendedSeenIds = new Set<string>()
-let recommendedConsecutiveRawDuplicatePages = 0
-
 const isInitialLoading = ref<boolean>(false)
 
 const followingErrorReportSource: ApiErrorReportSource = {
@@ -99,10 +85,9 @@ const recommendedErrorReportSource: ApiErrorReportSource = {
   queries: ['getRecommendedLiveList'],
 }
 
-// 全局与分区版本号：刷新、切开关、快速切 tab、局部重试和卸载均作废迟到响应。
+// 全局与关注版本号：刷新、切开关、快速切 tab、局部重试和卸载均作废迟到响应。
 let requestVersion = 0
 let followingRequestVersion = 0
-let recommendedRequestVersion = 0
 
 const followingCollapsedLimit = computed(() =>
   getFollowingLiveCollapsedLimit(
@@ -145,9 +130,20 @@ const followingDisplayCount = computed(() => {
   return followingLiveList.value.length
 })
 
-const displayedRecommendedList = computed(() =>
-  filterRecommendedByFollowing(recommendedRawList.value, followingRoomIdSet.value),
-)
+const recommended = useRecommendedLiveFeed({
+  isActive: () => tabState.isCurrent() && showRecommendedLive.value,
+  followingRoomIds: followingRoomIdSet,
+  fetchRecommendedLiveList: (params) => api.live.getRecommendedLiveList(params),
+  fetchLiveAreaList: () => api.live.getLiveAreaList(),
+  onGeometryChanged: scheduleRecommendedGeometryRefresh,
+})
+
+const recommendedBatchNoticeText = computed(() => {
+  if (recommended.batchRefreshNotice.value === 'exhausted')
+    return 'home.live_refresh_batch_exhausted'
+  if (recommended.batchRefreshNotice.value === 'wrapped') return 'home.live_refresh_batch_wrapped'
+  return ''
+})
 
 function isRequestCurrent(version: number): boolean {
   return tabState.isCurrent() && version === requestVersion
@@ -160,12 +156,6 @@ function isLegacyRequestCurrent(version: number): boolean {
 function isFollowingRequestCurrent(version: number, fVersion: number): boolean {
   return (
     isRequestCurrent(version) && fVersion === followingRequestVersion && showRecommendedLive.value
-  )
-}
-
-function isRecommendedRequestCurrent(version: number, rVersion: number): boolean {
-  return (
-    isRequestCurrent(version) && rVersion === recommendedRequestVersion && showRecommendedLive.value
   )
 }
 
@@ -215,18 +205,6 @@ function clearFollowingForUnauthenticated() {
   if (hadFollowing) scheduleRecommendedGeometryRefresh()
 }
 
-function resetRecommendedState() {
-  recommendedSeenIds.clear()
-  recommendedRawList.value = []
-  recommendedPage.value = 1
-  recommendedLoading.value = false
-  recommendedNoMore.value = false
-  recommendedFailed.value = false
-  recommendedHasLoaded.value = false
-  recommendedAutoRefillPaused.value = false
-  recommendedConsecutiveRawDuplicatePages = 0
-}
-
 onMounted(() => {
   if (liveRootRef.value?.clientWidth) containerWidth.value = liveRootRef.value.clientWidth
   initPageAction()
@@ -248,23 +226,23 @@ async function initData() {
 
   const version = ++requestVersion
   const fVersion = ++followingRequestVersion
-  const rVersion = ++recommendedRequestVersion
 
   resetLegacyState()
   resetFollowingState()
-  resetRecommendedState()
 
   if (!showRecommendedLive.value) {
+    recommended.resetForDisabled()
     await getLegacyInitialData(version)
     return
   }
 
+  recommended.resetForGlobalRefresh()
   emit('beforeLoading')
   isInitialLoading.value = true
   try {
     await Promise.allSettled([
       loadInitialFollowingLive(version, fVersion),
-      loadInitialRecommendedLive(version, rVersion),
+      recommended.loadInitial(),
     ])
   } finally {
     if (isRequestCurrent(version)) {
@@ -401,7 +379,7 @@ async function fetchFollowingStreamingPage(
       for (const item of parsed.items) followingSeenIds.add(item.uniqueId)
       followingLiveList.value = [...followingLiveList.value, ...parsed.items]
       scheduleRecommendedGeometryRefresh()
-      maybeAutoRefillEmptyRecommended()
+      recommended.handleFollowingUpdated()
     } else if (parsed.isDuplicatePage && parsed.hasMore) {
       followingConsecutiveDuplicatePages++
     }
@@ -589,162 +567,10 @@ async function retryFollowing() {
     await topUpCollapsedFollowingLive(version, fVersion)
 }
 
-// ── 分区模式：底部「推荐直播」无限滚动 ─────────────────────────────────
-function maybeAutoRefillEmptyRecommended(
-  version = requestVersion,
-  rVersion = recommendedRequestVersion,
-) {
-  if (
-    !isRecommendedRequestCurrent(version, rVersion) ||
-    displayedRecommendedList.value.length > 0 ||
-    !recommendedHasLoaded.value ||
-    recommendedLoading.value ||
-    recommendedNoMore.value ||
-    recommendedFailed.value ||
-    recommendedAutoRefillPaused.value
-  )
-    return
-
-  void loadRecommendedBatch(version, rVersion)
-}
-
-async function fetchRecommendedPage(
-  version: number,
-  rVersion: number,
-): Promise<{ status: 'ok' | 'error' | 'stale'; addedVisible: number }> {
-  if (recommendedNoMore.value) return { status: 'ok', addedVisible: 0 }
-
-  const requestPage = recommendedPage.value
-
-  try {
-    const response: RecommendedLiveResult = await api.live.getRecommendedLiveList({
-      page: requestPage,
-      page_size: RECOMMENDED_LIVE_PAGE_SIZE,
-    })
-
-    if (!isRecommendedRequestCurrent(version, rVersion)) return { status: 'stale', addedVisible: 0 }
-
-    const parsed = parseRecommendedLivePage(
-      response,
-      recommendedSeenIds,
-      requestPage,
-      RECOMMENDED_LIVE_PAGE_SIZE,
-    )
-
-    if (parsed.status === 'error') return { status: 'error', addedVisible: 0 }
-
-    recommendedPage.value = requestPage + 1
-
-    if (parsed.items.length > 0) {
-      recommendedConsecutiveRawDuplicatePages = 0
-      for (const item of parsed.items) recommendedSeenIds.add(item.uniqueId)
-      recommendedRawList.value = [...recommendedRawList.value, ...parsed.items]
-    } else if (parsed.isRawDuplicatePage && parsed.hasMore) {
-      recommendedConsecutiveRawDuplicatePages++
-    }
-
-    if (
-      !parsed.hasMore ||
-      recommendedConsecutiveRawDuplicatePages >= MAX_CONSECUTIVE_DUPLICATE_RECOMMENDED_PAGES
-    ) {
-      recommendedNoMore.value = true
-    }
-
-    const addedVisible = filterRecommendedByFollowing(parsed.items, followingRoomIdSet.value).length
-    return { status: 'ok', addedVisible }
-  } catch {
-    if (!isRecommendedRequestCurrent(version, rVersion)) return { status: 'stale', addedVisible: 0 }
-    return { status: 'error', addedVisible: 0 }
-  }
-}
-
-async function loadRecommendedBatch(version: number, rVersion: number) {
-  if (!isRecommendedRequestCurrent(version, rVersion) || recommendedNoMore.value) return
-
-  recommendedLoading.value = true
-  recommendedFailed.value = false
-  recommendedAutoRefillPaused.value = false
-  let attempts = 0
-  let addedVisibleInBatch = 0
-
-  try {
-    while (
-      isRecommendedRequestCurrent(version, rVersion) &&
-      !recommendedNoMore.value &&
-      attempts < MAX_CONSECUTIVE_EMPTY_RECOMMENDED_PAGES
-    ) {
-      const result = await fetchRecommendedPage(version, rVersion)
-      if (!isRecommendedRequestCurrent(version, rVersion) || result.status === 'stale') return
-
-      if (result.status === 'error') {
-        recommendedFailed.value = true
-        return
-      }
-
-      recommendedHasLoaded.value = true
-      addedVisibleInBatch += result.addedVisible
-      attempts++
-      if (addedVisibleInBatch > 0 || recommendedNoMore.value) break
-    }
-
-    // 单轮达到自动补拉上限仍全被关注过滤时，仅暂停本轮自动补拉，保留下一页游标供触底或手动继续。
-    if (
-      isRecommendedRequestCurrent(version, rVersion) &&
-      !recommendedFailed.value &&
-      !recommendedNoMore.value &&
-      addedVisibleInBatch === 0
-    ) {
-      recommendedAutoRefillPaused.value = true
-    }
-  } finally {
-    if (isRecommendedRequestCurrent(version, rVersion)) {
-      recommendedLoading.value = false
-      // 兜底同轮微任务中关注与推荐同时完成导致首屏推荐全部被过滤的竞态。
-      maybeAutoRefillEmptyRecommended(version, rVersion)
-    }
-  }
-}
-
-async function loadInitialRecommendedLive(version: number, rVersion: number) {
-  await loadRecommendedBatch(version, rVersion)
-}
-
-async function handleRecommendedLoadMore() {
-  if (
-    !tabState.isCurrent() ||
-    !showRecommendedLive.value ||
-    recommendedLoading.value ||
-    recommendedNoMore.value
-  )
-    return
-
-  await loadRecommendedBatch(requestVersion, recommendedRequestVersion)
-}
-
-async function retryRecommended() {
-  if (!tabState.isCurrent() || !showRecommendedLive.value) return
-
-  if (recommendedFailed.value) {
-    recommendedFailed.value = false
-    await handleRecommendedLoadMore()
-    return
-  }
-
-  if (!recommendedNoMore.value && recommendedAutoRefillPaused.value) {
-    await handleRecommendedLoadMore()
-    return
-  }
-
-  const version = requestVersion
-  const rVersion = ++recommendedRequestVersion
-  resetRecommendedState()
-  await loadInitialRecommendedLive(version, rVersion)
-}
-
 // ── 通用交互与响应监听 ─────────────────────────────────────────────────
 async function reachBottomHandler() {
   if (!tabState.isCurrent()) return
-  if (showRecommendedLive.value) await handleRecommendedLoadMore()
+  if (showRecommendedLive.value) await recommended.loadMore()
   else await handleLegacyLoadMore()
 }
 
@@ -784,7 +610,7 @@ function jumpToLoginPage() {
 onBeforeUnmount(() => {
   requestVersion++
   followingRequestVersion++
-  recommendedRequestVersion++
+  recommended.dispose()
   if (handleReachBottom.value === reachBottomHandler) handleReachBottom.value = undefined
   if (handlePageRefresh.value === refreshHandler) handlePageRefresh.value = undefined
 })
@@ -888,39 +714,100 @@ function getItemKey(item: LiveCardElement) {
       <div v-if="showFollowingSection" class="live-section-divider" role="separator" />
 
       <section class="live-section live-section--recommended">
-        <div class="live-section-header">
-          <h3 class="bew-section-heading" text="$bew-text-1">
-            {{ $t('home.live_recommended_title') }}
-          </h3>
+        <div class="live-section-header live-section-header--recommended">
+          <div class="live-section-header__lead">
+            <h3 class="bew-section-heading" text="$bew-text-1">
+              {{ $t('home.live_recommended_title') }}
+            </h3>
+            <LiveAreaFilter
+              :selected-area="recommended.selectedArea.value"
+              :areas="recommended.areas.value"
+              :loading="recommended.areasLoading.value"
+              :failed="recommended.areasFailed.value"
+              @open="recommended.ensureAreasLoaded()"
+              @select="recommended.selectArea($event)"
+              @reset="recommended.resetArea()"
+              @retry="recommended.ensureAreasLoaded(true)"
+            />
+          </div>
+
+          <div class="live-section-header__actions">
+            <Button
+              size="small"
+              type="secondary"
+              :disabled="
+                recommended.switchingBatch.value ||
+                (recommended.loading.value && !recommended.hasLoaded.value)
+              "
+              :aria-busy="recommended.switchingBatch.value"
+              @click="recommended.refreshBatch()"
+            >
+              <template #left>
+                <i
+                  class="bew-control-icon i-tabler-refresh"
+                  :class="{ 'live-refresh-icon--spinning': recommended.switchingBatch.value }"
+                  aria-hidden="true"
+                />
+              </template>
+              {{ $t('home.live_refresh_batch') }}
+            </Button>
+          </div>
+        </div>
+
+        <div
+          v-if="recommended.batchRefreshFailed.value"
+          class="live-following-error live-recommended-alert"
+          role="alert"
+        >
+          <span class="live-following-error__text">
+            {{ $t('home.live_refresh_batch_failed') }}
+          </span>
+          <div class="live-following-error__actions">
+            <Button size="small" type="primary" @click="recommended.refreshBatch()">
+              {{ $t('home.live_retry') }}
+            </Button>
+            <Button
+              size="small"
+              type="secondary"
+              @click="openApiErrorDetails(recommendedErrorReportSource)"
+            >
+              {{ $t('common.api_error.details') }}
+            </Button>
+          </div>
+        </div>
+
+        <div v-else-if="recommendedBatchNoticeText" class="live-recommended-notice" role="status">
+          {{ $t(recommendedBatchNoticeText) }}
         </div>
 
         <VideoCardGrid
           ref="recommendedGridRef"
           state-key="live-recommended"
-          :items="displayedRecommendedList"
+          :items="recommended.displayedList.value"
           :grid-layout="gridLayout"
-          :loading="recommendedLoading"
-          :no-more-content="recommendedNoMore"
-          :request-failed="recommendedFailed"
+          :loading="recommended.loading.value"
+          :no-more-content="recommended.noMore.value"
+          :request-failed="recommended.failed.value"
           :error-report-source="recommendedErrorReportSource"
           :transform-item="getItemDisplayData"
           :get-item-key="getItemKey"
           :show-watch-later="false"
           show-preview
-          @refresh="retryRecommended"
-          @load-more="handleRecommendedLoadMore"
+          @refresh="recommended.retry()"
+          @load-more="recommended.loadMore()"
         />
 
         <div
           v-if="
-            recommendedAutoRefillPaused &&
-            !recommendedLoading &&
-            !recommendedNoMore &&
-            !recommendedFailed
+            recommended.autoRefillPaused.value &&
+            !recommended.loading.value &&
+            !recommended.switchingBatch.value &&
+            !recommended.noMore.value &&
+            !recommended.failed.value
           "
           class="live-section-more"
         >
-          <Button size="small" type="secondary" @click="handleRecommendedLoadMore">
+          <Button size="small" type="secondary" @click="recommended.loadMore()">
             {{ $t('common.load_more') }}
           </Button>
         </div>
@@ -959,9 +846,10 @@ function getItemKey(item: LiveCardElement) {
 
 .live-section-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--bew-space-3);
+  gap: var(--bew-space-2) var(--bew-space-3);
   margin-bottom: var(--bew-space-3);
 }
 
@@ -970,6 +858,22 @@ function getItemKey(item: LiveCardElement) {
   align-items: baseline;
   gap: var(--bew-space-2);
   min-width: 0;
+}
+
+.live-section-header__lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bew-space-2) var(--bew-space-3);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.live-section-header__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--bew-space-2);
+  flex-shrink: 0;
 }
 
 .live-section-count {
@@ -1011,6 +915,18 @@ function getItemKey(item: LiveCardElement) {
   background: var(--bew-fill-1);
 }
 
+.live-recommended-alert {
+  margin-top: 0;
+  margin-bottom: var(--bew-space-3);
+}
+
+.live-recommended-notice {
+  margin-bottom: var(--bew-space-3);
+  color: var(--bew-text-3);
+  font-size: var(--bew-font-size-caption);
+  line-height: var(--bew-line-height-caption);
+}
+
 .live-following-error__text {
   color: var(--bew-text-2);
   font-size: var(--bew-font-size-body);
@@ -1022,5 +938,21 @@ function getItemKey(item: LiveCardElement) {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--bew-space-2);
+}
+
+@keyframes live-refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.live-refresh-icon--spinning {
+  animation: live-refresh-spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-refresh-icon--spinning {
+    animation: none;
+  }
 }
 </style>

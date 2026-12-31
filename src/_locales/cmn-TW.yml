@@ -1986,6 +1986,15 @@ home:
   live_collapse: 收起
   live_following_load_failed: 關注直播載入失敗
   live_retry: 重試
+  live_area_filter: 分區篩選
+  live_area_all: 全部分區
+  live_area_parent_all: 全部{name}
+  live_area_reset: 重設
+  live_area_load_failed: 分區清單載入失敗
+  live_refresh_batch: 換一批
+  live_refresh_batch_failed: 換一批載入失敗，已保留目前清單
+  live_refresh_batch_exhausted: 目前分區暫無更多未顯示的直播間
+  live_refresh_batch_wrapped: 已瀏覽完目前分區，已從頭重新顯示
 ranking:
   all: 全部
 anime:

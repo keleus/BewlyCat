@@ -1971,6 +1971,15 @@ home:
   live_collapse: 收起
   live_following_load_failed: 关注直播加载失败
   live_retry: 重试
+  live_area_filter: 分区筛选
+  live_area_all: 全部分区
+  live_area_parent_all: 全部{name}
+  live_area_reset: 重置
+  live_area_load_failed: 分区列表加载失败
+  live_refresh_batch: 换一批
+  live_refresh_batch_failed: 换一批加载失败，已保留当前列表
+  live_refresh_batch_exhausted: 当前分区暂无更多未展示的直播间
+  live_refresh_batch_wrapped: 已浏览完当前分区，已从头重新展示
 ranking:
   all: 全部
 anime:

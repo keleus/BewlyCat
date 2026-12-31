@@ -4,6 +4,13 @@ import type {
   List as FollowingLiveItem,
 } from '~/models/live/getFollowingLiveList'
 import type {
+  LiveAreaChild,
+  LiveAreaListResult,
+  LiveAreaParent,
+  LiveAreaSelection,
+  LiveParentAreaRaw,
+} from '~/models/live/getLiveAreaList'
+import type {
   RecommendedLiveItem,
   RecommendedLiveResult,
 } from '~/models/live/getRecommendedLiveList'
@@ -23,6 +30,24 @@ export const MAX_CONSECUTIVE_DUPLICATE_FOLLOWING_PAGES = 3
 export const MAX_CONSECUTIVE_DUPLICATE_RECOMMENDED_PAGES = 3
 /** 单轮推荐被关注列表全部过滤时的自动补拉页数上限，达到后保留游标等待下次触发或手动继续。 */
 export const MAX_CONSECUTIVE_EMPTY_RECOMMENDED_PAGES = 3
+/** 单次「换一批」最多尝试的分页请求数，避免少数据或重叠严重时无限翻页。 */
+export const RECOMMENDED_BATCH_REFRESH_MAX_PAGES = 4
+/** 单次「换一批」凑足至少该数量未展示且非关注房间即停止继续探测下一页。 */
+export const RECOMMENDED_BATCH_TARGET_VISIBLE = 12
+/** 会话内按分区记录已展示房间的轻量内存上限，仅用于当前访问去重，不落盘。 */
+export const MAX_SESSION_SEEN_AREAS = 24
+export const MAX_SESSION_SEEN_ROOMS_PER_AREA = 600
+/** 分区目录前端内存缓存有效期（仅前端缓存有效非空目录）。 */
+export const LIVE_AREA_CACHE_TTL_MS = 10 * 60 * 1000
+/** 同分区换批后保留的有限本地回退页数（每页最多 30 间，合计最多 90 间），仅用于反向时序关注过滤清空当前批次时的有界恢复。 */
+export const MAX_RECOVERABLE_BATCH_HISTORY = 3
+
+export const ALL_LIVE_AREA_SELECTION: Readonly<LiveAreaSelection> = Object.freeze({
+  parentAreaId: 0,
+  areaId: 0,
+  parentName: '',
+  areaName: '',
+})
 
 const OFFLINE_LIVE_TEXT = /未开播|休息|离线|下播|轮播|回放/
 
@@ -317,4 +342,184 @@ export function filterRecommendedByFollowing(
 ): LiveCardElement[] {
   if (!followingRoomIds.size) return [...recommendedItems]
   return recommendedItems.filter((item) => !followingRoomIds.has(item.uniqueId))
+}
+
+function parsePositiveSafeId(raw: unknown): number | null {
+  const id = Number(raw)
+  return Number.isSafeInteger(id) && id > 0 ? id : null
+}
+
+export function normalizeLiveAreaSelection(
+  selection: Partial<LiveAreaSelection> | null | undefined,
+): LiveAreaSelection {
+  const parentAreaId = parsePositiveSafeId(selection?.parentAreaId) ?? 0
+  if (parentAreaId === 0) return { ...ALL_LIVE_AREA_SELECTION }
+
+  const areaId = parsePositiveSafeId(selection?.areaId) ?? 0
+  const parentName = decodeHtmlEntities(String(selection?.parentName ?? '')).trim()
+  const areaName = areaId > 0 ? decodeHtmlEntities(String(selection?.areaName ?? '')).trim() : ''
+
+  return {
+    parentAreaId,
+    areaId,
+    parentName,
+    areaName,
+  }
+}
+
+export function getLiveAreaSelectionKey(selection: LiveAreaSelection): string {
+  return `${selection.parentAreaId}:${selection.areaId}`
+}
+
+export function isAllLiveAreaSelection(selection: LiveAreaSelection): boolean {
+  return selection.parentAreaId === 0 && selection.areaId === 0
+}
+
+export function isSameLiveAreaSelection(a: LiveAreaSelection, b: LiveAreaSelection): boolean {
+  return a.parentAreaId === b.parentAreaId && a.areaId === b.areaId
+}
+
+export function formatLiveAreaSelectionLabel(
+  selection: LiveAreaSelection,
+  allAreasLabel: string,
+): string {
+  if (isAllLiveAreaSelection(selection)) return allAreasLabel
+  if (selection.areaId === 0) return selection.parentName || allAreasLabel
+  if (selection.parentName && selection.areaName && selection.parentName !== selection.areaName)
+    return `${selection.parentName} · ${selection.areaName}`
+  return selection.areaName || selection.parentName || allAreasLabel
+}
+
+export type LiveAreaListParseResult =
+  | { status: 'error' }
+  | { status: 'ok'; areas: LiveAreaParent[] }
+
+/** 解析 B 站公开直播分区目录，仅保留有效正整数 ID 与非空名称，自动去重。 */
+export function parseLiveAreaList(
+  response: LiveAreaListResult | null | undefined,
+): LiveAreaListParseResult {
+  if (!response || response.code !== 0 || !response.data) return { status: 'error' }
+
+  const rawParents: LiveParentAreaRaw[] | undefined = Array.isArray(response.data)
+    ? response.data
+    : Array.isArray(response.data.data)
+      ? response.data.data
+      : undefined
+  if (!rawParents) return { status: 'error' }
+
+  const seenParentIds = new Set<number>()
+  const areas: LiveAreaParent[] = []
+
+  for (const rawParent of rawParents) {
+    const parentId = parsePositiveSafeId(rawParent?.id)
+    const parentName = decodeHtmlEntities(String(rawParent?.name ?? '')).trim()
+    if (!parentId || !parentName || seenParentIds.has(parentId)) continue
+    seenParentIds.add(parentId)
+
+    const seenChildIds = new Set<number>()
+    const list: LiveAreaChild[] = []
+    if (Array.isArray(rawParent.list)) {
+      for (const rawChild of rawParent.list) {
+        const childId = parsePositiveSafeId(rawChild?.id)
+        const childName = decodeHtmlEntities(String(rawChild?.name ?? '')).trim()
+        if (!childId || !childName || seenChildIds.has(childId)) continue
+        seenChildIds.add(childId)
+        list.push({
+          id: childId,
+          parentId: parsePositiveSafeId(rawChild?.parent_id) ?? parentId,
+          name: childName,
+        })
+      }
+    }
+
+    areas.push({
+      id: parentId,
+      name: parentName,
+      list,
+    })
+  }
+
+  if (areas.length === 0) return { status: 'error' }
+  return { status: 'ok', areas }
+}
+
+/**
+ * 换一批全部房间均已看过时，将不在上一屏展示集合中的房间排在前面，
+ * 并按 roomId 去重，避免无意义的重复卡片。
+ */
+export function orderBatchFallbackItems(
+  items: readonly LiveCardElement[],
+  previousVisibleIds: ReadonlySet<string>,
+): LiveCardElement[] {
+  const unseenInPrevious: LiveCardElement[] = []
+  const alreadyInPrevious: LiveCardElement[] = []
+  const deduped = new Set<string>()
+
+  for (const item of items) {
+    if (deduped.has(item.uniqueId)) continue
+    deduped.add(item.uniqueId)
+    if (previousVisibleIds.has(item.uniqueId)) alreadyInPrevious.push(item)
+    else unseenInPrevious.push(item)
+  }
+
+  return [...unseenInPrevious, ...alreadyInPrevious]
+}
+
+export function haveSameVisibleRoomSet(
+  visibleItems: readonly LiveCardElement[],
+  previousVisibleIds: ReadonlySet<string>,
+): boolean {
+  if (visibleItems.length !== previousVisibleIds.size) return false
+  for (const item of visibleItems) {
+    if (!previousVisibleIds.has(item.uniqueId)) return false
+  }
+  return true
+}
+
+export interface LiveAreaPopoverPosition {
+  top: number
+  left: number
+  width: number
+  openUp: boolean
+  maxHeight: number
+}
+
+/** 计算分区筛选浮层在视口内的固定坐标，窄屏自适应宽度、底缘空间不足时向上翻转。 */
+export function computeLiveAreaPopoverPosition(
+  anchor: Pick<DOMRect, 'top' | 'bottom' | 'left' | 'right'>,
+  options: {
+    preferredWidth?: number
+    desiredHeight?: number
+    maxHeight?: number
+    margin?: number
+    gap?: number
+    viewportWidth?: number
+    viewportHeight?: number
+  } = {},
+): LiveAreaPopoverPosition {
+  const margin = options.margin ?? 8
+  const gap = options.gap ?? 8
+  const preferredWidth = options.preferredWidth ?? 460
+  const maxHeight = options.maxHeight ?? 380
+  const desiredHeight = options.desiredHeight ?? maxHeight
+  const viewportWidth = options.viewportWidth ?? window.innerWidth
+  const viewportHeight = options.viewportHeight ?? window.innerHeight
+
+  const availableWidth = Math.max(0, viewportWidth - margin * 2)
+  const width = Math.min(preferredWidth, availableWidth)
+  const maxLeft = Math.max(margin, viewportWidth - width - margin)
+  const left = Math.min(Math.max(anchor.left, margin), maxLeft)
+
+  const spaceBelow = Math.max(0, viewportHeight - anchor.bottom - gap - margin)
+  const spaceAbove = Math.max(0, anchor.top - gap - margin)
+  const openUp = desiredHeight > 0 && spaceBelow < desiredHeight && spaceAbove > spaceBelow
+  const availableHeight = openUp ? spaceAbove : spaceBelow
+
+  return {
+    top: openUp ? anchor.top - gap : anchor.bottom + gap,
+    left,
+    width,
+    openUp,
+    maxHeight: Math.max(0, Math.min(maxHeight, availableHeight)),
+  }
 }
