@@ -1665,8 +1665,8 @@ function injectLayoutStyle() {
       --bewly-widescreen-sidebar-offset: 0px;
     }
 
-    /* 视频内引导与播放结束面板依赖原站 content-box 尺寸，否则图标、边框和推荐列表被压缩。 */
-    #${ROOT_ID} :where(*:not(.bili-danmaku-x-guide *, .bpx-player-ending-panel *)) {
+    /* 原生播放器内部（含控制栏 hover 桥接、视频内引导、播放结束面板等）依赖原站 content-box 语义。 */
+    #${ROOT_ID} :where(*:not(.bewly-widescreen-player-frame *)) {
       box-sizing: border-box;
     }
 
