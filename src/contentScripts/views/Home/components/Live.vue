@@ -17,11 +17,14 @@ import type { ApiErrorReportSource } from '~/utils/apiDiagnostics'
 import type { LiveCardElement } from './liveFeed'
 import {
   filterRecommendedByFollowing,
+  FOLLOWING_EXPAND_BATCH_PAGE_LIMIT,
   FOLLOWING_LIVE_PAGE_SIZE,
   getFollowingLiveCollapsedLimit,
   getVisibleFollowingLiveItems,
   hasFollowingLiveOverflow,
   LEGACY_FOLLOWING_LIVE_PAGE_SIZE,
+  MAX_CONSECUTIVE_DUPLICATE_FOLLOWING_PAGES,
+  MAX_CONSECUTIVE_DUPLICATE_RECOMMENDED_PAGES,
   MAX_CONSECUTIVE_EMPTY_RECOMMENDED_PAGES,
   parseFollowingLiveStreamingPage,
   parseLegacyFollowingLivePage,
@@ -66,11 +69,14 @@ const followingLiveList = shallowRef<LiveCardElement[]>([])
 const followingLiveCount = ref<number | undefined>(undefined)
 const followingPage = ref<number>(1)
 const followingHasMorePages = ref<boolean>(false)
+const followingReachedPageCap = ref<boolean>(false)
 const followingLoading = ref<boolean>(false)
 const followingLoadingMore = ref<boolean>(false)
 const followingFailed = ref<boolean>(false)
 const followingExpanded = ref<boolean>(false)
 const followingHasLoaded = ref<boolean>(false)
+const followingSeenIds = new Set<string>()
+let followingConsecutiveDuplicatePages = 0
 
 const recommendedRawList = shallowRef<LiveCardElement[]>([])
 const recommendedPage = ref<number>(1)
@@ -78,7 +84,9 @@ const recommendedLoading = ref<boolean>(false)
 const recommendedNoMore = ref<boolean>(false)
 const recommendedFailed = ref<boolean>(false)
 const recommendedHasLoaded = ref<boolean>(false)
-let recommendedConsecutiveEmptyPages = 0
+const recommendedAutoRefillPaused = ref<boolean>(false)
+const recommendedSeenIds = new Set<string>()
+let recommendedConsecutiveRawDuplicatePages = 0
 
 const isInitialLoading = ref<boolean>(false)
 
@@ -178,25 +186,45 @@ function resetLegacyState() {
 }
 
 function resetFollowingState() {
+  followingSeenIds.clear()
   followingLiveList.value = []
   followingLiveCount.value = undefined
   followingPage.value = 1
   followingHasMorePages.value = false
+  followingReachedPageCap.value = false
   followingLoading.value = false
   followingLoadingMore.value = false
   followingFailed.value = false
   followingExpanded.value = false
   followingHasLoaded.value = false
+  followingConsecutiveDuplicatePages = 0
+}
+
+function clearFollowingForUnauthenticated() {
+  const hadFollowing = followingLiveList.value.length > 0 || followingFailed.value
+  followingSeenIds.clear()
+  followingLiveList.value = []
+  followingLiveCount.value = undefined
+  followingPage.value = 1
+  followingHasMorePages.value = false
+  followingReachedPageCap.value = false
+  followingExpanded.value = false
+  followingFailed.value = false
+  followingHasLoaded.value = true
+  followingConsecutiveDuplicatePages = 0
+  if (hadFollowing) scheduleRecommendedGeometryRefresh()
 }
 
 function resetRecommendedState() {
+  recommendedSeenIds.clear()
   recommendedRawList.value = []
   recommendedPage.value = 1
   recommendedLoading.value = false
   recommendedNoMore.value = false
   recommendedFailed.value = false
   recommendedHasLoaded.value = false
-  recommendedConsecutiveEmptyPages = 0
+  recommendedAutoRefillPaused.value = false
+  recommendedConsecutiveRawDuplicatePages = 0
 }
 
 onMounted(() => {
@@ -353,27 +381,36 @@ async function fetchFollowingStreamingPage(
 
     const parsed = parseFollowingLiveStreamingPage(
       response,
-      followingRoomIdSet.value,
+      followingSeenIds,
       requestPage,
       FOLLOWING_LIVE_PAGE_SIZE,
     )
 
     if (parsed.status === 'unauthenticated') {
-      followingHasMorePages.value = false
-      followingFailed.value = false
+      clearFollowingForUnauthenticated()
       return 'unauthenticated'
     }
 
     if (parsed.status === 'error') return 'error'
 
     followingPage.value = requestPage + 1
-    followingHasMorePages.value = parsed.hasMore
     if (parsed.liveCount !== undefined) followingLiveCount.value = parsed.liveCount
 
     if (parsed.items.length > 0) {
+      followingConsecutiveDuplicatePages = 0
+      for (const item of parsed.items) followingSeenIds.add(item.uniqueId)
       followingLiveList.value = [...followingLiveList.value, ...parsed.items]
       scheduleRecommendedGeometryRefresh()
+      maybeAutoRefillEmptyRecommended()
+    } else if (parsed.isDuplicatePage && parsed.hasMore) {
+      followingConsecutiveDuplicatePages++
     }
+
+    const stoppedByDuplicates =
+      followingConsecutiveDuplicatePages >= MAX_CONSECUTIVE_DUPLICATE_FOLLOWING_PAGES
+    followingHasMorePages.value = parsed.hasMore && !stoppedByDuplicates
+    if (!followingHasMorePages.value) followingReachedPageCap.value = false
+
     return 'ok'
   } catch {
     if (!isFollowingRequestCurrent(version, fVersion)) return 'stale'
@@ -429,6 +466,8 @@ async function loadRemainingFollowingLive(version: number, fVersion: number) {
 
   followingLoadingMore.value = true
   followingFailed.value = false
+  followingReachedPageCap.value = false
+  let fetchedInRun = 0
 
   try {
     while (
@@ -436,9 +475,15 @@ async function loadRemainingFollowingLive(version: number, fVersion: number) {
       followingExpanded.value &&
       followingHasMorePages.value
     ) {
+      if (fetchedInRun >= FOLLOWING_EXPAND_BATCH_PAGE_LIMIT) {
+        followingReachedPageCap.value = true
+        break
+      }
+
       const result = await fetchFollowingStreamingPage(version, fVersion)
       if (!isFollowingRequestCurrent(version, fVersion) || result === 'stale') return
 
+      fetchedInRun++
       if (result === 'error') {
         followingFailed.value = true
         return
@@ -493,8 +538,15 @@ function toggleFollowingExpanded() {
   followingExpanded.value = !followingExpanded.value
   scheduleRecommendedGeometryRefresh()
 
-  if (followingExpanded.value && followingHasMorePages.value)
+  if (followingExpanded.value && followingHasMorePages.value && !followingReachedPageCap.value)
     void loadRemainingFollowingLive(requestVersion, followingRequestVersion)
+}
+
+function continueFollowingLoad() {
+  if (!tabState.isCurrent() || !showRecommendedLive.value || !followingHasMorePages.value) return
+  followingExpanded.value = true
+  followingReachedPageCap.value = false
+  void loadRemainingFollowingLive(requestVersion, followingRequestVersion)
 }
 
 async function retryFollowing() {
@@ -503,21 +555,59 @@ async function retryFollowing() {
   const version = requestVersion
   const fVersion = ++followingRequestVersion
   followingFailed.value = false
+  followingReachedPageCap.value = false
 
   if (followingLiveList.value.length === 0) {
     followingPage.value = 1
     followingHasMorePages.value = false
     followingHasLoaded.value = false
+    followingConsecutiveDuplicatePages = 0
     await loadInitialFollowingLive(version, fVersion)
     return
   }
 
-  if (followingExpanded.value && followingHasMorePages.value)
-    await loadRemainingFollowingLive(version, fVersion)
-  else if (followingHasMorePages.value) await topUpCollapsedFollowingLive(version, fVersion)
+  if (!followingHasMorePages.value) return
+
+  // 主动重试至少请求一次失败页，即使期间已收起也不静默吞掉重试，成功后再按当前状态决定是否继续补页。
+  followingLoadingMore.value = true
+  let result: 'ok' | 'unauthenticated' | 'error' | 'stale' = 'ok'
+  try {
+    result = await fetchFollowingStreamingPage(version, fVersion)
+  } finally {
+    if (isFollowingRequestCurrent(version, fVersion)) followingLoadingMore.value = false
+  }
+
+  if (!isFollowingRequestCurrent(version, fVersion) || result === 'stale') return
+  if (result === 'error') {
+    followingFailed.value = true
+    return
+  }
+  if (result === 'unauthenticated' || !followingHasMorePages.value) return
+
+  if (followingExpanded.value) await loadRemainingFollowingLive(version, fVersion)
+  else if (followingLiveList.value.length <= followingCollapsedLimit.value)
+    await topUpCollapsedFollowingLive(version, fVersion)
 }
 
 // ── 分区模式：底部「推荐直播」无限滚动 ─────────────────────────────────
+function maybeAutoRefillEmptyRecommended(
+  version = requestVersion,
+  rVersion = recommendedRequestVersion,
+) {
+  if (
+    !isRecommendedRequestCurrent(version, rVersion) ||
+    displayedRecommendedList.value.length > 0 ||
+    !recommendedHasLoaded.value ||
+    recommendedLoading.value ||
+    recommendedNoMore.value ||
+    recommendedFailed.value ||
+    recommendedAutoRefillPaused.value
+  )
+    return
+
+  void loadRecommendedBatch(version, rVersion)
+}
+
 async function fetchRecommendedPage(
   version: number,
   rVersion: number,
@@ -534,10 +624,9 @@ async function fetchRecommendedPage(
 
     if (!isRecommendedRequestCurrent(version, rVersion)) return { status: 'stale', addedVisible: 0 }
 
-    const existingIds = new Set(recommendedRawList.value.map((item) => item.uniqueId))
     const parsed = parseRecommendedLivePage(
       response,
-      existingIds,
+      recommendedSeenIds,
       requestPage,
       RECOMMENDED_LIVE_PAGE_SIZE,
     )
@@ -545,20 +634,23 @@ async function fetchRecommendedPage(
     if (parsed.status === 'error') return { status: 'error', addedVisible: 0 }
 
     recommendedPage.value = requestPage + 1
-    if (!parsed.hasMore) recommendedNoMore.value = true
 
-    if (parsed.items.length > 0)
+    if (parsed.items.length > 0) {
+      recommendedConsecutiveRawDuplicatePages = 0
+      for (const item of parsed.items) recommendedSeenIds.add(item.uniqueId)
       recommendedRawList.value = [...recommendedRawList.value, ...parsed.items]
-
-    const addedVisible = filterRecommendedByFollowing(parsed.items, followingRoomIdSet.value).length
-    if (addedVisible > 0) {
-      recommendedConsecutiveEmptyPages = 0
-    } else if (parsed.hasMore) {
-      recommendedConsecutiveEmptyPages++
-      if (recommendedConsecutiveEmptyPages >= MAX_CONSECUTIVE_EMPTY_RECOMMENDED_PAGES)
-        recommendedNoMore.value = true
+    } else if (parsed.isRawDuplicatePage && parsed.hasMore) {
+      recommendedConsecutiveRawDuplicatePages++
     }
 
+    if (
+      !parsed.hasMore ||
+      recommendedConsecutiveRawDuplicatePages >= MAX_CONSECUTIVE_DUPLICATE_RECOMMENDED_PAGES
+    ) {
+      recommendedNoMore.value = true
+    }
+
+    const addedVisible = filterRecommendedByFollowing(parsed.items, followingRoomIdSet.value).length
     return { status: 'ok', addedVisible }
   } catch {
     if (!isRecommendedRequestCurrent(version, rVersion)) return { status: 'stale', addedVisible: 0 }
@@ -571,9 +663,11 @@ async function loadRecommendedBatch(version: number, rVersion: number) {
 
   recommendedLoading.value = true
   recommendedFailed.value = false
+  recommendedAutoRefillPaused.value = false
+  let attempts = 0
+  let addedVisibleInBatch = 0
 
   try {
-    let attempts = 0
     while (
       isRecommendedRequestCurrent(version, rVersion) &&
       !recommendedNoMore.value &&
@@ -588,11 +682,26 @@ async function loadRecommendedBatch(version: number, rVersion: number) {
       }
 
       recommendedHasLoaded.value = true
-      if (result.addedVisible > 0 || recommendedNoMore.value) return
+      addedVisibleInBatch += result.addedVisible
       attempts++
+      if (addedVisibleInBatch > 0 || recommendedNoMore.value) break
+    }
+
+    // 单轮达到自动补拉上限仍全被关注过滤时，仅暂停本轮自动补拉，保留下一页游标供触底或手动继续。
+    if (
+      isRecommendedRequestCurrent(version, rVersion) &&
+      !recommendedFailed.value &&
+      !recommendedNoMore.value &&
+      addedVisibleInBatch === 0
+    ) {
+      recommendedAutoRefillPaused.value = true
     }
   } finally {
-    if (isRecommendedRequestCurrent(version, rVersion)) recommendedLoading.value = false
+    if (isRecommendedRequestCurrent(version, rVersion)) {
+      recommendedLoading.value = false
+      // 兜底同轮微任务中关注与推荐同时完成导致首屏推荐全部被过滤的竞态。
+      maybeAutoRefillEmptyRecommended(version, rVersion)
+    }
   }
 }
 
@@ -615,19 +724,21 @@ async function handleRecommendedLoadMore() {
 async function retryRecommended() {
   if (!tabState.isCurrent() || !showRecommendedLive.value) return
 
-  if (
-    displayedRecommendedList.value.length === 0 ||
-    (recommendedNoMore.value && !recommendedFailed.value)
-  ) {
-    const version = requestVersion
-    const rVersion = ++recommendedRequestVersion
-    resetRecommendedState()
-    await loadInitialRecommendedLive(version, rVersion)
+  if (recommendedFailed.value) {
+    recommendedFailed.value = false
+    await handleRecommendedLoadMore()
     return
   }
 
-  recommendedFailed.value = false
-  await handleRecommendedLoadMore()
+  if (!recommendedNoMore.value && recommendedAutoRefillPaused.value) {
+    await handleRecommendedLoadMore()
+    return
+  }
+
+  const version = requestVersion
+  const rVersion = ++recommendedRequestVersion
+  resetRecommendedState()
+  await loadInitialRecommendedLive(version, rVersion)
 }
 
 // ── 通用交互与响应监听 ─────────────────────────────────────────────────
@@ -665,24 +776,6 @@ watch(followingCollapsedLimit, (limit) => {
   if (followingLiveList.value.length <= limit)
     void topUpCollapsedFollowingLive(requestVersion, followingRequestVersion)
 })
-
-// 关注在播列表若晚于首屏推荐返回并过滤掉全部首屏推荐，受上限约束地补拉下一页。
-watch(
-  () => displayedRecommendedList.value.length,
-  (count) => {
-    if (
-      count === 0 &&
-      showRecommendedLive.value &&
-      recommendedHasLoaded.value &&
-      !recommendedLoading.value &&
-      !recommendedNoMore.value &&
-      !recommendedFailed.value &&
-      recommendedConsecutiveEmptyPages < MAX_CONSECUTIVE_EMPTY_RECOMMENDED_PAGES
-    ) {
-      void handleRecommendedLoadMore()
-    }
-  },
-)
 
 function jumpToLoginPage() {
   location.href = 'https://passport.bilibili.com/login'
@@ -758,6 +851,21 @@ function getItemKey(item: LiveCardElement) {
           {{ $t('common.loading') }}
         </div>
 
+        <div
+          v-if="
+            followingExpanded &&
+            followingHasMorePages &&
+            followingReachedPageCap &&
+            !followingLoadingMore &&
+            !followingFailed
+          "
+          class="live-section-more"
+        >
+          <Button size="small" type="secondary" @click="continueFollowingLoad">
+            {{ $t('common.load_more') }}
+          </Button>
+        </div>
+
         <div v-if="followingFailed" class="live-following-error" role="alert">
           <span class="live-following-error__text">
             {{ $t('home.live_following_load_failed') }}
@@ -802,6 +910,20 @@ function getItemKey(item: LiveCardElement) {
           @refresh="retryRecommended"
           @load-more="handleRecommendedLoadMore"
         />
+
+        <div
+          v-if="
+            recommendedAutoRefillPaused &&
+            !recommendedLoading &&
+            !recommendedNoMore &&
+            !recommendedFailed
+          "
+          class="live-section-more"
+        >
+          <Button size="small" type="secondary" @click="handleRecommendedLoadMore">
+            {{ $t('common.load_more') }}
+          </Button>
+        </div>
       </section>
     </template>
 
@@ -861,6 +983,12 @@ function getItemKey(item: LiveCardElement) {
   height: 1px;
   margin: var(--bew-space-6) 0;
   background: var(--bew-border-color);
+}
+
+.live-section-more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--bew-space-4);
 }
 
 .live-following-status {

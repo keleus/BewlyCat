@@ -16,7 +16,12 @@ export type LiveGridLayout = 'adaptive' | 'twoColumns' | 'oneColumn'
 export const LEGACY_FOLLOWING_LIVE_PAGE_SIZE = 9
 export const FOLLOWING_LIVE_PAGE_SIZE = 30
 export const RECOMMENDED_LIVE_PAGE_SIZE = 30
-export const MAX_FOLLOWING_LIVE_PAGES = 20
+/** 每次展开/继续加载关注的自动连拉页数上限，避免超大关注账号一次拉空，超出后允许手动继续。 */
+export const FOLLOWING_EXPAND_BATCH_PAGE_LIMIT = 20
+/** 关注或推荐接口连续返回整页重复房间达到上限后停止自动翻页，防止异常接口无限请求。 */
+export const MAX_CONSECUTIVE_DUPLICATE_FOLLOWING_PAGES = 3
+export const MAX_CONSECUTIVE_DUPLICATE_RECOMMENDED_PAGES = 3
+/** 单轮推荐被关注列表全部过滤时的自动补拉页数上限，达到后保留游标等待下次触发或手动继续。 */
 export const MAX_CONSECUTIVE_EMPTY_RECOMMENDED_PAGES = 3
 
 const OFFLINE_LIVE_TEXT = /未开播|休息|离线|下播|轮播|回放/
@@ -140,12 +145,13 @@ export type FollowingLiveStreamingPageParseResult =
       hasMore: boolean
       liveCount?: number
       hitOfflineBoundary: boolean
+      isDuplicatePage: boolean
     }
 
 /**
  * 解析分区模式下「我的关注」分页，仅保留正在直播的房间；
- * B 站接口按在播优先排序，一旦遇到未开播项、达到 live_count、末页或安全页数上限即停止翻页，
- * 避免全量扫描未开播关注。
+ * B 站接口按在播优先排序，一旦遇到未开播项、达到 live_count 或末页即停止翻页，
+ * 避免全量扫描未开播关注。整页重复和单轮页数上限由调用方按连续计数与手动续拉控制。
  */
 export function parseFollowingLiveStreamingPage(
   response: FollowingLiveResult | null | undefined,
@@ -202,15 +208,16 @@ export function parseFollowingLiveStreamingPage(
   const reachedEndOfPages =
     rawList.length === 0 ||
     rawList.length < effectivePageSize ||
-    (totalPage !== undefined && requestPage >= totalPage) ||
-    requestPage >= MAX_FOLLOWING_LIVE_PAGES
+    (totalPage !== undefined && requestPage >= totalPage)
+  const isDuplicatePage = rawList.length > 0 && items.length === 0 && !hitOfflineBoundary
 
   return {
     status: 'ok',
     items,
-    hasMore: !hitOfflineBoundary && !reachedLiveCount && !reachedEndOfPages && items.length > 0,
+    hasMore: !hitOfflineBoundary && !reachedLiveCount && !reachedEndOfPages,
     liveCount,
     hitOfflineBoundary,
+    isDuplicatePage,
   }
 }
 
@@ -257,7 +264,7 @@ export function parseLegacyFollowingLivePage(
 
 export type RecommendedLivePageParseResult =
   | { status: 'error' }
-  | { status: 'ok'; items: LiveCardElement[]; hasMore: boolean }
+  | { status: 'ok'; items: LiveCardElement[]; hasMore: boolean; isRawDuplicatePage: boolean }
 
 export function parseRecommendedLivePage(
   response: RecommendedLiveResult | null | undefined,
@@ -300,6 +307,7 @@ export function parseRecommendedLivePage(
     status: 'ok',
     items,
     hasMore,
+    isRawDuplicatePage: rawList.length > 0 && items.length === 0,
   }
 }
 
