@@ -9,6 +9,7 @@ import type { Video, VideoCardRemovedState } from '~/components/VideoCard/types'
 import { getAuthorJumpUrl } from '~/components/VideoCard/utils'
 import VideoCardContextMenu from '~/components/VideoCard/VideoCardContextMenu/VideoCardContextMenu.vue'
 import VideoCardGrid from '~/components/VideoCardGrid.vue'
+import WatchLaterActionBar from '~/components/WatchLaterActionBar.vue'
 import WatchLaterRemovedMask from '~/components/WatchLaterRemovedMask.vue'
 import { useAccountPage } from '~/composables/useAccountPage'
 import { useBewlyApp } from '~/composables/useAppProvider'
@@ -28,7 +29,11 @@ import { calcCurrentTime, formatUnixDateTime } from '~/utils/dataFormatter'
 import { computeFloatingMenuPosition } from '~/utils/floatingMenu'
 import { getCSRF, openLinkToNewTab, removeHttpFromUrl } from '~/utils/main'
 import { openLinkInBackground } from '~/utils/tabs'
-import { getWatchLaterAuthor } from '~/utils/watchLater'
+import {
+  getWatchLaterAuthor,
+  getWatchLaterPlaylistUrl,
+  getWatchLaterVideoPageUrl,
+} from '~/utils/watchLater'
 
 const { t } = useI18n()
 const toast = useToast()
@@ -39,7 +44,7 @@ const topBarStore = useTopBarStore()
 provide('getVideoType', () => 'common')
 
 const moreMenuItem = ref<VideoItem | null>(null)
-const moreMenuTrigger = ref<HTMLButtonElement | null>(null)
+const moreMenuTrigger = ref<HTMLElement | null>(null)
 const moreMenuStyles = ref<CSSProperties>({})
 const showMoreButton = computed(
   () =>
@@ -47,8 +52,7 @@ const showMoreButton = computed(
     hasVisibleVideoCardMenuAction(settings.value.videoCardContextMenuConfig),
 )
 
-function openMoreMenu(item: VideoItem, event: MouseEvent) {
-  const trigger = event.currentTarget as HTMLButtonElement
+function openMoreMenu(item: VideoItem, trigger: HTMLElement) {
   const position = computeFloatingMenuPosition(
     trigger.getBoundingClientRect(),
     window.innerWidth,
@@ -319,16 +323,6 @@ function getWatchLaterRemovedState(item: VideoItem): VideoCardRemovedState | und
   }
 }
 
-function handlePlayWatchLater(item: VideoItem) {
-  handleOpenVideoPageAndRemove(item.bvid, item.aid)
-}
-
-function handleWatchLaterCardClick(item: VideoItem, event: MouseEvent) {
-  event.preventDefault()
-  event.stopPropagation()
-  handleLinkClick(localizeBilibiliUrl(`https://www.bilibili.com/list/watchlater?bvid=${item.bvid}`))
-}
-
 function transformWatchLaterItem(item: VideoItem): Video {
   return {
     id: item.aid,
@@ -340,6 +334,8 @@ function transformWatchLaterItem(item: VideoItem): Video {
     publishedTimestamp: item.pubdate,
     bvid: item.bvid,
     aid: item.aid,
+    url: getWatchLaterPlaylistUrl(item),
+    contextMenuUrl: getWatchLaterVideoPageUrl(item),
     category: item.tname || item.tnamev2 || undefined,
     threePointV2: [],
   }
@@ -376,42 +372,29 @@ function handlePlayAll() {
   openLinkToNewTab(localizeBilibiliUrl('https://www.bilibili.com/list/watchlater'))
 }
 
-function handleLinkClick(url: string) {
-  if (settings.value.videoCardLinkOpenMode === 'drawer') {
-    openIframeDrawer(url) // 在抽屉打开
-  } else if (settings.value.videoCardLinkOpenMode === 'dialog') {
-    openVideoDialog(url) // 在弹窗打开
-  } else if (settings.value.videoCardLinkOpenMode === 'currentTab') {
-    window.open(url, '_self') // 在当前标签页打开
-  } else if (settings.value.videoCardLinkOpenMode === 'background') {
-    openLinkInBackground(url)
-  } else {
-    openLinkToNewTab(url) // 在新标签页打开
-  }
-}
-
 function jumpToLoginPage() {
   location.href = 'https://passport.bilibili.com/login'
 }
 
-function handleVideoLinkClick(bvid: string) {
-  const videoUrl = localizeBilibiliUrl(`https://www.bilibili.com/video/${bvid}/`)
+function openVideoPageByPreference(item: VideoItem) {
+  const videoUrl = getWatchLaterVideoPageUrl(item)
   if (settings.value.videoCardLinkOpenMode === 'drawer') {
-    openIframeDrawer(videoUrl) // 在抽屉打开
+    openIframeDrawer(videoUrl)
   } else if (settings.value.videoCardLinkOpenMode === 'dialog') {
-    openVideoDialog(videoUrl) // 在弹窗打开
+    openVideoDialog(videoUrl)
   } else if (settings.value.videoCardLinkOpenMode === 'currentTab') {
-    window.open(videoUrl, '_self') // 在当前标签页打开
+    window.open(videoUrl, '_top')
   } else if (settings.value.videoCardLinkOpenMode === 'background') {
     openLinkInBackground(videoUrl)
   } else {
-    openLinkToNewTab(videoUrl) // 在新标签页打开
+    openLinkToNewTab(videoUrl)
   }
 }
 
-function handleOpenVideoPageAndRemove(bvid: string, aid: number) {
-  handleVideoLinkClick(bvid)
-  void deleteWatchLaterItem(aid)
+function handleOpenVideoPageAndRemove(item: VideoItem) {
+  if (removeStatuses.has(item.aid)) return
+  void handleRemoveWatchLater(item)
+  openVideoPageByPreference(item)
 }
 
 function getItemKey(item: VideoItem) {
@@ -461,6 +444,7 @@ function getItemKey(item: VideoItem) {
         <!-- grid layout -->
         <VideoCardGrid
           v-if="watchLaterLayout === 'grid'"
+          class="watch-later-grid"
           :items="currentWatchLaterList"
           :transform-item="transformWatchLaterItem"
           :get-item-key="getItemKey"
@@ -469,37 +453,49 @@ function getItemKey(item: VideoItem) {
           :loading="isLoading"
           :no-more-content="noMoreContent"
           :show-watch-later="false"
-          :card-click-handler="handleWatchLaterCardClick"
           :get-removed-state="getWatchLaterRemovedState"
           @refresh="initData"
           @load-more="getWatchLaterListByPage"
         >
-          <template #coverTopLeft="{ item }">
-            <button
-              class="watch-later-remove-action"
-              :aria-label="t('watch_later.remove_from_watch_later')"
-              @click.prevent.stop="handleRemoveWatchLater(item)"
+          <template #cardTopLeft="{ item }">
+            <Tooltip
+              :content="t('watch_later.play_in_watch_later')"
+              placement="bottom-left"
+              type="dark"
+              floating
             >
-              <Tooltip
-                :content="t('watch_later.remove_from_watch_later')"
-                placement="bottom-left"
-                type="dark"
+              <ALink
+                :href="getWatchLaterPlaylistUrl(item)"
+                type="videoCard"
+                :stop-propagation="true"
+                class="watch-later-cover-playlist-action"
+                :aria-label="t('watch_later.play_in_watch_later')"
               >
-                <div i-tabler:trash />
-              </Tooltip>
-            </button>
+                <i
+                  class="watch-later-cover-playlist-action__icon i-mdi:playlist-play"
+                  aria-hidden="true"
+                />
+              </ALink>
+            </Tooltip>
           </template>
-          <template #coverTopRight="{ item }">
-            <button
-              type="button"
-              class="watch-later-play-action"
-              :aria-label="t('watch_later.play_video')"
-              @click.prevent.stop="handlePlayWatchLater(item)"
-            >
-              <Tooltip :content="t('watch_later.play_video')" placement="bottom-right" type="dark">
-                <div i-tabler:player-play />
-              </Tooltip>
-            </button>
+          <template #cardActions="{ item, horizontal, showMoreOptions, openMoreOptions, setOpen }">
+            <WatchLaterActionBar
+              :item-key="item.aid"
+              :playlist-url="getWatchLaterPlaylistUrl(item)"
+              :video-page-url="getWatchLaterVideoPageUrl(item)"
+              link-type="videoCard"
+              :surface="horizontal ? 'surface' : 'overlay'"
+              :compact="!horizontal"
+              :include-playlist-play="horizontal"
+              :removing="removeStatuses.has(item.aid)"
+              :show-more-options="showMoreOptions"
+              :bounds-selector="horizontal ? '.horizontal-card-info' : '.video-card'"
+              :avoid-selector="horizontal ? undefined : '.watch-later-cover-playlist-action'"
+              @open-and-remove="handleOpenVideoPageAndRemove(item)"
+              @remove="handleRemoveWatchLater(item)"
+              @more-options="openMoreOptions"
+              @open-change="setOpen"
+            />
           </template>
         </VideoCardGrid>
 
@@ -511,12 +507,13 @@ function getItemKey(item: VideoItem) {
               v-for="item in currentWatchLaterList"
               :key="item.aid"
               :data-list-key="String(item.aid)"
+              class="watch-later-list-row watch-later-action-host"
               relative
               rounded="$bew-radius"
               m-1
             >
               <ALink
-                :href="localizeBilibiliUrl(`https://www.bilibili.com/video/${item.bvid}/`)"
+                :href="getWatchLaterPlaylistUrl(item)"
                 :disabled="removeStatuses.has(item.aid)"
                 :inert="removeStatuses.has(item.aid) || undefined"
                 type="videoCard"
@@ -551,16 +548,6 @@ function getItemKey(item: VideoItem) {
                       object-cover
                     />
 
-                    <!-- <div
-                  pos="absolute bottom-0 right-0"
-                  bg="black opacity-60"
-                  m="2"
-                  p="x-2 y-1"
-                  text="white xs"
-                  rounded="$bew-radius-half"
-                >
-                  {{ calcCurrentTime(item.duration) }}
-                </div> -->
                     <div
                       pos="absolute bottom-0 right-0"
                       bg="black opacity-60"
@@ -587,14 +574,14 @@ function getItemKey(item: VideoItem) {
                   <!-- Description -->
                   <div class="watch-later-list-description">
                     <div class="watch-later-list-details" flex="~ col">
-                      <a
-                        class="keep-two-lines"
+                      <h3
+                        class="watch-later-list-title keep-two-lines"
                         overflow="hidden"
                         un-text="lg overflow-ellipsis"
-                        @click.stop.prevent="handleVideoLinkClick(item.bvid)"
+                        :title="item.title"
                       >
                         {{ item.title }}
-                      </a>
+                      </h3>
                       <a
                         un-text="$bew-text-2 sm"
                         m="t-4 b-2"
@@ -624,87 +611,36 @@ function getItemKey(item: VideoItem) {
                         />
                         {{ getWatchLaterAuthor(item).name }}
                       </a>
-                      <p display="block xl:none" text="$bew-text-3 sm" mt-auto mb-2>
+                      <p
+                        class="watch-later-list-date"
+                        display="block xl:none"
+                        text="$bew-text-3 sm"
+                        mt-auto
+                        mb-1
+                      >
                         {{ formatUnixDateTime(item.pubdate) }}
                       </p>
-                    </div>
-
-                    <div class="watch-later-list-actions">
-                      <Tooltip :content="t('watch_later.play_video')" placement="top">
-                        <button
-                          :aria-label="t('watch_later.play_video')"
-                          text="size-$bew-icon-size-lg $bew-text-3"
-                          hover:color="$bew-theme-color"
-                          class="watch-later-list-action"
-                          type="button"
-                          p-2
-                          duration-300
-                          @click.prevent.stop="handleOpenVideoPageAndRemove(item.bvid, item.aid)"
-                        >
-                          <div i-tabler:player-play />
-                        </button>
-                      </Tooltip>
-                      <Tooltip :content="t('watch_later.play_in_watch_later')" placement="top">
-                        <button
-                          :aria-label="t('watch_later.play_in_watch_later')"
-                          text="size-$bew-icon-size-lg $bew-text-3"
-                          hover:color="$bew-theme-color"
-                          class="watch-later-list-action"
-                          type="button"
-                          p-2
-                          duration-300
-                          @click.prevent.stop="
-                            handleLinkClick(
-                              localizeBilibiliUrl(
-                                `https://www.bilibili.com/list/watchlater?bvid=${item.bvid}`,
-                              ),
-                            )
-                          "
-                        >
-                          <div i-tabler:list-check />
-                        </button>
-                      </Tooltip>
-                      <Tooltip :content="t('watch_later.remove_from_watch_later')" placement="top">
-                        <button
-                          :aria-label="t('watch_later.remove_from_watch_later')"
-                          text="size-$bew-icon-size-lg $bew-text-3"
-                          hover:color="$bew-theme-color"
-                          class="watch-later-list-action"
-                          type="button"
-                          p-2
-                          duration-300
-                          @click.prevent.stop="handleRemoveWatchLater(item)"
-                        >
-                          <div i-tabler:trash />
-                        </button>
-                      </Tooltip>
-                      <Tooltip
-                        v-if="showMoreButton"
-                        :content="t('video_card.operation.more_options')"
-                        placement="top"
-                      >
-                        <button
-                          type="button"
-                          class="watch-later-list-action"
-                          :class="{
-                            'watch-later-list-action--active': moreMenuItem?.aid === item.aid,
-                          }"
-                          :aria-label="t('video_card.operation.more_options')"
-                          aria-haspopup="menu"
-                          :aria-expanded="moreMenuItem?.aid === item.aid"
-                          text="size-$bew-icon-size-lg $bew-text-3"
-                          hover:color="$bew-theme-color"
-                          p-2
-                          duration-300
-                          @click.prevent.stop="openMoreMenu(item, $event)"
-                        >
-                          <div i-mingcute:more-2-line />
-                        </button>
-                      </Tooltip>
                     </div>
                   </div>
                 </section>
               </ALink>
+
+              <div v-if="!removeStatuses.has(item.aid)" class="watch-later-list-floating-actions">
+                <WatchLaterActionBar
+                  :item-key="item.aid"
+                  :playlist-url="getWatchLaterPlaylistUrl(item)"
+                  :video-page-url="getWatchLaterVideoPageUrl(item)"
+                  link-type="videoCard"
+                  surface="surface"
+                  :removing="removeStatuses.has(item.aid)"
+                  :show-more-options="showMoreButton"
+                  bounds-selector=".watch-later-list-description"
+                  avoid-selector=".watch-later-list-date"
+                  @open-and-remove="handleOpenVideoPageAndRemove(item)"
+                  @remove="handleRemoveWatchLater(item)"
+                  @more-options="(anchor) => openMoreMenu(item, anchor)"
+                />
+              </div>
 
               <!-- 删除遮罩：与行链接同级，覆盖整行且避免悬停链接预览与中键/右键穿透；右上角 × 可收起占位卡片 -->
               <WatchLaterRemovedMask
@@ -819,7 +755,7 @@ function getItemKey(item: VideoItem) {
         :key="moreMenuItem.aid"
         :video="{
           ...transformWatchLaterItem(moreMenuItem),
-          url: localizeBilibiliUrl(`https://www.bilibili.com/video/${moreMenuItem.bvid}/`),
+          url: getWatchLaterVideoPageUrl(moreMenuItem),
         }"
         :context-menu-styles="moreMenuStyles"
         :trigger-element="moreMenuTrigger"
@@ -837,6 +773,7 @@ function getItemKey(item: VideoItem) {
 
 <style lang="scss" scoped>
 .watch-later-list-description {
+  container-type: inline-size;
   display: flex;
   align-self: stretch;
   flex: 1;
@@ -851,27 +788,40 @@ function getItemKey(item: VideoItem) {
   min-width: 0;
 }
 
-.watch-later-list-actions {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: var(--bew-space-1);
+.watch-later-list-title {
+  margin: 0;
+  font-weight: inherit;
 }
 
-.watch-later-list-action {
-  opacity: 0;
+/* 为右下角固定并排操作按钮预留空间，避免窄屏/触屏常驻按钮遮挡时间戳且显隐零位移 */
+.watch-later-list-date {
+  width: fit-content;
+  max-width: calc(100% - 80px);
+  min-height: 30px;
+  padding-top: 4px;
+  line-height: 1.35;
+  overflow-wrap: break-word;
 }
 
-.watch-later-list-action--active,
-.watch-later-list-item:hover .watch-later-list-action,
-.watch-later-list-item:focus-within .watch-later-list-action {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .watch-later-list-action {
-    opacity: 1;
+/* 极窄信息区（如 320px 视口下不足 165px）避免日期数字被硬截断，将日期置于按钮上方 */
+@container (max-width: 165px) {
+  .watch-later-list-date {
+    max-width: 100%;
+    padding-bottom: 38px;
   }
+}
+
+/* 稍后再看网格纵卡的直接移出按钮在封面右上角，将移除遮罩的收起按钮错开至左上角避免快速连点误收起撤销遮罩 */
+.watch-later-grid :deep(.mask-dismiss-btn) {
+  right: auto;
+  left: var(--bew-space-2);
+}
+
+.watch-later-list-floating-actions {
+  position: absolute;
+  right: var(--bew-space-3);
+  bottom: var(--bew-space-3);
+  z-index: 2;
 }
 
 .watch-later-sidebar-panel {
@@ -932,41 +882,34 @@ function getItemKey(item: VideoItem) {
   }
 }
 
-.watch-later-remove-action {
+.watch-later-cover-playlist-action {
   display: grid;
   place-items: center;
-  min-width: 34px;
-  height: 30px;
-  margin: var(--bew-space-1);
-  padding: 0 var(--bew-space-2);
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: var(--bew-radius-full);
   color: #fff;
-  border: 0;
-  border-radius: var(--bew-interactive-radius);
-  background: rgba(0, 0, 0, 0.62);
+  background: var(--bew-media-button-bg);
+  text-decoration: none;
   cursor: pointer;
   transition: background-color var(--bew-duration-fast) var(--bew-ease-standard);
 
-  &:hover {
-    background: var(--bew-error-color);
+  &:hover,
+  &:focus-visible {
+    color: #fff;
+    background: var(--bew-theme-color);
   }
 }
 
-.watch-later-play-action {
-  display: grid;
-  place-items: center;
-  min-width: 34px;
-  height: 30px;
-  margin: var(--bew-space-1);
-  padding: 0 var(--bew-space-2);
-  color: #fff;
-  border: 0;
-  border-radius: var(--bew-interactive-radius);
-  background: rgba(0, 0, 0, 0.62);
-  cursor: pointer;
-  transition: background-color var(--bew-duration-fast) var(--bew-ease-standard);
+.watch-later-cover-playlist-action__icon {
+  font-size: var(--bew-control-icon-size);
+  line-height: 1;
+}
 
-  &:hover {
-    background: var(--bew-theme-color);
+@media (prefers-reduced-motion: reduce) {
+  .watch-later-cover-playlist-action {
+    transition: none;
   }
 }
 </style>

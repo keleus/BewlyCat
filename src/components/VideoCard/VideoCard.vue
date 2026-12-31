@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, ref, useTemplateRef, watchEffect } from 'vue'
+import { computed, ref, useTemplateRef, watch, watchEffect } from 'vue'
 
 import { useBewlyApp } from '~/composables/useAppProvider'
 import { useUserRelationScope } from '~/composables/useUserRelationScope'
@@ -68,14 +68,35 @@ if (props.manageRelationScope) {
 
 // 数据现在在转换阶段已经完成 HTML 解码，直接使用 props
 const logic = useVideoCardLogic(props, props.persistentState)
+const isCardActionsOpen = ref(false)
 // Keep menus, keyboard focus (handled by the grid), and fullscreen previews alive.
 defineExpose({
   canRecycle: computed(
-    () => !logic.showVideoOptions.value && !logic.isPreviewFullscreen.value && !logic.isHover.value,
+    () =>
+      !logic.showVideoOptions.value &&
+      !logic.isPreviewFullscreen.value &&
+      !logic.isHover.value &&
+      !isCardActionsOpen.value,
   ),
 })
 const { mainAppRef } = useBewlyApp()
 const isRemoved = computed(() => logic.removed.value || Boolean(props.removedState))
+
+function setCardActionsOpen(open: boolean) {
+  isCardActionsOpen.value = open
+}
+
+function openMoreOptionsFromCardActions(anchor: HTMLElement) {
+  if (!showMoreButton.value) return
+  logic.handleMoreBtnClick(anchor)
+}
+
+watch(
+  () => [props.video?.id, props.video?.bvid, isRemoved.value] as const,
+  () => {
+    isCardActionsOpen.value = false
+  },
+)
 
 function handleUndo() {
   if (props.removedState) props.removedState.onUndo?.()
@@ -378,7 +399,14 @@ provide('getVideoType', () => props.type!)
         : undefined
     "
   >
-    <div class="video-card group" w="full" rounded="$bew-card-radius">
+    <div
+      class="video-card group"
+      :class="{
+        'video-card--has-floating-actions watch-later-action-host': Boolean($slots.cardActions),
+      }"
+      w="full"
+      rounded="$bew-card-radius"
+    >
       <component
         :is="coverSkeleton ? 'div' : 'ALink'"
         :class="{ 'bew-cover-action-focus-host': !coverSkeleton }"
@@ -457,7 +485,7 @@ provide('getVideoType', () => props.type!)
           :video="props.video"
           :layout="layout"
           :horizontal="horizontal || false"
-          :more-btn="showMoreButton"
+          :more-btn="showMoreButton && !$slots.cardActions"
           :show-video-options="logic.showVideoOptions.value"
           :title-font-size-class="titleFontSizeClass"
           :title-style="titleStyle"
@@ -472,6 +500,34 @@ provide('getVideoType', () => props.type!)
         <!-- Keep the configured cover/info ratio after horizontal cards are removed. -->
         <div v-else-if="horizontal" class="horizontal-card-info" aria-hidden="true" />
       </component>
+
+      <div
+        v-if="$slots.cardTopLeft && !coverSkeleton && !isRemoved && !horizontal"
+        class="video-card-floating-top-left"
+        :class="{
+          'video-card-floating-top-left--always-visible': settings.touchScreenOptimization,
+        }"
+      >
+        <slot name="cardTopLeft" />
+      </div>
+
+      <div
+        v-if="$slots.cardActions && !coverSkeleton && !isRemoved"
+        class="video-card-floating-actions"
+        :class="
+          horizontal
+            ? 'video-card-floating-actions--horizontal'
+            : 'video-card-floating-actions--vertical'
+        "
+      >
+        <slot
+          name="cardActions"
+          :horizontal="Boolean(horizontal)"
+          :show-more-options="showMoreButton"
+          :open-more-options="openMoreOptionsFromCardActions"
+          :set-open="setCardActionsOpen"
+        />
+      </div>
     </div>
 
     <!-- More menu -->
@@ -479,7 +535,7 @@ provide('getVideoType', () => props.type!)
       <VideoCardContextMenu
         :video="{
           ...props.video,
-          url: logic.videoUrl.value,
+          url: props.video.contextMenuUrl || logic.videoUrl.value,
         }"
         :context-menu-styles="logic.videoOptionsFloatingStyles.value"
         :is-following-page="props.isFollowingPage"
@@ -568,6 +624,60 @@ provide('getVideoType', () => props.type!)
 
 .vertical-card-cover {
   --uno: 'w-full';
+}
+
+.video-card--has-floating-actions {
+  position: relative;
+
+  .horizontal-card-info {
+    padding-bottom: 36px;
+  }
+}
+
+.video-card-floating-top-left {
+  position: absolute;
+  top: var(--bew-space-2);
+  left: var(--bew-space-2);
+  z-index: 4;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--bew-duration-fast) var(--bew-ease-standard);
+}
+
+.video-card-floating-top-left--always-visible,
+.video-card-floating-top-left:hover,
+.video-card-floating-top-left:focus-within,
+.video-card--has-floating-actions:is(:hover, :focus-within) .video-card-floating-top-left {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .video-card-floating-top-left {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .video-card-floating-top-left {
+    transition: none;
+  }
+}
+
+.video-card-floating-actions {
+  position: absolute;
+  z-index: 4;
+}
+
+.video-card-floating-actions--vertical {
+  top: var(--bew-space-2);
+  right: var(--bew-space-2);
+}
+
+.video-card-floating-actions--horizontal {
+  right: var(--bew-space-2);
+  bottom: var(--bew-space-2);
 }
 
 .bew-title-auto {

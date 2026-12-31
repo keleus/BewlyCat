@@ -2124,10 +2124,15 @@ watch_later:
   remove_watched_videos_confirm: |-
     係咪要剷走你睇過啲片呀？
     噉做冇得返轉頭噃，你確定要剷走你睇過啲片？
-  open_video_page: 喺一般影片頁開啓
+  actions: 稍後再睇操作
+  open_video_page: 單獨播放，保留喺稍後再睇
+  open_and_remove: 播放並移出稍後再睇
   play_video: 剷走兼入去影片頁
-  play_in_watch_later: 清單播
-  remove_from_watch_later: 剷走
+  play_in_watch_later: 喺稍後再睇入面播放
+  remove_from_watch_later: 移出稍後再睇
+  menu_play_in_watch_later: 清單播放
+  menu_open_video_page: 單獨播放
+  menu_open_and_remove: 播放並移出
   removed: 已經剷走咗
   layout_list: 清單檢視
   layout_grid: 格網檢視

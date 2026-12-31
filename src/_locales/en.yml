@@ -2186,10 +2186,15 @@ watch_later:
 
     This operation cannot be reversed. Are you sure you want to remove watched
     videos?
-  open_video_page: Open regular video page
+  actions: Watch Later actions
+  open_video_page: Play on video page, keep in Watch Later
+  open_and_remove: Play and remove from Watch Later
   play_video: Remove and open video page
-  play_in_watch_later: Playlist
-  remove_from_watch_later: Remove
+  play_in_watch_later: Play in Watch Later
+  remove_from_watch_later: Remove from Watch Later
+  menu_play_in_watch_later: Play in list
+  menu_open_video_page: Play separately
+  menu_open_and_remove: Play & remove
   removed: Removed from Watch Later
   layout_list: List view
   layout_grid: Grid view

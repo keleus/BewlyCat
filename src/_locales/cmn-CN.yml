@@ -2109,10 +2109,15 @@ watch_later:
   remove_watched_videos_confirm: |-
     要清除已观看的视频吗？
     该操作无法撤销，你确定要清除已观看的视频吗？
-  open_video_page: 在普通视频页打开
+  actions: 稍后再看操作
+  open_video_page: 单独播放，保留在稍后再看
+  open_and_remove: 播放并移出稍后再看
   play_video: 移除并进入视频页
-  play_in_watch_later: 列表播放
-  remove_from_watch_later: 移除
+  play_in_watch_later: 在稍后再看中播放
+  remove_from_watch_later: 移出稍后再看
+  menu_play_in_watch_later: 列表播放
+  menu_open_video_page: 单独播放
+  menu_open_and_remove: 播放并移出
   removed: 已移出稍后再看
   layout_list: 列表视图
   layout_grid: 网格视图

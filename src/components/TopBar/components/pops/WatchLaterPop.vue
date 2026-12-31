@@ -9,6 +9,7 @@ import {
   shouldInterceptTopBarPopViewAllClick,
 } from '~/components/TopBar/composables/useTopBarInteraction'
 import { getAuthorJumpUrl } from '~/components/VideoCard/utils'
+import WatchLaterActionBar from '~/components/WatchLaterActionBar.vue'
 import WatchLaterRemovedMask from '~/components/WatchLaterRemovedMask.vue'
 import { useOptimizedScroll } from '~/composables/useOptimizedScroll'
 import { settings } from '~/logic'
@@ -18,9 +19,12 @@ import { localizeBilibiliUrl } from '~/utils/bilibiliLocale'
 import { calcCurrentTime } from '~/utils/dataFormatter'
 import { isActualHomepage, isHomePage, isInIframe, removeHttpFromUrl } from '~/utils/main'
 import { openLinkInBackground } from '~/utils/tabs'
-import { getWatchLaterAuthor } from '~/utils/watchLater'
+import {
+  getWatchLaterAuthor,
+  getWatchLaterPlaylistUrl,
+  getWatchLaterVideoPageUrl,
+} from '~/utils/watchLater'
 
-import PopCoverIconButton from './PopCoverIconButton.vue'
 import PopMediaCard from './PopMediaCard.vue'
 
 const emit = defineEmits<{ addOpenTabs: []; viewAllClick: [event: MouseEvent] }>()
@@ -35,6 +39,7 @@ const playAllUrl = computed((): string => {
   return localizeBilibiliUrl('https://www.bilibili.com/list/watchlater')
 })
 
+const popContainerRef = ref<HTMLElement | null>(null)
 const scrollContainer = ref<HTMLElement>()
 
 /**
@@ -92,14 +97,6 @@ useOptimizedScroll(
 onMounted(async () => {
   await topBarStore.syncWatchLaterState(true)
 })
-
-function getVideoPageUrl(bvid: string): string {
-  return localizeBilibiliUrl(`https://www.bilibili.com/video/${bvid}/`)
-}
-
-function getWatchLaterVideoUrl(bvid: string): string {
-  return localizeBilibiliUrl(`https://www.bilibili.com/list/watchlater?bvid=${bvid}`)
-}
 
 function openVideoPage(url: string) {
   if (settings.value.topBarLinkOpenMode === 'background') {
@@ -181,18 +178,16 @@ function getProgressPercentage(item: WatchLaterItem): number {
   return Math.min(100, Math.max(0, percentage))
 }
 
-async function handleOpenVideoPageAndRemove(index: number, aid: number, bvid: string) {
-  openVideoPage(getVideoPageUrl(bvid))
-  const success = await topBarStore.deleteWatchLaterItem(index, aid)
-  if (success) {
-    await nextTick()
-    checkAndLoadMoreIfUnderfilled()
-  }
+function handleOpenVideoPageAndRemove(item: WatchLaterItem, index: number) {
+  if (removeStatuses.has(item.aid)) return
+  void removeWatchLaterItem(item, index)
+  openVideoPage(getWatchLaterVideoPageUrl(item))
 }
 </script>
 
 <template>
   <div
+    ref="popContainerRef"
     h="[calc(100vh-100px)]"
     max-h-500px
     important-overflow-y-overlay
@@ -292,12 +287,12 @@ async function handleOpenVideoPageAndRemove(index: number, aid: number, bvid: st
         <div
           v-for="(item, index) in displayWatchLaterList"
           :key="item.aid"
-          class="bew-content-card"
+          class="bew-content-card watch-later-pop-card watch-later-action-host"
           pos="relative"
           m="last:b-4"
         >
           <ALink
-            :href="getWatchLaterVideoUrl(item.bvid)"
+            :href="getWatchLaterPlaylistUrl(item)"
             :disabled="removeStatuses.has(item.aid)"
             :inert="removeStatuses.has(item.aid) || undefined"
             class="group bew-content-card"
@@ -313,52 +308,6 @@ async function handleOpenVideoPageAndRemove(index: number, aid: number, bvid: st
               :author-name="getWatchLaterAuthor(item).name"
               :author-href="getAuthorJumpUrl(getWatchLaterAuthor(item))"
             >
-              <!-- 左上：在普通视频页打开 / 播放并从列表移除 -->
-              <template #coverTopLeft>
-                <div
-                  class="group-hover:opacity-100 opacity-0"
-                  pos="absolute top-0 left-0 z-1"
-                  flex="~ gap-1 items-center"
-                  m="1"
-                  duration-300
-                >
-                  <PopCoverIconButton
-                    :tooltip="$t('watch_later.open_video_page')"
-                    :aria-label="$t('watch_later.open_video_page')"
-                    @click="openVideoPage(getVideoPageUrl(item.bvid))"
-                  >
-                    <i class="bew-control-icon i-tabler-external-link" aria-hidden="true" />
-                  </PopCoverIconButton>
-
-                  <PopCoverIconButton
-                    :tooltip="$t('watch_later.play_video')"
-                    :aria-label="$t('watch_later.play_video')"
-                    @click="handleOpenVideoPageAndRemove(index, item.aid, item.bvid)"
-                  >
-                    <i class="bew-control-icon i-tabler-player-play" aria-hidden="true" />
-                  </PopCoverIconButton>
-                </div>
-              </template>
-
-              <!-- 右上：从稍后再看移除 -->
-              <template #coverTopRight>
-                <div
-                  class="group-hover:opacity-100 opacity-0"
-                  pos="absolute top-0 right-0 z-1"
-                  m="1"
-                  duration-300
-                >
-                  <PopCoverIconButton
-                    hover-color="error"
-                    :tooltip="$t('watch_later.remove_from_watch_later')"
-                    :aria-label="$t('watch_later.remove_from_watch_later')"
-                    @click="removeWatchLaterItem(item, index)"
-                  >
-                    <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
-                  </PopCoverIconButton>
-                </div>
-              </template>
-
               <!-- 右下角：观看进度 / 总时长 -->
               <template #coverOverlay>
                 <div
@@ -379,6 +328,23 @@ async function handleOpenVideoPageAndRemove(index: number, aid: number, bvid: st
               </template>
             </PopMediaCard>
           </ALink>
+
+          <div v-if="!removeStatuses.has(item.aid)" class="watch-later-pop-floating-actions">
+            <WatchLaterActionBar
+              :item-key="item.aid"
+              :playlist-url="getWatchLaterPlaylistUrl(item)"
+              :video-page-url="getWatchLaterVideoPageUrl(item)"
+              link-type="topBar"
+              surface="surface"
+              compact
+              :removing="removeStatuses.has(item.aid)"
+              bounds-selector=".watch-later-pop-card"
+              :menu-container="popContainerRef"
+              :scroll-clip-container="scrollContainer"
+              @open-and-remove="handleOpenVideoPageAndRemove(item, index)"
+              @remove="removeWatchLaterItem(item, index)"
+            />
+          </div>
 
           <!-- 删除遮罩：与卡片链接同级，避免悬停链接预览泄露与中键/右键穿透；右上角 × 可收起占位卡片 -->
           <WatchLaterRemovedMask
@@ -431,5 +397,25 @@ async function handleOpenVideoPageAndRemove(index: number, aid: number, bvid: st
     opacity: 0.5;
     cursor: not-allowed;
   }
+}
+
+.watch-later-pop-card {
+  :deep(.bew-top-bar-media-copy) {
+    padding-bottom: 28px;
+  }
+
+  :deep(.bew-top-bar-media-author) {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.watch-later-pop-floating-actions {
+  position: absolute;
+  right: var(--bew-space-2);
+  bottom: 6px;
+  z-index: 2;
 }
 </style>

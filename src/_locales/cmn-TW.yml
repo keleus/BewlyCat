@@ -2124,10 +2124,15 @@ watch_later:
   remove_watched_videos_confirm: |-
     要移除看過的影片嗎？
     此操作無法復原，你確定要移除看過的影片嗎？
-  open_video_page: 在一般影片頁開啟
+  actions: 稍後觀看操作
+  open_video_page: 單獨播放，保留在稍後觀看
+  open_and_remove: 播放並移出稍後觀看
   play_video: 移除並進入影片頁
-  play_in_watch_later: 清單播放
-  remove_from_watch_later: 移除
+  play_in_watch_later: 在稍後觀看中播放
+  remove_from_watch_later: 移出稍後觀看
+  menu_play_in_watch_later: 清單播放
+  menu_open_video_page: 單獨播放
+  menu_open_and_remove: 播放並移出
   removed: 已移出稍後再看
   layout_list: 清單檢視
   layout_grid: 網格檢視

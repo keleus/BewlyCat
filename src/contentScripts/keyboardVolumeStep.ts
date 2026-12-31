@@ -27,7 +27,11 @@ function isEditableTarget(target: Element | null): boolean {
     target instanceof HTMLSelectElement
   )
     return true
-  if (target.closest('.bewly-native-select-trigger, .bewly-native-select-menu') !== null)
+  if (
+    target.closest(
+      '.bewly-native-select-trigger, .bewly-native-select-menu, .watch-later-action-bar, .watch-later-action-bar__menu',
+    ) !== null
+  )
     return true
   return (
     target instanceof HTMLElement &&

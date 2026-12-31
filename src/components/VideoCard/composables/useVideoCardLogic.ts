@@ -8,7 +8,7 @@ import type { VideoInfo } from '~/models/video/videoInfo'
 import { useTopBarStore } from '~/stores/topBarStore'
 import api from '~/utils/api'
 import { ensureFreshAppAccessToken, requestAppClient } from '~/utils/authProvider'
-import { localizeBilibiliUrl } from '~/utils/bilibiliLocale'
+import { localizeBilibiliUrl, stripBilibiliLocalePathname } from '~/utils/bilibiliLocale'
 import { calcCurrentTime, numFormatter, parseStatNumber } from '~/utils/dataFormatter'
 import { computeFloatingMenuPosition } from '~/utils/floatingMenu'
 import { removeHttpFromUrl } from '~/utils/main'
@@ -49,7 +49,7 @@ export function useVideoCardLogic(
   const videoOptionsFloatingStyles = ref<CSSProperties>({})
   const interactionState = savedState ?? reactive(createVideoCardState())
   const removed = toRef(interactionState, 'removed')
-  const moreBtnRef = ref<HTMLButtonElement | null>(null)
+  const moreBtnRef = ref<HTMLElement | null>(null)
   const contextMenuRef = ref<HTMLDivElement | null>(null)
   const videoCurrentTime = toRef(interactionState, 'videoCurrentTime')
   const isHover = ref<boolean>(false)
@@ -126,7 +126,8 @@ export function useVideoCardLogic(
 
     try {
       const urlObj = new URL(url)
-      if (!urlObj.pathname.endsWith('/')) {
+      const normalizedPathname = stripBilibiliLocalePathname(urlObj.pathname)
+      if (!urlObj.pathname.endsWith('/') && normalizedPathname !== '/list/watchlater') {
         urlObj.pathname += '/'
       }
       return localizeBilibiliUrl(urlObj.toString())
@@ -386,9 +387,11 @@ export function useVideoCardLogic(
     }
   }
 
-  function handleMoreBtnClick() {
-    if (!moreBtnRef.value) return
-    const anchor = moreBtnRef.value.getBoundingClientRect()
+  function handleMoreBtnClick(anchorElement?: HTMLElement | MouseEvent | null) {
+    const trigger = anchorElement instanceof HTMLElement ? anchorElement : moreBtnRef.value
+    if (!trigger) return
+    if (anchorElement instanceof HTMLElement) moreBtnRef.value = trigger
+    const anchor = trigger.getBoundingClientRect()
     const position = computeFloatingMenuPosition(anchor, window.innerWidth, window.innerHeight)
 
     showVideoOptions.value = false

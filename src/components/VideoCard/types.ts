@@ -58,6 +58,8 @@ export interface Video {
   param?: string
   /** After set the `url`, clicking the video will navigate to this url. It won't be affected by aid, bvid or epid */
   url?: string
+  /** Optional override URL used by VideoCardContextMenu actions (copy/open) when the card's primary link differs (e.g. Watch Later playlist). */
+  contextMenuUrl?: string
   /** Better to provide cid, otherwise video preview will need to call another API to get it */
   cid?: number
 

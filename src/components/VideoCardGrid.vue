@@ -1628,8 +1628,8 @@ function getUniqueKey(item: T, index: number): string | number {
           v-bind="getVideoCardProps(renderItem.card)"
         />
         <VideoCard v-else-if="renderItem.card" v-bind="getVideoCardProps(renderItem.card)">
-          <template v-for="(_, name) in $slots" #[name]>
-            <slot :name="name" :item="renderItem.card.item" />
+          <template v-for="(_, name) in $slots" #[name]="slotProps">
+            <slot :name="name" v-bind="slotProps" :item="renderItem.card.item" />
           </template>
         </VideoCard>
       </div>
