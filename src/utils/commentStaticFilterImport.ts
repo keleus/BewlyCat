@@ -84,6 +84,8 @@ const REGEX_KEYWORD_ESCAPE_PATTERN = /[.*+?^${}()|[\]\\/]/gu
 const MULTILINE_PATTERN = /[\r\n\u2028\u2029]/u
 const CASE_INSENSITIVE_REGEX_LINE_PATTERN = /^\/(.+)\/i$/u
 const UNSAFE_XML_DECL_PATTERN = /<!(?:DOCTYPE|ENTITY)\b/iu
+// 单条导入原始载荷上限（UTF-16 码元），与静态过滤正文截取上限保持一致，避免超大正则首次执行崩溃或预览过长。
+const MAX_RULE_PAYLOAD_LENGTH = 2000
 
 const ELEMENT_NODE = 1
 const TEXT_NODE = 3
@@ -91,6 +93,13 @@ const CDATA_SECTION_NODE = 4
 const COMMENT_NODE = 8
 
 const textEncoder = new TextEncoder()
+
+function isAsciiOnly(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    if (value.charCodeAt(i) > 0x7f) return false
+  }
+  return true
+}
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
@@ -156,7 +165,9 @@ function extractLiteralFromCaseInsensitiveRegexLine(line: string): string | null
 
 function createRuleDeduper(existingRulesText: string) {
   const exactLines = new Set<string>()
-  const keywordsLower = new Set<string>()
+  // 非 ASCII 字面量在 JS 非 u 标志 /.../i 下不与 toLowerCase() 等价（如 k 与 K U+212A），
+  // 仅对纯 ASCII 字面量做大小写折叠去重，非 ASCII 字面量保守按完整规则行精确去重。
+  const asciiKeywordsLower = new Set<string>()
 
   if (typeof existingRulesText === 'string' && existingRulesText.length > 0) {
     for (const rawLine of existingRulesText.split(/\r?\n/u)) {
@@ -168,23 +179,23 @@ function createRuleDeduper(existingRulesText: string) {
   const parsed = parseCommentStaticRules(existingRulesText)
   for (const rule of parsed.rules) {
     if (rule.target !== 'text') continue
-    if (rule.kind === 'keyword' && rule.keywordLower) {
-      keywordsLower.add(rule.keywordLower)
+    if (rule.kind === 'keyword' && rule.keywordLower && isAsciiOnly(rule.raw)) {
+      asciiKeywordsLower.add(rule.keywordLower)
       continue
     }
     if (rule.kind === 'regex') {
       const literal = extractLiteralFromCaseInsensitiveRegexLine(rule.raw)
-      if (literal !== null) keywordsLower.add(literal.toLowerCase())
+      if (literal !== null && isAsciiOnly(literal)) asciiKeywordsLower.add(literal.toLowerCase())
     }
   }
 
   return {
     validRuleCount: parsed.rules.length,
-    tryAdd(ruleLine: string, keywordLower?: string): boolean {
+    tryAdd(ruleLine: string, asciiKeywordLower?: string): boolean {
       if (exactLines.has(ruleLine)) return false
-      if (keywordLower !== undefined && keywordsLower.has(keywordLower)) return false
+      if (asciiKeywordLower !== undefined && asciiKeywordsLower.has(asciiKeywordLower)) return false
       exactLines.add(ruleLine)
-      if (keywordLower !== undefined) keywordsLower.add(keywordLower)
+      if (asciiKeywordLower !== undefined) asciiKeywordsLower.add(asciiKeywordLower)
       return true
     },
   }
@@ -352,6 +363,10 @@ export function parseCommentStaticFilterImport(
       skipped.multiline += 1
       return null
     }
+    if (rawPayload.length > MAX_RULE_PAYLOAD_LENGTH) {
+      skipped.invalid += 1
+      return null
+    }
 
     const ruleLine =
       kind === 'keyword' ? convertKeywordToRuleLine(rawPayload) : convertRegexToRuleLine(rawPayload)
@@ -360,8 +375,9 @@ export function parseCommentStaticFilterImport(
       return null
     }
 
-    const keywordLower = kind === 'keyword' ? rawPayload.toLowerCase() : undefined
-    if (!deduper.tryAdd(ruleLine, keywordLower)) {
+    const asciiKeywordLower =
+      kind === 'keyword' && isAsciiOnly(rawPayload) ? rawPayload.toLowerCase() : undefined
+    if (!deduper.tryAdd(ruleLine, asciiKeywordLower)) {
       skipped.duplicate += 1
       return null
     }
@@ -530,8 +546,9 @@ export function appendCommentStaticFilterRules(
     if (!trimmed) continue
 
     const literal = extractLiteralFromCaseInsensitiveRegexLine(trimmed)
-    const keywordLower = literal !== null ? literal.toLowerCase() : undefined
-    if (!deduper.tryAdd(trimmed, keywordLower)) {
+    const asciiKeywordLower =
+      literal !== null && isAsciiOnly(literal) ? literal.toLowerCase() : undefined
+    if (!deduper.tryAdd(trimmed, asciiKeywordLower)) {
       duplicateCount += 1
       continue
     }

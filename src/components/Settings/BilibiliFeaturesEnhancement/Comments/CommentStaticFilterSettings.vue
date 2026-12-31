@@ -36,6 +36,7 @@ const { t } = useI18n()
 const toast = useToast()
 
 const PREVIEW_SAMPLE_LIMIT = 8
+const PREVIEW_SAMPLE_MAX_CHARS = 160
 const MAX_IMPORT_FILE_MB = Math.round(COMMENT_STATIC_FILTER_IMPORT_MAX_FILE_BYTES / (1024 * 1024))
 
 interface PendingImportPreview {
@@ -174,7 +175,11 @@ const pendingSkipSummaryItems = computed(() => {
 
 const pendingPreviewSamples = computed(() => {
   const rules = pendingImport.value?.result.rulesToAdd ?? []
-  return rules.slice(0, PREVIEW_SAMPLE_LIMIT)
+  return rules
+    .slice(0, PREVIEW_SAMPLE_LIMIT)
+    .map((rule) =>
+      rule.length > PREVIEW_SAMPLE_MAX_CHARS ? `${rule.slice(0, PREVIEW_SAMPLE_MAX_CHARS)}…` : rule,
+    )
 })
 
 const showImportPerfWarning = computed(() => {

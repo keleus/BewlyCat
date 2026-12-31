@@ -1584,11 +1584,11 @@ settings:
     rule_error_line: '第 {line} 行正則無效：{error}'
     import_rules:
       title: 匯入彈幕屏蔽詞檔案
-      desc: 由本機匯入 Bilibili 彈幕屏蔽詞 JSON / XML 檔案並附加到上面規則清單，自動跳過用戶 ID 同重複項目，唔會自動啟用過濾或者上傳去網絡。請淨係匯入可信檔案，規則太多可能會影響留言區效能。
+      desc: 喺本機解析 Bilibili 彈幕屏蔽詞 JSON / XML 檔案，將來源關鍵字同原正則轉換成每行一條正文正則並附加到上面規則清單，自動跳過用戶 ID 同重複項目，唔會自動啟用過濾。淨係原檔案喺本機解析；附加後嘅規則會按已有設定同步，大清單可能會因瀏覽器同步額度而無法同步。請淨係匯入可信檔案，單條過長或者無效規則會被跳過，規則太多可能會影響留言區效能。
       button: 揀選檔案
       preview_title: 匯入屏蔽詞預覽
       preview_file_meta: '{name} · {format} · 共解析 {total} 條記錄'
-      preview_append_summary: '將會附加 {count} 條規則（關鍵字 {keywords} 條、正則 {regexes} 條）'
+      preview_append_summary: '將會附加 {count} 條正文正則（來源：關鍵字 {keywords} 條、原正則 {regexes} 條）'
       preview_nothing_to_append: 冇可附加嘅新規則（全部記錄已經跳過或者已經存在）。
       preview_skipped_summary: '已跳過 {count} 條記錄'
       skip_duplicate: '重複規則：{count}'
@@ -1596,12 +1596,12 @@ settings:
       skip_disabled: '未啟用項目：{count}'
       skip_empty: '空規則：{count}'
       skip_multiline: '多行規則：{count}'
-      skip_invalid: '無效規則：{count}'
+      skip_invalid: '無效或者過長規則：{count}'
       skip_unknown: '未知類型：{count}'
       preview_sample_title: '規則預覽（頭 {shown} / {total} 條）'
       preview_preserve_notice: 確認之後只會附加喺現有自訂規則尾，原有規則同草稿內容會完整保留，亦唔會自動改開關或者其他設定。
-      preview_trust_notice: 淨係喺本機解析，唔會上傳檔案內容；請淨係匯入來源可信嘅屏蔽詞檔案。
-      preview_perf_warning: '附加之後會有 {total} 條自訂規則（包括今次 {regexes} 條正則）。規則數量多或者正則複雜嗰陣，可能會影響留言區過濾同渲染效能。'
+      preview_trust_notice: 淨係原檔案喺本機解析；附加後嘅規則會按已有設定同步，規則清單過大嗰陣可能會因瀏覽器同步額度而無法同步。請淨係匯入來源可信嘅屏蔽詞檔案。
+      preview_perf_warning: '附加之後會有 {total} 條自訂規則（包括今次來源原正則 {regexes} 條）。規則數量多或者正則複雜嗰陣，可能會影響留言區過濾同渲染效能，大清單亦可能會因瀏覽器同步額度而無法同步。'
       confirm_append: 確認附加
       import_success: '已附加 {added} 條規則到靜態留言過濾'
       import_no_new: 冇新增規則，原有規則維持不變

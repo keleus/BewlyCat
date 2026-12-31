@@ -441,6 +441,18 @@ function truncateRulePreview(raw: string, maxLen = 24): string {
   return `${raw.slice(0, maxLen)}…`
 }
 
+function testStaticRegexRule(rule: CompiledStaticCommentRule, subject: string): boolean {
+  if (!rule.regex) return false
+  try {
+    return rule.regex.test(subject)
+  } catch {
+    // 某些超大/复杂正则会在首次执行 .test() 时抛出异常（如 V8 Regular expression too large）；
+    // 最小范围隔离单条异常并停用该编译实例，继续匹配后续规则与内置预设。
+    rule.regex = undefined
+    return false
+  }
+}
+
 export function matchStaticCommentFilter(
   comment: CommentStaticFilterInput,
   compiled: CompiledCommentStaticFilter,
@@ -466,7 +478,7 @@ export function matchStaticCommentFilter(
 
     const hit =
       rule.kind === 'regex'
-        ? Boolean(rule.regex?.test(subject))
+        ? testStaticRegexRule(rule, subject)
         : (rule.target === 'author' ? authorLower : textLower).includes(rule.keywordLower ?? '')
 
     if (hit) {

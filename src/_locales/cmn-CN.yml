@@ -1624,11 +1624,11 @@ settings:
     rule_error_line: '第 {line} 行正则无效：{error}'
     import_rules:
       title: 导入弹幕屏蔽词文件
-      desc: 从本地导入 Bilibili 弹幕屏蔽词 JSON / XML 文件并追加到上方规则列表，自动跳过用户 ID 与重复项，不会自动启用过滤或上传网络。请仅导入可信文件，规则过多可能影响评论区性能。
+      desc: 在本地解析 Bilibili 弹幕屏蔽词 JSON / XML 文件，将来源关键词与原正则转换为每行一条正文正则并追加到上方规则列表，自动跳过用户 ID 与重复项，不自动启用过滤。仅原文件在本地解析；追加后的规则按已有设置同步，大列表可能因浏览器同步额度无法同步。请仅导入可信文件，单条过长或无效规则会被跳过，规则过多可能影响评论区性能。
       button: 选择文件
       preview_title: 导入屏蔽词预览
       preview_file_meta: '{name} · {format} · 共解析 {total} 条记录'
-      preview_append_summary: '将追加 {count} 条规则（关键词 {keywords} 条、正则 {regexes} 条）'
+      preview_append_summary: '将追加 {count} 条正文正则（来源：关键词 {keywords} 条、原正则 {regexes} 条）'
       preview_nothing_to_append: 没有可追加的新规则（全部记录已跳过或已存在）。
       preview_skipped_summary: '已跳过 {count} 条记录'
       skip_duplicate: '重复规则：{count}'
@@ -1636,12 +1636,12 @@ settings:
       skip_disabled: '未启用项：{count}'
       skip_empty: '空规则：{count}'
       skip_multiline: '多行规则：{count}'
-      skip_invalid: '无效规则：{count}'
+      skip_invalid: '无效或超长规则：{count}'
       skip_unknown: '未知类型：{count}'
       preview_sample_title: '规则预览（前 {shown} / {total} 条）'
       preview_preserve_notice: 确认后仅追加到现有自定义规则末尾，原有规则与草稿内容会完整保留，且不会自动更改开关或其他设置。
-      preview_trust_notice: 仅在本地解析，不会上传文件内容；请仅导入来源可信的屏蔽词文件。
-      preview_perf_warning: '追加后将有 {total} 条自定义规则（含本次 {regexes} 条正则）。规则数量较多或正则较复杂时，可能影响评论区过滤与渲染性能。'
+      preview_trust_notice: 仅原文件在本地解析；追加后的规则将按已有设置同步，规则列表过大时可能因浏览器同步额度无法同步。请仅导入来源可信的屏蔽词文件。
+      preview_perf_warning: '追加后将有 {total} 条自定义规则（含本次来源原正则 {regexes} 条）。规则数量较多或正则较复杂时，可能影响评论区过滤与渲染性能，大列表也可能因浏览器同步额度无法同步。'
       confirm_append: 确认追加
       import_success: '已追加 {added} 条规则到静态评论过滤'
       import_no_new: 没有新增规则，原有规则保持不变
