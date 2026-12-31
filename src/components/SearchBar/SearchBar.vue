@@ -79,9 +79,11 @@ const props = withDefaults(
     modelValue?: string
     searchBehavior?: 'navigate' | 'stay'
     topBarMode?: boolean
+    clearHistoryOnDisable?: boolean
   }>(),
   {
     showHotSearch: undefined,
+    clearHistoryOnDisable: true,
   },
 )
 
@@ -310,7 +312,7 @@ watch(
   () => settings.value.enableSearchHistory,
   async (enabled, wasEnabled) => {
     if (wasEnabled === true && enabled === false) {
-      await clearAllSearchHistory()
+      if (props.clearHistoryOnDisable) await clearAllSearchHistory()
       searchHistory.value = []
     }
   },
@@ -323,8 +325,10 @@ onMounted(() => {
   }
 })
 
-// 组件卸载时清理定时器
+// 组件卸载时清理状态、焦点、联想请求与定时器，避免隐藏后残留遮罩或继续拦截输入
 onBeforeUnmount(() => {
+  dismissSearchFocus()
+  invalidateSearchSuggestions()
   if (props.darkenOnFocus && bewlyApp) bewlyApp.searchFocusOverlayActive.value = false
 
   cleanupRecommendationTimer()
@@ -663,6 +667,7 @@ function handleClearKeyword() {
   >
     <div
       v-if="!darkenOnFocus && isFocus"
+      class="search-focus-mask"
       pos="fixed top-0 left-0"
       w="full"
       h="full"
@@ -672,6 +677,7 @@ function handleClearKeyword() {
     <Transition name="mask">
       <div
         v-if="darkenOnFocus && isFocus"
+        class="search-focus-mask"
         pos="fixed top-0 left-0"
         w-full
         h-full

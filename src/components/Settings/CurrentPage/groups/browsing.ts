@@ -1,6 +1,8 @@
+import { settings } from '~/logic'
 import type { CustomPlayOrderContext } from '~/logic/storage'
+import { shouldShowBewlyTopBar } from '~/utils/bilibiliTopBar'
 
-import type { CurrentPageViewResolver } from '../types'
+import type { CurrentPageBlock, CurrentPageViewResolver } from '../types'
 import {
   componentBlock,
   group,
@@ -20,15 +22,44 @@ const WATCH_LATER_AUTO_PLAY_PROPS = {
   customPlayOrderContexts: ['watchLater'] satisfies readonly CustomPlayOrderContext[],
 }
 
+function favoritesAndHistoryTopBarSearchBlock(): CurrentPageBlock | undefined {
+  if (
+    !shouldShowBewlyTopBar(
+      settings.value.enableTopBarModule,
+      settings.value.enableTopBar,
+      settings.value.useOriginalBilibiliTopBar,
+    )
+  ) {
+    return undefined
+  }
+
+  return groupBlock(
+    group(
+      'favorites-history-top-bar-search',
+      'settings.group_topbar',
+      to('BewlyComponents', 'topbar', 'settings.hide_top_bar_search_on_favorites_and_history'),
+      [
+        toggle(
+          'hideTopBarSearchOnFavoritesAndHistory',
+          'settings.hide_top_bar_search_on_favorites_and_history',
+          'settings.hide_top_bar_search_on_favorites_and_history_desc',
+        ),
+      ],
+    ),
+  )
+}
+
 /**
  * 收藏页（Bewly 收藏与原版空间收藏夹）：
  * - Bewly 收藏专属「侧栏封面模糊」
+ * - Bewly 顶栏启用时提供「在收藏夹和历史记录页隐藏全站搜索」
  * - 完整复用 `Favorites.vue`（快捷收藏、自动勾选、三连同步、批量整理与规则管理）
  * - 复用 `AutoPlay.vue` 的 `playlist-start` 切片（合集播放全部起点，播放器模块开启时可见）
  */
 export const resolveFavoritesView: CurrentPageViewResolver = (context) =>
   pageView([
     context.bewly && sidebarCoverBlurBlock(),
+    favoritesAndHistoryTopBarSearchBlock(),
     componentBlock(
       'favorite-organizer',
       'favorite-organizer',
@@ -42,6 +73,13 @@ export const resolveFavoritesView: CurrentPageViewResolver = (context) =>
       { sections: PLAYLIST_START_SECTIONS },
     ),
   ])
+
+/**
+ * 历史记录（Bewly 历史记录与原版历史记录）：
+ * - Bewly 顶栏启用时提供「在收藏夹和历史记录页隐藏全站搜索」
+ */
+export const resolveHistoryView: CurrentPageViewResolver = () =>
+  pageView([favoritesAndHistoryTopBarSearchBlock()])
 
 /**
  * 稍后再看（Bewly 与原版列表页）：
@@ -87,5 +125,5 @@ export const resolveDynamicDetailView: CurrentPageViewResolver = () =>
     componentBlock('comments', 'comments', to('Bilibili', 'comments', 'settings.group_comments')),
   ])
 
-/** 历史记录、个人空间等页面没有专属控件，仍可由注册表补充 Dock 和关联入口。 */
+/** 个人空间等页面没有专属控件，仍可由注册表补充 Dock 和关联入口。 */
 export const resolveEmptyView: CurrentPageViewResolver = () => pageView([])

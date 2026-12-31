@@ -257,6 +257,11 @@ ensureTopBarComponentsConfig()
       </SettingsItem>
       <VideoPageTopBarControl />
       <SettingsSwitch
+        v-model="settings.hideTopBarSearchOnFavoritesAndHistory"
+        :title="$t('settings.hide_top_bar_search_on_favorites_and_history')"
+        :desc="$t('settings.hide_top_bar_search_on_favorites_and_history_desc')"
+      />
+      <SettingsSwitch
         v-if="!settings.touchScreenOptimization"
         :title="$t('settings.open_top_bar_items_in_bewly')"
         :desc="$t('settings.open_top_bar_items_in_bewly_desc')"

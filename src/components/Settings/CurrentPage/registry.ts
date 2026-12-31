@@ -7,6 +7,7 @@ import {
   resolveDynamicDetailView,
   resolveEmptyView,
   resolveFavoritesView,
+  resolveHistoryView,
   resolveWatchLaterView,
 } from './groups/browsing'
 import { resolveHomeView } from './groups/home'
@@ -30,7 +31,7 @@ const viewResolvers: Record<CurrentPageKind, CurrentPageViewResolver> = {
   search: resolveSearchView,
   'search-results': resolveSearchResultsView,
   moments: resolveMomentsView,
-  history: resolveEmptyView,
+  history: resolveHistoryView,
   favorites: resolveFavoritesView,
   'watch-later': resolveWatchLaterView,
   anime: resolveAnimeView,

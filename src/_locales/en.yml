@@ -618,6 +618,8 @@ settings:
     adjust volume.
   show_home_button_in_touch_mode: Show Home button
   show_home_button_in_touch_mode_desc: Show a Home button next to the top bar Logo to navigate directly to the homepage.
+  hide_top_bar_search_on_favorites_and_history: Hide site-wide search on Favorites and History pages
+  hide_top_bar_search_on_favorites_and_history_desc: When enabled, hide the Bewly top bar search on Bewly and original Bilibili Favorites and History pages while keeping in-page search boxes.
   open_top_bar_items_in_bewly: Open Bewly pages from top bar icons
   open_top_bar_items_in_bewly_desc: When enabled, set a destination for each of Moments, Favorites, History and Watch Later under "Action Icons & Notifications → Click target". Each icon shares its destination with "View ALL" in its popup. When disabled, all four open original Bilibili pages.
   top_bar_item_open_mode_opt:

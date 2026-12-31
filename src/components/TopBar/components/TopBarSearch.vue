@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 
+import { clearAllSearchHistory } from '~/components/SearchBar/searchHistoryProvider'
 import { settings } from '~/logic'
 import { useTopBarStore } from '~/stores/topBarStore'
 
@@ -18,9 +19,30 @@ const props = withDefaults(
   },
 )
 
-const { showSearchBar, forceWhiteIcon } = useTopBarInteraction()
+const { showSearchBar, isSearchBarHiddenByFavoritesAndHistory, forceWhiteIcon } =
+  useTopBarInteraction()
 const topBarStore = useTopBarStore()
 const { searchKeyword } = storeToRefs(topBarStore)
+
+const isSearchBarMounted = computed(() => showSearchBar.value || props.forceVisible)
+const isHiddenByFavoritesAndHistory = computed(
+  () => !props.forceVisible && isSearchBarHiddenByFavoritesAndHistory.value,
+)
+// 顶栏搜索框原本应可见（正常展示、编辑态强制展示，或仅因「收藏夹/历史页隐藏」开关被卸载）时，
+// 由仍挂载的 TopBarSearch 统一承接 enableSearchHistory true -> false 的持久化清除，
+// 既补偿隐藏期间子组件卸载造成的漏清，也避免同 tick 切页/切换开关时与子组件重复或漏清。
+const ownsSearchHistoryClear = computed(
+  () => isSearchBarMounted.value || isHiddenByFavoritesAndHistory.value,
+)
+
+watch(
+  [() => settings.value.enableSearchHistory, ownsSearchHistoryClear],
+  async ([enabled, ownsClear], [wasEnabled, wasOwnsClear]) => {
+    if (wasEnabled === true && enabled === false && wasOwnsClear && ownsClear) {
+      await clearAllSearchHistory()
+    }
+  },
+)
 
 const useLightText = computed(() => forceWhiteIcon.value && settings.value.enableFrostedGlass)
 const normalSearchTextColor = computed(() => (useLightText.value ? 'white' : 'var(--bew-text-1)'))
@@ -63,13 +85,14 @@ function handleSearch(keyword: string) {
   <div flex="inline 1 md:justify-center items-center" w="full" data-top-bar-search>
     <Transition name="slide-out">
       <SearchBar
-        v-if="showSearchBar || props.forceVisible"
+        v-if="isSearchBarMounted"
         v-model="searchKeyword"
         class="search-bar"
         :style="searchBarStyles"
         :show-hot-search="settings.showHotSearchInTopBar"
         :search-behavior="props.editMode ? 'stay' : searchBehavior"
         :top-bar-mode="true"
+        :clear-history-on-disable="false"
         @search="handleSearch"
       />
     </Transition>

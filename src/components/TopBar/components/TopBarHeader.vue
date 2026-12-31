@@ -23,7 +23,8 @@ const props = defineProps<{
   isDark: boolean
 }>()
 
-const { forceWhiteIcon, hasPageBackdrop, handleNotificationsItemClick } = useTopBarInteraction()
+const { forceWhiteIcon, hasPageBackdrop, handleNotificationsItemClick, showSearchBar } =
+  useTopBarInteraction()
 const { isLayoutEditing } = useLayoutEditMode()
 const { activatedPage, scrollTop } = useBewlyApp()
 const isNarrowLayout = useMediaQuery('(max-width: 767px)')
@@ -32,6 +33,9 @@ const isNarrowLayout = useMediaQuery('(max-width: 767px)')
 // 仅布局编辑模式需要整体隐藏（搜索页本身有搜索框，不展示编辑目标）。
 const showTopBarSearchEditor = computed(
   () => !isLayoutEditing.value || activatedPage.value !== AppPage.Search,
+)
+const isTopBarSearchVisible = computed(
+  () => showSearchBar.value || (isLayoutEditing.value && activatedPage.value !== AppPage.Search),
 )
 
 const FADE_STOP_COUNT = 16
@@ -346,8 +350,13 @@ function refreshSearchContent() {
     <div
       ref="searchSection"
       class="top-bar-header__search"
-      :class="{ 'top-bar-header__search--transition-enabled': isSearchTransitionEnabled }"
-      :style="{ transform: `translateX(${searchOffset}px)` }"
+      :class="{
+        'top-bar-header__search--transition-enabled': isSearchTransitionEnabled,
+        'top-bar-header__search--hidden': !isTopBarSearchVisible,
+      }"
+      :style="{ transform: isTopBarSearchVisible ? `translateX(${searchOffset}px)` : undefined }"
+      :aria-hidden="!isTopBarSearchVisible || undefined"
+      :inert="!isTopBarSearchVisible"
     >
       <div class="top-bar-header__search-content" data-top-bar-search-content>
         <div
@@ -477,6 +486,10 @@ function refreshSearchContent() {
   justify-content: center;
   width: 100%;
   min-width: 0;
+}
+
+.top-bar-header__search--hidden {
+  pointer-events: none;
 }
 
 // 实验顶栏已有常驻模糊层；旧版顶栏在页顶或阴影档下需要搜索框自身提供模糊。

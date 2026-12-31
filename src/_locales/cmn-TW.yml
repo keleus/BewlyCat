@@ -612,6 +612,8 @@ settings:
     啟用後，點選 BewlyCat 頂部列圖示展開選單。若已啟用「播放器增強」，輕點兩下畫面中央可播放或暫停，輕點兩下左側可倒轉、右側可快轉。左右滑動調整進度，沿左右邊緣上下滑動調整音量。
   show_home_button_in_touch_mode: 顯示 Home 按鈕
   show_home_button_in_touch_mode_desc: 在頂部列 Logo 旁顯示直接跳轉至首頁的按鈕。
+  hide_top_bar_search_on_favorites_and_history: 在收藏夾與歷史記錄頁隱藏全站搜尋
+  hide_top_bar_search_on_favorites_and_history_desc: 啟用後，在 Bewly 收藏夾與歷史記錄頁及對應的 Bilibili 原版頁面隱藏 Bewly 頂部列的全站搜尋列，保留頁內搜尋框。
   open_top_bar_items_in_bewly: 點選頂部列圖示開啟 Bewly 頁面
   open_top_bar_items_in_bewly_desc: 啟用後，可在「功能圖示與通知 → 點擊跳轉頁面」中分別設定動態、收藏、記錄和稍後觀看的開啟目標。每個圖示與其彈出視窗中的「檢視所有」共用同一設定。關閉後均開啟原版頁面。
   top_bar_item_open_mode_opt:

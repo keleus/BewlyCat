@@ -21,6 +21,10 @@ import { useTopBarStore } from '~/stores/topBarStore'
 import { isActualHomepage, isHomePage } from '~/utils/main'
 import { shouldUsePluginSearchResultsPage } from '~/utils/searchNavigation'
 import { openLinkInBackground } from '~/utils/tabs'
+import {
+  isTopBarSearchHiddenByFavoritesAndHistorySetting,
+  shouldShowTopBarSearch,
+} from '~/utils/topBarSearch'
 import { createTransformer } from '~/utils/transformer'
 import { getEffectiveGlobalWallpaper, getEffectiveSearchPageWallpaper } from '~/utils/wallpaper'
 
@@ -123,6 +127,7 @@ export function useTopBarInteraction() {
   useEventListener(window, 'replacestate', updateCurrentLocationHref)
   useEventListener(window, 'popstate', updateCurrentLocationHref)
   useEventListener(window, 'hashchange', updateCurrentLocationHref)
+  useEventListener(window, 'pageshow', updateCurrentLocationHref)
 
   // 原生搜索页与话题详情页的顶部都不用黑色阴影托底；
   // 自动档在这两类页面固定选择白雾分支。
@@ -218,29 +223,23 @@ export function useTopBarInteraction() {
     return hasPageBackdrop.value || (hasWallpaperBackdrop.value && isDark.value)
   })
 
-  const showSearchBar = computed((): boolean => {
-    if (isHomePage()) {
-      if (settings.value.useOriginalBilibiliHomepage) return true
-      if (!activatedPage?.value) return true
-      // Search 页面的显示逻辑：不显示顶栏搜索框（因为页面中已有搜索框）
-      if (activatedPage.value === AppPage.Search) {
-        return false
-      }
-      // SearchResults 页面的显示逻辑：
-      if (activatedPage.value === AppPage.SearchResults) {
-        // 启用了插件搜索结果页才显示搜索框
-        if (!shouldUsePluginSearchResultsPage()) return false
-        // 其他情况显示搜索框
-      }
-      if (
-        settings.value.useSearchPageModeOnHomePage &&
-        activatedPage.value === AppPage.Home &&
-        reachTop?.value
-      )
-        return false
-    }
-    return true
-  })
+  const topBarSearchVisibilityInput = computed(() => ({
+    pageUrl: currentLocationHref.value,
+    activatedPage: activatedPage?.value,
+    reachTop: reachTop?.value,
+    useOriginalBilibiliHomepage: settings.value.useOriginalBilibiliHomepage,
+    useSearchPageModeOnHomePage: settings.value.useSearchPageModeOnHomePage,
+    hideTopBarSearchOnFavoritesAndHistory: settings.value.hideTopBarSearchOnFavoritesAndHistory,
+    shouldUsePluginSearchResultsPage: shouldUsePluginSearchResultsPage(),
+  }))
+
+  const showSearchBar = computed((): boolean =>
+    shouldShowTopBarSearch(topBarSearchVisibilityInput.value),
+  )
+
+  const isSearchBarHiddenByFavoritesAndHistory = computed((): boolean =>
+    isTopBarSearchHiddenByFavoritesAndHistorySetting(topBarSearchVisibilityInput.value),
+  )
 
   // 设置顶栏项悬停事件
   function setupTopBarItemHoverEvent(key: TopBarPopupKey) {
@@ -400,5 +399,6 @@ export function useTopBarInteraction() {
     forceWhiteIcon,
     hasPageBackdrop,
     showSearchBar,
+    isSearchBarHiddenByFavoritesAndHistory,
   }
 }

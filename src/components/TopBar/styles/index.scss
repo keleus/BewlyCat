@@ -41,6 +41,18 @@ $top-bar-retract: calc(-1 * (var(--bew-top-bar-height) + var(--bew-space-4)));
   pointer-events: none;
 }
 
+.slide-out-leave-active {
+  :deep(*) {
+    pointer-events: none !important;
+  }
+
+  :deep(.search-focus-mask),
+  :deep(#search-dropdown),
+  :deep(#search-suggestion) {
+    display: none !important;
+  }
+}
+
 .slide-out-leave-to,
 .slide-out-enter-from {
   // 只移动搜索框，避免祖先透明度打断输入框的背景模糊。

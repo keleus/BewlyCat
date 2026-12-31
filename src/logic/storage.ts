@@ -596,6 +596,7 @@ export interface Settings {
   showBewlyOrBiliPageSwitcher: boolean
   showBewlyOrBiliPageSwitcherOnMorePages: boolean
   topBarLogoStyle: TopBarLogoStyle
+  hideTopBarSearchOnFavoritesAndHistory: boolean
   topBarComponentsConfig: { key: string; visible: boolean; badgeType: 'number' | 'dot' | 'none' }[]
   topBarPinnedChannels: string[]
   openNotificationsPageAsDrawer: boolean
@@ -1024,6 +1025,7 @@ export const originalSettings: Settings = {
   showBewlyOrBiliPageSwitcher: true,
   showBewlyOrBiliPageSwitcherOnMorePages: false,
   topBarLogoStyle: 'icon',
+  hideTopBarSearchOnFavoritesAndHistory: false,
   topBarComponentsConfig: [
     { key: 'moments', visible: true, badgeType: 'number' },
     { key: 'favorites', visible: true, badgeType: 'none' },
@@ -2252,6 +2254,10 @@ export const settings = useSettingsStorage(originalSettings, {
 
     if (typeof record.openTopBarItemsInBewly !== 'boolean')
       record.openTopBarItemsInBewly = originalSettings.openTopBarItemsInBewly
+
+    if (typeof record.hideTopBarSearchOnFavoritesAndHistory !== 'boolean')
+      record.hideTopBarSearchOnFavoritesAndHistory =
+        originalSettings.hideTopBarSearchOnFavoritesAndHistory
 
     Reflect.deleteProperty(record, 'topBarPageUseOriginalBiliPage')
 

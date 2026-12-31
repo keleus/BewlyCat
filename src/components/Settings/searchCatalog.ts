@@ -672,6 +672,16 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
   ),
 
   ...createEntries(topBarRoute, [...topBarGlobalTitleKeys]),
+  ...createEntries(topBarRoute, ['settings.hide_top_bar_search_on_favorites_and_history'], {
+    keywordKeys: [
+      'settings.group_topbar',
+      'settings.group_search_bar',
+      'topbar.favorites',
+      'topbar.history',
+      'dock.favorites',
+      'dock.history',
+    ],
+  }),
   ...createEntries(topBarRoute, ['settings.top_bar_mode'], {
     keywordKeys: ['settings.top_bar_mode_opt', 'settings.use_original_bilibili_topbar'],
   }),
