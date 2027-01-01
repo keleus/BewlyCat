@@ -11,13 +11,17 @@ import MomentCard from '~/components/MomentCard/MomentCard.vue'
 import MomentLikeAnimationOverlay from '~/components/MomentCard/MomentLikeAnimationOverlay.vue'
 import MomentLotteryDialog from '~/components/MomentCard/MomentLotteryDialog.vue'
 import MomentRepost from '~/components/MomentCard/MomentRepost.vue'
-import { subscribeRepostSuccess } from '~/components/MomentCard/repostEditor'
+import {
+  MOMENTS_FEED_ACCOUNT_ID_KEY,
+  subscribeRepostSuccess,
+} from '~/components/MomentCard/repostEditor'
 import type { DisplayForwardVideo, DisplayMoment } from '~/components/MomentCard/types'
 import type { MomentLinkKind } from '~/components/MomentCard/utils'
 import {
   classifyMomentLink,
   computeMomentImageGridHeight,
   computeMultiImageGalleryHeight,
+  extractArticlePathFromDetailUrl,
   extractDynamicIdFromDetailUrl,
   formatCount,
   getCardPreviewText,
@@ -31,6 +35,7 @@ import {
   parseMomentActionStats,
   shouldUseMomentImageGallery,
   shouldUseMomentImageGrid,
+  TRUSTED_MOMENT_DETAIL_ORIGINS,
 } from '~/components/MomentCard/utils'
 import type { QuickSettingsMenuItem } from '~/components/QuickSettingsMenu.vue'
 import QuickSettingsMenu from '~/components/QuickSettingsMenu.vue'
@@ -288,8 +293,20 @@ const likeAnimationOverlayRef = ref<InstanceType<typeof MomentLikeAnimationOverl
 const detailSessionId = ref(0)
 const detailRepostOpen = ref(false)
 const detailStatsLoading = ref(false)
-const detailIframeNavigatedAway = ref(false)
+type DetailIframeTargetState = 'verified' | 'pending' | 'mismatch'
+const detailIframeTargetState = ref<DetailIframeTargetState>('verified')
 let detailIframeLoadCount = 0
+let detailIframeNavEpoch = 0
+let detailIframeOrigin = ''
+let lastInvalidatedDetailSessionId = 0
+let detailLocationQuerySeq = 0
+interface PendingDetailLocationQuery {
+  sessionId: number
+  navEpoch: number
+  timer: ReturnType<typeof setTimeout>
+  resolve: (value: { dynamicId: string; articlePath: string } | null) => void
+}
+const pendingDetailLocationQueries = new Map<string, PendingDetailLocationQuery>()
 const detailPlayerImmersive = ref(false)
 const detailImageViewerRef = ref<HTMLElement | null>(null)
 const detailImageViewerOpen = ref(false)
@@ -359,14 +376,14 @@ interface ActiveLikeRequest {
   nextLiked: boolean
   nextCount: number
 }
-interface DetailActionOverride {
-  isLiked?: boolean
-  likeCount?: number
-  forwardDelta?: number
+interface RecentDetailMutation {
+  like?: { seq: number; isLiked: boolean }
+  reposts: number[]
 }
-const MAX_DETAIL_ACTION_OVERRIDES = 100
+const MAX_RECENT_DETAIL_MUTATIONS = 100
 const activeLikeRequests = reactive(new Map<string, ActiveLikeRequest>())
-const detailActionOverrides = new Map<string, DetailActionOverride>()
+const recentDetailMutations = new Map<string, RecentDetailMutation>()
+let detailMutationSeq = 0
 let likeRequestSeq = 0
 let stopRepostSuccessSub: (() => void) | null = null
 
@@ -379,20 +396,32 @@ function isMomentLikeLoading(momentId: string) {
   return Boolean(key && activeLikeRequests.has(key))
 }
 
-function setDetailActionOverride(key: string, patch: DetailActionOverride) {
-  const prev = detailActionOverrides.get(key)
-  detailActionOverrides.delete(key)
-  detailActionOverrides.set(key, {
-    ...prev,
-    ...patch,
-    forwardDelta:
-      patch.forwardDelta !== undefined ? patch.forwardDelta : (prev?.forwardDelta ?? undefined),
-  })
-  while (detailActionOverrides.size > MAX_DETAIL_ACTION_OVERRIDES) {
-    const oldest = detailActionOverrides.keys().next().value
-    if (!oldest) break
-    detailActionOverrides.delete(oldest)
+function getOrCreateRecentDetailMutation(key: string): RecentDetailMutation {
+  const existing = recentDetailMutations.get(key)
+  if (existing) {
+    recentDetailMutations.delete(key)
+    recentDetailMutations.set(key, existing)
+    return existing
   }
+  const created: RecentDetailMutation = { reposts: [] }
+  recentDetailMutations.set(key, created)
+  while (recentDetailMutations.size > MAX_RECENT_DETAIL_MUTATIONS) {
+    const oldest = recentDetailMutations.keys().next().value
+    if (!oldest) break
+    recentDetailMutations.delete(oldest)
+  }
+  return created
+}
+
+function recordRecentLikeMutation(key: string, isLiked: boolean) {
+  const entry = getOrCreateRecentDetailMutation(key)
+  entry.like = { seq: ++detailMutationSeq, isLiked }
+}
+
+function recordRecentRepostMutation(key: string) {
+  const entry = getOrCreateRecentDetailMutation(key)
+  entry.reposts.push(++detailMutationSeq)
+  if (entry.reposts.length > 10) entry.reposts.shift()
 }
 
 /**
@@ -417,11 +446,6 @@ function isVerifiedAccountCurrent(expectedAccountId: number) {
   return verified !== null && verified.accountId === expectedAccountId
 }
 
-const TRUSTED_DETAIL_IFRAME_ORIGINS = new Set([
-  'https://www.bilibili.com',
-  'https://bilibili.com',
-  'https://t.bilibili.com',
-])
 const reservationLoadingMomentIds = reactive(new Set<string>())
 /** 当前展开了评论区或转发面板的卡片 id，防止瀑布流列尾重排搬动正在阅读的卡片。 */
 const expandedPanelMomentIds = new Set<string>()
@@ -676,6 +700,7 @@ let pendingVirtualMeasure = false
 let isMomentsDisposed = false
 let feedRequestToken = 0
 const feedAccountId = ref<number | undefined>()
+provide(MOMENTS_FEED_ACCOUNT_ID_KEY, feedAccountId)
 let portalRequestToken = 0
 let suppressBottomRebalanceUntil = 0
 const detailImageViewerDragging = ref(false)
@@ -1128,7 +1153,7 @@ const detailTargetConsistent = computed(() =>
     isOpusDetailMoment.value &&
     detailHasValidId.value &&
     detailFrameUrlMatchesTarget.value &&
-    !detailIframeNavigatedAway.value,
+    detailIframeTargetState.value === 'verified',
   ),
 )
 const detailLikeLoading = computed(() =>
@@ -1516,49 +1541,176 @@ function closeDetailRepost(restoreFocus = false) {
 
 function toggleDetailRepost() {
   if (detailRepostDisabled.value) return
+  if (checkDetailIframeTargetMismatch()) return
   const nextOpen = !detailRepostOpen.value
   if (nextOpen) clearDetailFocusRetryTimer()
   detailRepostOpen.value = nextOpen
 }
 
-function markDetailIframeNavigatedAway() {
-  detailIframeNavigatedAway.value = true
-  closeDetailRepost(false)
+function clearPendingDetailLocationQueries() {
+  for (const query of pendingDetailLocationQueries.values()) {
+    clearTimeout(query.timer)
+    query.resolve(null)
+  }
+  pendingDetailLocationQueries.clear()
 }
 
-function isSameArticlePathname(currentHref: string, initialHref: string) {
-  try {
-    const cur = new URL(currentHref)
-    const init = new URL(initialHref)
-    return cur.pathname === init.pathname && /\/read\/cv\d+/i.test(cur.pathname)
-  } catch {
-    return false
+function markDetailIframeTargetState(nextState: 'pending' | 'mismatch') {
+  detailIframeTargetState.value = nextState
+  if (nextState === 'mismatch') lastInvalidatedDetailSessionId = detailSessionId.value
+  closeDetailRepost(false)
+  likeAnimationOverlayRef.value?.cancel(selectedMoment.value?.id)
+}
+
+function matchesDetailLocationPayload(
+  moment: DisplayMoment,
+  payload: { dynamicId: string; articlePath: string },
+): boolean {
+  if (payload.dynamicId) return payload.dynamicId === moment.id
+  if (moment.isArticle && payload.articlePath) {
+    const initialArticlePath = extractArticlePathFromDetailUrl(detailFrameUrl.value)
+    return Boolean(initialArticlePath && payload.articlePath === initialArticlePath)
   }
+  return false
+}
+
+function readSameOriginIframeLocation():
+  | { readable: true; dynamicId: string; articlePath: string }
+  | { readable: false } {
+  try {
+    const currentHref = detailIframeRef.value?.contentWindow?.location.href
+    if (currentHref && /^https?:\/\//.test(currentHref)) {
+      return {
+        readable: true,
+        dynamicId: extractDynamicIdFromDetailUrl(currentHref),
+        articlePath: extractArticlePathFromDetailUrl(currentHref),
+      }
+    }
+  } catch {
+    // 跨域 iframe 不可直接读取，走预期源 fresh query 协议校验。
+  }
+  return { readable: false }
 }
 
 function checkDetailIframeTargetMismatch(): boolean {
   const moment = selectedMoment.value
   if (!moment || isPlayerMoment(moment)) return false
   if (!detailFrameUrlMatchesTarget.value) {
-    markDetailIframeNavigatedAway()
+    markDetailIframeTargetState('mismatch')
     return true
   }
-  try {
-    const currentHref = detailIframeRef.value?.contentWindow?.location.href
-    if (currentHref && /^https?:\/\//.test(currentHref)) {
-      const currentDynId = extractDynamicIdFromDetailUrl(currentHref)
-      const matchesArticle =
-        Boolean(moment.isArticle) && isSameArticlePathname(currentHref, detailFrameUrl.value)
-      if (!matchesArticle && (!currentDynId || currentDynId !== moment.id)) {
-        markDetailIframeNavigatedAway()
-        return true
+  const sameOrigin = readSameOriginIframeLocation()
+  if (sameOrigin.readable) {
+    if (!matchesDetailLocationPayload(moment, sameOrigin)) {
+      markDetailIframeTargetState('mismatch')
+      return true
+    }
+  }
+  return detailIframeTargetState.value !== 'verified'
+}
+
+function queryDetailIframeFreshLocation(
+  sessionId: number,
+  navEpoch: number,
+  timeoutMs = 300,
+): Promise<{ dynamicId: string; articlePath: string } | null> {
+  const win = detailIframeRef.value?.contentWindow
+  if (
+    !win ||
+    sessionId !== detailSessionId.value ||
+    navEpoch !== detailIframeNavEpoch ||
+    !selectedMoment.value
+  ) {
+    return Promise.resolve(null)
+  }
+
+  const nonce = `${sessionId}:${navEpoch}:${++detailLocationQuerySeq}`
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendingDetailLocationQueries.delete(nonce)
+      resolve(null)
+    }, timeoutMs)
+
+    pendingDetailLocationQueries.set(nonce, { sessionId, navEpoch, timer, resolve })
+
+    const targets = detailIframeOrigin
+      ? [detailIframeOrigin]
+      : Array.from(TRUSTED_MOMENT_DETAIL_ORIGINS)
+    const message = {
+      type: 'BEWLY_OPUS_LOCATION_QUERY',
+      source: 'bewly-parent',
+      nonce,
+      sessionId,
+      navEpoch,
+    }
+    for (const origin of targets) {
+      try {
+        win.postMessage(message, origin)
+      } catch {
+        // ignore
       }
     }
-  } catch {
-    // 跨域 iframe 不可直接读取，依赖加载次数与预期源 content script 汇报。
-  }
-  return detailIframeNavigatedAway.value
+  })
 }
+
+async function reverifyCrossOriginDetailIframe(sessionId: number, navEpoch: number) {
+  const reply = await queryDetailIframeFreshLocation(sessionId, navEpoch)
+  if (
+    isMomentsDisposed ||
+    sessionId !== detailSessionId.value ||
+    navEpoch !== detailIframeNavEpoch ||
+    detailIframeTargetState.value !== 'pending' ||
+    !selectedMoment.value
+  ) {
+    return
+  }
+  if (!reply) return
+  if (matchesDetailLocationPayload(selectedMoment.value, reply)) {
+    detailIframeTargetState.value = 'verified'
+  } else {
+    markDetailIframeTargetState('mismatch')
+  }
+}
+
+async function verifyDetailWriteTarget(
+  momentId: string,
+  sessionId: number,
+  options?: { allowClosedSession?: boolean },
+): Promise<boolean> {
+  if (detailSessionId.value !== sessionId) {
+    return Boolean(options?.allowClosedSession && lastInvalidatedDetailSessionId !== sessionId)
+  }
+  const moment = selectedMoment.value
+  if (!moment || moment.id !== momentId || !detailTargetConsistent.value) return false
+
+  const sameOrigin = readSameOriginIframeLocation()
+  if (sameOrigin.readable) {
+    if (matchesDetailLocationPayload(moment, sameOrigin)) return true
+    markDetailIframeTargetState('mismatch')
+    return false
+  }
+
+  // 跨源 iframe：已加载或已建立内容脚本通道后，发请求前向当前 iframe 请求新鲜位置核对。
+  if (detailIframeLoadCount > 0 || detailIframeOrigin !== '') {
+    const navEpoch = detailIframeNavEpoch
+    const reply = await queryDetailIframeFreshLocation(sessionId, navEpoch)
+    if (detailSessionId.value !== sessionId || navEpoch !== detailIframeNavEpoch) {
+      return Boolean(options?.allowClosedSession && lastInvalidatedDetailSessionId !== sessionId)
+    }
+    if (!reply || !matchesDetailLocationPayload(moment, reply)) {
+      markDetailIframeTargetState(reply ? 'mismatch' : 'pending')
+      return false
+    }
+  }
+  return true
+}
+
+const detailRepostTargetVerifier = computed(() => {
+  const momentId = selectedMoment.value?.id || ''
+  const sessionId = detailSessionId.value
+  return (options?: { allowClosedSession?: boolean }) =>
+    verifyDetailWriteTarget(momentId, sessionId, options)
+})
 
 function handleDetailRepostSent(sessionId: number) {
   if (sessionId === detailSessionId.value) closeDetailRepost(true)
@@ -1571,30 +1723,47 @@ function handleDetailRepostKeydown(event: KeyboardEvent) {
   closeDetailRepost(true)
 }
 
-function applyInFlightOrConfirmedDetailState(
+/**
+ * 仅在本地操作仍处于在途、或完成晚于本次详情拉取开始时合并未覆盖增量；
+ * 已确认的历史操作不再长期覆写后续拉取到的服务端最新统计。
+ */
+function reconcileDetailStats(
   moment: DisplayMoment,
   accountId: number | undefined,
+  fetchStartedSeq: number,
 ): DisplayMoment {
   const key = getLikeLockKey(accountId, moment.id)
   if (!key) return moment
   let next = moment
-  const override = detailActionOverrides.get(key)
-  if (override) {
-    next = {
-      ...next,
-      ...(override.isLiked !== undefined ? { isLiked: override.isLiked } : {}),
-      ...(override.likeCount !== undefined ? { likeCount: override.likeCount } : {}),
-      ...(override.forwardDelta
-        ? { forwardCount: Math.max(0, (next.forwardCount || 0) + override.forwardDelta) }
-        : {}),
+  const mutation = recentDetailMutations.get(key)
+  if (mutation) {
+    if (
+      mutation.like &&
+      mutation.like.seq > fetchStartedSeq &&
+      next.isLiked !== mutation.like.isLiked
+    ) {
+      next = {
+        ...next,
+        isLiked: mutation.like.isLiked,
+        likeCount: Math.max(0, next.likeCount + (mutation.like.isLiked ? 1 : -1)),
+      }
+    }
+    if (mutation.reposts.length) {
+      const unreflectedReposts = mutation.reposts.filter((seq) => seq > fetchStartedSeq).length
+      if (unreflectedReposts > 0) {
+        next = {
+          ...next,
+          forwardCount: Math.max(0, (next.forwardCount || 0) + unreflectedReposts),
+        }
+      }
     }
   }
   const inflight = activeLikeRequests.get(key)
-  if (inflight) {
+  if (inflight && next.isLiked !== inflight.nextLiked) {
     next = {
       ...next,
       isLiked: inflight.nextLiked,
-      likeCount: inflight.nextCount,
+      likeCount: Math.max(0, next.likeCount + (inflight.nextLiked ? 1 : -1)),
     }
   }
   return next
@@ -1616,10 +1785,11 @@ async function hydrateDetailMomentStats(moment: DisplayMoment, sessionId: number
   }
 
   const requestAccountId = feedAccountId.value ?? getCurrentMomentsAccountId()
+  const fetchStartedSeq = ++detailMutationSeq
   const existing = moments.value.find((item) => item.id === moment.id)
   if (existing && !existing.isDetailStatsPending) {
     if (sessionId === detailSessionId.value && selectedMoment.value?.id === moment.id) {
-      selectedMoment.value = applyInFlightOrConfirmedDetailState(
+      selectedMoment.value = reconcileDetailStats(
         {
           ...selectedMoment.value,
           likeCount: existing.likeCount,
@@ -1631,6 +1801,7 @@ async function hydrateDetailMomentStats(moment: DisplayMoment, sessionId: number
           isDetailStatsPending: false,
         },
         requestAccountId,
+        fetchStartedSeq,
       )
     }
     return
@@ -1661,7 +1832,7 @@ async function hydrateDetailMomentStats(moment: DisplayMoment, sessionId: number
     }
 
     const parsedStats = parseMomentActionStats(detailItem.modules?.module_stat)
-    selectedMoment.value = applyInFlightOrConfirmedDetailState(
+    selectedMoment.value = reconcileDetailStats(
       {
         ...selectedMoment.value,
         likeCount: parsedStats.likeCount,
@@ -1673,6 +1844,7 @@ async function hydrateDetailMomentStats(moment: DisplayMoment, sessionId: number
         isDetailStatsPending: false,
       },
       requestAccountId,
+      fetchStartedSeq,
     )
   } catch {
     if (
@@ -1703,8 +1875,11 @@ function openMomentDialog(moment: DisplayMoment) {
   detailSessionId.value = nextSessionId
   detailRepostOpen.value = false
   detailStatsLoading.value = false
-  detailIframeNavigatedAway.value = false
+  detailIframeTargetState.value = 'verified'
   detailIframeLoadCount = 0
+  detailIframeNavEpoch += 1
+  detailIframeOrigin = ''
+  clearPendingDetailLocationQueries()
   likeAnimationOverlayRef.value?.cancel()
 
   selectedMoment.value = moment
@@ -1751,11 +1926,24 @@ function handleDetailIframeLoad(event: Event) {
 
   clearDetailLoadTimer()
   detailIframeLoadCount += 1
+  detailIframeNavEpoch += 1
   syncDetailFrameViewport()
   syncDetailExternalUrl()
   if (isOpusDetailMoment.value) {
-    if (detailIframeLoadCount > 1) markDetailIframeNavigatedAway()
-    else checkDetailIframeTargetMismatch()
+    const sameOrigin = readSameOriginIframeLocation()
+    if (sameOrigin.readable) {
+      if (matchesDetailLocationPayload(selectedMoment.value, sameOrigin)) {
+        detailIframeTargetState.value = 'verified'
+      } else {
+        markDetailIframeTargetState('mismatch')
+      }
+    } else if (detailIframeLoadCount > 1 || detailIframeTargetState.value === 'pending') {
+      // 跨源二次加载或刚经历 pagehide：先置为 pending，由父窗发起带 nonce 的新鲜位置确认。
+      if (detailIframeTargetState.value !== 'mismatch') {
+        markDetailIframeTargetState('pending')
+        void reverifyCrossOriginDetailIframe(detailSessionId.value, detailIframeNavEpoch)
+      }
+    }
   }
 
   prepareDialogIframeDocument(iframe)
@@ -1794,8 +1982,11 @@ function closeMomentDetail() {
   detailSessionId.value += 1
   detailRepostOpen.value = false
   detailStatsLoading.value = false
-  detailIframeNavigatedAway.value = false
+  detailIframeTargetState.value = 'verified'
   detailIframeLoadCount = 0
+  detailIframeNavEpoch += 1
+  detailIframeOrigin = ''
+  clearPendingDetailLocationQueries()
   likeAnimationOverlayRef.value?.cancel()
   closeDetailImageViewer()
   clearDetailLoadTimer()
@@ -4166,10 +4357,7 @@ function handleMomentReposted(momentId: string, accountId?: number) {
   if (resolvedAccountId !== undefined) {
     const key = getLikeLockKey(resolvedAccountId, momentId)
     const inList = moments.value.some((item) => item.id === momentId)
-    if (key && !inList) {
-      const prev = detailActionOverrides.get(key)
-      setDetailActionOverride(key, { forwardDelta: (prev?.forwardDelta || 0) + 1 })
-    }
+    if (key && !inList) recordRecentRepostMutation(key)
   }
   updateMomentById(momentId, (item) => ({
     ...item,
@@ -4186,14 +4374,10 @@ async function toggleMomentLike(
     return
   }
 
+  const triggerSessionId = options.elevated ? detailSessionId.value : undefined
   if (options.elevated) {
-    if (
-      !detailTargetConsistent.value ||
-      selectedMoment.value?.id !== moment.id ||
-      checkDetailIframeTargetMismatch()
-    ) {
-      return
-    }
+    const targetOk = await verifyDetailWriteTarget(moment.id, triggerSessionId!)
+    if (!targetOk) return
   }
 
   const verified = getVerifiedWriteAccountContext()
@@ -4208,7 +4392,6 @@ async function toggleMomentLike(
   if (!lockKey || activeLikeRequests.has(lockKey)) return
 
   const requestToken = ++likeRequestSeq
-  const triggerSessionId = options.elevated ? detailSessionId.value : undefined
   const previousLiked = moment.isLiked
   const previousCount = moment.likeCount
   const nextLiked = !previousLiked
@@ -4243,7 +4426,7 @@ async function toggleMomentLike(
     if (response.code !== 0) throw new Error(response.message || t('moments.like_failed'))
 
     if (!isMomentsDisposed && isVerifiedAccountCurrent(requestAccountId)) {
-      setDetailActionOverride(lockKey, { isLiked: nextLiked, likeCount: nextCount })
+      recordRecentLikeMutation(lockKey, nextLiked)
       updateMomentById(momentId, (item) => ({
         ...item,
         isLiked: nextLiked,
@@ -4251,12 +4434,12 @@ async function toggleMomentLike(
       }))
 
       if (nextLiked && anchor?.isConnected && anchor.dataset.momentId === momentId) {
-        const elevatedStillMatches =
+        const isElevatedStillValid = () =>
           !options.elevated ||
           (detailSessionId.value === triggerSessionId &&
             selectedMoment.value?.id === momentId &&
-            !detailIframeNavigatedAway.value)
-        if (elevatedStillMatches) {
+            detailIframeTargetState.value === 'verified')
+        if (isElevatedStillValid()) {
           const currentTarget =
             (selectedMoment.value?.id === momentId ? selectedMoment.value : undefined) ??
             moments.value.find((item) => item.id === momentId)
@@ -4267,6 +4450,7 @@ async function toggleMomentLike(
               url: animationUrl,
               anchor,
               elevated: options.elevated,
+              isValid: options.elevated ? isElevatedStillValid : undefined,
             })
           }
         }
@@ -4275,7 +4459,7 @@ async function toggleMomentLike(
   } catch (error) {
     if (!isMomentsDisposed && isVerifiedAccountCurrent(requestAccountId)) {
       // 请求失败时恢复接口返回前的状态，避免界面与服务端不一致
-      setDetailActionOverride(lockKey, { isLiked: previousLiked, likeCount: previousCount })
+      recordRecentLikeMutation(lockKey, previousLiked)
       updateMomentById(momentId, (item) => ({
         ...item,
         isLiked: previousLiked,
@@ -4804,7 +4988,7 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     cardEnterTimers.forEach((timer) => clearTimeout(timer))
     cardEnterTimers.clear()
     settledHeights.clear()
-    detailActionOverrides.clear()
+    recentDetailMutations.clear()
     expandedPanelMomentIds.clear()
     clearMomentPreview()
     isInitialLoading.value = true
@@ -5324,19 +5508,28 @@ function refresh() {
 
 function isTrustedDetailIframeMessage(event: MessageEvent) {
   if (event.source !== detailIframeRef.value?.contentWindow) return false
-  return TRUSTED_DETAIL_IFRAME_ORIGINS.has(event.origin)
+  return TRUSTED_MOMENT_DETAIL_ORIGINS.has(event.origin)
 }
 
-function handleDetailIframeReportedLocation(data: { dynamicId?: unknown; href?: unknown }) {
+function parseReportedLocationPayload(data: { dynamicId?: unknown; articlePath?: unknown }) {
+  return {
+    dynamicId: typeof data.dynamicId === 'string' ? data.dynamicId.trim() : '',
+    articlePath: typeof data.articlePath === 'string' ? data.articlePath.trim().toLowerCase() : '',
+  }
+}
+
+function handleDetailIframeReportedLocation(data: { dynamicId?: unknown; articlePath?: unknown }) {
   const moment = selectedMoment.value
   if (!moment || !isOpusDetailMoment.value) return
-  const reportedId = typeof data.dynamicId === 'string' ? data.dynamicId.trim() : ''
-  const reportedHref = typeof data.href === 'string' ? data.href.trim() : ''
-  if (reportedId && reportedId === moment.id) return
-  if (moment.isArticle && reportedHref && isSameArticlePathname(reportedHref, detailFrameUrl.value))
+  const payload = parseReportedLocationPayload(data)
+  if (matchesDetailLocationPayload(moment, payload)) {
+    // 绝不凭单向推送消息解锁；若当前处于同 ID 重载后的 pending 状态，发起父窗带 nonce 挑战确认。
+    if (detailIframeTargetState.value === 'pending') {
+      void reverifyCrossOriginDetailIframe(detailSessionId.value, detailIframeNavEpoch)
+    }
     return
-  // 跨源 iframe 汇报未知或已切换目标时只能收紧禁用，绝不凭消息解锁。
-  markDetailIframeNavigatedAway()
+  }
+  markDetailIframeTargetState('mismatch')
 }
 
 function handleDetailFrameMessage(event: MessageEvent) {
@@ -5362,20 +5555,41 @@ function handleDetailFrameMessage(event: MessageEvent) {
     }
     return
   }
+  if (type === 'BEWLY_OPUS_LOCATION_REPLY') {
+    if (!isTrustedDetailIframeMessage(event)) return
+    detailIframeOrigin = event.origin
+    const nonce = typeof event.data?.nonce === 'string' ? event.data.nonce : ''
+    const pending = nonce ? pendingDetailLocationQueries.get(nonce) : undefined
+    if (
+      pending &&
+      event.data?.sessionId === pending.sessionId &&
+      event.data?.navEpoch === pending.navEpoch
+    ) {
+      clearTimeout(pending.timer)
+      pendingDetailLocationQueries.delete(nonce)
+      pending.resolve(parseReportedLocationPayload(event.data))
+    }
+    return
+  }
   if (type === 'BEWLY_OPUS_NAVIGATING') {
     if (!isTrustedDetailIframeMessage(event)) return
-    markDetailIframeNavigatedAway()
+    detailIframeNavEpoch += 1
+    detailIframeOrigin = ''
+    clearPendingDetailLocationQueries()
+    markDetailIframeTargetState('pending')
     return
   }
   if (type === 'BEWLY_OPUS_LOCATION') {
     if (!isTrustedDetailIframeMessage(event)) return
+    detailIframeOrigin = event.origin
     handleDetailIframeReportedLocation(event.data)
     return
   }
   // 图文详情布局完成后再去掉遮罩
   if (type === 'BEWLY_OPUS_LAYOUT_READY') {
     if (!isTrustedDetailIframeMessage(event)) return
-    if (typeof event.data?.dynamicId === 'string' || typeof event.data?.href === 'string') {
+    detailIframeOrigin = event.origin
+    if (typeof event.data?.dynamicId === 'string' || typeof event.data?.articlePath === 'string') {
       handleDetailIframeReportedLocation(event.data)
     }
     detailFrameLoaded.value = true
@@ -5466,10 +5680,11 @@ onBeforeUnmount(() => {
   detachViewportScroll()
   cancelVirtualSettle()
   clearMomentPreview()
+  clearPendingDetailLocationQueries()
   likeAnimationOverlayRef.value?.cancelAll()
   stopRepostSuccessSub?.()
   stopRepostSuccessSub = null
-  detailActionOverrides.clear()
+  recentDetailMutations.clear()
   closeMomentDetail()
   videoCidCache.clear()
   videoCidRequests.clear()
@@ -6225,6 +6440,7 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
             <MomentRepost
               :key="`${detailSessionId}:${selectedMoment.id}`"
               :moment-id="selectedMoment.id"
+              :verify-target="detailRepostTargetVerifier"
               @close="closeDetailRepost(true)"
               @sent="handleDetailRepostSent(detailSessionId)"
             />

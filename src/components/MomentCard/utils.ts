@@ -37,6 +37,12 @@ export function normalizeMomentDetailJumpUrl(url?: string | null): string {
   }
 }
 
+export const TRUSTED_MOMENT_DETAIL_ORIGINS = new Set([
+  'https://www.bilibili.com',
+  'https://bilibili.com',
+  'https://t.bilibili.com',
+])
+
 /** 从站内动态/图文详情地址提取真实动态 ID；专栏 /read/cv... 或非详情页返回空串。 */
 export function extractDynamicIdFromDetailUrl(url?: string | null): string {
   const normalized = normalizeMomentDetailJumpUrl(url)
@@ -50,6 +56,19 @@ export function extractDynamicIdFromDetailUrl(url?: string | null): string {
     }
     const match = /^\/(?:opus|dynamic)\/(\d+)\/?$/i.exec(parsed.pathname)
     return match ? match[1] : ''
+  } catch {
+    return ''
+  }
+}
+
+/** 从站内专栏地址提取规范路径（/read/cv...），不包含 query/hash。 */
+export function extractArticlePathFromDetailUrl(url?: string | null): string {
+  const normalized = normalizeMomentDetailJumpUrl(url)
+  if (!normalized) return ''
+  try {
+    const parsed = new URL(normalized)
+    const match = /^\/(read\/cv\d+)\/?$/i.exec(parsed.pathname)
+    return match ? `/${match[1].toLowerCase()}` : ''
   } catch {
     return ''
   }

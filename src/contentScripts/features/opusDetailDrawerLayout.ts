@@ -2,7 +2,11 @@ import { createVNode, render } from 'vue'
 import browser from 'webextension-polyfill'
 
 import Icon from '~/components/Icon.vue'
-import { extractDynamicIdFromDetailUrl } from '~/components/MomentCard/utils'
+import {
+  extractArticlePathFromDetailUrl,
+  extractDynamicIdFromDetailUrl,
+  TRUSTED_MOMENT_DETAIL_ORIGINS,
+} from '~/components/MomentCard/utils'
 import { isInIframe, isOpusDetailPage } from '~/utils/main'
 
 const SPLIT_FLAG = 'bewlyOpusSplit'
@@ -10,6 +14,8 @@ const READY_FLAG = 'bewlyOpusReady'
 const LAYOUT_MODE_FLAG = 'bewlyOpusLayoutMode'
 const LAYOUT_READY_MSG = 'BEWLY_OPUS_LAYOUT_READY'
 const LOCATION_REPORT_MSG = 'BEWLY_OPUS_LOCATION'
+const LOCATION_QUERY_MSG = 'BEWLY_OPUS_LOCATION_QUERY'
+const LOCATION_REPLY_MSG = 'BEWLY_OPUS_LOCATION_REPLY'
 const NAVIGATING_MSG = 'BEWLY_OPUS_NAVIGATING'
 
 /** 只从相册/图文主图容器抽图，避免评论、游戏推荐等杂图 */
@@ -109,7 +115,8 @@ let galleryViewerAckTimer: ReturnType<typeof setTimeout> | null = null
 let galleryIconHosts: HTMLElement[] = []
 let galleryFitObservers: ResizeObserver[] = []
 let layoutReadyNotified = false
-let lastReportedLocationHref = ''
+let lastReportedLocationKey = ''
+let trustedParentOrigin = ''
 let setupDomReadyListener: (() => void) | null = null
 let setupRootReadyRetryTimer: number | null = null
 /** 父页面（动态 Dialog）显式同步的视口宽；跨源时 window.top 不可读，以此为准 */
@@ -1140,19 +1147,47 @@ function hideIframeLoading() {
   }, 200)
 }
 
+function resolveTrustedParentOrigin(): string {
+  if (trustedParentOrigin) return trustedParentOrigin
+  try {
+    const ancestor = (location as Location & { ancestorOrigins?: DOMStringList })
+      .ancestorOrigins?.[0]
+    if (ancestor && TRUSTED_MOMENT_DETAIL_ORIGINS.has(ancestor)) return ancestor
+  } catch {
+    // ignore
+  }
+  try {
+    if (document.referrer) {
+      const refOrigin = new URL(document.referrer).origin
+      if (TRUSTED_MOMENT_DETAIL_ORIGINS.has(refOrigin)) return refOrigin
+    }
+  } catch {
+    // ignore
+  }
+  return 'https://www.bilibili.com'
+}
+
+function getNormalizedLocationPayload(): { dynamicId: string; articlePath: string } {
+  const originAndPath = `${location.origin}${location.pathname || ''}`
+  return {
+    dynamicId: extractDynamicIdFromDetailUrl(originAndPath),
+    articlePath: extractArticlePathFromDetailUrl(originAndPath),
+  }
+}
+
 function reportCurrentLocationToParent(force = false) {
-  const href = location.href
-  if (!force && href === lastReportedLocationHref) return
-  lastReportedLocationHref = href
+  const payload = getNormalizedLocationPayload()
+  const key = `${payload.dynamicId}|${payload.articlePath}`
+  if (!force && key === lastReportedLocationKey) return
+  lastReportedLocationKey = key
   try {
     window.parent.postMessage(
       {
         type: LOCATION_REPORT_MSG,
         source: 'bewly-opus',
-        dynamicId: extractDynamicIdFromDetailUrl(href),
-        href,
+        ...payload,
       },
-      '*',
+      resolveTrustedParentOrigin(),
     )
   } catch {
     // ignore
@@ -1165,7 +1200,10 @@ function handleLocationNavigationEvent() {
 
 function handlePageHideNavigation() {
   try {
-    window.parent.postMessage({ type: NAVIGATING_MSG, source: 'bewly-opus' }, '*')
+    window.parent.postMessage(
+      { type: NAVIGATING_MSG, source: 'bewly-opus' },
+      resolveTrustedParentOrigin(),
+    )
   } catch {
     // ignore
   }
@@ -1181,15 +1219,13 @@ function notifyLayoutReady() {
   if (layoutReadyNotified) return
   layoutReadyNotified = true
   try {
-    const href = location.href
     window.parent.postMessage(
       {
         type: LAYOUT_READY_MSG,
         source: 'bewly-opus',
-        dynamicId: extractDynamicIdFromDetailUrl(href),
-        href,
+        ...getNormalizedLocationPayload(),
       },
-      '*',
+      resolveTrustedParentOrigin(),
     )
   } catch {
     // ignore
@@ -2877,8 +2913,11 @@ export function disposeOpusDetailDrawerLayout() {
     // ignore
   }
 
+  window.removeEventListener('message', handleParentMessage)
   window.removeEventListener('popstate', handleLocationNavigationEvent)
   window.removeEventListener('hashchange', handleLocationNavigationEvent)
+  window.removeEventListener('pushstate', handleLocationNavigationEvent)
+  window.removeEventListener('replacestate', handleLocationNavigationEvent)
   window.removeEventListener('pagehide', handlePageHideNavigation)
 
   appliedSuccessfully = false
@@ -2886,7 +2925,8 @@ export function disposeOpusDetailDrawerLayout() {
   disabledSplit = false
   teardownCount = 0
   layoutReadyNotified = false
-  lastReportedLocationHref = ''
+  lastReportedLocationKey = ''
+  trustedParentOrigin = ''
   lastMutationAt = 0
   parentViewportWidth = 0
   styleEl = null
@@ -2895,9 +2935,36 @@ export function disposeOpusDetailDrawerLayout() {
 
 function handleParentMessage(event: MessageEvent) {
   if (event.source !== window.parent) return
+  if (event.origin && !TRUSTED_MOMENT_DETAIL_ORIGINS.has(event.origin)) return
+  if (event.origin && TRUSTED_MOMENT_DETAIL_ORIGINS.has(event.origin)) {
+    trustedParentOrigin = event.origin
+  }
 
   if (event.data?.type === 'BEWLY_OPUS_DISPOSE') {
     disposeOpusDetailDrawerLayout()
+    return
+  }
+
+  if (event.data?.type === LOCATION_QUERY_MSG) {
+    const targetOrigin =
+      event.origin && TRUSTED_MOMENT_DETAIL_ORIGINS.has(event.origin)
+        ? event.origin
+        : resolveTrustedParentOrigin()
+    try {
+      window.parent.postMessage(
+        {
+          type: LOCATION_REPLY_MSG,
+          source: 'bewly-opus',
+          nonce: event.data.nonce,
+          sessionId: event.data.sessionId,
+          navEpoch: event.data.navEpoch,
+          ...getNormalizedLocationPayload(),
+        },
+        targetOrigin,
+      )
+    } catch {
+      // ignore
+    }
     return
   }
 
@@ -2928,12 +2995,17 @@ export function setupOpusDetailDrawerLayout() {
   bindOpusViewportResize()
 
   // 父页关闭 iframe 时销毁内部观察器与媒体；同时接收视口宽同步并汇报当前真实动态 ID
+  // 导航监听独立于布局 MutationObserver，plain 停观察器后仍持续生效。
   window.removeEventListener('message', handleParentMessage)
   window.addEventListener('message', handleParentMessage)
   window.removeEventListener('popstate', handleLocationNavigationEvent)
   window.addEventListener('popstate', handleLocationNavigationEvent)
   window.removeEventListener('hashchange', handleLocationNavigationEvent)
   window.addEventListener('hashchange', handleLocationNavigationEvent)
+  window.removeEventListener('pushstate', handleLocationNavigationEvent)
+  window.addEventListener('pushstate', handleLocationNavigationEvent)
+  window.removeEventListener('replacestate', handleLocationNavigationEvent)
+  window.addEventListener('replacestate', handleLocationNavigationEvent)
   window.removeEventListener('pagehide', handlePageHideNavigation)
   window.addEventListener('pagehide', handlePageHideNavigation, { once: true })
   reportCurrentLocationToParent(true)

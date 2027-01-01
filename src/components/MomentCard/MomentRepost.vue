@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toastification'
 
@@ -13,16 +13,21 @@ import MomentRichEditor from './MomentRichEditor.vue'
 import {
   createRepostRequest,
   emitRepostSuccess,
+  MOMENTS_FEED_ACCOUNT_ID_KEY,
   pendingReposts,
   repostDrafts,
 } from './repostEditor'
 import { isValidDynamicId } from './utils'
 
-const props = defineProps<{ momentId: string }>()
+const props = defineProps<{
+  momentId: string
+  verifyTarget?: (options?: { allowClosedSession?: boolean }) => Promise<boolean> | boolean
+}>()
 const emit = defineEmits<{ close: []; sent: [] }>()
 const { t } = useI18n()
 const toast = useToast()
 const account = useTopBarStore()
+const feedAccountId = inject(MOMENTS_FEED_ACCOUNT_ID_KEY, undefined)
 const editor = ref<InstanceType<typeof MomentRichEditor> | null>(null)
 const commercial = ref<RichEditorChoice>()
 const commercialAllowed = ref(false)
@@ -32,7 +37,8 @@ const submitting = ref(false)
 const error = ref('')
 const maxLength = ref(1000)
 const maxMentions = ref(20)
-const ownerId = String(getUserID() || '')
+const ownerId =
+  feedAccountId?.value !== undefined ? String(feedAccountId.value) : String(getUserID() || '')
 const draftKey = `${ownerId}:${props.momentId}`
 const uploadId = `${ownerId}_${Math.floor(Date.now() / 1000)}_${Math.floor(Math.random() * 10000)}`
 const remaining = computed(() => editor.value?.remaining ?? maxLength.value)
@@ -54,6 +60,8 @@ function isSameAccountSession(expectedOwnerId: string, expectedCsrf?: string) {
   if (!expectedOwnerId || !currentCsrf || currentUid !== expectedOwnerId) return false
   if (!account.isLogin) return false
   if (account.userInfo.mid && String(account.userInfo.mid) !== expectedOwnerId) return false
+  if (feedAccountId?.value !== undefined && String(feedAccountId.value) !== expectedOwnerId)
+    return false
   if (expectedCsrf && currentCsrf !== expectedCsrf) return false
   return true
 }
@@ -110,6 +118,12 @@ async function submit() {
   pendingReposts.add(requestDraftKey)
   submitting.value = true
   try {
+    if (props.verifyTarget && !(await props.verifyTarget({ allowClosedSession: false }))) {
+      throw new Error(t('moment_card.repost_unsupported'))
+    }
+    if (!isSameAccountSession(requestOwnerId, csrf)) {
+      throw new Error(t('moment_card.repost_login'))
+    }
     checkResponse(
       await api.moment.checkRepost({
         content: request.dyn_req.content,
@@ -126,6 +140,12 @@ async function submit() {
       latestCsrf !== csrf ||
       (alive && props.momentId !== targetMomentId)
     ) {
+      throw new Error(t('moment_card.repost_login'))
+    }
+    if (props.verifyTarget && !(await props.verifyTarget({ allowClosedSession: !alive }))) {
+      throw new Error(t('moment_card.repost_unsupported'))
+    }
+    if (!isSameAccountSession(requestOwnerId, csrf) || getCSRF() !== csrf) {
       throw new Error(t('moment_card.repost_login'))
     }
     checkResponse(await api.moment.submitRepost({ ...request, csrf: latestCsrf }))

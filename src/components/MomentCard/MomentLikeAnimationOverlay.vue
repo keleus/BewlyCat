@@ -11,6 +11,7 @@ interface ActiveLikeAnimation {
   url: string
   anchor: HTMLElement
   elevated: boolean
+  isValid?: () => boolean
   size: number
   x: number
   y: number
@@ -98,9 +99,11 @@ async function play(params: {
   url?: string
   anchor: HTMLElement | null
   elevated?: boolean
+  isValid?: () => boolean
 }) {
   if (disposed || document.hidden || !settings.value.momentsEnableLikeAnimation) return
   if (prefersReducedMotion()) return
+  if (params.isValid && !params.isValid()) return
 
   const normalizedUrl = normalizeMomentLikeAnimationUrl(params.url)
   if (!normalizedUrl || !params.anchor?.isConnected) return
@@ -122,6 +125,7 @@ async function play(params: {
     url: normalizedUrl,
     anchor: params.anchor,
     elevated: Boolean(params.elevated),
+    isValid: params.isValid,
     size,
     x: initialCoords.x,
     y: initialCoords.y,
@@ -132,25 +136,27 @@ async function play(params: {
   }
   activeAnimations.value = [...activeAnimations.value, entry]
 
+  const isEntryStillValid = () =>
+    !entry.disposed &&
+    !disposed &&
+    !document.hidden &&
+    entry.anchor.isConnected &&
+    (!entry.anchor.dataset.momentId || entry.anchor.dataset.momentId === entry.momentId) &&
+    settings.value.momentsEnableLikeAnimation &&
+    !prefersReducedMotion() &&
+    (!entry.isValid || entry.isValid())
+
   let releaseAsset: (() => void) | null = null
   try {
     const { loadSvgaAsset, playSvgaOnce } = await import('~/utils/svgaPlayer')
-    if (entry.disposed || disposed || document.hidden || !entry.anchor.isConnected) {
+    if (!isEntryStillValid()) {
       removeAnimation(entry)
       return
     }
 
     const asset = await loadSvgaAsset(normalizedUrl, { signal: entry.loadController.signal })
     releaseAsset = asset.release
-    if (
-      entry.disposed ||
-      disposed ||
-      document.hidden ||
-      !entry.anchor.isConnected ||
-      (entry.anchor.dataset.momentId && entry.anchor.dataset.momentId !== entry.momentId) ||
-      !settings.value.momentsEnableLikeAnimation ||
-      prefersReducedMotion()
-    ) {
+    if (!isEntryStillValid()) {
       removeAnimation(entry)
       return
     }
@@ -159,7 +165,7 @@ async function play(params: {
     if (!entry.canvas) {
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
     }
-    if (entry.disposed || disposed || !entry.canvas || !entry.anchor.isConnected) {
+    if (!entry.canvas || !isEntryStillValid()) {
       removeAnimation(entry)
       return
     }
@@ -168,15 +174,7 @@ async function play(params: {
     const handle = playSvgaOnce(canvas, asset, {
       displaySize: entry.size,
       beforeFrame: () => {
-        if (
-          entry.disposed ||
-          disposed ||
-          document.hidden ||
-          (entry.anchor.dataset.momentId && entry.anchor.dataset.momentId !== entry.momentId) ||
-          !settings.value.momentsEnableLikeAnimation ||
-          prefersReducedMotion()
-        )
-          return false
+        if (!isEntryStillValid()) return false
         const coords = computeAnchorCoords(entry.anchor, entry.size)
         if (!coords) return false
         if (coords.x !== entry.x || coords.y !== entry.y) {

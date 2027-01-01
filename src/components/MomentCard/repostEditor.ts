@@ -1,3 +1,8 @@
+import type { InjectionKey, Ref } from 'vue'
+
+export const MOMENTS_FEED_ACCOUNT_ID_KEY: InjectionKey<Ref<number | undefined>> =
+  Symbol('momentsFeedAccountId')
+
 export interface RepostNode {
   raw_text: string
   type: 1 | 2 | 9
