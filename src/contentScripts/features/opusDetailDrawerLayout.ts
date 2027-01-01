@@ -42,6 +42,29 @@ const CONTENT_READY_SELECTORS = [
   '.opus-module-top__album__cover',
 ].join(',')
 
+const TRADITIONAL_DYNAMIC_ROOT_SELECTOR = '.bili-dyn-item:not(.bili-dyn-item--skeleton)'
+
+const TRADITIONAL_DYNAMIC_READY_SELECTORS = [
+  '.bili-dyn-item__main',
+  '.bili-dyn-item__body',
+  '.bili-dyn-content',
+  '.bili-dyn-item__header',
+  '.bili-dyn-card-video',
+  '.bili-dyn-card-pgc',
+  '.bili-dyn-card-live',
+  '.bili-dyn-card-reserve',
+  '.bili-dyn-content__orig',
+].join(',')
+
+const TRADITIONAL_DYNAMIC_MEDIA_SELECTORS = [
+  'img',
+  'video',
+  '.bili-dyn-card-video',
+  '.bili-dyn-card-pgc',
+  '.bili-dyn-card-live',
+  '.bili-dyn-content__orig',
+].join(',')
+
 /** 明确排除的非图文区域 */
 const EXCLUDE_FROM_MEDIA = [
   '.bili-comment-container',
@@ -120,11 +143,18 @@ html.momentsPage.drawer.bewly-opus-layout #app,
 html.momentsPage.drawer.bewly-opus-layout #opus-detail-app,
 html.momentsPage.drawer.bewly-opus-layout .opus-detail,
 html.momentsPage.drawer.bewly-opus-layout .bili-opus-view,
-html.momentsPage.drawer.bewly-opus-layout .bili-opus-view-wrap {
+html.momentsPage.drawer.bewly-opus-layout .bili-opus-view-wrap,
+html.momentsPage.drawer.bewly-opus-layout #app > .content,
+html.momentsPage.drawer.bewly-opus-layout #app > .content > .card,
+html.momentsPage.drawer.bewly-opus-layout .bili-dyn-item {
   overflow-x: hidden !important;
   max-width: 100% !important;
   min-width: 0 !important;
   box-sizing: border-box !important;
+}
+html.momentsPage.drawer.bewly-opus-layout #app > .content {
+  margin-top: 0 !important;
+  padding-top: 12px !important;
 }
 /* 纯文字 / 未分栏：居中收窄 */
 html.momentsPage.drawer.bewly-opus-layout.bewly-opus-text-only .opus-detail,
@@ -1134,6 +1164,64 @@ function findOpusRoot(): HTMLElement | null {
   return null
 }
 
+function findTraditionalDynamicRoot(): HTMLElement | null {
+  const candidates = Array.from(
+    document.querySelectorAll<HTMLElement>(TRADITIONAL_DYNAMIC_ROOT_SELECTOR),
+  )
+  for (const node of candidates) {
+    if (node.closest('.opus-detail, .bili-opus-view, .bili-opus-view-wrap')) continue
+    if (/skeleton/i.test(node.className)) continue
+    return node
+  }
+  return null
+}
+
+function isTraditionalDynamicReady(root: HTMLElement): boolean {
+  if (!root.isConnected || /skeleton/i.test(root.className)) return false
+  if (root.querySelector('.bili-dyn-item--skeleton')) return false
+
+  const rect = root.getBoundingClientRect()
+  if (rect.width < 100 || rect.height < 40) return false
+
+  const hasMarker = Boolean(root.querySelector(TRADITIONAL_DYNAMIC_READY_SELECTORS))
+  if (!hasMarker) return false
+
+  const textLen = (root.textContent || '').replace(/\s+/g, '').length
+  return textLen > 10 || Boolean(root.querySelector(TRADITIONAL_DYNAMIC_MEDIA_SELECTORS))
+}
+
+function stopLayoutWatchers() {
+  try {
+    observer?.disconnect()
+  } catch {
+    // ignore
+  }
+  observer = null
+
+  if (applyTimer) {
+    clearTimeout(applyTimer)
+    applyTimer = null
+  }
+  if (stableTimer) {
+    clearTimeout(stableTimer)
+    stableTimer = null
+  }
+  if (stopTimer) {
+    clearTimeout(stopTimer)
+    stopTimer = null
+  }
+}
+
+function tryApplyTraditionalDynamic(): boolean {
+  if (findOpusRoot()) return false
+  const traditionalRoot = findTraditionalDynamicRoot()
+  if (!traditionalRoot) return false
+  if (isTraditionalDynamicReady(traditionalRoot)) return applyPlainLayout(traditionalRoot)
+  // 若传统动态节点已挂入但样式尚未完成布局，尽快复检一次，避免被评论区变更防抖拖慢。
+  if (traditionalRoot.querySelector(TRADITIONAL_DYNAMIC_READY_SELECTORS)) scheduleApply(80)
+  return false
+}
+
 function isRootReady(root: HTMLElement): boolean {
   if (root.dataset[READY_FLAG] === '1') return true
 
@@ -1181,7 +1269,7 @@ function shouldSkipSplitForForward(_root?: HTMLElement | null): boolean {
  * 转发/plain：保持原站单栏，不重排左右图文
  */
 function applyPlainLayout(root?: HTMLElement | null): boolean {
-  // 转发：不重排、不展示整理遮罩，尽快结束
+  // 转发与传统动态详情：不重排、不展示整理遮罩，尽快结束并停掉多余观察器
   if (root?.querySelector(':scope > .bewly-opus-split')) teardownSplit(root, false)
 
   markTextOnly(false)
@@ -1192,6 +1280,7 @@ function applyPlainLayout(root?: HTMLElement | null): boolean {
   // 本页永久跳过分栏，避免 mutation 再触发 split
   disabledSplit = true
   appliedSuccessfully = true
+  stopLayoutWatchers()
   notifyLayoutReady()
   return true
 }
@@ -2658,7 +2747,10 @@ function tryApply() {
   ensureStyles()
 
   const root = findOpusRoot()
-  if (!root) return
+  if (!root) {
+    tryApplyTraditionalDynamic()
+    return
+  }
 
   if (
     (layoutMode === 'text' || layoutMode === 'article') &&
@@ -2710,26 +2802,7 @@ function scheduleStableApply() {
 export function disposeOpusDetailDrawerLayout() {
   clearDeferredSetup()
   markArticleMode(false)
-
-  try {
-    observer?.disconnect()
-  } catch {
-    // ignore
-  }
-  observer = null
-
-  if (applyTimer) {
-    clearTimeout(applyTimer)
-    applyTimer = null
-  }
-  if (stableTimer) {
-    clearTimeout(stableTimer)
-    stableTimer = null
-  }
-  if (stopTimer) {
-    clearTimeout(stopTimer)
-    stopTimer = null
-  }
+  stopLayoutWatchers()
 
   unbindGalleryViewerBridge()
   unbindOpusViewportResize()
@@ -2811,9 +2884,12 @@ export function setupOpusDetailDrawerLayout() {
 
   // 转发：快速直出，不显示「正在整理动态详情…」，不做分栏重排
   if (isPlainOpusRequested()) {
-    applyPlainLayout(findOpusRoot())
+    applyPlainLayout(findOpusRoot() ?? findTraditionalDynamicRoot())
     return
   }
+
+  // 传统动态详情若已就绪，直接走 plain 并同步父窗 ready，无需先盖整理遮罩。
+  if (tryApplyTraditionalDynamic()) return
 
   showIframeLoading()
   scheduleStableApply()
@@ -2825,6 +2901,8 @@ export function setupOpusDetailDrawerLayout() {
         return
       }
       if (disabledSplit || layoutMode === 'disabled' || layoutMode === 'text') return
+
+      if (!appliedSuccessfully && tryApplyTraditionalDynamic()) return
 
       if (appliedSuccessfully && layoutMode === 'split') {
         const root = findOpusRoot()

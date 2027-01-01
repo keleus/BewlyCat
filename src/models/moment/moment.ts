@@ -28,6 +28,7 @@ export interface DataItem {
 export interface Basic {
   comment_id_str: string
   comment_type: number
+  jump_url?: string
   like_icon: LikeIcon
   rid_str: string
 }
