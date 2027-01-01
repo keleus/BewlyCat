@@ -8,7 +8,16 @@ export const WATCH_LATER_ACTION_CLOSE_DELAY_MS = 250
 
 <script setup lang="ts">
 import type { CSSProperties } from 'vue'
-import { computed, inject, nextTick, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
+import {
+  computed,
+  inject,
+  nextTick,
+  onBeforeUnmount,
+  onDeactivated,
+  onMounted,
+  ref,
+  watch,
+} from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ALink from '~/components/ALink.vue'
@@ -18,7 +27,13 @@ import { settings } from '~/logic'
 import {
   computeWatchLaterAvailableHorizontalWidth,
   computeWatchLaterVerticalMenuLayout,
+  createHoverRevealClickGuard,
+  isElementFocusWithin,
+  isHiddenControlForPointerEvent,
+  isHoverNonePointerEnvironment,
+  isTouchPointerEvent,
   isWatchLaterTriggerVisible,
+  WATCH_LATER_HOVER_PANEL_GUARD_MS,
 } from '~/utils/watchLater'
 
 type OpenSource = 'hover' | 'touch' | 'keyboard'
@@ -117,13 +132,73 @@ let lastTriggerPointerType: string | null = null
 let isSwitchingLayout = false
 let isPointerDownInsideRegion = false
 let armedRemoveItemKey: string | number | null = null
+let autoHoverOpenedAt: number | null = null
+let panelPointerDownBlocked = false
+let boundRevealHost: HTMLElement | null = null
+let isHostHovered = false
 let disposed = false
+
+const hoverRevealGuard = createHoverRevealClickGuard()
 
 const teleportTarget = computed(() => props.menuContainer ?? app?.mainAppRef.value ?? null)
 const isTouchOnlyMode = computed(() => settings.value.touchScreenOptimization)
 const activePanelId = computed(() =>
   activeSession.value ? `${panelIdPrefix}-${activeSession.value.id}` : undefined,
 )
+
+function getMonotonicNow(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now()
+}
+
+function isAlwaysVisibleControl(): boolean {
+  return props.alwaysVisible || isTouchOnlyMode.value || isHoverNonePointerEnvironment()
+}
+
+function isAlreadyVisibleForPointer(): boolean {
+  return isAlwaysVisibleControl() || isOpen.value
+}
+
+function isAlreadyVisibleBeforeEnter(): boolean {
+  return isAlreadyVisibleForPointer() || isElementFocusWithin(boundRevealHost)
+}
+
+function handleRevealHostPointerEnter(event: PointerEvent) {
+  if (isTouchPointerEvent(event)) return
+  isHostHovered = true
+  // 控件在进入前已因聚焦、展开或常驻而清晰可见时，首次鼠标点击不应被划入保护误吞
+  if (isAlreadyVisibleBeforeEnter()) {
+    hoverRevealGuard.reset()
+    return
+  }
+  hoverRevealGuard.markEntered()
+}
+
+function handleRevealHostPointerLeave(event: PointerEvent) {
+  if (isTouchPointerEvent(event)) return
+  isHostHovered = false
+  hoverRevealGuard.markLeft()
+}
+
+function bindRevealHostListeners() {
+  const host = rootRef.value?.closest<HTMLElement>('.watch-later-action-host') ?? rootRef.value
+  if (boundRevealHost === host) return
+  unbindRevealHostListeners()
+  if (!host) return
+  boundRevealHost = host
+  host.addEventListener('pointerenter', handleRevealHostPointerEnter)
+  host.addEventListener('pointerleave', handleRevealHostPointerLeave)
+}
+
+function unbindRevealHostListeners() {
+  if (!boundRevealHost) return
+  boundRevealHost.removeEventListener('pointerenter', handleRevealHostPointerEnter)
+  boundRevealHost.removeEventListener('pointerleave', handleRevealHostPointerLeave)
+  boundRevealHost = null
+  isHostHovered = false
+  hoverRevealGuard.reset()
+}
 
 function clearOpenTimer() {
   if (openTimer !== null) {
@@ -254,6 +329,8 @@ function updateVerticalMenuPosition() {
     bottom: layout.bottom !== undefined ? `${layout.bottom}px` : undefined,
     width: `${layout.width}px`,
     maxHeight: `${layout.maxHeight}px`,
+    '--wl-menu-bridge-left': `${layout.bridgeLeft}px`,
+    '--wl-menu-bridge-width': `${layout.bridgeWidth}px`,
   }
 }
 
@@ -310,10 +387,7 @@ function getActiveElementInRoot(container?: Element | null): Element | null {
 }
 
 function isControlHiddenForPointer(event: Event): boolean {
-  const root = rootRef.value
-  if (!root) return true
-  if ('detail' in event && (event as MouseEvent).detail === 0) return false
-  return window.getComputedStyle(root).pointerEvents === 'none'
+  return isHiddenControlForPointerEvent(rootRef.value, event)
 }
 
 function handleDocumentPointerDown(event: PointerEvent) {
@@ -525,7 +599,7 @@ function isPanelEventActive(event: Event): boolean {
 async function openBar(
   source: OpenSource,
   focusFirst = false,
-  options: { forceVertical?: boolean } = {},
+  options: { forceVertical?: boolean; autoHover?: boolean } = {},
 ) {
   if (disposed || props.removing) return
 
@@ -541,6 +615,8 @@ async function openBar(
   }
   openSource.value = source
   activeSession.value = session
+  autoHoverOpenedAt = options.autoHover ? getMonotonicNow() : null
+  panelPointerDownBlocked = false
 
   const initialVertical =
     Boolean(options.forceVertical) || getAvailableHorizontalWidth() < estimateHorizontalWidth()
@@ -585,6 +661,8 @@ function closeBar(restoreFocus = false) {
   unbindGlobalListeners()
   isSwitchingLayout = false
   isPointerInsideMenu.value = false
+  autoHoverOpenedAt = null
+  panelPointerDownBlocked = false
 
   markPanelLeaving(trayRef.value)
   markPanelLeaving(verticalMenuRef.value)
@@ -649,12 +727,13 @@ function handleTriggerPointerEnter(event: PointerEvent) {
   clearOpenTimer()
   openTimer = setTimeout(() => {
     openTimer = null
-    void openBar('hover')
+    void openBar('hover', false, { autoHover: true })
   }, WATCH_LATER_ACTION_OPEN_DELAY_MS)
 }
 
 function handleTriggerPointerDown(event: PointerEvent) {
   lastTriggerPointerType = event.pointerType
+  hoverRevealGuard.onPointerDown(event, isAlreadyVisibleForPointer())
 }
 
 function handleTriggerClick(event: MouseEvent) {
@@ -667,6 +746,7 @@ function handleTriggerClick(event: MouseEvent) {
     lastTriggerPointerType
   lastTriggerPointerType = null
   const isTouchTap = isTouchOnlyMode.value || pointerType === 'touch'
+  if (hoverRevealGuard.shouldBlockClick(event, isAlreadyVisibleForPointer() || isTouchTap)) return
 
   clearOpenTimer()
   if (isOpen.value) {
@@ -795,6 +875,39 @@ function handleRegionFocusOut(event: FocusEvent) {
   })
 }
 
+function isAutoHoverPanelGuarded(): boolean {
+  return (
+    autoHoverOpenedAt !== null &&
+    getMonotonicNow() - autoHoverOpenedAt < WATCH_LATER_HOVER_PANEL_GUARD_MS
+  )
+}
+
+function handlePanelPointerDownCapture(event: PointerEvent) {
+  if (isTouchPointerEvent(event) || isHoverNonePointerEnvironment()) {
+    panelPointerDownBlocked = false
+    return
+  }
+  panelPointerDownBlocked = isAutoHoverPanelGuarded()
+}
+
+function handlePanelClickCapture(event: MouseEvent) {
+  const wasBlockedOnDown = panelPointerDownBlocked
+  panelPointerDownBlocked = false
+  if (
+    event.detail === 0 ||
+    isTouchPointerEvent(event) ||
+    isHoverNonePointerEnvironment() ||
+    autoHoverOpenedAt === null
+  ) {
+    return
+  }
+  if (wasBlockedOnDown || isAutoHoverPanelGuarded()) {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    event.stopPropagation()
+  }
+}
+
 function guardStaleLinkClick(event: MouseEvent) {
   if (!isPanelEventActive(event)) {
     event.preventDefault()
@@ -817,8 +930,9 @@ function handleOpenAndRemove(event: MouseEvent) {
   emit('openAndRemove')
 }
 
-function armDirectRemove() {
+function armDirectRemove(event: PointerEvent) {
   armedRemoveItemKey = props.itemKey
+  hoverRevealGuard.onPointerDown(event, isAlreadyVisibleForPointer())
 }
 
 function handleDirectRemoveKeydown(event: KeyboardEvent) {
@@ -833,6 +947,7 @@ function handleDirectRemove(event: MouseEvent) {
 
   if (disposed || props.removing || isDirectRemoveLocked.value) return
   if (isControlHiddenForPointer(event)) return
+  if (hoverRevealGuard.shouldBlockClick(event, isAlreadyVisibleForPointer())) return
   if (armedKey !== null && armedKey !== props.itemKey) return
 
   const btn =
@@ -870,6 +985,8 @@ watch(
       isPointerInsideAnchor.value = false
       isPointerInsideMenu.value = false
       armedRemoveItemKey = null
+      hoverRevealGuard.reset()
+      if (isHostHovered && !isAlreadyVisibleBeforeEnter()) hoverRevealGuard.markEntered()
       clearDirectRemoveLock()
       closeBar(false)
       return
@@ -884,15 +1001,21 @@ watch(
   },
 )
 
+onMounted(() => {
+  bindRevealHostListeners()
+})
+
 onDeactivated(() => {
   isPointerInsideAnchor.value = false
   isPointerInsideMenu.value = false
+  hoverRevealGuard.reset()
   clearDirectRemoveLock()
   closeBar(false)
 })
 
 onBeforeUnmount(() => {
   disposed = true
+  unbindRevealHostListeners()
   isPointerInsideAnchor.value = false
   isPointerInsideMenu.value = false
   clearDirectRemoveLock()
@@ -937,6 +1060,8 @@ onBeforeUnmount(() => {
           role="toolbar"
           :aria-label="t('watch_later.actions')"
           class="watch-later-action-bar__tray bew-popover-surface"
+          @pointerdown.capture="handlePanelPointerDownCapture"
+          @click.capture="handlePanelClickCapture"
           @keydown="handleActionContainerKeydown"
         >
           <Tooltip
@@ -1070,8 +1195,13 @@ onBeforeUnmount(() => {
           aria-orientation="vertical"
           :aria-label="t('watch_later.actions')"
           class="watch-later-action-bar__menu bew-popover-surface bew-menu"
-          :class="{ 'watch-later-action-bar__menu--up': opensUpward }"
+          :class="{
+            'watch-later-action-bar__menu--up': opensUpward,
+            'watch-later-action-bar__menu--hover-bridge': openSource === 'hover',
+          }"
           :style="verticalMenuStyles"
+          @pointerdown.capture="handlePanelPointerDownCapture"
+          @click.capture="handlePanelClickCapture"
           @click.stop
           @pointerdown="handleRegionPointerDown"
           @pointerenter="handlePointerRegion('menu', true, $event)"
@@ -1194,7 +1324,7 @@ onBeforeUnmount(() => {
 
 .watch-later-action-bar--compact {
   --wl-trigger-size: 28px;
-  --wl-control-gap: 6px;
+  --wl-control-gap: 8px;
   --wl-tray-pad: 3px;
 }
 
@@ -1204,12 +1334,14 @@ onBeforeUnmount(() => {
 .watch-later-action-bar:focus-within {
   opacity: 1;
   pointer-events: auto;
+  transition-duration: 0ms;
 }
 
 @media (hover: none) {
   .watch-later-action-bar {
     opacity: 1;
     pointer-events: auto;
+    transition-duration: 0ms;
   }
 }
 
@@ -1350,6 +1482,35 @@ onBeforeUnmount(() => {
   }
 }
 
+.watch-later-action-bar__btn--play-remove {
+  color: var(--bew-warning-text-color);
+
+  &:hover:not(:disabled),
+  &:focus-visible {
+    color: var(--bew-warning-text-color);
+    background: var(--bew-warning-color-10);
+  }
+
+  &:active:not(:disabled) {
+    background: var(--bew-warning-color-20);
+  }
+}
+
+.watch-later-action-bar__menu-play-remove {
+  --bew-menu-icon-color: var(--bew-warning-text-color);
+  color: var(--bew-warning-text-color);
+
+  &:hover:not(:disabled),
+  &:focus-visible {
+    color: var(--bew-warning-text-color);
+    background: var(--bew-warning-color-10);
+  }
+
+  &:active:not(:disabled) {
+    background: var(--bew-warning-color-20);
+  }
+}
+
 .watch-later-action-bar__divider {
   width: 1px;
   height: 16px;
@@ -1397,24 +1558,25 @@ onBeforeUnmount(() => {
   &.bew-pop-leave-active {
     pointer-events: none;
   }
+}
 
-  /* 透明悬停桥接层：覆盖触发器与纵向菜单间的 6px 间隙，慢速移入不断连 */
-  &::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: -8px;
-    height: 8px;
-  }
+/* 仅在悬停展开时于触发器正下方/正上方提供窄桥接，覆盖 6px 间隙且不拦截卡片其余区域或移出钮 */
+.watch-later-action-bar__menu--hover-bridge::before {
+  content: '';
+  position: absolute;
+  left: var(--wl-menu-bridge-left, auto);
+  right: auto;
+  top: -6px;
+  width: var(--wl-menu-bridge-width, 32px);
+  height: 6px;
 }
 
 .watch-later-action-bar__menu--up {
   transform-origin: bottom right;
 
-  &::before {
+  &.watch-later-action-bar__menu--hover-bridge::before {
     top: auto;
-    bottom: -8px;
+    bottom: -6px;
   }
 }
 
@@ -1445,5 +1607,6 @@ onBeforeUnmount(() => {
 .watch-later-action-host:is(:hover, :focus-within) .watch-later-action-bar {
   opacity: 1;
   pointer-events: auto;
+  transition-duration: 0ms;
 }
 </style>

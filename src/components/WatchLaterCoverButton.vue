@@ -5,6 +5,13 @@ import Tooltip from '~/components/Tooltip.vue'
 import { settings } from '~/logic'
 import { ensureWatchLaterState, isInWatchLater } from '~/logic/watchLaterState'
 import {
+  createHoverRevealClickGuard,
+  isElementFocusWithin,
+  isHiddenControlForPointerEvent,
+  isHoverNonePointerEnvironment,
+  isTouchPointerEvent,
+} from '~/utils/watchLater'
+import {
   getWatchLaterTargetKey,
   isWatchLaterTargetLoading,
   toggleWatchLaterTarget,
@@ -41,11 +48,60 @@ const visible = computed(() =>
 // 仅在按钮渲染后才建立对共享稍后再看状态的依赖。
 const added = computed(() => visible.value && isInWatchLater(props.target!))
 const loading = computed(() => visible.value && isWatchLaterTargetLoading(props.target!))
+const isAlwaysVisible = computed(() =>
+  Boolean(
+    settings.value.touchScreenOptimization ||
+    (props.persistent && added.value) ||
+    loading.value ||
+    isHoverNonePointerEnvironment(),
+  ),
+)
+
+const rootRef = ref<HTMLElement | null>(null)
+const btnRef = ref<HTMLButtonElement | null>(null)
+const hoverRevealGuard = createHoverRevealClickGuard()
+let boundHoverHost: HTMLElement | null = null
 
 const { t } = useI18n()
 const label = computed(() =>
   added.value ? t('common.added_to_watch_later') : t('common.add_to_watch_later'),
 )
+
+function isAlreadyVisibleBeforeEnter(): boolean {
+  return isAlwaysVisible.value || isElementFocusWithin(boundHoverHost)
+}
+
+function handleHoverHostPointerEnter(event: PointerEvent) {
+  if (isTouchPointerEvent(event)) return
+  if (isAlreadyVisibleBeforeEnter()) {
+    hoverRevealGuard.reset()
+    return
+  }
+  hoverRevealGuard.markEntered()
+}
+
+function handleHoverHostPointerLeave(event: PointerEvent) {
+  if (isTouchPointerEvent(event)) return
+  hoverRevealGuard.markLeft()
+}
+
+function unbindHoverHost() {
+  if (!boundHoverHost) return
+  boundHoverHost.removeEventListener('pointerenter', handleHoverHostPointerEnter)
+  boundHoverHost.removeEventListener('pointerleave', handleHoverHostPointerLeave)
+  boundHoverHost = null
+  hoverRevealGuard.reset()
+}
+
+function bindHoverHost() {
+  const host = rootRef.value?.closest<HTMLElement>('.bew-cover-action-host') ?? rootRef.value
+  if (boundHoverHost === host) return
+  unbindHoverHost()
+  if (!host) return
+  boundHoverHost = host
+  host.addEventListener('pointerenter', handleHoverHostPointerEnter)
+  host.addEventListener('pointerleave', handleHoverHostPointerLeave)
+}
 
 function warmState() {
   // 预热共享缓存；缓存有效期内不会发请求，多处调用共享同一次加载。
@@ -59,9 +115,15 @@ function handleWarmOnVisible() {
   }
 }
 
+function handlePointerDown(event: PointerEvent) {
+  hoverRevealGuard.onPointerDown(event, isAlwaysVisible.value)
+}
+
 function handleClick(event: MouseEvent) {
   event.preventDefault()
   event.stopPropagation()
+  if (isHiddenControlForPointerEvent(btnRef.value, event)) return
+  if (hoverRevealGuard.shouldBlockClick(event, isAlwaysVisible.value)) return
   void toggleWatchLaterTarget(props.target)
 }
 
@@ -69,36 +131,45 @@ function handleClick(event: MouseEvent) {
 // 后台标签页延迟到重新可见时再加载，避免挤占后台请求。
 onMounted(() => {
   if (!visible.value) return
+  bindHoverHost()
   if (document.visibilityState === 'visible') warmState()
   else document.addEventListener('visibilitychange', handleWarmOnVisible)
 })
 // target 可能异步补齐（visible 晚于挂载变 true），届时补一次预热（warmState 自带去重）。
 watch(visible, (isVisible) => {
-  if (!isVisible) return
+  if (!isVisible) {
+    unbindHoverHost()
+    return
+  }
+  void nextTick(bindHoverHost)
   if (document.visibilityState === 'visible') warmState()
   else document.addEventListener('visibilitychange', handleWarmOnVisible)
 })
 onBeforeUnmount(() => {
+  unbindHoverHost()
   document.removeEventListener('visibilitychange', handleWarmOnVisible)
 })
 </script>
 
 <template>
-  <div v-if="visible" class="bew-watch-later-cover">
+  <div v-if="visible" ref="rootRef" class="bew-watch-later-cover">
     <!-- floating：按钮常驻封面内（封面 overflow:hidden），提示必须传送至顶层才不会被裁切 -->
     <Tooltip :content="label" :placement="tooltipPlacement" type="dark" floating>
       <button
+        ref="btnRef"
         type="button"
         class="bew-watch-later-cover__btn"
         :class="[
           `bew-watch-later-cover__btn--${size}`,
           { 'is-added': added, 'is-loading': loading },
           { 'is-persistent': persistent && added },
+          { 'is-always-visible': settings.touchScreenOptimization },
         ]"
         :aria-busy="loading || undefined"
         :aria-pressed="added"
         :aria-label="label"
         :disabled="loading || undefined"
+        @pointerdown="handlePointerDown"
         @click="handleClick"
       >
         <i v-if="loading" i-svg-spinners:ring-resize aria-hidden="true" />
@@ -115,6 +186,7 @@ onBeforeUnmount(() => {
   top: var(--bew-space-1);
   right: var(--bew-space-1);
   z-index: 3;
+  pointer-events: none;
 }
 
 .bew-watch-later-cover__btn {
@@ -131,6 +203,7 @@ onBeforeUnmount(() => {
   font-size: var(--bew-icon-size-md);
   line-height: 1;
   opacity: 0;
+  pointer-events: none;
   transform: scale(0.78);
   transition:
     opacity var(--bew-duration-normal) var(--bew-ease-standard),
@@ -144,11 +217,29 @@ onBeforeUnmount(() => {
   font-size: var(--bew-icon-size-sm);
 }
 
-.bew-watch-later-cover__btn:hover,
 .bew-watch-later-cover__btn:focus-visible,
-.bew-watch-later-cover__btn.is-persistent {
+.bew-watch-later-cover__btn.is-persistent,
+.bew-watch-later-cover__btn.is-always-visible,
+.bew-watch-later-cover__btn.is-loading {
   opacity: 1;
+  pointer-events: auto;
   transform: scale(1);
+  transition:
+    opacity 0ms,
+    transform 0ms,
+    background-color var(--bew-duration-normal) var(--bew-ease-standard);
+}
+
+@media (hover: none) {
+  .bew-watch-later-cover__btn {
+    opacity: 1;
+    pointer-events: auto;
+    transform: scale(1);
+    transition:
+      opacity 0ms,
+      transform 0ms,
+      background-color var(--bew-duration-normal) var(--bew-ease-standard);
+  }
 }
 
 .bew-watch-later-cover__btn:hover {
@@ -192,6 +283,11 @@ onBeforeUnmount(() => {
 .bew-cover-action-host:focus-within .bew-watch-later-cover__btn,
 .bew-cover-action-focus-host:focus-visible .bew-watch-later-cover__btn {
   opacity: 1;
+  pointer-events: auto;
   transform: scale(1);
+  transition:
+    opacity 0ms,
+    transform 0ms,
+    background-color var(--bew-duration-normal) var(--bew-ease-standard);
 }
 </style>

@@ -62,8 +62,27 @@ import { getNotificationBadgeCounts } from '~/utils/notificationBadge'
 import type { AddOpenTabsResult } from '~/utils/openTabsWatchLater'
 import { addOpenTabsToWatchLater } from '~/utils/openTabsWatchLater'
 import { getOpenBilibiliTabUrls } from '~/utils/tabs'
+import type { WatchLaterUndoAnchor } from '~/utils/watchLater'
+import {
+  createWatchLaterUndoAnchor,
+  findWatchLaterAnchorInsertIndex,
+  mergeWatchLaterDisplayList,
+} from '~/utils/watchLater'
 
 export const LOGIN_RECHECK_INTERVAL = 1000 * 60 // 已登录但 userInfo 未填充时重查的间隔
+export const WATCH_LATER_UNDO_TTL_MS = 60_000
+export const WATCH_LATER_UNDO_MAX_ENTRIES = 20
+
+export type WatchLaterRemoveStatus = 'removing' | 'removed' | 'restoring'
+
+export interface WatchLaterUndoEntry {
+  item: VideoItem
+  status: WatchLaterRemoveStatus
+  accountId: number
+  anchor: WatchLaterUndoAnchor
+  opId: number
+  removedAt: number | null
+}
 
 const DAY_MILLISECONDS = 24 * 60 * 60 * 1000
 const MAX_TOP_BAR_MOMENTS = 200
@@ -131,6 +150,14 @@ export const useTopBarStore = defineStore('topBar', () => {
   let watchLaterListRequested = false
   // 稍后再看删/还原后的防抖计数同步定时器：避免多次操作触发连环重拉
   let watchLaterMutationSyncTimer: ReturnType<typeof setTimeout> | null = null
+  // 顶栏稍后再看 Pop 短时内存撤销队列：按账号隔离、有界有 TTL，关闭/失焦卸载后短时间内仍可撤销
+  const watchLaterUndoEntries = reactive(new Map<number, WatchLaterUndoEntry>())
+  // 重开后先撤销、后续再翻页时用于把已还原条目归位到原邻居之间（不干扰服务端偏移游标）
+  const watchLaterPendingRelocations = new Map<number, WatchLaterUndoAnchor>()
+  let watchLaterUndoSeq = 0
+  let watchLaterUndoOpSeq = 0
+  let watchLaterUndoAccountGeneration = 0
+  let watchLaterUndoPruneTimer: ReturnType<typeof setTimeout> | null = null
   const favoriteStateVersion = ref(0)
   const isLoadingWatchLater = ref<boolean>(false)
   const isAddingOpenTabsToWatchLater = ref(false)
@@ -297,6 +324,7 @@ export const useTopBarStore = defineStore('topBar', () => {
     watchLaterLoadingGeneration++
     watchLaterListRequested = false
     clearWatchLaterMutationSyncTimer()
+    clearWatchLaterUndoEntries()
     moments.splice(0)
     livePage.value = 1
     momentUpdateBaseline.value = ''
@@ -745,6 +773,246 @@ export const useTopBarStore = defineStore('topBar', () => {
     }
   }
 
+  function clearWatchLaterUndoPruneTimer() {
+    if (watchLaterUndoPruneTimer) {
+      clearTimeout(watchLaterUndoPruneTimer)
+      watchLaterUndoPruneTimer = null
+    }
+  }
+
+  function clearWatchLaterUndoEntries() {
+    watchLaterUndoAccountGeneration++
+    clearWatchLaterUndoPruneTimer()
+    watchLaterUndoEntries.clear()
+    watchLaterPendingRelocations.clear()
+  }
+
+  function clearWatchLaterUndoEntriesForAccount(staleAccountId: number) {
+    let removedAny = false
+    for (const [aid, entry] of watchLaterUndoEntries.entries()) {
+      if (entry.accountId === staleAccountId) {
+        watchLaterUndoEntries.delete(aid)
+        watchLaterPendingRelocations.delete(aid)
+        removedAny = true
+      }
+    }
+    if (removedAny) scheduleWatchLaterUndoPrune()
+  }
+
+  function getStableWatchLaterAids(excludeAid?: number): Set<number> {
+    const stableAids = new Set<number>()
+    for (const video of watchLaterList) {
+      if (video.aid === excludeAid || watchLaterPendingRelocations.has(video.aid)) continue
+      stableAids.add(video.aid)
+    }
+    return stableAids
+  }
+
+  function isPendingWatchLaterAnchorSettled(
+    anchor: WatchLaterUndoAnchor,
+    stableAids: ReadonlySet<number>,
+    noMorePages: boolean,
+  ): boolean {
+    if (noMorePages) return true
+    const hasImmediateBefore =
+      anchor.beforeAids.length === 0 || stableAids.has(anchor.beforeAids[0])
+    const hasImmediateAfter = anchor.afterAids.length === 0 || stableAids.has(anchor.afterAids[0])
+    if (hasImmediateBefore && hasImmediateAfter) return true
+    return anchor.beforeAids.some((id) => stableAids.has(id))
+  }
+
+  function applyPendingWatchLaterRelocations(overrideStableList?: VideoItem[]) {
+    if (watchLaterPendingRelocations.size === 0) {
+      if (overrideStableList) {
+        watchLaterList.splice(0, watchLaterList.length, ...overrideStableList)
+      }
+      return
+    }
+    if (watchLaterList.length === 0 && !overrideStableList?.length) {
+      watchLaterPendingRelocations.clear()
+      return
+    }
+
+    const pendingItemByAid = new Map<number, VideoItem>()
+    const stableList: VideoItem[] = overrideStableList ? [...overrideStableList] : []
+    for (const video of watchLaterList) {
+      if (watchLaterPendingRelocations.has(video.aid)) {
+        pendingItemByAid.set(video.aid, video)
+      } else if (!overrideStableList) {
+        stableList.push(video)
+      }
+    }
+
+    const pendingEntries: Array<{ item: VideoItem; anchor: WatchLaterUndoAnchor }> = []
+    for (const [aid, anchor] of watchLaterPendingRelocations.entries()) {
+      const item = pendingItemByAid.get(aid)
+      if (!item) {
+        watchLaterPendingRelocations.delete(aid)
+        continue
+      }
+      pendingEntries.push({ item, anchor })
+    }
+
+    if (pendingEntries.length === 0) {
+      if (overrideStableList) {
+        watchLaterList.splice(0, watchLaterList.length, ...stableList)
+      }
+      return
+    }
+
+    const merged = mergeWatchLaterDisplayList(stableList, pendingEntries)
+    const orderChanged =
+      merged.length !== watchLaterList.length ||
+      merged.some((video, index) => watchLaterList[index]?.aid !== video.aid)
+    if (orderChanged) {
+      watchLaterList.splice(0, watchLaterList.length, ...merged)
+    }
+
+    const noMorePages = watchLaterCursor.value >= watchLaterCount.value
+    const stableAids = new Set(stableList.map((video) => video.aid))
+    for (const { item, anchor } of pendingEntries) {
+      if (isPendingWatchLaterAnchorSettled(anchor, stableAids, noMorePages)) {
+        watchLaterPendingRelocations.delete(item.aid)
+      }
+    }
+  }
+
+  function recordPendingWatchLaterRelocation(aid: number, anchor: WatchLaterUndoAnchor): boolean {
+    const noMorePages = watchLaterCursor.value >= watchLaterCount.value
+    const stableAids = getStableWatchLaterAids(aid)
+    if (isPendingWatchLaterAnchorSettled(anchor, stableAids, noMorePages)) return false
+
+    watchLaterPendingRelocations.set(aid, anchor)
+    while (watchLaterPendingRelocations.size > WATCH_LATER_UNDO_MAX_ENTRIES) {
+      const oldestKey = watchLaterPendingRelocations.keys().next().value
+      if (oldestKey === undefined) break
+      watchLaterPendingRelocations.delete(oldestKey)
+    }
+    return true
+  }
+
+  function insertWatchLaterRestoredItem(item: VideoItem, anchor: WatchLaterUndoAnchor) {
+    if (watchLaterPendingRelocations.size === 0) {
+      const insertIndex = findWatchLaterAnchorInsertIndex(watchLaterList, anchor)
+      watchLaterList.splice(insertIndex, 0, item)
+      recordPendingWatchLaterRelocation(item.aid, anchor)
+      return
+    }
+
+    const noMorePages = watchLaterCursor.value >= watchLaterCount.value
+    const stableList = watchLaterList.filter(
+      (video) => video.aid !== item.aid && !watchLaterPendingRelocations.has(video.aid),
+    )
+    const stableAids = new Set(stableList.map((video) => video.aid))
+    if (isPendingWatchLaterAnchorSettled(anchor, stableAids, noMorePages)) {
+      const insertIndex = findWatchLaterAnchorInsertIndex(stableList, anchor)
+      stableList.splice(insertIndex, 0, item)
+      applyPendingWatchLaterRelocations(stableList)
+      return
+    }
+
+    watchLaterList.push(item)
+    recordPendingWatchLaterRelocation(item.aid, anchor)
+    applyPendingWatchLaterRelocations()
+  }
+
+  function isCurrentWatchLaterAccount(
+    accountId: number | undefined,
+    expectedCsrf?: string,
+  ): accountId is number {
+    if (!isCurrentAccount(accountId)) return false
+    const localMid = getLocalLoginMid()
+    const csrf = getCSRF()
+    if (localMid !== accountId || !csrf) return false
+    if (expectedCsrf !== undefined && csrf !== expectedCsrf) return false
+    return true
+  }
+
+  function scheduleWatchLaterUndoPrune() {
+    clearWatchLaterUndoPruneTimer()
+    let earliestExpiresAt = Number.POSITIVE_INFINITY
+    for (const entry of watchLaterUndoEntries.values()) {
+      if (entry.status === 'removed' && entry.removedAt !== null) {
+        const expiresAt = entry.removedAt + WATCH_LATER_UNDO_TTL_MS
+        if (expiresAt < earliestExpiresAt) earliestExpiresAt = expiresAt
+      }
+    }
+    if (!Number.isFinite(earliestExpiresAt)) return
+    const delay = Math.max(0, earliestExpiresAt - Date.now())
+    watchLaterUndoPruneTimer = setTimeout(() => {
+      watchLaterUndoPruneTimer = null
+      pruneWatchLaterUndoEntries()
+    }, delay)
+  }
+
+  function enforceWatchLaterUndoBound() {
+    // 按已完成可撤销条目（status === 'removed'）独立计数，绝不淘汰在途操作，也不因失败请求占用成功名额
+    const completedEntries: Array<{ aid: number; removedAt: number; seq: number }> = []
+    for (const [aid, entry] of watchLaterUndoEntries.entries()) {
+      if (entry.status !== 'removed') continue
+      completedEntries.push({
+        aid,
+        removedAt: entry.removedAt ?? 0,
+        seq: entry.anchor.seq,
+      })
+    }
+    if (completedEntries.length <= WATCH_LATER_UNDO_MAX_ENTRIES) return
+    completedEntries.sort((a, b) => a.removedAt - b.removedAt || a.seq - b.seq)
+    const excess = completedEntries.length - WATCH_LATER_UNDO_MAX_ENTRIES
+    for (let i = 0; i < excess; i++) {
+      watchLaterUndoEntries.delete(completedEntries[i].aid)
+    }
+  }
+
+  function pruneWatchLaterUndoEntries(now = Date.now()) {
+    const currentMid = accountMid.value
+    const localMid = getLocalLoginMid()
+    if (!isLogin.value || currentMid === undefined || localMid !== currentMid) {
+      clearWatchLaterUndoEntries()
+      return
+    }
+
+    for (const [aid, entry] of watchLaterUndoEntries.entries()) {
+      if (
+        entry.accountId !== currentMid ||
+        (entry.status === 'removed' &&
+          entry.removedAt !== null &&
+          now - entry.removedAt >= WATCH_LATER_UNDO_TTL_MS)
+      ) {
+        watchLaterUndoEntries.delete(aid)
+      }
+    }
+
+    enforceWatchLaterUndoBound()
+    scheduleWatchLaterUndoPrune()
+  }
+
+  function reconcileWatchLaterUndoEntriesWithServerList(serverList: readonly VideoItem[]) {
+    pruneWatchLaterUndoEntries()
+    if (watchLaterUndoEntries.size === 0 || serverList.length === 0) return
+
+    const serverAids = new Set(serverList.map((item) => item.aid))
+    for (const [aid, entry] of watchLaterUndoEntries.entries()) {
+      // 仅清理已完成移出但服务端已重新出现的陈旧遮罩；保留仍在途的 removing / restoring
+      if (entry.status === 'removed' && serverAids.has(aid)) {
+        watchLaterUndoEntries.delete(aid)
+      }
+    }
+    scheduleWatchLaterUndoPrune()
+  }
+
+  const watchLaterDisplayList = computed<VideoItem[]>(() => {
+    const currentMid = accountMid.value
+    if (!isLogin.value || currentMid === undefined || watchLaterUndoEntries.size === 0) {
+      return [...watchLaterList]
+    }
+    const entries: WatchLaterUndoEntry[] = []
+    for (const entry of watchLaterUndoEntries.values()) {
+      if (entry.accountId === currentMid) entries.push(entry)
+    }
+    return mergeWatchLaterDisplayList(watchLaterList, entries)
+  })
+
   function scheduleWatchLaterCountSync() {
     clearWatchLaterMutationSyncTimer()
     const accountId = userInfo.mid
@@ -868,6 +1136,8 @@ export const useTopBarStore = defineStore('topBar', () => {
         Object.assign(watchLaterList, res.data.list)
         watchLaterCursor.value = res.data.list.length
         watchLaterEpoch++
+        watchLaterPendingRelocations.clear()
+        reconcileWatchLaterUndoEntriesWithServerList(res.data.list)
       }
     } catch (error) {
       console.error(error)
@@ -906,6 +1176,7 @@ export const useTopBarStore = defineStore('topBar', () => {
         // 空页意味着游标之后已没有内容，将计数收敛到游标处，避免过期计数导致重复请求
         if (res.data.list.length === 0) {
           watchLaterCount.value = watchLaterCursor.value
+          applyPendingWatchLaterRelocations()
           return
         }
         // 游标语义是"已连续消费的服务器前缀长度"：翻页可能与已加载内容重叠，
@@ -918,6 +1189,8 @@ export const useTopBarStore = defineStore('topBar', () => {
         const existingIds = new Set(watchLaterList.map((item) => item.aid))
         const newItems = res.data.list.filter((item: VideoItem) => !existingIds.has(item.aid))
         watchLaterList.push(...newItems)
+        applyPendingWatchLaterRelocations()
+        reconcileWatchLaterUndoEntriesWithServerList(res.data.list)
       }
     } catch (error) {
       console.error(error)
@@ -978,72 +1251,190 @@ export const useTopBarStore = defineStore('topBar', () => {
     }
   }
 
-  // 删除稍后再看项目，返回是否删除成功
-  async function deleteWatchLaterItem(_index: number, aid: number): Promise<boolean> {
+  // 顶栏 Pop 移出稍后再看：按相对邻居锚点保留短时撤销位，支持关闭/失焦重开与乱序完成
+  async function removeWatchLaterPopItem(item: VideoItem): Promise<boolean> {
+    pruneWatchLaterUndoEntries()
     const accountId = userInfo.mid
-    if (!isCurrentAccount(accountId)) return false
+    const csrf = getCSRF()
+    if (!isCurrentWatchLaterAccount(accountId, csrf)) {
+      if (accountId !== undefined) clearWatchLaterUndoEntriesForAccount(accountId)
+      return false
+    }
+    if (watchLaterUndoEntries.has(item.aid)) return false
+
+    const accountGeneration = watchLaterUndoAccountGeneration
+    const existingPendingAnchor = watchLaterPendingRelocations.get(item.aid)
+    const currentDisplay = watchLaterDisplayList.value
+    const displayAids = currentDisplay.map((video) => video.aid)
+    const displayIndex = displayAids.indexOf(item.aid)
+    const anchor =
+      existingPendingAnchor ??
+      createWatchLaterUndoAnchor(
+        displayAids,
+        displayIndex >= 0 ? displayIndex : currentDisplay.length,
+        ++watchLaterUndoSeq,
+      )
+    const opId = ++watchLaterUndoOpSeq
+
+    watchLaterUndoEntries.set(item.aid, {
+      item,
+      status: 'removing',
+      accountId,
+      anchor,
+      opId,
+      removedAt: null,
+    })
+    const entry = watchLaterUndoEntries.get(item.aid)
+    if (!entry) return false
+
+    const isSameActiveOperation = () =>
+      accountGeneration === watchLaterUndoAccountGeneration &&
+      watchLaterUndoEntries.get(item.aid) === entry &&
+      entry.opId === opId
 
     try {
       const res = await api.watchlater.removeFromWatchLater({
-        aid,
-        csrf: getCSRF(),
+        aid: item.aid,
+        csrf,
       })
-      if (res.code === 0 && isCurrentAccount(accountId)) {
-        markWatchLater({ aid }, false)
-        const currentIndex = watchLaterList.findIndex((item) => item.aid === aid)
+      // 先核对账号代次与条目身份：旧账号迟到响应绝不能影响已切换的新账号队列
+      if (!isSameActiveOperation()) return false
+      if (!isCurrentWatchLaterAccount(accountId, csrf)) {
+        clearWatchLaterUndoEntriesForAccount(accountId)
+        return false
+      }
+
+      if (res.code === 0) {
+        watchLaterPendingRelocations.delete(item.aid)
+        markWatchLater({ aid: item.aid }, false)
+        const currentIndex = watchLaterList.findIndex((video) => video.aid === item.aid)
         if (currentIndex !== -1) {
           watchLaterList.splice(currentIndex, 1)
           watchLaterCount.value = Math.max(0, watchLaterCount.value - 1)
           watchLaterCursor.value = Math.max(0, watchLaterCursor.value - 1)
-          watchLaterEpoch++
-          watchLaterRefreshGeneration++
           watchLaterLoadingGeneration++
           isLoadingWatchLater.value = false
         }
+        watchLaterEpoch++
+        watchLaterRefreshGeneration++
 
+        entry.status = 'removed'
+        entry.removedAt = Date.now()
+        enforceWatchLaterUndoBound()
+        scheduleWatchLaterUndoPrune()
         scheduleWatchLaterCountSync()
         return true
       }
+
+      watchLaterUndoEntries.delete(item.aid)
+      return false
     } catch (error) {
       console.error(error)
+      if (!isSameActiveOperation()) return false
+      if (!isCurrentWatchLaterAccount(accountId, csrf)) {
+        clearWatchLaterUndoEntriesForAccount(accountId)
+      } else {
+        watchLaterUndoEntries.delete(item.aid)
+      }
+      return false
     }
-    return false
   }
 
-  // 撤销删除：重新加入稍后再看，并把条目放回原位置，返回是否成功
-  async function restoreWatchLaterItem(item: VideoItem, index: number): Promise<boolean> {
+  // 顶栏 Pop 撤销删除：按 aid 还原并在提交瞬间按相对邻居锚点插回列表，兼容分页/重开/乱序完成
+  async function restoreWatchLaterPopItem(aid: number): Promise<boolean> {
+    pruneWatchLaterUndoEntries()
     const accountId = userInfo.mid
-    if (!isCurrentAccount(accountId)) return false
+    const csrf = getCSRF()
+    if (!isCurrentWatchLaterAccount(accountId, csrf)) {
+      if (accountId !== undefined) clearWatchLaterUndoEntriesForAccount(accountId)
+      return false
+    }
+
+    const entry = watchLaterUndoEntries.get(aid)
+    if (!entry || entry.accountId !== accountId || entry.status !== 'removed') return false
+
+    const accountGeneration = watchLaterUndoAccountGeneration
+    const opId = ++watchLaterUndoOpSeq
+    entry.status = 'restoring'
+    entry.removedAt = null
+    entry.opId = opId
+    scheduleWatchLaterUndoPrune()
+
+    const isSameActiveOperation = () =>
+      accountGeneration === watchLaterUndoAccountGeneration &&
+      watchLaterUndoEntries.get(aid) === entry &&
+      entry.opId === opId
+
+    const recoverFailedRestore = () => {
+      // 若在途期间刷新已确认条目回到实时列表，直接清除陈旧遮罩而非恢复 removed 遮罩
+      if (watchLaterList.some((video) => video.aid === entry.item.aid)) {
+        watchLaterUndoEntries.delete(aid)
+        scheduleWatchLaterUndoPrune()
+        return
+      }
+      entry.status = 'removed'
+      entry.removedAt = Date.now()
+      enforceWatchLaterUndoBound()
+      scheduleWatchLaterUndoPrune()
+    }
 
     try {
       const res = await api.watchlater.saveToWatchLater({
-        aid: item.aid,
-        csrf: getCSRF(),
+        aid: entry.item.aid,
+        csrf,
       })
-      if (res.code !== 0) {
-        toast.error(res.message)
+      // 先核对账号代次与条目身份：旧账号迟到响应绝不能影响已切换的新账号队列
+      if (!isSameActiveOperation()) return false
+      if (!isCurrentWatchLaterAccount(accountId, csrf)) {
+        clearWatchLaterUndoEntriesForAccount(accountId)
         return false
       }
-      if (!isCurrentAccount(accountId)) return false
 
-      markWatchLater({ aid: item.aid, bvid: item.bvid }, true)
-      if (!watchLaterList.some((video) => video.aid === item.aid)) {
-        // 重新加入的条目落在服务器已加载前缀内，计数与游标同步加一以保持翻页对齐
-        watchLaterList.splice(Math.min(index, watchLaterList.length), 0, item)
+      if (res.code !== 0) {
+        toast.error(res.message)
+        recoverFailedRestore()
+        return false
+      }
+
+      markWatchLater({ aid: entry.item.aid, bvid: entry.item.bvid }, true)
+      if (!watchLaterList.some((video) => video.aid === entry.item.aid)) {
         watchLaterCount.value++
         watchLaterCursor.value++
         watchLaterEpoch++
         watchLaterRefreshGeneration++
         watchLaterLoadingGeneration++
         isLoadingWatchLater.value = false
+        insertWatchLaterRestoredItem(entry.item, entry.anchor)
       }
 
+      watchLaterUndoEntries.delete(aid)
+      scheduleWatchLaterUndoPrune()
       scheduleWatchLaterCountSync()
       return true
     } catch (error) {
       console.error(error)
+      if (!isSameActiveOperation()) return false
+      if (!isCurrentWatchLaterAccount(accountId, csrf)) {
+        clearWatchLaterUndoEntriesForAccount(accountId)
+      } else {
+        recoverFailedRestore()
+      }
       return false
     }
+  }
+
+  // 收起已移除的占位卡片：条目已从服务器删除，这里仅移出撤销集合
+  function dismissWatchLaterPopItem(aid: number): boolean {
+    const accountId = userInfo.mid
+    if (!isCurrentWatchLaterAccount(accountId)) {
+      if (accountId !== undefined) clearWatchLaterUndoEntriesForAccount(accountId)
+      return false
+    }
+    const entry = watchLaterUndoEntries.get(aid)
+    if (!entry || entry.accountId !== accountId || entry.status !== 'removed') return false
+    watchLaterUndoEntries.delete(aid)
+    scheduleWatchLaterUndoPrune()
+    return true
   }
 
   function resetMomentsLastSeenState() {
@@ -1954,6 +2345,8 @@ export const useTopBarStore = defineStore('topBar', () => {
     latestUnreadMomentId,
     watchLaterCount,
     watchLaterList,
+    watchLaterDisplayList,
+    watchLaterUndoEntries,
     favoriteStateVersion,
     isLoadingWatchLater,
     isAddingOpenTabsToWatchLater,
@@ -2014,8 +2407,10 @@ export const useTopBarStore = defineStore('topBar', () => {
     getWatchLaterCount,
     getAllWatchLaterList,
     loadMoreWatchLaterList,
-    deleteWatchLaterItem,
-    restoreWatchLaterItem,
+    removeWatchLaterPopItem,
+    restoreWatchLaterPopItem,
+    dismissWatchLaterPopItem,
+    pruneWatchLaterUndoEntries,
     addOpenTabVideosToWatchLater,
 
     privilegeInfo,

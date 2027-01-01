@@ -58,8 +58,8 @@ interface Props {
 
 const props = defineProps<Props>()
 const emit = defineEmits<{
-  undo: []
-  dismissRemoved: []
+  undo: [event: MouseEvent]
+  dismissRemoved: [event: MouseEvent]
   imageLoaded: []
   previewFullscreenChange: [isFullscreen: boolean]
   previewFailed: []
@@ -531,7 +531,7 @@ watch(previewIdentity, () => {
         <MaskDismissButton
           v-if="removedDismissable"
           :label="$t('common.dismiss')"
-          @dismiss="emit('dismissRemoved')"
+          @dismiss="(event) => emit('dismissRemoved', event)"
         />
         <p mb-2 color-white text-lg>
           {{ removedMessage || $t('video_card.video_removed') }}
@@ -541,7 +541,7 @@ watch(previewIdentity, () => {
           text-color="white"
           size="small"
           :disabled="removedPending"
-          @click.prevent.stop="emit('undo')"
+          @click.prevent.stop="emit('undo', $event)"
         >
           <template #left>
             <div i-mingcute-back-line text-lg />
@@ -825,6 +825,7 @@ watch(previewIdentity, () => {
 
 .video-card-cover-action {
   opacity: 0;
+  pointer-events: none;
   transform: scale(0.7);
   transition:
     opacity var(--bew-duration-moderate, 300ms) var(--bew-ease-standard, ease),
@@ -833,7 +834,25 @@ watch(previewIdentity, () => {
   &.is-persistent,
   .bew-cover-action-host:is(:hover, :focus-within) & {
     opacity: 1;
+    pointer-events: auto;
     transform: scale(1);
+    transition-duration: 0ms;
+  }
+}
+
+@media (hover: none) {
+  .video-card-cover-action {
+    opacity: 1;
+    pointer-events: auto;
+    transform: scale(1);
+    transition-duration: 0ms;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .video-card-cover-action {
+    transition: none;
+    transform: none;
   }
 }
 
@@ -1008,6 +1027,8 @@ watch(previewIdentity, () => {
 <style lang="scss">
 .bew-cover-action-focus-host:focus-visible .bew-cover-action-host .video-card-cover-action {
   opacity: 1;
+  pointer-events: auto;
   transform: scale(1);
+  transition-duration: 0ms;
 }
 </style>

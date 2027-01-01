@@ -5,7 +5,7 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{
-  dismiss: []
+  dismiss: [event: MouseEvent]
 }>()
 </script>
 
@@ -14,7 +14,7 @@ const emit = defineEmits<{
     type="button"
     class="mask-dismiss-btn"
     :aria-label="label"
-    @click.prevent.stop="emit('dismiss')"
+    @click.prevent.stop="emit('dismiss', $event)"
   >
     <i i-tabler:x aria-hidden="true" />
   </button>

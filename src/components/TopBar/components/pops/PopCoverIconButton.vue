@@ -16,7 +16,10 @@ withDefaults(
   },
 )
 
-defineEmits<{ click: [] }>()
+defineEmits<{
+  click: [event: MouseEvent]
+  pointerdown: [event: PointerEvent]
+}>()
 </script>
 
 <template>
@@ -32,7 +35,8 @@ defineEmits<{ click: [] }>()
       text="white xs"
       border="rounded-full"
       :aria-label="ariaLabel"
-      @click.stop.prevent="$emit('click')"
+      @pointerdown="$emit('pointerdown', $event)"
+      @click.stop.prevent="$emit('click', $event)"
     >
       <slot />
     </button>
@@ -49,7 +53,8 @@ defineEmits<{ click: [] }>()
     text="white xs"
     border="rounded-full"
     :aria-label="ariaLabel"
-    @click.stop.prevent="$emit('click')"
+    @pointerdown="$emit('pointerdown', $event)"
+    @click.stop.prevent="$emit('click', $event)"
   >
     <slot />
   </button>

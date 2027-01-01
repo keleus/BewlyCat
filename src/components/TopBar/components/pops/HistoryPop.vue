@@ -12,6 +12,7 @@ import {
 } from '~/components/TopBar/composables/useTopBarInteraction'
 import { useAccountPage } from '~/composables/useAccountPage'
 import { useOptimizedScroll } from '~/composables/useOptimizedScroll'
+import { settings } from '~/logic'
 import type { HistoryResult, List as HistoryItem } from '~/models/history/history'
 import { Business } from '~/models/history/history'
 import api from '~/utils/api'
@@ -19,6 +20,14 @@ import { calcCurrentTime, formatUnixDateTime } from '~/utils/dataFormatter'
 import { getHistoryUrl } from '~/utils/history'
 import { createHistoryCursor, getHistoryItemKey } from '~/utils/historyPagination'
 import { getCSRF, removeHttpFromUrl, scrollToTop } from '~/utils/main'
+import {
+  createHoverRevealClickGuard,
+  createSameSpotClickGuard,
+  isElementFocusWithin,
+  isHiddenControlForPointerEvent,
+  isHoverNonePointerEnvironment,
+  isTouchPointerEvent,
+} from '~/utils/watchLater'
 
 import PopCoverIconButton from './PopCoverIconButton.vue'
 import PopMediaCard from './PopMediaCard.vue'
@@ -54,6 +63,55 @@ const { isCurrentAccount } = useAccountPage()
 const historysWrap = ref<HTMLElement>() as Ref<HTMLElement>
 const businesses = [Business.ARCHIVE, Business.LIVE, Business.ARTICLE]
 let cursor = createHistoryCursor()
+const deletingKeys = new Set<string>()
+const hoverRevealGuard = createHoverRevealClickGuard()
+const sameSpotClickGuard = createSameSpotClickGuard(undefined, undefined, {
+  getScrollContainer: () => historysWrap.value,
+})
+let hoveredCardKey: string | null = null
+
+function isDeleteAlwaysVisible(): boolean {
+  return Boolean(settings.value.touchScreenOptimization || isHoverNonePointerEnvironment())
+}
+
+function handleCardPointerEnter(item: HistoryItem, event: PointerEvent) {
+  if (isTouchPointerEvent(event) || isDeleteAlwaysVisible()) return
+  const cardEl = event.currentTarget instanceof Element ? event.currentTarget : null
+  const key = getHistoryItemKey(item)
+  if (hoveredCardKey !== key) {
+    hoveredCardKey = key
+    hoverRevealGuard.reset()
+    if (!isElementFocusWithin(cardEl)) hoverRevealGuard.markEntered()
+  }
+}
+
+function handleCardPointerLeave(item: HistoryItem, event: PointerEvent) {
+  if (isTouchPointerEvent(event)) return
+  if (hoveredCardKey === getHistoryItemKey(item)) {
+    hoveredCardKey = null
+    hoverRevealGuard.markLeft()
+  }
+}
+
+function handleDeletePointerDown(item: HistoryItem, event: PointerEvent) {
+  const key = getHistoryItemKey(item)
+  if (hoveredCardKey === key) {
+    hoverRevealGuard.onPointerDown(event, isDeleteAlwaysVisible())
+  }
+}
+
+function handleHistoryListClickCapture(event: MouseEvent) {
+  if (!sameSpotClickGuard.shouldBlockClick(event)) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  event.stopPropagation()
+}
+
+onBeforeUnmount(() => {
+  hoveredCardKey = null
+  hoverRevealGuard.reset()
+  sameSpotClickGuard.clear()
+})
 
 watch(activatedTab, initData, { immediate: true })
 
@@ -114,10 +172,23 @@ function getHistoryCover(historyItem: HistoryItem): string {
   return `${removeHttpFromUrl(historyItem.cover)}@320w_180h_1c`
 }
 
-async function deleteHistoryItem(item: HistoryItem) {
+async function deleteHistoryItem(item: HistoryItem, event?: MouseEvent) {
   if (!isCurrentAccount()) return
-  const current = cursor
   const key = getHistoryItemKey(item)
+  if (event) {
+    const actionEl =
+      event.currentTarget instanceof Element
+        ? (event.currentTarget.closest('.history-pop__delete-action') ?? event.currentTarget)
+        : null
+    if (isHiddenControlForPointerEvent(actionEl, event)) return
+    if (hoveredCardKey === key && hoverRevealGuard.shouldBlockClick(event, isDeleteAlwaysVisible()))
+      return
+  }
+  if (deletingKeys.has(key)) return
+
+  deletingKeys.add(key)
+  if (event) sameSpotClickGuard.arm(event)
+  const current = cursor
   try {
     const res = await api.history.deleteHistoryItem({
       kid: `${item.history.business}_${item.history.oid}`,
@@ -127,17 +198,24 @@ async function deleteHistoryItem(item: HistoryItem) {
     const index = historys.findIndex((entry) => getHistoryItemKey(entry) === key)
     if (index < 0) return
     historys.splice(index, 1)
+    sameSpotClickGuard.extendIfActive()
     await nextTick()
     const wrap = historysWrap.value
     if (current === cursor && wrap && wrap.scrollHeight <= wrap.clientHeight) handleReachBottom()
   } catch (error) {
     console.error('Failed to delete history item:', error)
+  } finally {
+    deletingKeys.delete(key)
   }
 }
 
 function initData() {
   cursor = createHistoryCursor()
   historys.length = 0
+  deletingKeys.clear()
+  hoveredCardKey = null
+  hoverRevealGuard.reset()
+  sameSpotClickGuard.clear()
   noMoreContent.value = false
   isLoading.value = false
   loadFailed.value = false
@@ -208,6 +286,11 @@ defineExpose({
       flex-1
       min-h-0
       pos="relative"
+      @click.capture="handleHistoryListClickCapture"
+      @pointermove.passive="sameSpotClickGuard.handlePointerMove"
+      @wheel.passive="sameSpotClickGuard.handleUserScrollIntent"
+      @touchmove.passive="sameSpotClickGuard.handleUserScrollIntent"
+      @scroll.passive="sameSpotClickGuard.handleScroll"
     >
       <!-- loading -->
       <Loading v-if="isLoading && historys.length === 0" h="full" flex="~ items-center" />
@@ -250,11 +333,13 @@ defineExpose({
           :href="getHistoryUrl(historyItem)"
           type="topBar"
           block
-          class="group bew-content-card"
+          class="group bew-content-card history-pop__card"
           m="last:b-4"
           p="2"
           hover:bg="$bew-fill-2"
           duration-300
+          @pointerenter="handleCardPointerEnter(historyItem, $event)"
+          @pointerleave="handleCardPointerLeave(historyItem, $event)"
         >
           <PopMediaCard
             :title="historyItem.title"
@@ -266,15 +351,16 @@ defineExpose({
             <!-- Delete button -->
             <template #coverTopRight>
               <div
-                class="group-hover:opacity-100 opacity-0"
-                pos="absolute top-0 right-0 z-1"
-                m="1"
-                duration-300
+                class="history-pop__delete-action"
+                :class="{ 'is-always-visible': settings.touchScreenOptimization }"
               >
                 <PopCoverIconButton
                   hover-color="error"
                   :aria-label="$t('common.operation.delete')"
-                  @click="deleteHistoryItem(historyItem)"
+                  :tooltip="$t('common.operation.delete')"
+                  tooltip-placement="left"
+                  @pointerdown="handleDeletePointerDown(historyItem, $event)"
+                  @click="(event) => deleteHistoryItem(historyItem, event)"
                 >
                   <i class="bew-control-icon i-tabler-x" aria-hidden="true" />
                 </PopCoverIconButton>
@@ -378,3 +464,37 @@ defineExpose({
     </main>
   </div>
 </template>
+
+<style lang="scss" scoped>
+.history-pop__delete-action {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  margin: var(--bew-space-1);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--bew-duration-fast) var(--bew-ease-standard);
+}
+
+.history-pop__card:is(:hover, :focus-within) .history-pop__delete-action,
+.history-pop__delete-action.is-always-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transition-duration: 0ms;
+}
+
+@media (hover: none) {
+  .history-pop__delete-action {
+    opacity: 1;
+    pointer-events: auto;
+    transition-duration: 0ms;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .history-pop__delete-action {
+    transition: none;
+  }
+}
+</style>

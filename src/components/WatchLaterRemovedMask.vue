@@ -9,15 +9,19 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{
-  undo: []
-  dismiss: []
+  undo: [event: MouseEvent]
+  dismiss: [event: MouseEvent]
 }>()
 </script>
 
 <template>
   <div class="watch-later-removed-mask" @click.prevent.stop>
     <!-- 删除/还原请求进行中不允许收起，避免本地列表、计数与服务器状态不一致 -->
-    <MaskDismissButton v-if="!pending" :label="$t('common.dismiss')" @dismiss="emit('dismiss')" />
+    <MaskDismissButton
+      v-if="!pending"
+      :label="$t('common.dismiss')"
+      @dismiss="(event) => emit('dismiss', event)"
+    />
     <p class="watch-later-removed-text">
       {{ message }}
     </p>
@@ -26,7 +30,7 @@ const emit = defineEmits<{
       text-color="white"
       size="small"
       :disabled="pending"
-      @click.prevent.stop="emit('undo')"
+      @click.prevent.stop="emit('undo', $event)"
     >
       <template #left>
         <div i-mingcute-back-line />

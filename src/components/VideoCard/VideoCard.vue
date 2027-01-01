@@ -98,8 +98,8 @@ watch(
   },
 )
 
-function handleUndo() {
-  if (props.removedState) props.removedState.onUndo?.()
+function handleUndo(event?: MouseEvent) {
+  if (props.removedState) props.removedState.onUndo?.(event)
   else logic.handleUndo()
 }
 
@@ -463,7 +463,7 @@ provide('getVideoType', () => props.type!)
               !hideWatchedBadge && settings.showVideoWatchedBadge && !props.video?.roomid
             "
             @undo="handleUndo"
-            @dismiss-removed="props.removedState?.onDismiss?.()"
+            @dismiss-removed="(event) => props.removedState?.onDismiss?.(event)"
             @preview-fullscreen-change="logic.handlePreviewFullscreenChange"
             @preview-failed="logic.handlePreviewLoadFailed"
           >
@@ -650,12 +650,14 @@ provide('getVideoType', () => props.type!)
 .video-card--has-floating-actions:is(:hover, :focus-within) .video-card-floating-top-left {
   opacity: 1;
   pointer-events: auto;
+  transition-duration: 0ms;
 }
 
 @media (hover: none) {
   .video-card-floating-top-left {
     opacity: 1;
     pointer-events: auto;
+    transition-duration: 0ms;
   }
 }
 

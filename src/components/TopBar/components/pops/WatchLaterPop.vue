@@ -20,6 +20,7 @@ import { calcCurrentTime } from '~/utils/dataFormatter'
 import { isActualHomepage, isHomePage, isInIframe, removeHttpFromUrl } from '~/utils/main'
 import { openLinkInBackground } from '~/utils/tabs'
 import {
+  createSameSpotClickGuard,
   getWatchLaterAuthor,
   getWatchLaterPlaylistUrl,
   getWatchLaterVideoPageUrl,
@@ -30,8 +31,13 @@ import PopMediaCard from './PopMediaCard.vue'
 const emit = defineEmits<{ addOpenTabs: []; viewAllClick: [event: MouseEvent] }>()
 
 const topBarStore = useTopBarStore()
-const { watchLaterList, isLoadingWatchLater, watchLaterCount, isAddingOpenTabsToWatchLater } =
-  storeToRefs(topBarStore)
+const {
+  watchLaterList,
+  watchLaterDisplayList,
+  isLoadingWatchLater,
+  watchLaterCount,
+  isAddingOpenTabsToWatchLater,
+} = storeToRefs(topBarStore)
 const viewAllUrl = computed((): string => {
   return getTopBarPopViewAllHref('watchLater', 'https://www.bilibili.com/watchlater/list')
 })
@@ -41,26 +47,17 @@ const playAllUrl = computed((): string => {
 
 const popContainerRef = ref<HTMLElement | null>(null)
 const scrollContainer = ref<HTMLElement>()
-
-/**
- * 删除遮罩状态：removing 删除中，removed 已删除但保留原位可还原，restoring 还原中；
- * index 为点击删除时在展示列表中的位置。点击即删除，误删由撤销兜底。
- */
-type RemoveStatus = 'removing' | 'removed' | 'restoring'
-const removeStatuses = reactive(
-  new Map<number, { item: WatchLaterItem; index: number; status: RemoveStatus }>(),
-)
-
-// store 删除后条目会从列表移除，这里按原位置插回以保留卡片
-const displayWatchLaterList = computed(() => {
-  const list = [...watchLaterList.value]
-  const entries = [...removeStatuses.values()].sort((a, b) => a.index - b.index)
-  for (const entry of entries) {
-    if (!list.some((item) => item.aid === entry.item.aid))
-      list.splice(Math.min(entry.index, list.length), 0, entry.item)
-  }
-  return list
+const sameSpotClickGuard = createSameSpotClickGuard(undefined, undefined, {
+  getScrollContainer: () => scrollContainer.value,
 })
+
+function getRemoveEntry(aid: number) {
+  const entry = topBarStore.watchLaterUndoEntries.get(aid)
+  if (!entry || entry.accountId !== topBarStore.accountMid) return undefined
+  return entry
+}
+
+const displayWatchLaterList = watchLaterDisplayList
 
 // 检查是否还有更多内容
 const hasMoreContent = computed(() => {
@@ -68,6 +65,9 @@ const hasMoreContent = computed(() => {
 })
 
 const LOAD_MORE_BOTTOM_THRESHOLD = 400
+const MAX_AUTO_UNDERFILL_LOADS = 3
+let autoUnderfillRunning = false
+let pendingUnderfillAfterLoad = false
 
 // 使用 useOptimizedScroll 处理滚动加载
 function handleReachBottom() {
@@ -76,17 +76,56 @@ function handleReachBottom() {
   void topBarStore.loadMoreWatchLaterList()
 }
 
-// 收起占位卡或播放并移除导致列表缩短后，如内容已不足以继续滚动则自动补拉下一页
-function checkAndLoadMoreIfUnderfilled() {
-  const container = scrollContainer.value
-  if (!container) return
+// 收起占位卡、自动过期或容量淘汰导致列表缩短后，如内容不足以继续滚动则有界自动补页
+async function checkAndLoadMoreIfUnderfilled() {
+  if (autoUnderfillRunning) return
+  if (isLoadingWatchLater.value) {
+    pendingUnderfillAfterLoad = true
+    return
+  }
 
-  if (
-    container.scrollHeight - container.scrollTop - container.clientHeight <=
-    LOAD_MORE_BOTTOM_THRESHOLD
-  )
-    handleReachBottom()
+  autoUnderfillRunning = true
+  try {
+    for (let attempt = 0; attempt < MAX_AUTO_UNDERFILL_LOADS; attempt++) {
+      const container = scrollContainer.value
+      if (!container || isLoadingWatchLater.value || !hasMoreContent.value) return
+      if (
+        container.scrollHeight - container.scrollTop - container.clientHeight >
+        LOAD_MORE_BOTTOM_THRESHOLD
+      ) {
+        return
+      }
+      const prevLength = watchLaterList.value.length
+      await topBarStore.loadMoreWatchLaterList()
+      await nextTick()
+      // 本轮无新增进度（接口失败或空页）立刻停止，避免无限请求
+      if (watchLaterList.value.length <= prevLength) return
+    }
+  } finally {
+    autoUnderfillRunning = false
+  }
 }
+
+watch(
+  [() => displayWatchLaterList.value.length, () => topBarStore.watchLaterUndoEntries.size],
+  ([nextLen, nextUndoSize], [prevLen, prevUndoSize]) => {
+    if (
+      prevLen !== undefined &&
+      prevUndoSize !== undefined &&
+      nextLen < prevLen &&
+      nextUndoSize < prevUndoSize
+    ) {
+      void nextTick(() => void checkAndLoadMoreIfUnderfilled())
+    }
+  },
+)
+
+watch(isLoadingWatchLater, (loading) => {
+  if (!loading && pendingUnderfillAfterLoad) {
+    pendingUnderfillAfterLoad = false
+    void nextTick(() => void checkAndLoadMoreIfUnderfilled())
+  }
+})
 
 useOptimizedScroll(
   scrollContainer,
@@ -95,8 +134,21 @@ useOptimizedScroll(
 )
 
 onMounted(async () => {
+  topBarStore.pruneWatchLaterUndoEntries()
   await topBarStore.syncWatchLaterState(true)
 })
+
+onBeforeUnmount(() => {
+  pendingUnderfillAfterLoad = false
+  sameSpotClickGuard.clear()
+})
+
+function handlePopListClickCapture(event: MouseEvent) {
+  if (!sameSpotClickGuard.shouldBlockClick(event)) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  event.stopPropagation()
+}
 
 function openVideoPage(url: string) {
   if (settings.value.topBarLinkOpenMode === 'background') {
@@ -126,41 +178,21 @@ function openVideoPage(url: string) {
 }
 
 // 点击即删除，卡片保留在原位并显示可撤销遮罩
-async function removeWatchLaterItem(item: WatchLaterItem, index: number) {
-  if (removeStatuses.has(item.aid)) return
-
-  removeStatuses.set(item.aid, { item, index, status: 'removing' })
-  // 从响应式 Map 取代理引用，避免原始对象与 Proxy 比较恒不等且绕过响应式更新
-  const entry = removeStatuses.get(item.aid)
-  if (!entry) return
-  const success = await topBarStore.deleteWatchLaterItem(index, item.aid)
-  if (removeStatuses.get(item.aid) !== entry) return
-  if (success) entry.status = 'removed'
-  else removeStatuses.delete(item.aid)
+async function removeWatchLaterItem(item: WatchLaterItem) {
+  await topBarStore.removeWatchLaterPopItem(item)
 }
 
-async function restoreWatchLaterItem(aid: number) {
-  const entry = removeStatuses.get(aid)
-  if (!entry || entry.status !== 'removed') return
-
-  entry.status = 'restoring'
-  // 换算为 store 列表下标：只计算排在前面且仍在 store 列表中的条目
-  const storeAids = new Set(watchLaterList.value.map((item) => item.aid))
-  const displayIndex = displayWatchLaterList.value.findIndex((item) => item.aid === aid)
-  const storeIndex = displayWatchLaterList.value
-    .slice(0, Math.max(0, displayIndex))
-    .filter((item) => storeAids.has(item.aid)).length
-  const success = await topBarStore.restoreWatchLaterItem(entry.item, storeIndex)
-  if (removeStatuses.get(aid) !== entry) return
-  if (success) removeStatuses.delete(aid)
-  else entry.status = 'removed'
+async function restoreWatchLaterItem(aid: number, event?: MouseEvent) {
+  if (!getRemoveEntry(aid) || getRemoveEntry(aid)?.status !== 'removed') return
+  if (event) sameSpotClickGuard.arm(event)
+  const success = await topBarStore.restoreWatchLaterPopItem(aid)
+  if (success) sameSpotClickGuard.extendIfActive()
 }
 
-// 收起已移除的占位卡片：条目已从服务器删除，这里仅移出展示集合，触发 removable-list 离场动画
-function dismissRemovedItem(aid: number) {
-  if (removeStatuses.get(aid)?.status === 'removed') {
-    removeStatuses.delete(aid)
-    void nextTick(checkAndLoadMoreIfUnderfilled)
+// 收起已移除的占位卡片：条目已从服务器删除，这里仅移出撤销集合，触发 removable-list 离场动画
+function dismissRemovedItem(aid: number, event?: MouseEvent) {
+  if (topBarStore.dismissWatchLaterPopItem(aid)) {
+    if (event) sameSpotClickGuard.arm(event)
   }
 }
 
@@ -178,9 +210,9 @@ function getProgressPercentage(item: WatchLaterItem): number {
   return Math.min(100, Math.max(0, percentage))
 }
 
-function handleOpenVideoPageAndRemove(item: WatchLaterItem, index: number) {
-  if (removeStatuses.has(item.aid)) return
-  void removeWatchLaterItem(item, index)
+function handleOpenVideoPageAndRemove(item: WatchLaterItem) {
+  if (getRemoveEntry(item.aid)) return
+  void removeWatchLaterItem(item)
   openVideoPage(getWatchLaterVideoPageUrl(item))
 }
 </script>
@@ -261,10 +293,15 @@ function handleOpenVideoPageAndRemove(item: WatchLaterItem, index: number) {
       flex-1
       min-h-0
       overscroll-contain
+      @click.capture="handlePopListClickCapture"
+      @pointermove.passive="sameSpotClickGuard.handlePointerMove"
+      @wheel.passive="sameSpotClickGuard.handleUserScrollIntent"
+      @touchmove.passive="sameSpotClickGuard.handleUserScrollIntent"
+      @scroll.passive="sameSpotClickGuard.handleScroll"
     >
       <!-- loading -->
       <Loading
-        v-if="isLoadingWatchLater && watchLaterList.length === 0"
+        v-if="isLoadingWatchLater && displayWatchLaterList.length === 0"
         h="full"
         flex="~ items-center"
       />
@@ -285,7 +322,7 @@ function handleOpenVideoPageAndRemove(item: WatchLaterItem, index: number) {
         flex="~ col gap-2"
       >
         <div
-          v-for="(item, index) in displayWatchLaterList"
+          v-for="item in displayWatchLaterList"
           :key="item.aid"
           class="bew-content-card watch-later-pop-card watch-later-action-host"
           pos="relative"
@@ -293,8 +330,8 @@ function handleOpenVideoPageAndRemove(item: WatchLaterItem, index: number) {
         >
           <ALink
             :href="getWatchLaterPlaylistUrl(item)"
-            :disabled="removeStatuses.has(item.aid)"
-            :inert="removeStatuses.has(item.aid) || undefined"
+            :disabled="Boolean(getRemoveEntry(item.aid))"
+            :inert="Boolean(getRemoveEntry(item.aid)) || undefined"
             class="group bew-content-card"
             type="topBar"
             block
@@ -329,7 +366,7 @@ function handleOpenVideoPageAndRemove(item: WatchLaterItem, index: number) {
             </PopMediaCard>
           </ALink>
 
-          <div v-if="!removeStatuses.has(item.aid)" class="watch-later-pop-floating-actions">
+          <div v-if="!getRemoveEntry(item.aid)" class="watch-later-pop-floating-actions">
             <WatchLaterActionBar
               :item-key="item.aid"
               :playlist-url="getWatchLaterPlaylistUrl(item)"
@@ -337,29 +374,29 @@ function handleOpenVideoPageAndRemove(item: WatchLaterItem, index: number) {
               link-type="topBar"
               surface="surface"
               compact
-              :removing="removeStatuses.has(item.aid)"
+              :removing="Boolean(getRemoveEntry(item.aid))"
               bounds-selector=".watch-later-pop-card"
               :menu-container="popContainerRef"
               :scroll-clip-container="scrollContainer"
-              @open-and-remove="handleOpenVideoPageAndRemove(item, index)"
-              @remove="removeWatchLaterItem(item, index)"
+              @open-and-remove="handleOpenVideoPageAndRemove(item)"
+              @remove="removeWatchLaterItem(item)"
             />
           </div>
 
           <!-- 删除遮罩：与卡片链接同级，避免悬停链接预览泄露与中键/右键穿透；右上角 × 可收起占位卡片 -->
           <WatchLaterRemovedMask
-            v-if="removeStatuses.has(item.aid)"
+            v-if="getRemoveEntry(item.aid)"
             :message="$t('watch_later.removed')"
-            :pending="removeStatuses.get(item.aid)?.status !== 'removed'"
-            @undo="restoreWatchLaterItem(item.aid)"
-            @dismiss="dismissRemovedItem(item.aid)"
+            :pending="getRemoveEntry(item.aid)?.status !== 'removed'"
+            @undo="(event) => restoreWatchLaterItem(item.aid, event)"
+            @dismiss="(event) => dismissRemovedItem(item.aid, event)"
           />
         </div>
       </TransitionGroup>
 
       <!-- loading -->
       <Transition name="fade">
-        <Loading v-if="isLoadingWatchLater && watchLaterList.length !== 0" m="b-4" />
+        <Loading v-if="isLoadingWatchLater && displayWatchLaterList.length !== 0" m="b-4" />
       </Transition>
 
       <!-- no more content -->
@@ -401,7 +438,7 @@ function handleOpenVideoPageAndRemove(item: WatchLaterItem, index: number) {
 
 .watch-later-pop-card {
   :deep(.bew-top-bar-media-copy) {
-    padding-bottom: 28px;
+    padding-bottom: 32px;
   }
 
   :deep(.bew-top-bar-media-author) {

@@ -30,6 +30,7 @@ import { computeFloatingMenuPosition } from '~/utils/floatingMenu'
 import { getCSRF, openLinkToNewTab, removeHttpFromUrl } from '~/utils/main'
 import { openLinkInBackground } from '~/utils/tabs'
 import {
+  createSameSpotClickGuard,
   getWatchLaterAuthor,
   getWatchLaterPlaylistUrl,
   getWatchLaterVideoPageUrl,
@@ -38,7 +39,7 @@ import {
 const { t } = useI18n()
 const toast = useToast()
 const { isCurrentAccount, confirmAccountAction } = useAccountPage()
-const { openIframeDrawer, openVideoDialog, mainAppRef } = useBewlyApp()
+const { openIframeDrawer, openVideoDialog, mainAppRef, scrollViewportRef } = useBewlyApp()
 const topBarStore = useTopBarStore()
 
 provide('getVideoType', () => 'common')
@@ -84,10 +85,20 @@ const pendingRemovals = new Set<number>()
  */
 type RemoveStatus = 'removing' | 'removed' | 'restoring'
 const removeStatuses = reactive(new Map<number, RemoveStatus>())
+const sameSpotClickGuard = createSameSpotClickGuard(undefined, undefined, {
+  getScrollContainer: () => scrollViewportRef.value,
+})
 let consumedCount = 0
 let requestVersion = 0
 let hasFilledViewport = false
 let disposed = false
+
+function handleWatchLaterContentClickCapture(event: MouseEvent) {
+  if (!sameSpotClickGuard.shouldBlockClick(event)) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  event.stopPropagation()
+}
 
 const layoutIcons = computed<
   Array<{ icon: string; iconActivated: string; value: WatchLaterLayout }>
@@ -120,12 +131,14 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposed = true
   requestVersion++
+  sameSpotClickGuard.clear()
 })
 
 async function initData() {
   requestVersion++
   hasFilledViewport = false
   moreMenuItem.value = null
+  sameSpotClickGuard.clear()
   isLoading.value = false
   noMoreContent.value = false
   currentWatchLaterList.value = []
@@ -163,6 +176,7 @@ watch(
   (layout) => {
     hasFilledViewport = false
     moreMenuItem.value = null
+    sameSpotClickGuard.clear()
     handleReachBottom.value = layout === 'list' ? handleListReachBottom : undefined
   },
   { immediate: true },
@@ -267,9 +281,10 @@ async function handleRemoveWatchLater(item: VideoItem) {
   if (!success && removeStatuses.get(item.aid) === 'removing') removeStatuses.delete(item.aid)
 }
 
-async function restoreWatchLater(item: VideoItem) {
+async function restoreWatchLater(item: VideoItem, event?: MouseEvent) {
   if (!isCurrentAccount() || removeStatuses.get(item.aid) !== 'removed') return
 
+  if (event) sameSpotClickGuard.arm(event)
   removeStatuses.set(item.aid, 'restoring')
   try {
     const res = await api.watchlater.saveToWatchLater({ aid: item.aid, csrf: getCSRF() })
@@ -282,6 +297,7 @@ async function restoreWatchLater(item: VideoItem) {
 
     // 重新加入的条目位于服务器列表前部，游标保持不变，重叠页由 aid 去重
     removeStatuses.delete(item.aid)
+    sameSpotClickGuard.extendIfActive()
     watchLaterCount.value++
     markWatchLater({ aid: item.aid, bvid: item.bvid }, true)
     syncTopBarWatchLaterState()
@@ -293,9 +309,10 @@ async function restoreWatchLater(item: VideoItem) {
 
 // 收起已移除的占位卡片：条目已从服务器删除，这里移出列表并清除状态，触发局部离场与补位动画
 // 仅在删除已完成（removed）时可收起：请求进行中收起会让计数与游标漏更新，或在还原后丢失同步
-function dismissRemovedItem(item: VideoItem) {
+function dismissRemovedItem(item: VideoItem, event?: MouseEvent) {
   if (removeStatuses.get(item.aid) !== 'removed') return
 
+  if (event) sameSpotClickGuard.arm(event)
   const next = currentWatchLaterList.value.filter((video) => video.aid !== item.aid)
   const commitRemoval = () => {
     if (next.length !== currentWatchLaterList.value.length) {
@@ -318,8 +335,8 @@ function getWatchLaterRemovedState(item: VideoItem): VideoCardRemovedState | und
   return {
     message: t('watch_later.removed'),
     pending: status !== 'removed',
-    onUndo: () => void restoreWatchLater(item),
-    onDismiss: status === 'removed' ? () => dismissRemovedItem(item) : undefined,
+    onUndo: (event) => void restoreWatchLater(item, event),
+    onDismiss: status === 'removed' ? (event) => dismissRemovedItem(item, event) : undefined,
   }
 }
 
@@ -454,6 +471,10 @@ function getItemKey(item: VideoItem) {
           :no-more-content="noMoreContent"
           :show-watch-later="false"
           :get-removed-state="getWatchLaterRemovedState"
+          @click.capture="handleWatchLaterContentClickCapture"
+          @pointermove.passive="sameSpotClickGuard.handlePointerMove"
+          @wheel.passive="sameSpotClickGuard.handleUserScrollIntent"
+          @touchmove.passive="sameSpotClickGuard.handleUserScrollIntent"
           @refresh="initData"
           @load-more="getWatchLaterListByPage"
         >
@@ -502,7 +523,15 @@ function getItemKey(item: VideoItem) {
         <!-- list layout -->
         <template v-else>
           <!-- watcher later list -->
-          <div ref="watchLaterListRef" class="removable-list-group" flex="~ col">
+          <div
+            ref="watchLaterListRef"
+            class="removable-list-group"
+            flex="~ col"
+            @click.capture="handleWatchLaterContentClickCapture"
+            @pointermove.passive="sameSpotClickGuard.handlePointerMove"
+            @wheel.passive="sameSpotClickGuard.handleUserScrollIntent"
+            @touchmove.passive="sameSpotClickGuard.handleUserScrollIntent"
+          >
             <div
               v-for="item in currentWatchLaterList"
               :key="item.aid"
@@ -647,8 +676,8 @@ function getItemKey(item: VideoItem) {
                 v-if="removeStatuses.has(item.aid)"
                 :message="t('watch_later.removed')"
                 :pending="removeStatuses.get(item.aid) !== 'removed'"
-                @undo="restoreWatchLater(item)"
-                @dismiss="dismissRemovedItem(item)"
+                @undo="(event) => restoreWatchLater(item, event)"
+                @dismiss="(event) => dismissRemovedItem(item, event)"
               />
             </div>
           </div>
