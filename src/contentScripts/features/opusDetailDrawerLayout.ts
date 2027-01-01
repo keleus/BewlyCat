@@ -117,6 +117,7 @@ let galleryFitObservers: ResizeObserver[] = []
 let layoutReadyNotified = false
 let lastReportedLocationKey = ''
 let trustedParentOrigin = ''
+let navigationListenersActive = false
 let setupDomReadyListener: (() => void) | null = null
 let setupRootReadyRetryTimer: number | null = null
 /** 父页面（动态 Dialog）显式同步的视口宽；跨源时 window.top 不可读，以此为准 */
@@ -1196,6 +1197,10 @@ function reportCurrentLocationToParent(force = false) {
 
 function handleLocationNavigationEvent() {
   reportCurrentLocationToParent(false)
+  // inject/index.ts 在原生 pushState/replaceState 执行前派发事件，延迟至原调用完成后再读取新地址。
+  queueMicrotask(() => {
+    if (navigationListenersActive) reportCurrentLocationToParent(false)
+  })
 }
 
 function handlePageHideNavigation() {
@@ -2919,6 +2924,7 @@ export function disposeOpusDetailDrawerLayout() {
   window.removeEventListener('pushstate', handleLocationNavigationEvent)
   window.removeEventListener('replacestate', handleLocationNavigationEvent)
   window.removeEventListener('pagehide', handlePageHideNavigation)
+  navigationListenersActive = false
 
   appliedSuccessfully = false
   layoutMode = 'pending'
@@ -3008,6 +3014,7 @@ export function setupOpusDetailDrawerLayout() {
   window.addEventListener('replacestate', handleLocationNavigationEvent)
   window.removeEventListener('pagehide', handlePageHideNavigation)
   window.addEventListener('pagehide', handlePageHideNavigation, { once: true })
+  navigationListenersActive = true
   reportCurrentLocationToParent(true)
 
   // 转发：快速直出，不显示「正在整理动态详情…」，不做分栏重排

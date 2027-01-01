@@ -13,6 +13,7 @@ import MomentLotteryDialog from '~/components/MomentCard/MomentLotteryDialog.vue
 import MomentRepost from '~/components/MomentCard/MomentRepost.vue'
 import {
   MOMENTS_FEED_ACCOUNT_ID_KEY,
+  nextDetailSyncSeq,
   subscribeRepostSuccess,
 } from '~/components/MomentCard/repostEditor'
 import type { DisplayForwardVideo, DisplayMoment } from '~/components/MomentCard/types'
@@ -300,6 +301,16 @@ let detailIframeNavEpoch = 0
 let detailIframeOrigin = ''
 let lastInvalidatedDetailSessionId = 0
 let detailLocationQuerySeq = 0
+let detailPendingReverifyTimer: ReturnType<typeof setTimeout> | null = null
+let detailStatsRequestToken = 0
+let detailLastHydrationStartSeq = 0
+interface ActiveDetailStatsFetch {
+  token: number
+  accountId: number | undefined
+  momentId: string
+  confirmedLiked?: boolean
+}
+let activeDetailStatsFetch: ActiveDetailStatsFetch | null = null
 interface PendingDetailLocationQuery {
   sessionId: number
   navEpoch: number
@@ -371,19 +382,13 @@ interface ActiveLikeRequest {
   token: number
   accountId: number
   momentId: string
+  phase: 'verifying' | 'submitting'
   previousLiked: boolean
   previousCount: number
   nextLiked: boolean
   nextCount: number
 }
-interface RecentDetailMutation {
-  like?: { seq: number; isLiked: boolean }
-  reposts: number[]
-}
-const MAX_RECENT_DETAIL_MUTATIONS = 100
 const activeLikeRequests = reactive(new Map<string, ActiveLikeRequest>())
-const recentDetailMutations = new Map<string, RecentDetailMutation>()
-let detailMutationSeq = 0
 let likeRequestSeq = 0
 let stopRepostSuccessSub: (() => void) | null = null
 
@@ -394,34 +399,6 @@ function getLikeLockKey(accountId: number | undefined, momentId: string) {
 function isMomentLikeLoading(momentId: string) {
   const key = getLikeLockKey(feedAccountId.value ?? getCurrentMomentsAccountId(), momentId)
   return Boolean(key && activeLikeRequests.has(key))
-}
-
-function getOrCreateRecentDetailMutation(key: string): RecentDetailMutation {
-  const existing = recentDetailMutations.get(key)
-  if (existing) {
-    recentDetailMutations.delete(key)
-    recentDetailMutations.set(key, existing)
-    return existing
-  }
-  const created: RecentDetailMutation = { reposts: [] }
-  recentDetailMutations.set(key, created)
-  while (recentDetailMutations.size > MAX_RECENT_DETAIL_MUTATIONS) {
-    const oldest = recentDetailMutations.keys().next().value
-    if (!oldest) break
-    recentDetailMutations.delete(oldest)
-  }
-  return created
-}
-
-function recordRecentLikeMutation(key: string, isLiked: boolean) {
-  const entry = getOrCreateRecentDetailMutation(key)
-  entry.like = { seq: ++detailMutationSeq, isLiked }
-}
-
-function recordRecentRepostMutation(key: string) {
-  const entry = getOrCreateRecentDetailMutation(key)
-  entry.reposts.push(++detailMutationSeq)
-  if (entry.reposts.length > 10) entry.reposts.shift()
 }
 
 /**
@@ -1548,6 +1525,10 @@ function toggleDetailRepost() {
 }
 
 function clearPendingDetailLocationQueries() {
+  if (detailPendingReverifyTimer) {
+    clearTimeout(detailPendingReverifyTimer)
+    detailPendingReverifyTimer = null
+  }
   for (const query of pendingDetailLocationQueries.values()) {
     clearTimeout(query.timer)
     query.resolve(null)
@@ -1557,6 +1538,9 @@ function clearPendingDetailLocationQueries() {
 
 function markDetailIframeTargetState(nextState: 'pending' | 'mismatch') {
   detailIframeTargetState.value = nextState
+  // 目标进入 pending 或失配时立即推进导航代数并作废全部在途查询，阻断迟到/乱序回复。
+  detailIframeNavEpoch += 1
+  clearPendingDetailLocationQueries()
   if (nextState === 'mismatch') lastInvalidatedDetailSessionId = detailSessionId.value
   closeDetailRepost(false)
   likeAnimationOverlayRef.value?.cancel(selectedMoment.value?.id)
@@ -1653,7 +1637,7 @@ function queryDetailIframeFreshLocation(
   })
 }
 
-async function reverifyCrossOriginDetailIframe(sessionId: number, navEpoch: number) {
+async function reverifyCrossOriginDetailIframe(sessionId: number, navEpoch: number, attempt = 0) {
   const reply = await queryDetailIframeFreshLocation(sessionId, navEpoch)
   if (
     isMomentsDisposed ||
@@ -1664,7 +1648,20 @@ async function reverifyCrossOriginDetailIframe(sessionId: number, navEpoch: numb
   ) {
     return
   }
-  if (!reply) return
+  if (!reply) {
+    // 导航待定状态下做有限次只读重试（不自动重放任何写入），避免慢载页永久锁死。
+    if (attempt < 2) {
+      if (detailPendingReverifyTimer) clearTimeout(detailPendingReverifyTimer)
+      detailPendingReverifyTimer = setTimeout(
+        () => {
+          detailPendingReverifyTimer = null
+          void reverifyCrossOriginDetailIframe(sessionId, navEpoch, attempt + 1)
+        },
+        attempt === 0 ? 400 : 1000,
+      )
+    }
+    return
+  }
   if (matchesDetailLocationPayload(selectedMoment.value, reply)) {
     detailIframeTargetState.value = 'verified'
   } else {
@@ -1694,11 +1691,24 @@ async function verifyDetailWriteTarget(
   if (detailIframeLoadCount > 0 || detailIframeOrigin !== '') {
     const navEpoch = detailIframeNavEpoch
     const reply = await queryDetailIframeFreshLocation(sessionId, navEpoch)
-    if (detailSessionId.value !== sessionId || navEpoch !== detailIframeNavEpoch) {
-      return Boolean(options?.allowClosedSession && lastInvalidatedDetailSessionId !== sessionId)
+    if (
+      detailSessionId.value !== sessionId ||
+      navEpoch !== detailIframeNavEpoch ||
+      detailIframeTargetState.value !== 'verified'
+    ) {
+      return Boolean(
+        detailSessionId.value !== sessionId &&
+        options?.allowClosedSession &&
+        lastInvalidatedDetailSessionId !== sessionId,
+      )
     }
-    if (!reply || !matchesDetailLocationPayload(moment, reply)) {
-      markDetailIframeTargetState(reply ? 'mismatch' : 'pending')
+    if (!reply) {
+      // 初始目标已确认但本次只读查询超时：仅中止本次写入，保留按钮与草稿供用户再次点击触发重新校验，
+      // 绝不永久锁死且绝不自动重新提交。
+      return false
+    }
+    if (!matchesDetailLocationPayload(moment, reply)) {
+      markDetailIframeTargetState('mismatch')
       return false
     }
   }
@@ -1724,43 +1734,27 @@ function handleDetailRepostKeydown(event: KeyboardEvent) {
 }
 
 /**
- * 仅在本地操作仍处于在途、或完成晚于本次详情拉取开始时合并未覆盖增量；
- * 已确认的历史操作不再长期覆写后续拉取到的服务端最新统计。
+ * 仅合并当前统计读取期间已确认但尚未反映在旧快照里的点赞目标态，以及仍在提交中的点赞乐观态；
+ * 不做长期缓存，后续新读自然释放，已反映最新态的计数（如 86）原样保留。
  */
-function reconcileDetailStats(
+function reconcileInFlightDetailLike(
   moment: DisplayMoment,
   accountId: number | undefined,
-  fetchStartedSeq: number,
+  confirmedLikedDuringFetch?: boolean,
 ): DisplayMoment {
-  const key = getLikeLockKey(accountId, moment.id)
-  if (!key) return moment
   let next = moment
-  const mutation = recentDetailMutations.get(key)
-  if (mutation) {
-    if (
-      mutation.like &&
-      mutation.like.seq > fetchStartedSeq &&
-      next.isLiked !== mutation.like.isLiked
-    ) {
-      next = {
-        ...next,
-        isLiked: mutation.like.isLiked,
-        likeCount: Math.max(0, next.likeCount + (mutation.like.isLiked ? 1 : -1)),
-      }
-    }
-    if (mutation.reposts.length) {
-      const unreflectedReposts = mutation.reposts.filter((seq) => seq > fetchStartedSeq).length
-      if (unreflectedReposts > 0) {
-        next = {
-          ...next,
-          forwardCount: Math.max(0, (next.forwardCount || 0) + unreflectedReposts),
-        }
-      }
+  if (confirmedLikedDuringFetch !== undefined && next.isLiked !== confirmedLikedDuringFetch) {
+    next = {
+      ...next,
+      isLiked: confirmedLikedDuringFetch,
+      likeCount: Math.max(0, next.likeCount + (confirmedLikedDuringFetch ? 1 : -1)),
     }
   }
+  const key = getLikeLockKey(accountId, next.id)
+  if (!key) return next
   const inflight = activeLikeRequests.get(key)
-  if (inflight && next.isLiked !== inflight.nextLiked) {
-    next = {
+  if (inflight && inflight.phase === 'submitting' && next.isLiked !== inflight.nextLiked) {
+    return {
       ...next,
       isLiked: inflight.nextLiked,
       likeCount: Math.max(0, next.likeCount + (inflight.nextLiked ? 1 : -1)),
@@ -1769,8 +1763,12 @@ function reconcileDetailStats(
   return next
 }
 
-async function hydrateDetailMomentStats(moment: DisplayMoment, sessionId: number) {
-  if (!moment.isDetailStatsPending || isPlayerMoment(moment)) return
+async function fetchDetailMomentStats(
+  moment: DisplayMoment,
+  sessionId: number,
+  options: { forceRefresh?: boolean } = {},
+) {
+  if ((!options.forceRefresh && !moment.isDetailStatsPending) || isPlayerMoment(moment)) return
 
   if (!isValidDynamicId(moment.id)) {
     if (sessionId === detailSessionId.value && selectedMoment.value?.id === moment.id) {
@@ -1785,33 +1783,46 @@ async function hydrateDetailMomentStats(moment: DisplayMoment, sessionId: number
   }
 
   const requestAccountId = feedAccountId.value ?? getCurrentMomentsAccountId()
-  const fetchStartedSeq = ++detailMutationSeq
-  const existing = moments.value.find((item) => item.id === moment.id)
-  if (existing && !existing.isDetailStatsPending) {
-    if (sessionId === detailSessionId.value && selectedMoment.value?.id === moment.id) {
-      selectedMoment.value = reconcileDetailStats(
-        {
-          ...selectedMoment.value,
-          likeCount: existing.likeCount,
-          isLiked: existing.isLiked,
-          isLikeDisabled: existing.isLikeDisabled,
-          likeIconActionUrl: existing.likeIconActionUrl,
-          forwardCount: existing.forwardCount,
-          isForwardDisabled: existing.isForwardDisabled,
-          isDetailStatsPending: false,
-        },
-        requestAccountId,
-        fetchStartedSeq,
-      )
+  const statsToken = ++detailStatsRequestToken
+  detailLastHydrationStartSeq = nextDetailSyncSeq()
+  const takesOverPendingStats =
+    !options.forceRefresh ||
+    Boolean(selectedMoment.value?.id === moment.id && selectedMoment.value.isDetailStatsPending)
+
+  if (!options.forceRefresh) {
+    const existing = moments.value.find((item) => item.id === moment.id)
+    if (existing && !existing.isDetailStatsPending) {
+      if (sessionId === detailSessionId.value && selectedMoment.value?.id === moment.id) {
+        selectedMoment.value = reconcileInFlightDetailLike(
+          {
+            ...selectedMoment.value,
+            likeCount: existing.likeCount,
+            isLiked: existing.isLiked,
+            isLikeDisabled: existing.isLikeDisabled,
+            likeIconActionUrl: existing.likeIconActionUrl,
+            forwardCount: existing.forwardCount,
+            isForwardDisabled: existing.isForwardDisabled,
+            isDetailStatsPending: false,
+          },
+          requestAccountId,
+        )
+      }
+      return
     }
-    return
   }
 
-  detailStatsLoading.value = true
+  const statsFetch: ActiveDetailStatsFetch = {
+    token: statsToken,
+    accountId: requestAccountId,
+    momentId: moment.id,
+  }
+  activeDetailStatsFetch = statsFetch
+  if (!options.forceRefresh) detailStatsLoading.value = true
   try {
     const response = await api.moment.getMomentDetail({ id: moment.id })
     if (
       isMomentsDisposed ||
+      statsToken !== detailStatsRequestToken ||
       sessionId !== detailSessionId.value ||
       requestAccountId !== (feedAccountId.value ?? getCurrentMomentsAccountId()) ||
       selectedMoment.value?.id !== moment.id
@@ -1822,17 +1833,19 @@ async function hydrateDetailMomentStats(moment: DisplayMoment, sessionId: number
     const detailItem = response?.code === 0 ? response?.data?.item : undefined
     const returnedId = String(detailItem?.id_str || detailItem?.id || '').trim()
     if (!detailItem || returnedId !== moment.id) {
-      selectedMoment.value = {
-        ...selectedMoment.value,
-        isLikeDisabled: true,
-        isForwardDisabled: true,
-        isDetailStatsPending: false,
+      if (takesOverPendingStats) {
+        selectedMoment.value = {
+          ...selectedMoment.value,
+          isLikeDisabled: true,
+          isForwardDisabled: true,
+          isDetailStatsPending: false,
+        }
       }
       return
     }
 
     const parsedStats = parseMomentActionStats(detailItem.modules?.module_stat)
-    selectedMoment.value = reconcileDetailStats(
+    selectedMoment.value = reconcileInFlightDetailLike(
       {
         ...selectedMoment.value,
         likeCount: parsedStats.likeCount,
@@ -1844,11 +1857,13 @@ async function hydrateDetailMomentStats(moment: DisplayMoment, sessionId: number
         isDetailStatsPending: false,
       },
       requestAccountId,
-      fetchStartedSeq,
+      statsFetch.confirmedLiked,
     )
   } catch {
     if (
+      takesOverPendingStats &&
       !isMomentsDisposed &&
+      statsToken === detailStatsRequestToken &&
       sessionId === detailSessionId.value &&
       selectedMoment.value?.id === moment.id
     ) {
@@ -1860,8 +1875,15 @@ async function hydrateDetailMomentStats(moment: DisplayMoment, sessionId: number
       }
     }
   } finally {
-    if (sessionId === detailSessionId.value) detailStatsLoading.value = false
+    if (activeDetailStatsFetch?.token === statsToken) activeDetailStatsFetch = null
+    if (statsToken === detailStatsRequestToken && sessionId === detailSessionId.value) {
+      detailStatsLoading.value = false
+    }
   }
+}
+
+function hydrateDetailMomentStats(moment: DisplayMoment, sessionId: number) {
+  return fetchDetailMomentStats(moment, sessionId)
 }
 
 function openMomentDialog(moment: DisplayMoment) {
@@ -1875,6 +1897,7 @@ function openMomentDialog(moment: DisplayMoment) {
   detailSessionId.value = nextSessionId
   detailRepostOpen.value = false
   detailStatsLoading.value = false
+  activeDetailStatsFetch = null
   detailIframeTargetState.value = 'verified'
   detailIframeLoadCount = 0
   detailIframeNavEpoch += 1
@@ -1982,6 +2005,7 @@ function closeMomentDetail() {
   detailSessionId.value += 1
   detailRepostOpen.value = false
   detailStatsLoading.value = false
+  activeDetailStatsFetch = null
   detailIframeTargetState.value = 'verified'
   detailIframeLoadCount = 0
   detailIframeNavEpoch += 1
@@ -4351,13 +4375,20 @@ function updateMomentById(id: string, updater: (moment: DisplayMoment) => Displa
   if (selectedMoment.value?.id === id) selectedMoment.value = updater(selectedMoment.value)
 }
 
-function handleMomentReposted(momentId: string, accountId?: number) {
+function handleMomentReposted(momentId: string, _accountId?: number, submitStartSeq?: number) {
   if (!isValidDynamicId(momentId)) return
-  const resolvedAccountId = accountId ?? feedAccountId.value
-  if (resolvedAccountId !== undefined) {
-    const key = getLikeLockKey(resolvedAccountId, momentId)
-    const inList = moments.value.some((item) => item.id === momentId)
-    if (key && !inList) recordRecentRepostMutation(key)
+  const inList = moments.value.some((item) => item.id === momentId)
+  if (!inList && selectedMoment.value?.id === momentId) {
+    const overlappedHydration =
+      submitStartSeq !== undefined &&
+      (detailStatsLoading.value || detailLastHydrationStartSeq > submitStartSeq)
+    if (overlappedHydration) {
+      // 转发期间并发补拉过原动态：改为确认后只读刷新服务端权威统计，避免本地 +1 与服务端结果重复累加。
+      void fetchDetailMomentStats(selectedMoment.value, detailSessionId.value, {
+        forceRefresh: true,
+      })
+      return
+    }
   }
   updateMomentById(momentId, (item) => ({
     ...item,
@@ -4374,12 +4405,6 @@ async function toggleMomentLike(
     return
   }
 
-  const triggerSessionId = options.elevated ? detailSessionId.value : undefined
-  if (options.elevated) {
-    const targetOk = await verifyDetailWriteTarget(moment.id, triggerSessionId!)
-    if (!targetOk) return
-  }
-
   const verified = getVerifiedWriteAccountContext()
   if (!verified) {
     toast.warning(t('moments.login_to_like'))
@@ -4387,51 +4412,94 @@ async function toggleMomentLike(
   }
 
   const momentId = moment.id
-  const { accountId: requestAccountId, csrf } = verified
+  const requestAccountId = verified.accountId
   const lockKey = getLikeLockKey(requestAccountId, momentId)
   if (!lockKey || activeLikeRequests.has(lockKey)) return
 
   const requestToken = ++likeRequestSeq
-  const previousLiked = moment.isLiked
-  const previousCount = moment.likeCount
-  const nextLiked = !previousLiked
-  const nextCount = Math.max(0, previousCount + (nextLiked ? 1 : -1))
-  const actionUrl = moment.likeIconActionUrl
-
-  if (!nextLiked) likeAnimationOverlayRef.value?.cancel(momentId)
-
-  activeLikeRequests.set(lockKey, {
+  const triggerSessionId = options.elevated ? detailSessionId.value : undefined
+  // 共享锁从位置校验开始即持有，覆盖校验、提交和回滚全过程，阻止双击穿透产生重复写入。
+  const lockEntry: ActiveLikeRequest = {
     token: requestToken,
     accountId: requestAccountId,
     momentId,
-    previousLiked,
-    previousCount,
-    nextLiked,
-    nextCount,
-  })
-  updateMomentById(momentId, (item) => ({
-    ...item,
-    isLiked: nextLiked,
-    likeCount: nextCount,
-  }))
+    phase: 'verifying',
+    previousLiked: moment.isLiked,
+    previousCount: moment.likeCount,
+    nextLiked: moment.isLiked,
+    nextCount: moment.likeCount,
+  }
+  activeLikeRequests.set(lockKey, lockEntry)
+
+  let hasAppliedOptimistic = false
+  let previousLiked = moment.isLiked
+  let nextLiked = !previousLiked
 
   try {
+    if (options.elevated) {
+      const targetOk = await verifyDetailWriteTarget(momentId, triggerSessionId!)
+      if (!targetOk || isMomentsDisposed) return
+    }
+
+    const latestVerified = getVerifiedWriteAccountContext()
+    if (!latestVerified || latestVerified.accountId !== requestAccountId) return
+
+    const latestTarget =
+      (options.elevated && selectedMoment.value?.id === momentId
+        ? selectedMoment.value
+        : undefined) ??
+      moments.value.find((item) => item.id === momentId) ??
+      moment
+    if (latestTarget.isLikeDisabled || latestTarget.isDetailStatsPending) return
+
+    previousLiked = latestTarget.isLiked
+    const previousCount = latestTarget.likeCount
+    nextLiked = !previousLiked
+    const nextCount = Math.max(0, previousCount + (nextLiked ? 1 : -1))
+    const actionUrl = latestTarget.likeIconActionUrl
+
+    if (!nextLiked) likeAnimationOverlayRef.value?.cancel(momentId)
+
+    lockEntry.phase = 'submitting'
+    lockEntry.previousLiked = previousLiked
+    lockEntry.previousCount = previousCount
+    lockEntry.nextLiked = nextLiked
+    lockEntry.nextCount = nextCount
+    hasAppliedOptimistic = true
+
+    updateMomentById(momentId, (item) => ({
+      ...item,
+      isLiked: nextLiked,
+      likeCount: nextCount,
+    }))
+
     const response = await api.moment.setMomentLike({
       dyn_id_str: momentId,
       up: nextLiked ? 1 : 2,
       spmid: '333.1369.0.0',
       from_spmid: '333.999.0.0',
-      csrf,
+      csrf: latestVerified.csrf,
     })
     if (response.code !== 0) throw new Error(response.message || t('moments.like_failed'))
 
     if (!isMomentsDisposed && isVerifiedAccountCurrent(requestAccountId)) {
-      recordRecentLikeMutation(lockKey, nextLiked)
-      updateMomentById(momentId, (item) => ({
-        ...item,
-        isLiked: nextLiked,
-        likeCount: nextCount,
-      }))
+      if (
+        activeDetailStatsFetch &&
+        activeDetailStatsFetch.accountId === requestAccountId &&
+        activeDetailStatsFetch.momentId === momentId
+      ) {
+        activeDetailStatsFetch.confirmedLiked = nextLiked
+      }
+      // 若期间并发补拉已反映新点赞状态（例如服务端更新为最新赞数），保留最新计数不再用旧值回写。
+      updateMomentById(momentId, (item) =>
+        item.isLiked === nextLiked
+          ? item
+          : {
+              ...item,
+              isLiked: nextLiked,
+              likeCount: Math.max(0, item.likeCount + (nextLiked ? 1 : -1)),
+            },
+      )
 
       if (nextLiked && anchor?.isConnected && anchor.dataset.momentId === momentId) {
         const isElevatedStillValid = () =>
@@ -4457,14 +4525,17 @@ async function toggleMomentLike(
       }
     }
   } catch (error) {
-    if (!isMomentsDisposed && isVerifiedAccountCurrent(requestAccountId)) {
-      // 请求失败时恢复接口返回前的状态，避免界面与服务端不一致
-      recordRecentLikeMutation(lockKey, previousLiked)
-      updateMomentById(momentId, (item) => ({
-        ...item,
-        isLiked: previousLiked,
-        likeCount: previousCount,
-      }))
+    if (hasAppliedOptimistic && !isMomentsDisposed && isVerifiedAccountCurrent(requestAccountId)) {
+      // 请求失败时基于当前条目状态回滚，避免覆盖期间并发拉取到的最新计数
+      updateMomentById(momentId, (item) =>
+        item.isLiked === previousLiked
+          ? item
+          : {
+              ...item,
+              isLiked: previousLiked,
+              likeCount: Math.max(0, item.likeCount + (previousLiked ? 1 : -1)),
+            },
+      )
       toast.error(error instanceof Error ? error.message : t('moments.like_failed_retry'))
     }
   } finally {
@@ -4988,7 +5059,6 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     cardEnterTimers.forEach((timer) => clearTimeout(timer))
     cardEnterTimers.clear()
     settledHeights.clear()
-    recentDetailMutations.clear()
     expandedPanelMomentIds.clear()
     clearMomentPreview()
     isInitialLoading.value = true
@@ -5573,9 +5643,7 @@ function handleDetailFrameMessage(event: MessageEvent) {
   }
   if (type === 'BEWLY_OPUS_NAVIGATING') {
     if (!isTrustedDetailIframeMessage(event)) return
-    detailIframeNavEpoch += 1
     detailIframeOrigin = ''
-    clearPendingDetailLocationQueries()
     markDetailIframeTargetState('pending')
     return
   }
@@ -5649,7 +5717,7 @@ onMounted(() => {
   window.addEventListener('pointerdown', handleViewportPointerDown, { passive: true })
   window.addEventListener('keydown', handleUserScrollKeydown)
   document.addEventListener('visibilitychange', handleDocumentVisibilityChange)
-  stopRepostSuccessSub = subscribeRepostSuccess(({ momentId, accountId }) => {
+  stopRepostSuccessSub = subscribeRepostSuccess(({ momentId, accountId, submitStartSeq }) => {
     const numericAccount = Number(accountId)
     if (
       isMomentsDisposed ||
@@ -5658,7 +5726,7 @@ onMounted(() => {
     ) {
       return
     }
-    handleMomentReposted(momentId, numericAccount)
+    handleMomentReposted(momentId, numericAccount, submitStartSeq)
   })
   refresh()
   handlePageRefresh.value = refresh
@@ -5684,7 +5752,6 @@ onBeforeUnmount(() => {
   likeAnimationOverlayRef.value?.cancelAll()
   stopRepostSuccessSub?.()
   stopRepostSuccessSub = null
-  recentDetailMutations.clear()
   closeMomentDetail()
   videoCidCache.clear()
   videoCidRequests.clear()

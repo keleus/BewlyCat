@@ -97,9 +97,16 @@ export const repostDrafts = new Map<
   { nodes: RepostNode[]; topic?: { id: number; name: string }; commercialId?: number }
 >()
 
+let detailSyncSeq = 0
+
+export function nextDetailSyncSeq() {
+  return ++detailSyncSeq
+}
+
 export interface RepostSuccessPayload {
   momentId: string
   accountId: string
+  submitStartSeq?: number
 }
 
 const repostSuccessListeners = new Set<(payload: RepostSuccessPayload) => void>()

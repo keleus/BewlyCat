@@ -14,6 +14,7 @@ import {
   createRepostRequest,
   emitRepostSuccess,
   MOMENTS_FEED_ACCOUNT_ID_KEY,
+  nextDetailSyncSeq,
   pendingReposts,
   repostDrafts,
 } from './repostEditor'
@@ -115,6 +116,7 @@ async function submit() {
     currentTopic(),
     Number(commercial.value?.id) || undefined,
   )
+  const submitStartSeq = nextDetailSyncSeq()
   pendingReposts.add(requestDraftKey)
   submitting.value = true
   try {
@@ -152,7 +154,7 @@ async function submit() {
     sent = true
     repostDrafts.delete(requestDraftKey)
     // 独立于编辑器生命周期通知父级回写原目标条目计数（父级会继续按当前账号隔离）。
-    emitRepostSuccess({ momentId: targetMomentId, accountId: requestOwnerId })
+    emitRepostSuccess({ momentId: targetMomentId, accountId: requestOwnerId, submitStartSeq })
     if (isSameAccountSession(requestOwnerId)) toast.success(t('moment_card.repost_success'))
     if (alive) emit('sent')
   } catch (cause) {
