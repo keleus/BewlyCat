@@ -1,0 +1,54 @@
+name: PR labels
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened]
+
+permissions:
+  pull-requests: write
+
+concurrency:
+  group: pr-labels-${{ github.event.pull_request.number }}
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # 只读取 PR 元数据，不检出或执行贡献者的代码。
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const issue_number = context.payload.pull_request.number
+            const target = { ...context.repo, issue_number }
+            const { data: pr } = await github.rest.pulls.get({
+              ...context.repo, pull_number: issue_number,
+            })
+            if (pr.state !== 'open') return
+
+            const types = new Map([
+              ['BUG 修复', 'BUG'],
+              ['优化调整', '优化'],
+            ])
+
+            function selectedLabels(body) {
+              const section = (body ?? '').split(/^## 变更类型[ \t]*$/m)[1]?.split(/^#{1,6} /m)[0]
+              const selected = new Set()
+              for (const line of section?.split(/\r?\n/) ?? []) {
+                const match = line.trim().match(/^- \[[xX]\] +(.+)$/)
+                if (match && types.has(match[1])) selected.add(types.get(match[1]))
+              }
+              return selected
+            }
+
+            const current = new Set(pr.labels.map(label => label.name))
+            const selected = selectedLabels(pr.body)
+            const added = [...selected].filter(name => !current.has(name))
+            if (added.length) await github.rest.issues.addLabels({ ...target, labels: added })
+
+            // 仅移除本次取消勾选的标签，保留维护者手动添加的其他标签。
+            const previous = selectedLabels(context.payload.changes?.body?.from)
+            for (const name of previous) {
+              if (!selected.has(name) && current.has(name))
+                await github.rest.issues.removeLabel({ ...target, name })
+            }
