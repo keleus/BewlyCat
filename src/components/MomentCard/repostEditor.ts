@@ -91,6 +91,31 @@ export const repostDrafts = new Map<
   string,
   { nodes: RepostNode[]; topic?: { id: number; name: string }; commercialId?: number }
 >()
+
+export interface RepostSuccessPayload {
+  momentId: string
+  accountId: string
+}
+
+const repostSuccessListeners = new Set<(payload: RepostSuccessPayload) => void>()
+
+/** 订阅转发成功事件，使计数回写独立于编辑器组件生命周期。 */
+export function subscribeRepostSuccess(listener: (payload: RepostSuccessPayload) => void) {
+  repostSuccessListeners.add(listener)
+  return () => {
+    repostSuccessListeners.delete(listener)
+  }
+}
+
+export function emitRepostSuccess(payload: RepostSuccessPayload) {
+  for (const listener of repostSuccessListeners) {
+    try {
+      listener(payload)
+    } catch {
+      // 单个监听异常不影响其余回写
+    }
+  }
+}
 /** 评论草稿保留正文与待上传图片；只存 File，预览地址在恢复时重新创建。 */
 export const commentDrafts = new Map<string, { nodes: RepostNode[]; files: File[] }>()
 

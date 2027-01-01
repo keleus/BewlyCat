@@ -106,6 +106,7 @@ const authorUrl = computed(() =>
         </a>
       </p>
       <a
+        v-if="forward.url"
         :href="href"
         draggable="false"
         class="moment-card__desc-toggle"

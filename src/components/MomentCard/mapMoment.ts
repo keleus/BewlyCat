@@ -7,12 +7,14 @@ import { normalizeMomentLikeAnimationUrl } from '~/utils/momentLikeAnimationUrl'
 import { isMomentLotteryUrl } from './lottery'
 import type { DisplayMoment, DisplayRichTextSegment } from './types'
 import {
+  extractDynamicIdFromDetailUrl,
   formatCount,
   getMomentVideoUrl,
   getSafeImageRatio,
   httpsUrl,
   isValidDynamicId,
   normalizeMomentDetailJumpUrl,
+  parseMomentActionStats,
   shouldUseMomentImageGrid,
 } from './utils'
 
@@ -435,6 +437,8 @@ export interface MappedMoment {
 }
 
 function resolveMomentDetailUrl(raw: any, rawId: string) {
+  const normalizedId = rawId.trim()
+  const hasValidRawId = isValidDynamicId(normalizedId)
   const candidates = [
     raw?.basic?.jump_url,
     raw?.modules?.module_dynamic?.major?.opus?.jump_url,
@@ -442,11 +446,14 @@ function resolveMomentDetailUrl(raw: any, rawId: string) {
   ]
   for (const candidate of candidates) {
     const normalized = normalizeMomentDetailJumpUrl(candidate)
-    if (normalized) return normalized
+    if (!normalized) continue
+    // 站内 jump_url 携带的动态 ID 与当前条目 ID 不一致时拒绝采用，防止外层转发误跳到内嵌原动态导致展示与互动目标错位。
+    const urlDynamicId = extractDynamicIdFromDetailUrl(normalized)
+    if (hasValidRawId && urlDynamicId && urlDynamicId !== normalizedId) continue
+    return normalized
   }
 
-  const normalizedId = rawId.trim()
-  if (!isValidDynamicId(normalizedId)) return ''
+  if (!hasValidRawId) return ''
 
   if (raw?.modules?.module_dynamic?.major?.opus)
     return `https://www.bilibili.com/opus/${normalizedId}`
@@ -505,6 +512,7 @@ export function mapMoment(item: DataItem): MappedMoment {
   )
   const resolvedAuthor = resolveMomentAuthor(raw)
   const resolvedForwardedAuthor = isForward ? resolveMomentAuthor(contentRaw) : undefined
+  const actionStats = parseMomentActionStats(raw.modules?.module_stat)
 
   const moment: DisplayMoment = {
     id,
@@ -524,16 +532,12 @@ export function mapMoment(item: DataItem): MappedMoment {
     imageRatios: isForward || (isChargeExclusive && !content.isVideo) ? [] : content.imageRatios,
     isNineGrid: !isForward && !isChargeExclusive && content.isNineGrid,
     time: author.pub_time || '',
-    likeCount: Number(raw.modules?.module_stat?.like?.count || 0),
-    isLiked:
-      raw.modules?.module_stat?.like?.status === true ||
-      Number(raw.modules?.module_stat?.like?.status) === 1,
-    isLikeDisabled: Boolean(
-      raw.modules?.module_stat?.like?.forbidden || raw.modules?.module_stat?.like?.disabled,
-    ),
+    likeCount: actionStats.likeCount,
+    isLiked: actionStats.isLiked,
+    isLikeDisabled: actionStats.isLikeDisabled,
     likeIconActionUrl: normalizeMomentLikeAnimationUrl(raw.basic?.like_icon?.action_url),
-    forwardCount: Number(raw.modules?.module_stat?.forward?.count || 0),
-    isForwardDisabled: Boolean(raw.modules?.module_stat?.forward?.forbidden),
+    forwardCount: actionStats.forwardCount,
+    isForwardDisabled: actionStats.isForwardDisabled,
     commentCount: Number(raw.modules?.module_stat?.comment?.count || 0),
     canDelete: Boolean(deleteItem),
     deleteParams: deleteItem?.params,

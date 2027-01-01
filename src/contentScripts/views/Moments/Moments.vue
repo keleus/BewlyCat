@@ -11,12 +11,14 @@ import MomentCard from '~/components/MomentCard/MomentCard.vue'
 import MomentLikeAnimationOverlay from '~/components/MomentCard/MomentLikeAnimationOverlay.vue'
 import MomentLotteryDialog from '~/components/MomentCard/MomentLotteryDialog.vue'
 import MomentRepost from '~/components/MomentCard/MomentRepost.vue'
+import { subscribeRepostSuccess } from '~/components/MomentCard/repostEditor'
 import type { DisplayForwardVideo, DisplayMoment } from '~/components/MomentCard/types'
 import type { MomentLinkKind } from '~/components/MomentCard/utils'
 import {
   classifyMomentLink,
   computeMomentImageGridHeight,
   computeMultiImageGalleryHeight,
+  extractDynamicIdFromDetailUrl,
   formatCount,
   getCardPreviewText,
   getMomentVideoUrl,
@@ -26,6 +28,7 @@ import {
   isUsableImageRatio,
   isValidDynamicId,
   LANDSCAPE_SINGLE_IMAGE_MAX_WIDTH,
+  parseMomentActionStats,
   shouldUseMomentImageGallery,
   shouldUseMomentImageGrid,
 } from '~/components/MomentCard/utils'
@@ -278,13 +281,15 @@ const detailExternalUrl = ref('')
 const detailFrameLoaded = ref(false)
 const lotteryDialogUrl = ref('')
 const detailDialogRef = ref<InstanceType<typeof Dialog>>()
-const detailIframeRef = ref<HTMLIFrameElement | null>(null)
-const detailLikeBtnRef = ref<HTMLButtonElement | null>(null)
-const detailRepostBtnRef = ref<HTMLButtonElement | null>(null)
+const detailIframeRef = shallowRef<HTMLIFrameElement | null>(null)
+const detailLikeBtnRef = shallowRef<HTMLButtonElement | null>(null)
+const detailRepostBtnRef = shallowRef<HTMLButtonElement | null>(null)
 const likeAnimationOverlayRef = ref<InstanceType<typeof MomentLikeAnimationOverlay> | null>(null)
 const detailSessionId = ref(0)
 const detailRepostOpen = ref(false)
 const detailStatsLoading = ref(false)
+const detailIframeNavigatedAway = ref(false)
+let detailIframeLoadCount = 0
 const detailPlayerImmersive = ref(false)
 const detailImageViewerRef = ref<HTMLElement | null>(null)
 const detailImageViewerOpen = ref(false)
@@ -345,7 +350,78 @@ onBeforeUnmount(cancelPendingPreview)
 const previewUrl = ref('')
 const previewBackupUrls = ref<string[]>([])
 let loadPcPreview: (() => Promise<void>) | undefined
-const likingMomentIds = reactive(new Set<string>())
+interface ActiveLikeRequest {
+  token: number
+  accountId: number
+  momentId: string
+  previousLiked: boolean
+  previousCount: number
+  nextLiked: boolean
+  nextCount: number
+}
+interface DetailActionOverride {
+  isLiked?: boolean
+  likeCount?: number
+  forwardDelta?: number
+}
+const MAX_DETAIL_ACTION_OVERRIDES = 100
+const activeLikeRequests = reactive(new Map<string, ActiveLikeRequest>())
+const detailActionOverrides = new Map<string, DetailActionOverride>()
+let likeRequestSeq = 0
+let stopRepostSuccessSub: (() => void) | null = null
+
+function getLikeLockKey(accountId: number | undefined, momentId: string) {
+  return accountId !== undefined ? `${accountId}:${momentId}` : ''
+}
+
+function isMomentLikeLoading(momentId: string) {
+  const key = getLikeLockKey(feedAccountId.value ?? getCurrentMomentsAccountId(), momentId)
+  return Boolean(key && activeLikeRequests.has(key))
+}
+
+function setDetailActionOverride(key: string, patch: DetailActionOverride) {
+  const prev = detailActionOverrides.get(key)
+  detailActionOverrides.delete(key)
+  detailActionOverrides.set(key, {
+    ...prev,
+    ...patch,
+    forwardDelta:
+      patch.forwardDelta !== undefined ? patch.forwardDelta : (prev?.forwardDelta ?? undefined),
+  })
+  while (detailActionOverrides.size > MAX_DETAIL_ACTION_OVERRIDES) {
+    const oldest = detailActionOverrides.keys().next().value
+    if (!oldest) break
+    detailActionOverrides.delete(oldest)
+  }
+}
+
+/**
+ * 核对当前可写账号上下文：要求登录态、Cookie DedeUserID、顶栏账号与当前列表所属账号一致且持有 CSRF，
+ * 防止 Cookie 先于顶栏状态切换时用新账号凭据误操作旧账号条目。
+ */
+function getVerifiedWriteAccountContext(): { accountId: number; csrf: string } | null {
+  if (!topBarStore.isLogin) return null
+  const csrf = getCSRF()
+  if (!csrf) return null
+  const cookieMid = parseDedeUserID(document.cookie)
+  const storeMid = topBarStore.userInfo.mid
+  if (cookieMid !== undefined && storeMid !== undefined && cookieMid !== storeMid) return null
+  const accountId = cookieMid ?? storeMid
+  if (accountId === undefined) return null
+  if (feedAccountId.value !== undefined && feedAccountId.value !== accountId) return null
+  return { accountId, csrf }
+}
+
+function isVerifiedAccountCurrent(expectedAccountId: number) {
+  const verified = getVerifiedWriteAccountContext()
+  return verified !== null && verified.accountId === expectedAccountId
+}
+
+const TRUSTED_DETAIL_IFRAME_ORIGINS = new Set([
+  'https://www.bilibili.com',
+  'https://bilibili.com',
+  'https://t.bilibili.com',
+])
 const reservationLoadingMomentIds = reactive(new Set<string>())
 /** 当前展开了评论区或转发面板的卡片 id，防止瀑布流列尾重排搬动正在阅读的卡片。 */
 const expandedPanelMomentIds = new Set<string>()
@@ -1040,13 +1116,28 @@ const isOpusDetailMoment = computed(() =>
   Boolean(selectedMoment.value && !isPlayerMoment(selectedMoment.value)),
 )
 const detailHasValidId = computed(() => isValidDynamicId(selectedMoment.value?.id))
+const detailFrameUrlMatchesTarget = computed(() => {
+  const moment = selectedMoment.value
+  if (!moment || !isValidDynamicId(moment.id) || !detailFrameUrl.value) return false
+  const urlDynamicId = extractDynamicIdFromDetailUrl(detailFrameUrl.value)
+  if (urlDynamicId) return urlDynamicId === moment.id
+  return Boolean(moment.isArticle && /\/read\/cv\d+/i.test(detailFrameUrl.value))
+})
+const detailTargetConsistent = computed(() =>
+  Boolean(
+    isOpusDetailMoment.value &&
+    detailHasValidId.value &&
+    detailFrameUrlMatchesTarget.value &&
+    !detailIframeNavigatedAway.value,
+  ),
+)
 const detailLikeLoading = computed(() =>
-  Boolean(selectedMoment.value && likingMomentIds.has(selectedMoment.value.id)),
+  Boolean(selectedMoment.value && isMomentLikeLoading(selectedMoment.value.id)),
 )
 const detailStatsReady = computed(() =>
   Boolean(
     selectedMoment.value &&
-    detailHasValidId.value &&
+    detailTargetConsistent.value &&
     !selectedMoment.value.isDetailStatsPending &&
     !detailStatsLoading.value,
   ),
@@ -1430,8 +1521,46 @@ function toggleDetailRepost() {
   detailRepostOpen.value = nextOpen
 }
 
-function handleDetailRepostSent(targetId: string, sessionId: number) {
-  handleMomentReposted(targetId)
+function markDetailIframeNavigatedAway() {
+  detailIframeNavigatedAway.value = true
+  closeDetailRepost(false)
+}
+
+function isSameArticlePathname(currentHref: string, initialHref: string) {
+  try {
+    const cur = new URL(currentHref)
+    const init = new URL(initialHref)
+    return cur.pathname === init.pathname && /\/read\/cv\d+/i.test(cur.pathname)
+  } catch {
+    return false
+  }
+}
+
+function checkDetailIframeTargetMismatch(): boolean {
+  const moment = selectedMoment.value
+  if (!moment || isPlayerMoment(moment)) return false
+  if (!detailFrameUrlMatchesTarget.value) {
+    markDetailIframeNavigatedAway()
+    return true
+  }
+  try {
+    const currentHref = detailIframeRef.value?.contentWindow?.location.href
+    if (currentHref && /^https?:\/\//.test(currentHref)) {
+      const currentDynId = extractDynamicIdFromDetailUrl(currentHref)
+      const matchesArticle =
+        Boolean(moment.isArticle) && isSameArticlePathname(currentHref, detailFrameUrl.value)
+      if (!matchesArticle && (!currentDynId || currentDynId !== moment.id)) {
+        markDetailIframeNavigatedAway()
+        return true
+      }
+    }
+  } catch {
+    // 跨域 iframe 不可直接读取，依赖加载次数与预期源 content script 汇报。
+  }
+  return detailIframeNavigatedAway.value
+}
+
+function handleDetailRepostSent(sessionId: number) {
   if (sessionId === detailSessionId.value) closeDetailRepost(true)
 }
 
@@ -1440,6 +1569,35 @@ function handleDetailRepostKeydown(event: KeyboardEvent) {
   event.preventDefault()
   event.stopImmediatePropagation()
   closeDetailRepost(true)
+}
+
+function applyInFlightOrConfirmedDetailState(
+  moment: DisplayMoment,
+  accountId: number | undefined,
+): DisplayMoment {
+  const key = getLikeLockKey(accountId, moment.id)
+  if (!key) return moment
+  let next = moment
+  const override = detailActionOverrides.get(key)
+  if (override) {
+    next = {
+      ...next,
+      ...(override.isLiked !== undefined ? { isLiked: override.isLiked } : {}),
+      ...(override.likeCount !== undefined ? { likeCount: override.likeCount } : {}),
+      ...(override.forwardDelta
+        ? { forwardCount: Math.max(0, (next.forwardCount || 0) + override.forwardDelta) }
+        : {}),
+    }
+  }
+  const inflight = activeLikeRequests.get(key)
+  if (inflight) {
+    next = {
+      ...next,
+      isLiked: inflight.nextLiked,
+      likeCount: inflight.nextCount,
+    }
+  }
+  return next
 }
 
 async function hydrateDetailMomentStats(moment: DisplayMoment, sessionId: number) {
@@ -1457,51 +1615,65 @@ async function hydrateDetailMomentStats(moment: DisplayMoment, sessionId: number
     return
   }
 
+  const requestAccountId = feedAccountId.value ?? getCurrentMomentsAccountId()
   const existing = moments.value.find((item) => item.id === moment.id)
   if (existing && !existing.isDetailStatsPending) {
     if (sessionId === detailSessionId.value && selectedMoment.value?.id === moment.id) {
-      selectedMoment.value = {
-        ...selectedMoment.value,
-        likeCount: existing.likeCount,
-        isLiked: existing.isLiked,
-        isLikeDisabled: existing.isLikeDisabled,
-        likeIconActionUrl: existing.likeIconActionUrl,
-        forwardCount: existing.forwardCount,
-        isForwardDisabled: existing.isForwardDisabled,
-        isDetailStatsPending: false,
-      }
+      selectedMoment.value = applyInFlightOrConfirmedDetailState(
+        {
+          ...selectedMoment.value,
+          likeCount: existing.likeCount,
+          isLiked: existing.isLiked,
+          isLikeDisabled: existing.isLikeDisabled,
+          likeIconActionUrl: existing.likeIconActionUrl,
+          forwardCount: existing.forwardCount,
+          isForwardDisabled: existing.isForwardDisabled,
+          isDetailStatsPending: false,
+        },
+        requestAccountId,
+      )
     }
     return
   }
 
-  const requestAccountId = getCurrentMomentsAccountId()
   detailStatsLoading.value = true
   try {
     const response = await api.moment.getMomentDetail({ id: moment.id })
     if (
       isMomentsDisposed ||
       sessionId !== detailSessionId.value ||
-      requestAccountId !== getCurrentMomentsAccountId() ||
+      requestAccountId !== (feedAccountId.value ?? getCurrentMomentsAccountId()) ||
       selectedMoment.value?.id !== moment.id
     ) {
       return
     }
 
     const detailItem = response?.code === 0 ? response?.data?.item : undefined
-    const stat = detailItem?.modules?.module_stat
-    const likeStat = stat?.like && typeof stat.like === 'object' ? stat.like : undefined
-    const forwardStat = stat?.forward && typeof stat.forward === 'object' ? stat.forward : undefined
-
-    selectedMoment.value = {
-      ...selectedMoment.value,
-      likeCount: likeStat ? Math.max(0, Number(likeStat.count || 0)) : 0,
-      isLiked: Boolean(likeStat && (likeStat.status === true || Number(likeStat.status) === 1)),
-      isLikeDisabled: !likeStat || Boolean(likeStat.forbidden || likeStat.disabled),
-      likeIconActionUrl: normalizeMomentLikeAnimationUrl(detailItem?.basic?.like_icon?.action_url),
-      forwardCount: forwardStat ? Math.max(0, Number(forwardStat.count || 0)) : 0,
-      isForwardDisabled: !forwardStat || Boolean(forwardStat.forbidden || forwardStat.disabled),
-      isDetailStatsPending: false,
+    const returnedId = String(detailItem?.id_str || detailItem?.id || '').trim()
+    if (!detailItem || returnedId !== moment.id) {
+      selectedMoment.value = {
+        ...selectedMoment.value,
+        isLikeDisabled: true,
+        isForwardDisabled: true,
+        isDetailStatsPending: false,
+      }
+      return
     }
+
+    const parsedStats = parseMomentActionStats(detailItem.modules?.module_stat)
+    selectedMoment.value = applyInFlightOrConfirmedDetailState(
+      {
+        ...selectedMoment.value,
+        likeCount: parsedStats.likeCount,
+        isLiked: parsedStats.isLiked,
+        isLikeDisabled: parsedStats.isLikeDisabled,
+        likeIconActionUrl: normalizeMomentLikeAnimationUrl(detailItem.basic?.like_icon?.action_url),
+        forwardCount: parsedStats.forwardCount,
+        isForwardDisabled: parsedStats.isForwardDisabled,
+        isDetailStatsPending: false,
+      },
+      requestAccountId,
+    )
   } catch {
     if (
       !isMomentsDisposed &&
@@ -1531,6 +1703,8 @@ function openMomentDialog(moment: DisplayMoment) {
   detailSessionId.value = nextSessionId
   detailRepostOpen.value = false
   detailStatsLoading.value = false
+  detailIframeNavigatedAway.value = false
+  detailIframeLoadCount = 0
   likeAnimationOverlayRef.value?.cancel()
 
   selectedMoment.value = moment
@@ -1576,8 +1750,13 @@ function handleDetailIframeLoad(event: Event) {
   }
 
   clearDetailLoadTimer()
+  detailIframeLoadCount += 1
   syncDetailFrameViewport()
   syncDetailExternalUrl()
+  if (isOpusDetailMoment.value) {
+    if (detailIframeLoadCount > 1) markDetailIframeNavigatedAway()
+    else checkDetailIframeTargetMismatch()
+  }
 
   prepareDialogIframeDocument(iframe)
 
@@ -1615,6 +1794,8 @@ function closeMomentDetail() {
   detailSessionId.value += 1
   detailRepostOpen.value = false
   detailStatsLoading.value = false
+  detailIframeNavigatedAway.value = false
+  detailIframeLoadCount = 0
   likeAnimationOverlayRef.value?.cancel()
   closeDetailImageViewer()
   clearDetailLoadTimer()
@@ -3979,8 +4160,17 @@ function updateMomentById(id: string, updater: (moment: DisplayMoment) => Displa
   if (selectedMoment.value?.id === id) selectedMoment.value = updater(selectedMoment.value)
 }
 
-function handleMomentReposted(momentId: string) {
+function handleMomentReposted(momentId: string, accountId?: number) {
   if (!isValidDynamicId(momentId)) return
+  const resolvedAccountId = accountId ?? feedAccountId.value
+  if (resolvedAccountId !== undefined) {
+    const key = getLikeLockKey(resolvedAccountId, momentId)
+    const inList = moments.value.some((item) => item.id === momentId)
+    if (key && !inList) {
+      const prev = detailActionOverrides.get(key)
+      setDetailActionOverride(key, { forwardDelta: (prev?.forwardDelta || 0) + 1 })
+    }
+  }
   updateMomentById(momentId, (item) => ({
     ...item,
     forwardCount: Math.max(0, (item.forwardCount || 0) + 1),
@@ -3992,36 +4182,55 @@ async function toggleMomentLike(
   anchor: HTMLElement | null = null,
   options: { elevated?: boolean } = {},
 ) {
-  if (
-    !isValidDynamicId(moment.id) ||
-    likingMomentIds.has(moment.id) ||
-    moment.isLikeDisabled ||
-    moment.isDetailStatsPending
-  ) {
+  if (!isValidDynamicId(moment.id) || moment.isLikeDisabled || moment.isDetailStatsPending) {
+    return
+  }
+
+  if (options.elevated) {
+    if (
+      !detailTargetConsistent.value ||
+      selectedMoment.value?.id !== moment.id ||
+      checkDetailIframeTargetMismatch()
+    ) {
+      return
+    }
+  }
+
+  const verified = getVerifiedWriteAccountContext()
+  if (!verified) {
+    toast.warning(t('moments.login_to_like'))
     return
   }
 
   const momentId = moment.id
-  const requestAccountId = getCurrentMomentsAccountId()
+  const { accountId: requestAccountId, csrf } = verified
+  const lockKey = getLikeLockKey(requestAccountId, momentId)
+  if (!lockKey || activeLikeRequests.has(lockKey)) return
+
+  const requestToken = ++likeRequestSeq
+  const triggerSessionId = options.elevated ? detailSessionId.value : undefined
   const previousLiked = moment.isLiked
   const previousCount = moment.likeCount
   const nextLiked = !previousLiked
   const nextCount = Math.max(0, previousCount + (nextLiked ? 1 : -1))
   const actionUrl = moment.likeIconActionUrl
-  const csrf = getCSRF()
-  if (!csrf) {
-    toast.warning(t('moments.login_to_like'))
-    return
-  }
 
   if (!nextLiked) likeAnimationOverlayRef.value?.cancel(momentId)
 
+  activeLikeRequests.set(lockKey, {
+    token: requestToken,
+    accountId: requestAccountId,
+    momentId,
+    previousLiked,
+    previousCount,
+    nextLiked,
+    nextCount,
+  })
   updateMomentById(momentId, (item) => ({
     ...item,
     isLiked: nextLiked,
     likeCount: nextCount,
   }))
-  likingMomentIds.add(momentId)
 
   try {
     const response = await api.moment.setMomentLike({
@@ -4033,28 +4242,40 @@ async function toggleMomentLike(
     })
     if (response.code !== 0) throw new Error(response.message || t('moments.like_failed'))
 
-    if (
-      nextLiked &&
-      !isMomentsDisposed &&
-      requestAccountId === getCurrentMomentsAccountId() &&
-      anchor?.isConnected
-    ) {
-      const currentTarget =
-        (selectedMoment.value?.id === momentId ? selectedMoment.value : undefined) ??
-        moments.value.find((item) => item.id === momentId)
-      const animationUrl = currentTarget?.likeIconActionUrl || actionUrl
-      if (currentTarget?.isLiked && animationUrl) {
-        void likeAnimationOverlayRef.value?.play({
-          momentId,
-          url: animationUrl,
-          anchor,
-          elevated: options.elevated,
-        })
+    if (!isMomentsDisposed && isVerifiedAccountCurrent(requestAccountId)) {
+      setDetailActionOverride(lockKey, { isLiked: nextLiked, likeCount: nextCount })
+      updateMomentById(momentId, (item) => ({
+        ...item,
+        isLiked: nextLiked,
+        likeCount: nextCount,
+      }))
+
+      if (nextLiked && anchor?.isConnected && anchor.dataset.momentId === momentId) {
+        const elevatedStillMatches =
+          !options.elevated ||
+          (detailSessionId.value === triggerSessionId &&
+            selectedMoment.value?.id === momentId &&
+            !detailIframeNavigatedAway.value)
+        if (elevatedStillMatches) {
+          const currentTarget =
+            (selectedMoment.value?.id === momentId ? selectedMoment.value : undefined) ??
+            moments.value.find((item) => item.id === momentId)
+          const animationUrl = currentTarget?.likeIconActionUrl || actionUrl
+          if (currentTarget?.isLiked && animationUrl) {
+            void likeAnimationOverlayRef.value?.play({
+              momentId,
+              url: animationUrl,
+              anchor,
+              elevated: options.elevated,
+            })
+          }
+        }
       }
     }
   } catch (error) {
-    if (!isMomentsDisposed && requestAccountId === getCurrentMomentsAccountId()) {
+    if (!isMomentsDisposed && isVerifiedAccountCurrent(requestAccountId)) {
       // 请求失败时恢复接口返回前的状态，避免界面与服务端不一致
+      setDetailActionOverride(lockKey, { isLiked: previousLiked, likeCount: previousCount })
       updateMomentById(momentId, (item) => ({
         ...item,
         isLiked: previousLiked,
@@ -4063,7 +4284,9 @@ async function toggleMomentLike(
       toast.error(error instanceof Error ? error.message : t('moments.like_failed_retry'))
     }
   } finally {
-    likingMomentIds.delete(momentId)
+    if (activeLikeRequests.get(lockKey)?.token === requestToken) {
+      activeLikeRequests.delete(lockKey)
+    }
   }
 }
 
@@ -4581,7 +4804,7 @@ async function loadMoments(reset = false, autoFillDepth = 0, manualPaging = fals
     cardEnterTimers.forEach((timer) => clearTimeout(timer))
     cardEnterTimers.clear()
     settledHeights.clear()
-    likingMomentIds.clear()
+    detailActionOverrides.clear()
     expandedPanelMomentIds.clear()
     clearMomentPreview()
     isInitialLoading.value = true
@@ -5099,6 +5322,23 @@ function refresh() {
   void ensureWatchLaterState()
 }
 
+function isTrustedDetailIframeMessage(event: MessageEvent) {
+  if (event.source !== detailIframeRef.value?.contentWindow) return false
+  return TRUSTED_DETAIL_IFRAME_ORIGINS.has(event.origin)
+}
+
+function handleDetailIframeReportedLocation(data: { dynamicId?: unknown; href?: unknown }) {
+  const moment = selectedMoment.value
+  if (!moment || !isOpusDetailMoment.value) return
+  const reportedId = typeof data.dynamicId === 'string' ? data.dynamicId.trim() : ''
+  const reportedHref = typeof data.href === 'string' ? data.href.trim() : ''
+  if (reportedId && reportedId === moment.id) return
+  if (moment.isArticle && reportedHref && isSameArticlePathname(reportedHref, detailFrameUrl.value))
+    return
+  // 跨源 iframe 汇报未知或已切换目标时只能收紧禁用，绝不凭消息解锁。
+  markDetailIframeNavigatedAway()
+}
+
 function handleDetailFrameMessage(event: MessageEvent) {
   const messageType = event.data && typeof event.data === 'object' ? event.data.type : event.data
   if (
@@ -5112,7 +5352,7 @@ function handleDetailFrameMessage(event: MessageEvent) {
 
   const type = event.data?.type
   if (type === 'BEWLY_OPUS_IMAGE_VIEWER_OPEN') {
-    if (event.source !== detailIframeRef.value?.contentWindow) return
+    if (!isTrustedDetailIframeMessage(event)) return
     const source = event.source as Window
     if (!openDetailImageViewer(event.data.urls, event.data.index, source)) return
     try {
@@ -5122,9 +5362,22 @@ function handleDetailFrameMessage(event: MessageEvent) {
     }
     return
   }
+  if (type === 'BEWLY_OPUS_NAVIGATING') {
+    if (!isTrustedDetailIframeMessage(event)) return
+    markDetailIframeNavigatedAway()
+    return
+  }
+  if (type === 'BEWLY_OPUS_LOCATION') {
+    if (!isTrustedDetailIframeMessage(event)) return
+    handleDetailIframeReportedLocation(event.data)
+    return
+  }
   // 图文详情布局完成后再去掉遮罩
   if (type === 'BEWLY_OPUS_LAYOUT_READY') {
-    if (event.source !== detailIframeRef.value?.contentWindow) return
+    if (!isTrustedDetailIframeMessage(event)) return
+    if (typeof event.data?.dynamicId === 'string' || typeof event.data?.href === 'string') {
+      handleDetailIframeReportedLocation(event.data)
+    }
     detailFrameLoaded.value = true
     clearDetailLoadTimer()
     // 布局就绪后补发一次视口宽，覆盖 iframe 监听器晚于 load 的时序
@@ -5182,6 +5435,17 @@ onMounted(() => {
   window.addEventListener('pointerdown', handleViewportPointerDown, { passive: true })
   window.addEventListener('keydown', handleUserScrollKeydown)
   document.addEventListener('visibilitychange', handleDocumentVisibilityChange)
+  stopRepostSuccessSub = subscribeRepostSuccess(({ momentId, accountId }) => {
+    const numericAccount = Number(accountId)
+    if (
+      isMomentsDisposed ||
+      !Number.isSafeInteger(numericAccount) ||
+      !isVerifiedAccountCurrent(numericAccount)
+    ) {
+      return
+    }
+    handleMomentReposted(momentId, numericAccount)
+  })
   refresh()
   handlePageRefresh.value = refresh
   handleReachBottom.value = () => {
@@ -5203,6 +5467,9 @@ onBeforeUnmount(() => {
   cancelVirtualSettle()
   clearMomentPreview()
   likeAnimationOverlayRef.value?.cancelAll()
+  stopRepostSuccessSub?.()
+  stopRepostSuccessSub = null
+  detailActionOverrides.clear()
   closeMomentDetail()
   videoCidCache.clear()
   videoCidRequests.clear()
@@ -5639,7 +5906,7 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
                     :entering="enteringCardIds.has(moment.id)"
                     :preview-active="hoveredMediaId === moment.id && Boolean(previewUrl)"
                     :preview-url="hoveredMediaId === moment.id ? previewUrl : undefined"
-                    :is-like-loading="likingMomentIds.has(moment.id)"
+                    :is-like-loading="isMomentLikeLoading(moment.id)"
                     :is-reservation-loading="reservationLoadingMomentIds.has(moment.id)"
                     :last-seen="moment.id === lastSeenMomentId"
                     @card-element="(element) => bindCardEl(element, moment)"
@@ -5816,6 +6083,7 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
               ref="detailLikeBtnRef"
               type="button"
               class="bew-modal-icon-button moment-detail-action"
+              :data-moment-id="selectedMoment.id"
               :class="{
                 'bew-modal-icon-button--no-glass': !settings.enableFrostedGlass,
                 'is-liked': selectedMoment.isLiked,
@@ -5958,7 +6226,7 @@ const momentsQuickSettingsItems = computed((): QuickSettingsMenuItem[] => {
               :key="`${detailSessionId}:${selectedMoment.id}`"
               :moment-id="selectedMoment.id"
               @close="closeDetailRepost(true)"
-              @sent="handleDetailRepostSent(selectedMoment.id, detailSessionId)"
+              @sent="handleDetailRepostSent(detailSessionId)"
             />
           </div>
         </div>

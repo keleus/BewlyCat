@@ -37,6 +37,80 @@ export function normalizeMomentDetailJumpUrl(url?: string | null): string {
   }
 }
 
+/** 从站内动态/图文详情地址提取真实动态 ID；专栏 /read/cv... 或非详情页返回空串。 */
+export function extractDynamicIdFromDetailUrl(url?: string | null): string {
+  const normalized = normalizeMomentDetailJumpUrl(url)
+  if (!normalized) return ''
+  try {
+    const parsed = new URL(normalized)
+    const host = parsed.hostname.toLowerCase()
+    if (host === 't.bilibili.com') {
+      const match = /^\/(\d+)\/?$/.exec(parsed.pathname)
+      return match ? match[1] : ''
+    }
+    const match = /^\/(?:opus|dynamic)\/(\d+)\/?$/i.exec(parsed.pathname)
+    return match ? match[1] : ''
+  } catch {
+    return ''
+  }
+}
+
+export interface ParsedMomentActionStats {
+  hasLikeStat: boolean
+  likeCount: number
+  isLiked: boolean
+  isLikeDisabled: boolean
+  hasForwardStat: boolean
+  forwardCount: number
+  isForwardDisabled: boolean
+}
+
+/**
+ * 统一解析 feed/all 与 detail 接口的 module_stat 互动统计与权限字段：
+ * 合法数据保留原站字段语义（count 为非负有限数、forbidden 为布尔、like.status 为布尔或 0/1）；
+ * 缺失 module_stat 或字段不完整时安全禁用，避免无统计/无权限时误放行写操作。
+ */
+export function parseMomentActionStats(stat: any): ParsedMomentActionStats {
+  const likeObj = stat?.like && typeof stat.like === 'object' ? stat.like : null
+  const hasValidLikeCount =
+    likeObj !== null &&
+    typeof likeObj.count === 'number' &&
+    Number.isFinite(likeObj.count) &&
+    likeObj.count >= 0
+  const hasValidLikeStatus =
+    likeObj !== null &&
+    (typeof likeObj.status === 'boolean' || likeObj.status === 0 || likeObj.status === 1)
+  const hasValidLikeForbidden = likeObj !== null && typeof likeObj.forbidden === 'boolean'
+  const hasValidLikeDisabled =
+    likeObj === null || likeObj.disabled === undefined || typeof likeObj.disabled === 'boolean'
+  const hasLikeStat =
+    hasValidLikeCount && hasValidLikeStatus && hasValidLikeForbidden && hasValidLikeDisabled
+
+  const forwardObj = stat?.forward && typeof stat.forward === 'object' ? stat.forward : null
+  const hasValidForwardCount =
+    forwardObj !== null &&
+    typeof forwardObj.count === 'number' &&
+    Number.isFinite(forwardObj.count) &&
+    forwardObj.count >= 0
+  const hasValidForwardForbidden = forwardObj !== null && typeof forwardObj.forbidden === 'boolean'
+  const hasValidForwardDisabled =
+    forwardObj === null ||
+    forwardObj.disabled === undefined ||
+    typeof forwardObj.disabled === 'boolean'
+  const hasForwardStat = hasValidForwardCount && hasValidForwardForbidden && hasValidForwardDisabled
+
+  return {
+    hasLikeStat,
+    likeCount: hasLikeStat ? Math.floor(likeObj.count) : 0,
+    isLiked: hasLikeStat && (likeObj.status === true || likeObj.status === 1),
+    isLikeDisabled: !hasLikeStat || likeObj.forbidden === true || likeObj.disabled === true,
+    hasForwardStat,
+    forwardCount: hasForwardStat ? Math.floor(forwardObj.count) : 0,
+    isForwardDisabled:
+      !hasForwardStat || forwardObj.forbidden === true || forwardObj.disabled === true,
+  }
+}
+
 export function getSafeImageRatio(width: number, height: number) {
   const ratio = width / height
   return Number.isFinite(ratio) && ratio > 0 ? ratio : undefined

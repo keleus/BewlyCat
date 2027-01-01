@@ -2,12 +2,15 @@ import { createVNode, render } from 'vue'
 import browser from 'webextension-polyfill'
 
 import Icon from '~/components/Icon.vue'
+import { extractDynamicIdFromDetailUrl } from '~/components/MomentCard/utils'
 import { isInIframe, isOpusDetailPage } from '~/utils/main'
 
 const SPLIT_FLAG = 'bewlyOpusSplit'
 const READY_FLAG = 'bewlyOpusReady'
 const LAYOUT_MODE_FLAG = 'bewlyOpusLayoutMode'
 const LAYOUT_READY_MSG = 'BEWLY_OPUS_LAYOUT_READY'
+const LOCATION_REPORT_MSG = 'BEWLY_OPUS_LOCATION'
+const NAVIGATING_MSG = 'BEWLY_OPUS_NAVIGATING'
 
 /** 只从相册/图文主图容器抽图，避免评论、游戏推荐等杂图 */
 const ALBUM_SELECTORS = [
@@ -106,6 +109,7 @@ let galleryViewerAckTimer: ReturnType<typeof setTimeout> | null = null
 let galleryIconHosts: HTMLElement[] = []
 let galleryFitObservers: ResizeObserver[] = []
 let layoutReadyNotified = false
+let lastReportedLocationHref = ''
 let setupDomReadyListener: (() => void) | null = null
 let setupRootReadyRetryTimer: number | null = null
 /** 父页面（动态 Dialog）显式同步的视口宽；跨源时 window.top 不可读，以此为准 */
@@ -1136,15 +1140,57 @@ function hideIframeLoading() {
   }, 200)
 }
 
+function reportCurrentLocationToParent(force = false) {
+  const href = location.href
+  if (!force && href === lastReportedLocationHref) return
+  lastReportedLocationHref = href
+  try {
+    window.parent.postMessage(
+      {
+        type: LOCATION_REPORT_MSG,
+        source: 'bewly-opus',
+        dynamicId: extractDynamicIdFromDetailUrl(href),
+        href,
+      },
+      '*',
+    )
+  } catch {
+    // ignore
+  }
+}
+
+function handleLocationNavigationEvent() {
+  reportCurrentLocationToParent(false)
+}
+
+function handlePageHideNavigation() {
+  try {
+    window.parent.postMessage({ type: NAVIGATING_MSG, source: 'bewly-opus' }, '*')
+  } catch {
+    // ignore
+  }
+  disposeOpusDetailDrawerLayout()
+}
+
 function notifyLayoutReady() {
   // 解除遮罩必须无条件执行：split 被原站重排拆掉后 tryApply 可能重新盖罩，
   // 若只靠首次调用揭罩，重现的遮罩将永远无法消失（含 10s 兜底路径）。
   // 通知父页则保持一次性。
   hideIframeLoading()
+  reportCurrentLocationToParent(false)
   if (layoutReadyNotified) return
   layoutReadyNotified = true
   try {
-    window.parent.postMessage({ type: LAYOUT_READY_MSG, source: 'bewly-opus' }, '*')
+    const href = location.href
+    window.parent.postMessage(
+      {
+        type: LAYOUT_READY_MSG,
+        source: 'bewly-opus',
+        dynamicId: extractDynamicIdFromDetailUrl(href),
+        href,
+      },
+      '*',
+    )
   } catch {
     // ignore
   }
@@ -2831,11 +2877,16 @@ export function disposeOpusDetailDrawerLayout() {
     // ignore
   }
 
+  window.removeEventListener('popstate', handleLocationNavigationEvent)
+  window.removeEventListener('hashchange', handleLocationNavigationEvent)
+  window.removeEventListener('pagehide', handlePageHideNavigation)
+
   appliedSuccessfully = false
   layoutMode = 'pending'
   disabledSplit = false
   teardownCount = 0
   layoutReadyNotified = false
+  lastReportedLocationHref = ''
   lastMutationAt = 0
   parentViewportWidth = 0
   styleEl = null
@@ -2876,11 +2927,16 @@ export function setupOpusDetailDrawerLayout() {
   syncOpusCommentColumnWidth()
   bindOpusViewportResize()
 
-  // 父页关闭 iframe 时销毁内部观察器与媒体；同时接收视口宽同步
+  // 父页关闭 iframe 时销毁内部观察器与媒体；同时接收视口宽同步并汇报当前真实动态 ID
   window.removeEventListener('message', handleParentMessage)
   window.addEventListener('message', handleParentMessage)
-  window.removeEventListener('pagehide', disposeOpusDetailDrawerLayout)
-  window.addEventListener('pagehide', disposeOpusDetailDrawerLayout, { once: true })
+  window.removeEventListener('popstate', handleLocationNavigationEvent)
+  window.addEventListener('popstate', handleLocationNavigationEvent)
+  window.removeEventListener('hashchange', handleLocationNavigationEvent)
+  window.addEventListener('hashchange', handleLocationNavigationEvent)
+  window.removeEventListener('pagehide', handlePageHideNavigation)
+  window.addEventListener('pagehide', handlePageHideNavigation, { once: true })
+  reportCurrentLocationToParent(true)
 
   // 转发：快速直出，不显示「正在整理动态详情…」，不做分栏重排
   if (isPlainOpusRequested()) {
@@ -2896,6 +2952,7 @@ export function setupOpusDetailDrawerLayout() {
 
   if (!observer) {
     observer = new MutationObserver(() => {
+      reportCurrentLocationToParent(false)
       if (layoutMode === 'article') {
         syncArticleCatalogSidebars(true)
         return

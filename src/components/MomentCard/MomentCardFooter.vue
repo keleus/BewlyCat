@@ -112,6 +112,7 @@ defineExpose({ focusCommentsToggle })
       ref="likeBtnRef"
       type="button"
       class="moment-card__likes"
+      :data-moment-id="moment.id"
       :class="{
         'is-liked': moment.isLiked,
         'is-unavailable': moment.isLikeDisabled,

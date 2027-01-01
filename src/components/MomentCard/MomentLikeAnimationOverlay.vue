@@ -104,6 +104,7 @@ async function play(params: {
 
   const normalizedUrl = normalizeMomentLikeAnimationUrl(params.url)
   if (!normalizedUrl || !params.anchor?.isConnected) return
+  if (params.anchor.dataset.momentId && params.anchor.dataset.momentId !== params.momentId) return
 
   const size = params.elevated ? DIALOG_ANIMATION_SIZE : CARD_ANIMATION_SIZE
   const initialCoords = computeAnchorCoords(params.anchor, size)
@@ -146,6 +147,7 @@ async function play(params: {
       disposed ||
       document.hidden ||
       !entry.anchor.isConnected ||
+      (entry.anchor.dataset.momentId && entry.anchor.dataset.momentId !== entry.momentId) ||
       !settings.value.momentsEnableLikeAnimation ||
       prefersReducedMotion()
     ) {
@@ -170,6 +172,7 @@ async function play(params: {
           entry.disposed ||
           disposed ||
           document.hidden ||
+          (entry.anchor.dataset.momentId && entry.anchor.dataset.momentId !== entry.momentId) ||
           !settings.value.momentsEnableLikeAnimation ||
           prefersReducedMotion()
         )

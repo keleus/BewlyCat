@@ -539,7 +539,26 @@ function getForwardOriginMoment(): DisplayMoment | null {
   }
 }
 
-const forwardOriginMoment = computed(() => getForwardOriginMoment() ?? moment)
+const forwardOriginMoment = computed(() => getForwardOriginMoment())
+
+function handleForwardOriginCardClick(event: MouseEvent) {
+  if (!forwardOriginMoment.value) return
+  handleCardClick(event, forwardOriginMoment.value)
+}
+
+function handleForwardOriginActivate() {
+  if (!forwardOriginMoment.value) return
+  emit('openDetail', forwardOriginMoment.value)
+}
+
+function handleForwardOriginLinkClick(event: MouseEvent, forceDialog = false) {
+  if (!forwardOriginMoment.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    return
+  }
+  handleDetailLinkClick(event, forwardOriginMoment.value, forceDialog)
+}
 
 // VideoCardContextMenu uses this injection to select its common option set.
 provide('getVideoType', () => 'common')
@@ -868,10 +887,10 @@ function handleAdditionalClick(event: MouseEvent) {
               :fallback-href="moment.url"
               :image-ratio="imageRatio"
               :container-width="forwardScrollGalleryWidth"
-              @card-click="handleCardClick($event, forwardOriginMoment)"
-              @activate="emit('openDetail', forwardOriginMoment)"
-              @text-click="handleDetailLinkClick($event, forwardOriginMoment)"
-              @view-original-click="handleDetailLinkClick($event, forwardOriginMoment, true)"
+              @card-click="handleForwardOriginCardClick"
+              @activate="handleForwardOriginActivate"
+              @text-click="handleForwardOriginLinkClick($event)"
+              @view-original-click="handleForwardOriginLinkClick($event, true)"
               @author-click="handleForwardAuthorClick"
               @link-click="handleRichLinkClick"
               @cover-load="handleCoverLoad"
@@ -951,10 +970,7 @@ function handleAdditionalClick(event: MouseEvent) {
         <MomentRepost
           :moment-id="moment.id"
           @close="repostExpanded = false"
-          @sent="
-            repostExpanded = false;
-            emit('reposted', moment.id)
-          "
+          @sent="repostExpanded = false"
         />
       </div>
       <div

@@ -10,7 +10,12 @@ import { getCSRF, getUserID } from '~/utils/main'
 
 import type { RichEditorChoice } from './MomentRichEditor.vue'
 import MomentRichEditor from './MomentRichEditor.vue'
-import { createRepostRequest, pendingReposts, repostDrafts } from './repostEditor'
+import {
+  createRepostRequest,
+  emitRepostSuccess,
+  pendingReposts,
+  repostDrafts,
+} from './repostEditor'
 import { isValidDynamicId } from './utils'
 
 const props = defineProps<{ momentId: string }>()
@@ -43,12 +48,22 @@ function checkResponse(response: any) {
     throw new Error(response?.message || response?.msg || t('moment_card.repost_failed'))
   return response.data
 }
+function isSameAccountSession(expectedOwnerId: string, expectedCsrf?: string) {
+  const currentCsrf = getCSRF()
+  const currentUid = String(getUserID() || '')
+  if (!expectedOwnerId || !currentCsrf || currentUid !== expectedOwnerId) return false
+  if (!account.isLogin) return false
+  if (account.userInfo.mid && String(account.userInfo.mid) !== expectedOwnerId) return false
+  if (expectedCsrf && currentCsrf !== expectedCsrf) return false
+  return true
+}
+
 async function initialize() {
   initializing.value = true
   error.value = ''
   try {
     if (!isValidDynamicId(props.momentId)) throw new Error(t('moment_card.repost_unsupported'))
-    if (!getCSRF() || !ownerId) throw new Error(t('moment_card.repost_login'))
+    if (!isSameAccountSession(ownerId)) throw new Error(t('moment_card.repost_login'))
     const data = checkResponse(await api.moment.getRepostConfig())
     if (!alive) return
     maxLength.value = Number(data?.settings?.max_content_length) || 1000
@@ -63,11 +78,14 @@ async function initialize() {
 }
 async function submit() {
   if (submitting.value || !initialized.value || !editor.value) return
-  if (!isValidDynamicId(props.momentId)) {
+  const targetMomentId = props.momentId
+  const requestOwnerId = ownerId
+  const requestDraftKey = draftKey
+  if (!isValidDynamicId(targetMomentId)) {
     error.value = t('moment_card.repost_unsupported')
     return
   }
-  if (pendingReposts.has(draftKey)) {
+  if (pendingReposts.has(requestDraftKey)) {
     error.value = t('moment_card.repost_pending')
     return
   }
@@ -78,18 +96,18 @@ async function submit() {
     return
   }
   const csrf = getCSRF()
-  if (!csrf || String(getUserID() || '') !== ownerId) {
+  if (!csrf || !isSameAccountSession(requestOwnerId, csrf)) {
     error.value = t('moment_card.repost_login')
     return
   }
   const request = createRepostRequest(
-    props.momentId,
+    targetMomentId,
     editor.value.nodes,
     uploadId,
     currentTopic(),
     Number(commercial.value?.id) || undefined,
   )
-  pendingReposts.add(draftKey)
+  pendingReposts.add(requestDraftKey)
   submitting.value = true
   try {
     checkResponse(
@@ -100,17 +118,29 @@ async function submit() {
         csrf,
       }),
     )
-    checkResponse(await api.moment.submitRepost({ ...request, csrf }))
+    // 预检返回后、正式提交前重新核对账号、CSRF 与目标动态 ID，防止切号或切项后误提交。
+    const latestCsrf = getCSRF()
+    if (
+      !latestCsrf ||
+      !isSameAccountSession(requestOwnerId, csrf) ||
+      latestCsrf !== csrf ||
+      (alive && props.momentId !== targetMomentId)
+    ) {
+      throw new Error(t('moment_card.repost_login'))
+    }
+    checkResponse(await api.moment.submitRepost({ ...request, csrf: latestCsrf }))
     sent = true
-    repostDrafts.delete(draftKey)
-    toast.success(t('moment_card.repost_success'))
+    repostDrafts.delete(requestDraftKey)
+    // 独立于编辑器生命周期通知父级回写原目标条目计数（父级会继续按当前账号隔离）。
+    emitRepostSuccess({ momentId: targetMomentId, accountId: requestOwnerId })
+    if (isSameAccountSession(requestOwnerId)) toast.success(t('moment_card.repost_success'))
     if (alive) emit('sent')
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : t('moment_card.repost_failed')
     if (alive) error.value = message
-    else toast.error(message)
+    else if (isSameAccountSession(requestOwnerId)) toast.error(message)
   } finally {
-    pendingReposts.delete(draftKey)
+    pendingReposts.delete(requestDraftKey)
     submitting.value = false
   }
 }
