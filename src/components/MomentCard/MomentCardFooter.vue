@@ -9,7 +9,6 @@ import { formatCount } from './utils'
 const {
   moment,
   repostExpanded = false,
-  repostCount = 0,
   commentCount,
   commentsExpanded = false,
   commentsLoading = false,
@@ -18,8 +17,6 @@ const {
 } = defineProps<{
   moment: DisplayMoment
   repostExpanded?: boolean
-  /** 本次会话内新增的转发数，叠加到接口计数上 */
-  repostCount?: number
   /** 展示用评论数，缺省取 moment.commentCount；卡片内增删评论后由调用方传入修正值 */
   commentCount?: number
   commentsExpanded?: boolean
@@ -32,11 +29,12 @@ const {
 const emit = defineEmits<{
   toggleRepost: []
   toggleComments: []
-  toggleLike: []
+  toggleLike: [anchor: HTMLElement | null]
 }>()
 
 const { t } = useI18n()
 const commentsToggleRef = ref<HTMLButtonElement | null>(null)
+const likeBtnRef = ref<HTMLButtonElement | null>(null)
 
 function focusCommentsToggle() {
   commentsToggleRef.value?.focus({ preventScroll: true })
@@ -52,16 +50,19 @@ defineExpose({ focusCommentsToggle })
       type="button"
       :class="{ 'is-expanded': repostExpanded }"
       :disabled="moment.isForwardDisabled"
-      :aria-label="t('moment_card.repost')"
+      :aria-label="
+        moment.isForwardDisabled ? t('moment_card.repost_unsupported') : t('moment_card.repost')
+      "
+      :title="
+        moment.isForwardDisabled ? t('moment_card.repost_unsupported') : t('moment_card.repost')
+      "
       :aria-expanded="repostExpanded"
       @click.stop="emit('toggleRepost')"
       @keydown.enter.stop
     >
       <span i-tabler-share-3 />
       <span>{{
-        moment.forwardCount || repostCount
-          ? formatCount((moment.forwardCount || 0) + repostCount)
-          : t('moment_card.repost')
+        moment.forwardCount ? formatCount(moment.forwardCount) : t('moment_card.repost')
       }}</span>
     </button>
     <a
@@ -108,6 +109,7 @@ defineExpose({ focusCommentsToggle })
     </span>
     <!-- 请求期间不设 disabled：Firefox 会把 disabled 控件变成事件黑洞，光标停在按钮上时页面无法滚动 #1101 -->
     <button
+      ref="likeBtnRef"
       type="button"
       class="moment-card__likes"
       :class="{
@@ -133,7 +135,7 @@ defineExpose({ focusCommentsToggle })
             ? t('moment_card.unlike')
             : t('moment_card.like')
       "
-      @click.stop="emit('toggleLike')"
+      @click.stop="emit('toggleLike', likeBtnRef)"
       @keydown.enter.stop
     >
       <span v-if="likeLoading" i-svg-spinners:ring-resize aria-hidden="true" />

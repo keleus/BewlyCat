@@ -504,6 +504,7 @@ const baseSettingsSearchEntries: SettingsSearchEntry[] = [
       'settings.moments_grid_columns',
       'settings.moments_tabs_position',
       'settings.moments_start_from_last_seen',
+      'settings.moments_enable_like_animation',
       'settings.moments_enable_live_preview',
       'settings.moments_enable_video_preview',
       'settings.enable_video_ctrl_bar_on_video_card',

@@ -11,6 +11,7 @@ import { getCSRF, getUserID } from '~/utils/main'
 import type { RichEditorChoice } from './MomentRichEditor.vue'
 import MomentRichEditor from './MomentRichEditor.vue'
 import { createRepostRequest, pendingReposts, repostDrafts } from './repostEditor'
+import { isValidDynamicId } from './utils'
 
 const props = defineProps<{ momentId: string }>()
 const emit = defineEmits<{ close: []; sent: [] }>()
@@ -46,6 +47,7 @@ async function initialize() {
   initializing.value = true
   error.value = ''
   try {
+    if (!isValidDynamicId(props.momentId)) throw new Error(t('moment_card.repost_unsupported'))
     if (!getCSRF() || !ownerId) throw new Error(t('moment_card.repost_login'))
     const data = checkResponse(await api.moment.getRepostConfig())
     if (!alive) return
@@ -61,6 +63,10 @@ async function initialize() {
 }
 async function submit() {
   if (submitting.value || !initialized.value || !editor.value) return
+  if (!isValidDynamicId(props.momentId)) {
+    error.value = t('moment_card.repost_unsupported')
+    return
+  }
   if (pendingReposts.has(draftKey)) {
     error.value = t('moment_card.repost_pending')
     return
@@ -197,6 +203,7 @@ onBeforeUnmount(() => {
           {{ t('moment_card.repost_retry') }}
         </button>
         <a
+          v-if="isValidDynamicId(momentId)"
           :href="`https://t.bilibili.com/${momentId}?tab=1`"
           target="_blank"
           rel="noopener noreferrer"

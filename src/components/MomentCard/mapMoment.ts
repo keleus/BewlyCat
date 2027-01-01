@@ -2,6 +2,7 @@ import type { DataItem } from '~/models/moment/moment'
 import { ThreePointItemType } from '~/models/moment/moment'
 import { i18n } from '~/utils/i18n'
 import { resolveMomentAuthor } from '~/utils/momentAuthor'
+import { normalizeMomentLikeAnimationUrl } from '~/utils/momentLikeAnimationUrl'
 
 import { isMomentLotteryUrl } from './lottery'
 import type { DisplayMoment, DisplayRichTextSegment } from './types'
@@ -10,6 +11,8 @@ import {
   getMomentVideoUrl,
   getSafeImageRatio,
   httpsUrl,
+  isValidDynamicId,
+  normalizeMomentDetailJumpUrl,
   shouldUseMomentImageGrid,
 } from './utils'
 
@@ -431,6 +434,27 @@ export interface MappedMoment {
   firstImageRatio?: number
 }
 
+function resolveMomentDetailUrl(raw: any, rawId: string) {
+  const candidates = [
+    raw?.basic?.jump_url,
+    raw?.modules?.module_dynamic?.major?.opus?.jump_url,
+    raw?.modules?.module_dynamic?.major?.article?.jump_url,
+  ]
+  for (const candidate of candidates) {
+    const normalized = normalizeMomentDetailJumpUrl(candidate)
+    if (normalized) return normalized
+  }
+
+  const normalizedId = rawId.trim()
+  if (!isValidDynamicId(normalizedId)) return ''
+
+  if (raw?.modules?.module_dynamic?.major?.opus)
+    return `https://www.bilibili.com/opus/${normalizedId}`
+
+  // 视频、转发、直播、番剧、合集等非 opus 动态详情直接落到 t.bilibili.com，避免 /opus/ 二次跳转。
+  return `https://t.bilibili.com/${normalizedId}`
+}
+
 /** 将动态接口条目规整为卡片展示数据，不依赖页面状态，可供任意动态列表复用。 */
 export function mapMoment(item: DataItem): MappedMoment {
   const raw = item
@@ -445,8 +469,9 @@ export function mapMoment(item: DataItem): MappedMoment {
   // 转发时作者侧也可能挂充电角标
   const selfContent = isForward ? getMomentContent(raw) : content
   const forwardedAuthor = contentRaw.modules?.module_author || {}
-  const id = String(raw.id_str || raw.id || `${author.mid}-${author.pub_ts}`)
-  const origId = String(contentRaw.id_str || contentRaw.id || '')
+  const rawId = String(raw.id_str || raw.id || '').trim()
+  const id = rawId || `${author.mid}-${author.pub_ts}`
+  const origId = String(contentRaw.id_str || contentRaw.id || '').trim()
   const text = isForward
     ? normalizeDescText(dynamic.desc) || t('moments.forwarded_post')
     : content.text
@@ -506,6 +531,7 @@ export function mapMoment(item: DataItem): MappedMoment {
     isLikeDisabled: Boolean(
       raw.modules?.module_stat?.like?.forbidden || raw.modules?.module_stat?.like?.disabled,
     ),
+    likeIconActionUrl: normalizeMomentLikeAnimationUrl(raw.basic?.like_icon?.action_url),
     forwardCount: Number(raw.modules?.module_stat?.forward?.count || 0),
     isForwardDisabled: Boolean(raw.modules?.module_stat?.forward?.forbidden),
     commentCount: Number(raw.modules?.module_stat?.comment?.count || 0),
@@ -524,7 +550,7 @@ export function mapMoment(item: DataItem): MappedMoment {
             authorMid: hotCommentAuthorNode ? String(hotCommentAuthorNode.rid) : undefined,
           }
         : undefined,
-    url: `https://www.bilibili.com/opus/${id}`,
+    url: resolveMomentDetailUrl(raw, rawId),
     // 转发视频仍然是“转发动态”；原视频由卡片内的独立视频摘要展示。
     isVideo: !isForward && content.isVideo,
     isRegularVideo: !isForward && content.isRegularVideo,
@@ -582,8 +608,8 @@ export function mapMoment(item: DataItem): MappedMoment {
                   : content.text
                     ? t('moments.text_post')
                     : t('moments.original_post'),
-          id: origId,
-          url: origId ? `https://www.bilibili.com/opus/${origId}` : '',
+          id: isValidDynamicId(origId) ? origId : '',
+          url: resolveMomentDetailUrl(contentRaw, origId),
           isArticle:
             contentRaw.type === 'DYNAMIC_TYPE_ARTICLE' ||
             Number(contentRaw.basic?.comment_type) === 12 ||

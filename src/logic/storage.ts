@@ -633,6 +633,8 @@ export interface Settings {
   momentsTabsPosition: TabsPosition
   /** 插件动态页与顶栏动态下拉从上次看到的位置开始加载 */
   momentsStartFromLastSeen: boolean
+  /** Bewly 动态页点赞成功时播放当前账号佩戴的个性点赞动效 */
+  momentsEnableLikeAnimation: boolean
   momentsEnableLivePreview: boolean
   momentsEnableVideoPreview: boolean
   momentsEnableVideoControls: boolean
@@ -1069,6 +1071,7 @@ export const originalSettings: Settings = {
   momentsLayout: normalizeMomentsLayout(),
   momentsTabsPosition: 'left',
   momentsStartFromLastSeen: true,
+  momentsEnableLikeAnimation: true,
   momentsEnableLivePreview: true,
   momentsEnableVideoPreview: true,
   momentsEnableVideoControls: false,

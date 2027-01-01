@@ -562,6 +562,8 @@ settings:
   moments_tabs_position: Moments tabs position
   moments_start_from_last_seen: Start from where you left off
   moments_start_from_last_seen_desc: Open the Bewly Moments page and the top bar Moments dropdown at the last post you saw, then scroll up to load newer posts. When off, loading starts from the latest and a button still lets you jump to where you left off.
+  moments_enable_like_animation: Personalized like animation
+  moments_enable_like_animation_desc: When enabled, plays your equipped custom like animation after liking a post on the Bewly Moments page. Respects the system reduced motion preference.
   moments_grid_columns_desc: Set the column count for Bewly Moments. Columns reduce automatically when space is limited.
   moments_grid_columns_option: '{count} columns'
   moments_grid_columns_more: More
@@ -2401,6 +2403,7 @@ moment_card:
   repost_no_results: No results
   lottery_details: Giveaway details
   repost: Repost
+  repost_unsupported: Reposts are unavailable for this post
   comment_sex_male: Male
   comment_sex_female: Female
   expand_comment_replies: View all {count} replies

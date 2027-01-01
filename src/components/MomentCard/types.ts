@@ -61,8 +61,12 @@ export interface DisplayMoment {
   likeCount: number
   isLiked: boolean
   isLikeDisabled: boolean
+  /** 当前账号佩戴的个性点赞动效资源地址（SVGA 2.x .bin） */
+  likeIconActionUrl?: string
   forwardCount?: number
   isForwardDisabled?: boolean
+  /** 占位对象（如转发内嵌原动态）缺少列表统计，需按真实动态 ID 补拉详情统计后再允许互动 */
+  isDetailStatsPending?: boolean
   commentCount: number
   /** 接口三点菜单是否提供删除；旧缓存缺少该字段时按作者是否为当前账号推断。 */
   canDelete?: boolean

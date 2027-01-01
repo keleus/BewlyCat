@@ -559,6 +559,8 @@ settings:
   moments_tabs_position: 動態標籤列位置
   moments_start_from_last_seen: 從上次看到的位置開始載入
   moments_start_from_last_seen_desc: 開啟 Bewly 動態頁和頂部列動態下拉時直接定位到上次看到的位置，可向上繼續載入更新的動態。關閉後從最新開始載入，仍可點擊按鈕跳轉到上次看到的位置。
+  moments_enable_like_animation: 個人化按讚動效
+  moments_enable_like_animation_desc: 啟用後，在 Bewly 動態頁按讚成功時播放目前帳號佩戴的個人化按讚動效。遵循系統減少動態效果設定。
   moments_grid_columns_desc: 設定 Bewly 動態頁的欄數，視窗空間不足時會自動減少。
   moments_grid_columns_option: '{count} 欄'
   moments_grid_columns_more: 更多
@@ -2339,6 +2341,7 @@ moment_card:
   repost_no_results: 暫無結果
   lottery_details: 抽獎詳情
   repost: 轉發
+  repost_unsupported: 此動態暫不支援轉發
   comment_sex_male: 男
   comment_sex_female: 女
   expand_comment_replies: 共 {count} 則回覆，點擊查看

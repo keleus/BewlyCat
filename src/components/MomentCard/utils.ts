@@ -6,6 +6,37 @@ export function httpsUrl(url = '') {
   return url.replace(/^http:/, 'https:')
 }
 
+export function isValidDynamicId(id?: string | null): id is string {
+  return typeof id === 'string' && /^\d+$/.test(id.trim())
+}
+
+/** 仅接受站内动态/图文/专栏详情链接，过滤非法协议、凭据与站外跳转。 */
+export function normalizeMomentDetailJumpUrl(url?: string | null): string {
+  const raw = typeof url === 'string' ? url.trim() : ''
+  if (!raw) return ''
+
+  try {
+    const candidate = raw.startsWith('//') ? `https:${raw}` : raw
+    const parsed = new URL(candidate, 'https://www.bilibili.com')
+    if (parsed.username || parsed.password) return ''
+    if (parsed.protocol === 'http:') parsed.protocol = 'https:'
+    if (parsed.protocol !== 'https:') return ''
+
+    const host = parsed.hostname.toLowerCase()
+    const path = parsed.pathname
+    if (host === 't.bilibili.com' && /^\/\d+\/?$/.test(path)) return parsed.href
+    if (
+      (host === 'www.bilibili.com' || host === 'bilibili.com') &&
+      /^\/(?:opus\/\d+|read\/cv\d+|dynamic\/\d+)\/?$/i.test(path)
+    ) {
+      return parsed.href
+    }
+    return ''
+  } catch {
+    return ''
+  }
+}
+
 export function getSafeImageRatio(width: number, height: number) {
   const ratio = width / height
   return Number.isFinite(ratio) && ratio > 0 ? ratio : undefined

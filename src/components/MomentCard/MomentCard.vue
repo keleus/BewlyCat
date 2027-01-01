@@ -39,6 +39,7 @@ import {
   getMomentThumbnailUrl,
   getMomentVideoUrl,
   isCompactPlainTextMoment,
+  isValidDynamicId,
   shouldUseNativeLinkOpen,
 } from './utils'
 
@@ -81,7 +82,8 @@ const emit = defineEmits<{
   previewVideo: [element: Element | null, moment: DisplayMoment]
   previewCanplay: [event: Event]
   openLink: [payload: { url: string; kind: MomentLinkKind; video?: DisplayForwardVideo }]
-  toggleLike: [moment: DisplayMoment]
+  toggleLike: [moment: DisplayMoment, anchor: HTMLElement | null]
+  reposted: [momentId: string]
   toggleReservation: [moment: DisplayMoment]
   removed: [moment: DisplayMoment]
   panelExpandedChange: [momentId: string, expanded: boolean]
@@ -120,7 +122,6 @@ const watchLaterTarget = computed(() =>
 const descriptionId = computed(() => `moment-card-desc-${moment.id.replace(/[^\w-]/g, '-')}`)
 const commentsId = computed(() => `moment-card-comments-${moment.id.replace(/[^\w-]/g, '-')}`)
 const repostExpanded = ref(false)
-const repostCount = ref(0)
 // 本卡片内发表或删除的评论数，列表数据要等下次刷新才会更新。
 const commentCountDelta = ref(0)
 const footerRef = ref<InstanceType<typeof MomentCardFooter> | null>(null)
@@ -492,8 +493,9 @@ function getForwardOriginMoment(): DisplayMoment | null {
   if (!forward?.url) return null
 
   const images = forward.images || []
+  const hasValidId = isValidDynamicId(forward.id)
   return {
-    id: forward.id || forward.url,
+    id: hasValidId ? forward.id!.trim() : '',
     author: {
       mid: forward.authorMid || '',
       name: forward.author,
@@ -511,6 +513,9 @@ function getForwardOriginMoment(): DisplayMoment | null {
     likeCount: 0,
     isLiked: false,
     isLikeDisabled: true,
+    forwardCount: 0,
+    isForwardDisabled: true,
+    isDetailStatsPending: hasValidId,
     commentCount: 0,
     url: forward.url,
     isVideo: false,
@@ -933,7 +938,6 @@ function handleAdditionalClick(event: MouseEvent) {
         ref="footerRef"
         :moment="moment"
         :repost-expanded="repostExpanded"
-        :repost-count="repostCount"
         :comment-count="Math.max(0, moment.commentCount + commentCountDelta)"
         :comments-expanded="commentPreview.expanded"
         :comments-loading="commentsPreparing"
@@ -941,15 +945,15 @@ function handleAdditionalClick(event: MouseEvent) {
         :like-loading="isLikeLoading"
         @toggle-repost="toggleRepost"
         @toggle-comments="toggleComments"
-        @toggle-like="emit('toggleLike', moment)"
+        @toggle-like="(anchor) => emit('toggleLike', moment, anchor)"
       />
       <div v-if="repostMounted" class="bew-expand-host" :class="{ 'is-entered': repostEntered }">
         <MomentRepost
           :moment-id="moment.id"
           @close="repostExpanded = false"
           @sent="
-            repostCount++;
-            repostExpanded = false
+            repostExpanded = false;
+            emit('reposted', moment.id)
           "
         />
       </div>
@@ -967,7 +971,7 @@ function handleAdditionalClick(event: MouseEvent) {
           @collapse="collapseComments"
           @open-detail="emit('openDetail', moment)"
           @count-change="(delta) => (commentCountDelta += delta)"
-          @reposted="repostCount++"
+          @reposted="emit('reposted', moment.id)"
           @open-image-preview="
             (urls, index, trigger) => emit('openImagePreview', urls, index, trigger)
           "

@@ -560,6 +560,8 @@ settings:
   moments_tabs_position: 动态标签栏位置
   moments_start_from_last_seen: 从上次看到的位置开始加载
   moments_start_from_last_seen_desc: 打开 Bewly 动态页和顶栏动态下拉时直接定位到上次看到的位置，可向上继续加载更新的动态。关闭后从最新开始加载，仍可点击按钮跳转到上次看到的位置。
+  moments_enable_like_animation: 个性点赞动效
+  moments_enable_like_animation_desc: 启用后，在 Bewly 动态页点赞成功时播放当前账号佩戴的个性点赞动效。遵循系统减少动态效果设置。
   moments_grid_columns_desc: 设置 Bewly 动态页的列数，窗口空间不足时会自动减少。
   moments_grid_columns_option: '{count} 列'
   moments_grid_columns_more: 更多
@@ -2324,6 +2326,7 @@ moment_card:
   repost_no_results: 暂无结果
   lottery_details: 抽奖详情
   repost: 转发
+  repost_unsupported: 该动态暂不支持转发
   comment_sex_male: 男
   comment_sex_female: 女
   expand_comment_replies: 共 {count} 条回复，点击查看

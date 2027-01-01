@@ -297,6 +297,11 @@ const momentsTabsPositionOptions = computed<{ label: string; value: TabsPosition
           v-model="settings.momentsStartFromLastSeen"
         />
         <SettingsSwitch
+          :title="$t('settings.moments_enable_like_animation')"
+          :desc="$t('settings.moments_enable_like_animation_desc')"
+          v-model="settings.momentsEnableLikeAnimation"
+        />
+        <SettingsSwitch
           :title="$t('settings.moments_enable_live_preview')"
           v-model="settings.momentsEnableLivePreview"
         />
