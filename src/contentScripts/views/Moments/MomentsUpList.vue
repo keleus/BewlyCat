@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useResizeObserver } from '@vueuse/core'
+import type { ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useLayoutEditMode } from '~/composables/useLayoutEditMode'
@@ -23,6 +24,13 @@ const emit = defineEmits<{ up: [mid: string]; group: [id: number] }>()
 const { t } = useI18n()
 const { isLayoutEditing } = useLayoutEditMode()
 const upListScrollerRef = ref<HTMLElement | null>(null)
+const isPortalSkeletonVisible = computed(
+  () => props.isPortalLoading && !props.visiblePortalUpList.length,
+)
+
+function setUpListScrollerRef(el: Element | ComponentPublicInstance | null) {
+  upListScrollerRef.value = el instanceof HTMLElement ? el : null
+}
 const canScrollUpListLeft = ref(false)
 const canScrollUpListRight = ref(false)
 const pinnedListExpanded = ref(false)
@@ -234,56 +242,53 @@ watch(
         </button>
 
         <div
-          v-if="isPortalLoading && !visiblePortalUpList.length"
-          ref="upListScrollerRef"
+          :ref="setUpListScrollerRef"
           class="moments-up-list__scroller"
-          aria-hidden="true"
-        >
-          <div
-            v-for="index in 8"
-            :key="index"
-            class="moments-up-list__item moments-up-list__item--skeleton"
-          >
-            <span class="moments-up-list__avatar moments-skeleton-block" />
-            <span class="moments-up-list__name moments-skeleton-block" />
-          </div>
-        </div>
-        <div
-          v-else
-          ref="upListScrollerRef"
-          class="moments-up-list__scroller"
-          role="list"
-          :aria-label="t('moments.frequent_uploaders')"
+          :aria-hidden="isPortalSkeletonVisible ? 'true' : undefined"
+          :role="isPortalSkeletonVisible ? undefined : 'list'"
+          :aria-label="isPortalSkeletonVisible ? undefined : t('moments.frequent_uploaders')"
           @scroll="updateUpListScrollState"
           @wheel="handleUpListWheel"
         >
-          <button
-            v-for="up in visiblePortalUpList"
-            :key="up.mid"
-            type="button"
-            class="moments-up-list__item"
-            :data-up-nav-mid="up.mid"
-            :class="{ 'moments-up-list__item--active': selectedHostMid === up.mid }"
-            role="listitem"
-            :aria-pressed="selectedHostMid === up.mid"
-            :title="up.uname"
-            @click="emit('up', up.mid)"
-          >
-            <span class="moments-up-list__avatar">
-              <img
-                :src="getSidebarAvatarUrl(up.face, 96)"
-                :alt="up.uname"
-                loading="lazy"
-                decoding="async"
-              />
-              <span
-                v-if="up.has_update"
-                class="moments-up-list__dot"
-                :aria-label="t('moments.has_updates')"
-              />
-            </span>
-            <span class="moments-up-list__name">{{ up.uname }}</span>
-          </button>
+          <template v-if="isPortalSkeletonVisible">
+            <div
+              v-for="index in 8"
+              :key="index"
+              class="moments-up-list__item moments-up-list__item--skeleton"
+            >
+              <span class="moments-up-list__avatar moments-skeleton-block" />
+              <span class="moments-up-list__name moments-skeleton-block" />
+            </div>
+          </template>
+          <template v-else>
+            <button
+              v-for="up in visiblePortalUpList"
+              :key="up.mid"
+              type="button"
+              class="moments-up-list__item"
+              :data-up-nav-mid="up.mid"
+              :class="{ 'moments-up-list__item--active': selectedHostMid === up.mid }"
+              role="listitem"
+              :aria-pressed="selectedHostMid === up.mid"
+              :title="up.uname"
+              @click="emit('up', up.mid)"
+            >
+              <span class="moments-up-list__avatar">
+                <img
+                  :src="getSidebarAvatarUrl(up.face, 96)"
+                  :alt="up.uname"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <span
+                  v-if="up.has_update"
+                  class="moments-up-list__dot"
+                  :aria-label="t('moments.has_updates')"
+                />
+              </span>
+              <span class="moments-up-list__name">{{ up.uname }}</span>
+            </button>
+          </template>
         </div>
       </div>
       <div
