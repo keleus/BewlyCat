@@ -12,6 +12,7 @@ export interface ConfirmDialogToggleField {
 
 export type ConfirmDialogVariant = 'default' | 'danger'
 export type ConfirmDialogInitialFocus = 'panel' | 'cancel'
+export type ConfirmDialogConfirmPlacement = 'default' | 'split-start' | 'split-end'
 
 export interface ConfirmDialogOriginPoint {
   x: number
@@ -22,6 +23,7 @@ export interface ConfirmDialogOptions {
   title?: string
   confirmLabel?: string
   confirmVariant?: ConfirmDialogVariant
+  confirmPlacement?: ConfirmDialogConfirmPlacement
   initialFocus?: ConfirmDialogInitialFocus
   confirmOnEnter?: boolean
   confirmGuardMs?: number
@@ -39,6 +41,7 @@ export interface ConfirmDialogRequest {
   title?: string
   confirmLabel?: string
   confirmVariant?: ConfirmDialogVariant
+  confirmPlacement?: ConfirmDialogConfirmPlacement
   initialFocus?: ConfirmDialogInitialFocus
   confirmOnEnter?: boolean
   confirmGuardMs?: number
@@ -115,6 +118,7 @@ export function useConfirmDialogHost() {
         title: options.title,
         confirmLabel: options.confirmLabel,
         confirmVariant: options.confirmVariant,
+        confirmPlacement: options.confirmPlacement,
         initialFocus: options.initialFocus,
         confirmOnEnter: options.confirmOnEnter,
         confirmGuardMs: options.confirmGuardMs,

@@ -396,6 +396,7 @@ async function handleClearAllWatchHistory() {
       {
         title: t('history.clear_all_watch_history'),
         confirmLabel: t('history.clear_all_watch_history_continue'),
+        confirmPlacement: 'split-end',
         initialFocus: 'cancel',
         confirmOnEnter: false,
       },
@@ -409,6 +410,7 @@ async function handleClearAllWatchHistory() {
         title: t('history.clear_all_watch_history_final_title'),
         confirmLabel: t('history.clear_all_watch_history_confirm_action'),
         confirmVariant: 'danger',
+        confirmPlacement: 'split-start',
         initialFocus: 'cancel',
         confirmOnEnter: false,
         confirmGuardMs: CLEAR_ALL_WATCH_HISTORY_CONFIRM_GUARD_MS,

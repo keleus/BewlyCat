@@ -27,6 +27,10 @@ let pendingGuardedClickTimer: ReturnType<typeof setTimeout> | undefined
 let sameSpotGuard: { x: number; y: number; expiresAt: number } | null = null
 
 const isDanger = computed(() => props.request.confirmVariant === 'danger')
+const isSplitEnd = computed(() => props.request.confirmPlacement === 'split-end')
+const isSplit = computed(() => props.request.confirmPlacement === 'split-start' || isSplitEnd.value)
+const cancelButtonType = computed(() => (isDanger.value ? 'secondary' : 'primary'))
+const cancelButtonClass = computed(() => ({ 'bew-confirm-dialog__cancel--danger': isDanger.value }))
 const titleId = computed(() => `bew-confirm-dialog-title-${props.request.id}`)
 const messageId = computed(() => `bew-confirm-dialog-message-${props.request.id}`)
 
@@ -214,7 +218,10 @@ function handleTab(event: KeyboardEvent) {
     <div
       ref="panel"
       class="bew-confirm-dialog__panel"
-      :class="{ 'bew-confirm-dialog__panel--danger': isDanger }"
+      :class="{
+        'bew-confirm-dialog__panel--danger': isDanger,
+        'bew-confirm-dialog__panel--split': isSplit,
+      }"
       role="alertdialog"
       aria-modal="true"
       :aria-labelledby="titleId"
@@ -260,11 +267,26 @@ function handleTab(event: KeyboardEvent) {
       </div>
       <footer
         class="bew-confirm-dialog__footer"
-        :class="{ 'bew-confirm-dialog__footer--danger': isDanger }"
+        :class="{
+          'bew-confirm-dialog__footer--danger': isDanger,
+          'bew-confirm-dialog__footer--split': isSplit,
+        }"
       >
         <Button
+          v-if="isSplitEnd"
+          :type="cancelButtonType"
+          :class="cancelButtonClass"
+          data-confirm-dialog-action="cancel"
+          @click="emit('finish', false)"
+        >
+          {{ $t('common.operation.cancel') }}
+        </Button>
+        <Button
           :type="isDanger ? 'error' : 'tertiary'"
-          :class="{ 'bew-confirm-dialog__confirm--danger': isDanger }"
+          :class="{
+            'bew-confirm-dialog__confirm--danger': isDanger,
+            'bew-confirm-dialog__confirm--split': isSplit && !isDanger,
+          }"
           data-confirm-dialog-action="confirm"
           @pointerdown="handleConfirmPointerDown"
           @keydown="handleConfirmKeydown"
@@ -273,8 +295,9 @@ function handleTab(event: KeyboardEvent) {
           {{ request.confirmLabel || $t('common.operation.confirm') }}
         </Button>
         <Button
-          :type="isDanger ? 'secondary' : 'primary'"
-          :class="{ 'bew-confirm-dialog__cancel--danger': isDanger }"
+          v-if="!isSplitEnd"
+          :type="cancelButtonType"
+          :class="cancelButtonClass"
           data-confirm-dialog-action="cancel"
           @click="emit('finish', false)"
         >
@@ -446,6 +469,31 @@ function handleTab(event: KeyboardEvent) {
   row-gap: var(--bew-space-3);
 }
 
+.bew-confirm-dialog__footer--split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--bew-space-3);
+  align-items: stretch;
+}
+
+.bew-confirm-dialog__footer--split > .b-button {
+  --b-button-width: 100%;
+  --b-button-height: auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--bew-control-height);
+  padding-block: 6px;
+  justify-content: center;
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: break-word;
+}
+
+.bew-confirm-dialog__footer--split .bew-confirm-dialog__confirm--split {
+  --b-button-border-width: 1px;
+  --b-button-border-color: var(--bew-border-color);
+}
+
 .bew-confirm-dialog__footer--danger .bew-confirm-dialog__confirm--danger {
   --b-button-color-hover: var(--bew-error-color-80);
 
@@ -459,33 +507,95 @@ function handleTab(event: KeyboardEvent) {
   --b-button-border-color: var(--bew-border-color);
 }
 
-@media (max-width: 480px) {
-  .bew-confirm-dialog__panel--danger {
-    max-height: calc(100vh - 32px);
-    transform: translate(-50%, calc(-50% + min(64px, max(0px, 50vh - 150px))));
+.bew-confirm-dialog__panel--split {
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
 
-    .bew-confirm-dialog__header,
-    .bew-confirm-dialog__body,
-    .bew-confirm-dialog__footer--danger {
-      padding-inline: var(--bew-space-5);
+  .bew-confirm-dialog__header {
+    flex-shrink: 0;
+    padding-block: var(--bew-space-3);
+  }
+
+  .bew-confirm-dialog__title {
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+
+  .bew-confirm-dialog__close {
+    flex-shrink: 0;
+  }
+
+  .bew-confirm-dialog__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .bew-confirm-dialog__footer--split {
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 480px), (max-height: 360px) {
+  .bew-confirm-dialog__panel--split {
+    max-width: calc(100vw - 16px);
+
+    .bew-confirm-dialog__header {
+      min-height: 44px;
+      padding: var(--bew-space-2) var(--bew-space-4) var(--bew-space-1);
     }
 
-    .bew-confirm-dialog__footer--danger {
-      flex-direction: column-reverse;
-      align-items: stretch;
-      gap: var(--bew-space-3);
-      padding-top: var(--bew-space-3);
+    .bew-confirm-dialog__body {
+      padding: var(--bew-space-1) var(--bew-space-4) var(--bew-space-2);
     }
 
-    .bew-confirm-dialog__footer--danger .bew-confirm-dialog__confirm--danger,
-    .bew-confirm-dialog__footer--danger .bew-confirm-dialog__cancel--danger {
-      --b-button-width: 100%;
-      --b-button-height: auto;
-      min-height: var(--bew-control-height);
-      padding-block: 6px;
-      justify-content: center;
-      white-space: normal;
-      text-align: center;
+    .bew-confirm-dialog__footer--split {
+      padding: var(--bew-space-2) var(--bew-space-4) var(--bew-space-3);
+    }
+  }
+}
+
+@media (max-height: 260px) {
+  .bew-confirm-dialog__panel--split {
+    max-height: calc(100vh - 8px);
+    max-height: calc(100dvh - 8px);
+
+    .bew-confirm-dialog__header {
+      min-height: 32px;
+      padding: var(--bew-space-1) var(--bew-space-3) var(--bew-space-0-5);
+    }
+
+    .bew-confirm-dialog__title {
+      font-size: var(--bew-font-size-control);
+      line-height: var(--bew-line-height-control);
+    }
+
+    .bew-confirm-dialog__close {
+      --bew-modal-icon-button-size: 28px;
+      width: 28px;
+      height: 28px;
+    }
+
+    .bew-confirm-dialog__body {
+      padding: var(--bew-space-0-5) var(--bew-space-3) var(--bew-space-1);
+    }
+
+    .bew-confirm-dialog__message {
+      font-size: var(--bew-font-size-control);
+      line-height: var(--bew-line-height-control);
+    }
+
+    .bew-confirm-dialog__footer--split {
+      gap: var(--bew-space-2);
+      padding: var(--bew-space-1) var(--bew-space-3) var(--bew-space-2);
+    }
+
+    .bew-confirm-dialog__footer--split > .b-button {
+      min-height: 28px;
+      padding-block: 4px;
+      --b-button-padding: 6px;
+      --b-button-font-size: var(--bew-font-size-caption);
+      --b-button-line-height: var(--bew-line-height-caption);
     }
   }
 }
