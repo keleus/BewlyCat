@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { useEventListener } from '@vueuse/core'
+
 import Button from '~/components/Button.vue'
 import Radio from '~/components/Radio.vue'
-import type { ConfirmDialogRequest } from '~/composables/useConfirmDialog'
+import type { ConfirmDialogOriginPoint, ConfirmDialogRequest } from '~/composables/useConfirmDialog'
 import { settings } from '~/logic'
 import { findLeafActiveElement } from '~/utils/element'
 
@@ -10,13 +12,19 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  finish: [confirmed: boolean]
+  finish: [confirmed: boolean, origin?: ConfirmDialogOriginPoint]
 }>()
+
+const SAME_SPOT_RADIUS_PX = 24
+const PENDING_GUARDED_CLICK_TTL_MS = 100
 
 const panel = ref<HTMLElement>()
 let previousFocus: Element | undefined
 let mountedAt = 0
-let confirmPointerDownGuarded = false
+const guardedPointerIds = new Set<number>()
+let pendingGuardedPointerClick = false
+let pendingGuardedClickTimer: ReturnType<typeof setTimeout> | undefined
+let sameSpotGuard: { x: number; y: number; expiresAt: number } | null = null
 
 const isDanger = computed(() => props.request.confirmVariant === 'danger')
 const titleId = computed(() => `bew-confirm-dialog-title-${props.request.id}`)
@@ -33,8 +41,50 @@ function isConfirmGuarded() {
   return guardMs > 0 && getMonotonicNow() - mountedAt < guardMs
 }
 
+function isNearSameSpot(x: number, y: number) {
+  if (!sameSpotGuard) return false
+  return Math.hypot(x - sameSpotGuard.x, y - sameSpotGuard.y) <= SAME_SPOT_RADIUS_PX
+}
+
+function extendSameSpotGuard(x: number, y: number, now = getMonotonicNow()) {
+  const guardMs = props.request.confirmGuardMs ?? 0
+  if (guardMs <= 0 || !Number.isFinite(x) || !Number.isFinite(y)) return
+  sameSpotGuard = { x, y, expiresAt: now + guardMs }
+}
+
+function isSameSpotPointerBlocked(event: Pick<MouseEvent, 'clientX' | 'clientY'>) {
+  if (!sameSpotGuard) return false
+  const now = getMonotonicNow()
+  if (now >= sameSpotGuard.expiresAt) {
+    sameSpotGuard = null
+    return false
+  }
+  if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return false
+  if (!isNearSameSpot(event.clientX, event.clientY)) {
+    if (!isConfirmGuarded()) sameSpotGuard = null
+    return false
+  }
+  return true
+}
+
+function clearPendingGuardedClick() {
+  pendingGuardedPointerClick = false
+  if (pendingGuardedClickTimer !== undefined) {
+    clearTimeout(pendingGuardedClickTimer)
+    pendingGuardedClickTimer = undefined
+  }
+}
+
 onMounted(() => {
   mountedAt = getMonotonicNow()
+  const guardMs = props.request.confirmGuardMs ?? 0
+  if (guardMs > 0 && props.request.previousConfirmOrigin) {
+    sameSpotGuard = {
+      x: props.request.previousConfirmOrigin.x,
+      y: props.request.previousConfirmOrigin.y,
+      expiresAt: mountedAt + guardMs,
+    }
+  }
   previousFocus = findLeafActiveElement(document)
   const initialTarget =
     props.request.initialFocus === 'cancel'
@@ -44,6 +94,9 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  clearPendingGuardedClick()
+  guardedPointerIds.clear()
+  sameSpotGuard = null
   if (
     previousFocus instanceof HTMLElement &&
     previousFocus.isConnected &&
@@ -52,16 +105,35 @@ onBeforeUnmount(() => {
     previousFocus.focus({ preventScroll: true })
 })
 
-function handleConfirmPointerDown() {
-  confirmPointerDownGuarded = isConfirmGuarded()
+function handleConfirmPointerDown(event: PointerEvent) {
+  clearPendingGuardedClick()
+  const now = getMonotonicNow()
+  if (isConfirmGuarded() || isSameSpotPointerBlocked(event)) {
+    guardedPointerIds.add(event.pointerId)
+    extendSameSpotGuard(event.clientX, event.clientY, now)
+  } else {
+    guardedPointerIds.delete(event.pointerId)
+  }
 }
 
-function resetConfirmPointerGuard() {
-  confirmPointerDownGuarded = false
+function handleWindowPointerUp(event: PointerEvent) {
+  if (!guardedPointerIds.delete(event.pointerId)) return
+  pendingGuardedPointerClick = true
+  if (pendingGuardedClickTimer !== undefined) clearTimeout(pendingGuardedClickTimer)
+  pendingGuardedClickTimer = setTimeout(() => {
+    pendingGuardedPointerClick = false
+    pendingGuardedClickTimer = undefined
+  }, PENDING_GUARDED_CLICK_TTL_MS)
 }
+
+function handleWindowPointerCancel(event: PointerEvent) {
+  guardedPointerIds.delete(event.pointerId)
+}
+
+useEventListener(window, 'pointerup', handleWindowPointerUp, { capture: true })
+useEventListener(window, 'pointercancel', handleWindowPointerCancel, { capture: true })
 
 function handleConfirmKeydown(event: KeyboardEvent) {
-  resetConfirmPointerGuard()
   if (event.key !== 'Enter' && event.key !== ' ' && event.code !== 'Space') return
   if (event.repeat || isConfirmGuarded()) {
     event.preventDefault()
@@ -70,14 +142,30 @@ function handleConfirmKeydown(event: KeyboardEvent) {
 }
 
 function handleConfirmClick(event: MouseEvent) {
-  const wasPointerDownGuarded = event.detail !== 0 && confirmPointerDownGuarded
-  confirmPointerDownGuarded = false
-  if (wasPointerDownGuarded || isConfirmGuarded()) {
+  const isPointerClick =
+    event.detail !== 0 || ('pointerType' in event && Boolean((event as PointerEvent).pointerType))
+  const wasGuardedPointer =
+    isPointerClick && (pendingGuardedPointerClick || guardedPointerIds.size > 0)
+  if (isPointerClick) {
+    clearPendingGuardedClick()
+    guardedPointerIds.clear()
+  }
+  const now = getMonotonicNow()
+  if (
+    wasGuardedPointer ||
+    isConfirmGuarded() ||
+    (isPointerClick && isSameSpotPointerBlocked(event))
+  ) {
+    if (isPointerClick) extendSameSpotGuard(event.clientX, event.clientY, now)
     event.preventDefault()
     event.stopPropagation()
     return
   }
-  emit('finish', true)
+  const origin =
+    isPointerClick && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)
+      ? { x: event.clientX, y: event.clientY }
+      : undefined
+  emit('finish', true, origin)
 }
 
 // 在 Shadow DOM 内判断实际焦点。按钮自行处理原生激活，默认仅面板本身接受回车确认。
@@ -122,10 +210,11 @@ function handleTab(event: KeyboardEvent) {
     class="bew-confirm-dialog"
     :class="{ 'bew-confirm-dialog--frosted': settings.enableFrostedGlass }"
   >
-    <div class="bew-confirm-dialog__backdrop" @click="emit('finish', false)" />
+    <div class="bew-confirm-dialog__backdrop" @mousedown.prevent @click="emit('finish', false)" />
     <div
       ref="panel"
       class="bew-confirm-dialog__panel"
+      :class="{ 'bew-confirm-dialog__panel--danger': isDanger }"
       role="alertdialog"
       aria-modal="true"
       :aria-labelledby="titleId"
@@ -178,8 +267,6 @@ function handleTab(event: KeyboardEvent) {
           :class="{ 'bew-confirm-dialog__confirm--danger': isDanger }"
           data-confirm-dialog-action="confirm"
           @pointerdown="handleConfirmPointerDown"
-          @pointercancel="resetConfirmPointerGuard"
-          @blur="resetConfirmPointerGuard"
           @keydown="handleConfirmKeydown"
           @click="handleConfirmClick"
         >
@@ -355,6 +442,8 @@ function handleTab(event: KeyboardEvent) {
 
 .bew-confirm-dialog__footer--danger {
   justify-content: space-between;
+  flex-wrap: wrap;
+  row-gap: var(--bew-space-3);
 }
 
 .bew-confirm-dialog__footer--danger .bew-confirm-dialog__confirm--danger {
@@ -368,5 +457,36 @@ function handleTab(event: KeyboardEvent) {
 .bew-confirm-dialog__footer--danger .bew-confirm-dialog__cancel--danger {
   --b-button-border-width: 1px;
   --b-button-border-color: var(--bew-border-color);
+}
+
+@media (max-width: 480px) {
+  .bew-confirm-dialog__panel--danger {
+    max-height: calc(100vh - 32px);
+    transform: translate(-50%, calc(-50% + min(64px, max(0px, 50vh - 150px))));
+
+    .bew-confirm-dialog__header,
+    .bew-confirm-dialog__body,
+    .bew-confirm-dialog__footer--danger {
+      padding-inline: var(--bew-space-5);
+    }
+
+    .bew-confirm-dialog__footer--danger {
+      flex-direction: column-reverse;
+      align-items: stretch;
+      gap: var(--bew-space-3);
+      padding-top: var(--bew-space-3);
+    }
+
+    .bew-confirm-dialog__footer--danger .bew-confirm-dialog__confirm--danger,
+    .bew-confirm-dialog__footer--danger .bew-confirm-dialog__cancel--danger {
+      --b-button-width: 100%;
+      --b-button-height: auto;
+      min-height: var(--bew-control-height);
+      padding-block: 6px;
+      justify-content: center;
+      white-space: normal;
+      text-align: center;
+    }
+  }
 }
 </style>

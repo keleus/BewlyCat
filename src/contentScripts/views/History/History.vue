@@ -1,6 +1,11 @@
+<script lang="ts">
+const inFlightClearAllAccounts = new Set<string>()
+</script>
+
 <script setup lang="ts">
 import { formatDate, useDebounceFn, useEventListener } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
+import { useToast } from 'vue-toastification'
 
 import Icon from '~/components/Icon.vue'
 import SegmentIndicator from '~/components/SegmentIndicator.vue'
@@ -24,7 +29,8 @@ import {
 import { getCSRF, removeHttpFromUrl } from '~/utils/main'
 
 const { t } = useI18n()
-const { isCurrentAccount, confirmAccountAction } = useAccountPage()
+const toast = useToast()
+const { accountId, isCurrentAccount, confirmAccountAction } = useAccountPage()
 
 const isLoading = ref<boolean>()
 const loadFailed = ref(false)
@@ -373,8 +379,12 @@ function getHistoryPauseStatus() {
 
 const CLEAR_ALL_WATCH_HISTORY_CONFIRM_GUARD_MS = 500
 
+function handleClearAllButtonKeydown(event: KeyboardEvent) {
+  if (event.repeat) event.preventDefault()
+}
+
 async function handleClearAllWatchHistory() {
-  if (isClearingAllWatchHistory) return
+  if (isClearingAllWatchHistory || inFlightClearAllAccounts.has(accountId)) return
   const version = requestVersion
   const csrf = getCSRF()
   if (!csrf || !isCurrentAccount()) return
@@ -404,12 +414,27 @@ async function handleClearAllWatchHistory() {
         confirmGuardMs: CLEAR_ALL_WATCH_HISTORY_CONFIRM_GUARD_MS,
       },
     )
-    if (!finalConfirmed || version !== requestVersion || !isCurrentAccount() || getCSRF() !== csrf)
+    if (
+      !finalConfirmed ||
+      version !== requestVersion ||
+      !isCurrentAccount() ||
+      getCSRF() !== csrf ||
+      inFlightClearAllAccounts.has(accountId)
+    )
       return
 
-    const res = await api.history.clearAllHistory({ csrf })
-    if (res.code !== 0 || version !== requestVersion || !isCurrentAccount() || getCSRF() !== csrf)
+    inFlightClearAllAccounts.add(accountId)
+    let res: { code?: number; message?: string } | undefined
+    try {
+      res = await api.history.clearAllHistory({ csrf })
+    } finally {
+      inFlightClearAllAccounts.delete(accountId)
+    }
+    if (version !== requestVersion || !isCurrentAccount() || getCSRF() !== csrf) return
+    if (res?.code !== 0) {
+      toast.error(res?.message || t('common.api_error.request_failed'))
       return
+    }
     requestVersion++
     hasFilledViewport = false
     isLoading.value = false
@@ -419,7 +444,10 @@ async function handleClearAllWatchHistory() {
     searchPages = createHistorySearchPagination()
     historyList.value = []
   } catch (error) {
-    if (version === requestVersion && isCurrentAccount()) console.error('清空历史记录失败:', error)
+    if (version === requestVersion && isCurrentAccount() && getCSRF() === csrf) {
+      console.error('清空历史记录失败:', error)
+      toast.error(t('common.api_error.request_failed'))
+    }
   } finally {
     isClearingAllWatchHistory = false
   }
@@ -781,6 +809,8 @@ function jumpToLoginPage() {
         <Button
           block
           style="--b-button-shadow: var(--bew-shadow-1)"
+          @keydown.enter="handleClearAllButtonKeydown"
+          @keydown.space="handleClearAllButtonKeydown"
           @click="handleClearAllWatchHistory"
         >
           <template #left>

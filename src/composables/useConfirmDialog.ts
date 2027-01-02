@@ -13,6 +13,11 @@ export interface ConfirmDialogToggleField {
 export type ConfirmDialogVariant = 'default' | 'danger'
 export type ConfirmDialogInitialFocus = 'panel' | 'cancel'
 
+export interface ConfirmDialogOriginPoint {
+  x: number
+  y: number
+}
+
 export interface ConfirmDialogOptions {
   title?: string
   confirmLabel?: string
@@ -37,6 +42,7 @@ export interface ConfirmDialogRequest {
   initialFocus?: ConfirmDialogInitialFocus
   confirmOnEnter?: boolean
   confirmGuardMs?: number
+  previousConfirmOrigin?: ConfirmDialogOriginPoint
   toggleFields?: ConfirmDialogToggleField[]
   resolve: (confirmed: boolean) => void
   settled: boolean
@@ -58,11 +64,20 @@ export function useConfirmDialog(): ConfirmDialogService {
  * doing that in the same tick as a Transition/Teleport teardown races Vue's
  * patcher and throws insertBefore NotFoundError under <App>.
  */
+const RECENT_CONFIRM_ORIGIN_WINDOW_MS = 2000
+
+function getMonotonicNow() {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now()
+}
+
 export function useConfirmDialogHost() {
   const activeConfirmDialog = ref<ConfirmDialogRequest>()
   const confirmDialogQueue: ConfirmDialogRequest[] = []
   let confirmDialogBusy = false
   let confirmDialogIdSeq = 0
+  let lastConfirmedOrigin: (ConfirmDialogOriginPoint & { at: number }) | undefined
 
   function showNextConfirmDialog() {
     activeConfirmDialog.value = confirmDialogQueue.shift()
@@ -87,6 +102,13 @@ export function useConfirmDialogHost() {
         request.resolve(false)
       }
 
+      const previousConfirmOrigin =
+        (options.confirmGuardMs ?? 0) > 0 &&
+        lastConfirmedOrigin &&
+        getMonotonicNow() - lastConfirmedOrigin.at < RECENT_CONFIRM_ORIGIN_WINDOW_MS
+          ? { x: lastConfirmedOrigin.x, y: lastConfirmedOrigin.y }
+          : undefined
+
       const request: ConfirmDialogRequest = {
         id: ++confirmDialogIdSeq,
         message,
@@ -96,6 +118,7 @@ export function useConfirmDialogHost() {
         initialFocus: options.initialFocus,
         confirmOnEnter: options.confirmOnEnter,
         confirmGuardMs: options.confirmGuardMs,
+        previousConfirmOrigin,
         toggleFields: options.toggleFields,
         resolve(confirmed) {
           signal?.removeEventListener('abort', cancel)
@@ -110,12 +133,16 @@ export function useConfirmDialogHost() {
     })
   }
 
-  function finishConfirmDialog(confirmed: boolean) {
+  function finishConfirmDialog(confirmed: boolean, origin?: ConfirmDialogOriginPoint) {
     const request = activeConfirmDialog.value
     if (!request || request.settled) return
 
     request.settled = true
     confirmDialogBusy = true
+    lastConfirmedOrigin =
+      confirmed && origin && Number.isFinite(origin.x) && Number.isFinite(origin.y)
+        ? { x: origin.x, y: origin.y, at: getMonotonicNow() }
+        : undefined
     // Unmount the overlay first; only then resolve so callers' DOM updates
     // (e.g. splicing favorite cards) never interleave with this node removal.
     activeConfirmDialog.value = undefined
