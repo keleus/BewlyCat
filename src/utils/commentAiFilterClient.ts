@@ -17,6 +17,7 @@ import {
   isCommentAiFilterEffective,
   matchLocalCommentAiFilterRule,
   normalizeCommentAiFilterBatchSize,
+  normalizeCommentAiFilterDimensions,
   normalizeCommentTextForAiFilter,
 } from '~/utils/commentAiFilter'
 import {
@@ -514,7 +515,12 @@ export async function classifyCommentsBatch(
           CommentAiFilterClassifyResponse
         >(COMMENT_AI_FILTER_CLASSIFY_MESSAGE, {
           comments: sendableChunk.map((entry) => entry.item),
-          context: options?.context,
+          context: options?.context
+            ? {
+                title: options.context.title,
+                source: options.context.source,
+              }
+            : undefined,
           modelAttempt,
         })
         return { sentChunk: sendableChunk, response }
@@ -680,8 +686,19 @@ export async function classifyCommentsBatch(
 export function testCommentAiFilterConnection(
   configOverride?: Partial<CommentAiFilterConfigSnapshot>,
 ): Promise<CommentAiFilterTestResponse> {
+  const plainConfig: Partial<CommentAiFilterConfigSnapshot> | undefined = configOverride
+    ? {
+        ...(configOverride.dimensions !== undefined
+          ? { dimensions: normalizeCommentAiFilterDimensions(configOverride.dimensions) }
+          : {}),
+        ...(typeof configOverride.customPrompt === 'string'
+          ? { customPrompt: configOverride.customPrompt }
+          : {}),
+      }
+    : undefined
+
   return sendMessage<CommentAiFilterTestRequest, CommentAiFilterTestResponse>(
     COMMENT_AI_FILTER_TEST_MESSAGE,
-    configOverride ? { config: configOverride } : {},
+    plainConfig ? { config: plainConfig } : {},
   )
 }

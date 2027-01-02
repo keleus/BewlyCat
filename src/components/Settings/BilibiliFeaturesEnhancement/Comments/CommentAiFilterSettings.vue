@@ -111,7 +111,7 @@ async function runConnectionTest() {
 
   try {
     const response = await testCommentAiFilterConnection({
-      dimensions: settings.value.commentAiFilterDimensions,
+      dimensions: [...settings.value.commentAiFilterDimensions],
       customPrompt: settings.value.commentAiFilterCustomPrompt,
     })
 
