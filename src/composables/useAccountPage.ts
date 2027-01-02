@@ -1,5 +1,6 @@
-import { onBeforeUnmount } from 'vue'
+import { onBeforeUnmount, watch } from 'vue'
 
+import type { ConfirmDialogOptions } from '~/composables/useConfirmDialog'
 import { useConfirmDialog } from '~/composables/useConfirmDialog'
 import { useTopBarStore } from '~/stores/topBarStore'
 import { getCSRF, getUserID } from '~/utils/main'
@@ -22,12 +23,30 @@ export function useAccountPage() {
     )
   }
 
-  async function confirmAccountAction(message: string) {
+  async function confirmAccountAction(
+    message: string,
+    options?: Omit<ConfirmDialogOptions, 'signal'>,
+  ) {
     if (!isCurrentAccount()) return false
     const csrf = getCSRF()
     if (!csrf) return false
-    const confirmed = await confirm(message, { signal: lifetime.signal })
-    return confirmed && isCurrentAccount() && getCSRF() === csrf
+
+    const controller = new AbortController()
+    const abort = () => controller.abort()
+    lifetime.signal.addEventListener('abort', abort, { once: true })
+    const stopAccountWatch = watch(
+      () => [topBarStore.isLogin, topBarStore.accountMid] as const,
+      () => {
+        if (!isCurrentAccount() || getCSRF() !== csrf) controller.abort()
+      },
+    )
+    try {
+      const confirmed = await confirm(message, { ...options, signal: controller.signal })
+      return confirmed && isCurrentAccount() && getCSRF() === csrf
+    } finally {
+      stopAccountWatch()
+      lifetime.signal.removeEventListener('abort', abort)
+    }
   }
 
   return { accountId, isCurrentAccount, confirmAccountAction }

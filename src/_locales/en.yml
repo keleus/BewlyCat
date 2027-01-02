@@ -2089,6 +2089,12 @@ history:
 
     This operation cannot be reversed. Are you sure you want to clear all watch
     history?
+  clear_all_watch_history_continue: Continue
+  clear_all_watch_history_final_title: Confirm clearing watch history
+  clear_all_watch_history_final_confirm: |-
+    This will clear all of your watch history and cannot be undone.
+    Please confirm that you want to clear all watch history.
+  clear_all_watch_history_confirm_action: Clear watch history
   pause_watch_history: Pause watch history
   pause_watch_history_confirm: |-
     Pause watch history?

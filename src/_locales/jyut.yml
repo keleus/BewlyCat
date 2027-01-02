@@ -2030,6 +2030,12 @@ history:
   clear_all_watch_history_confirm: |-
     係咪要剷晒啲收睇記錄呀？
     噉做冇得返轉頭噃，你確定要剷晒啲收睇記錄？
+  clear_all_watch_history_continue: 繼續
+  clear_all_watch_history_final_title: 確認清空收睇記錄
+  clear_all_watch_history_final_confirm: |-
+    就快會清空全部收睇記錄，而且冇得復原。
+    請再確認係咪要清空全部收睇記錄。
+  clear_all_watch_history_confirm_action: 清空收睇記錄
   pause_watch_history_confirm: |-
     係咪要暫停進行收睇記錄呀？
     你確定要暫停暫停進行收睇記錄？

@@ -5,7 +5,7 @@ import type { ConfirmDialogRequest } from '~/composables/useConfirmDialog'
 import { settings } from '~/logic'
 import { findLeafActiveElement } from '~/utils/element'
 
-defineProps<{
+const props = defineProps<{
   request: ConfirmDialogRequest
 }>()
 
@@ -15,10 +15,32 @@ const emit = defineEmits<{
 
 const panel = ref<HTMLElement>()
 let previousFocus: Element | undefined
+let mountedAt = 0
+let confirmPointerDownGuarded = false
+
+const isDanger = computed(() => props.request.confirmVariant === 'danger')
+const titleId = computed(() => `bew-confirm-dialog-title-${props.request.id}`)
+const messageId = computed(() => `bew-confirm-dialog-message-${props.request.id}`)
+
+function getMonotonicNow() {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now()
+}
+
+function isConfirmGuarded() {
+  const guardMs = props.request.confirmGuardMs ?? 0
+  return guardMs > 0 && getMonotonicNow() - mountedAt < guardMs
+}
 
 onMounted(() => {
+  mountedAt = getMonotonicNow()
   previousFocus = findLeafActiveElement(document)
-  panel.value?.focus({ preventScroll: true })
+  const initialTarget =
+    props.request.initialFocus === 'cancel'
+      ? panel.value?.querySelector<HTMLButtonElement>('[data-confirm-dialog-action="cancel"]')
+      : undefined
+  ;(initialTarget ?? panel.value)?.focus({ preventScroll: true })
 })
 
 onBeforeUnmount(() => {
@@ -30,16 +52,54 @@ onBeforeUnmount(() => {
     previousFocus.focus({ preventScroll: true })
 })
 
-// 在 Shadow DOM 内判断实际焦点。按钮自行处理原生激活，只有面板本身接受默认确认。
+function handleConfirmPointerDown() {
+  confirmPointerDownGuarded = isConfirmGuarded()
+}
+
+function resetConfirmPointerGuard() {
+  confirmPointerDownGuarded = false
+}
+
+function handleConfirmKeydown(event: KeyboardEvent) {
+  resetConfirmPointerGuard()
+  if (event.key !== 'Enter' && event.key !== ' ' && event.code !== 'Space') return
+  if (event.repeat || isConfirmGuarded()) {
+    event.preventDefault()
+    event.stopPropagation()
+  }
+}
+
+function handleConfirmClick(event: MouseEvent) {
+  const wasPointerDownGuarded = event.detail !== 0 && confirmPointerDownGuarded
+  confirmPointerDownGuarded = false
+  if (wasPointerDownGuarded || isConfirmGuarded()) {
+    event.preventDefault()
+    event.stopPropagation()
+    return
+  }
+  emit('finish', true)
+}
+
+// 在 Shadow DOM 内判断实际焦点。按钮自行处理原生激活，默认仅面板本身接受回车确认。
 function handleEnter(event: KeyboardEvent) {
   if (event.defaultPrevented) return
   if (event.isComposing || event.keyCode === 229 || event.repeat) {
     event.preventDefault()
+    event.stopPropagation()
     return
   }
   if (event.target !== panel.value) return
   event.preventDefault()
+  event.stopPropagation()
+  if (props.request.confirmOnEnter === false) return
   emit('finish', true)
+}
+
+function handleSpace(event: KeyboardEvent) {
+  if (event.repeat) {
+    event.preventDefault()
+    event.stopPropagation()
+  }
 }
 
 function handleTab(event: KeyboardEvent) {
@@ -68,13 +128,15 @@ function handleTab(event: KeyboardEvent) {
       class="bew-confirm-dialog__panel"
       role="alertdialog"
       aria-modal="true"
-      :aria-label="request.title || $t('common.operation.confirm')"
+      :aria-labelledby="titleId"
+      :aria-describedby="messageId"
       tabindex="-1"
       @keydown.enter.stop="handleEnter"
+      @keydown.space.stop="handleSpace"
       @keydown.tab="handleTab"
     >
       <header class="bew-confirm-dialog__header">
-        <p class="bew-confirm-dialog__title">
+        <p :id="titleId" class="bew-confirm-dialog__title">
           {{ request.title || $t('common.operation.confirm') }}
         </p>
         <button
@@ -89,7 +151,7 @@ function handleTab(event: KeyboardEvent) {
         </button>
       </header>
       <div class="bew-confirm-dialog__body">
-        <p class="bew-confirm-dialog__message">
+        <p :id="messageId" class="bew-confirm-dialog__message">
           {{ request.message }}
         </p>
         <div v-if="request.toggleFields?.length" class="bew-confirm-dialog__fields">
@@ -107,11 +169,28 @@ function handleTab(event: KeyboardEvent) {
           </div>
         </div>
       </div>
-      <footer class="bew-confirm-dialog__footer">
-        <Button type="tertiary" @click="emit('finish', true)">
+      <footer
+        class="bew-confirm-dialog__footer"
+        :class="{ 'bew-confirm-dialog__footer--danger': isDanger }"
+      >
+        <Button
+          :type="isDanger ? 'error' : 'tertiary'"
+          :class="{ 'bew-confirm-dialog__confirm--danger': isDanger }"
+          data-confirm-dialog-action="confirm"
+          @pointerdown="handleConfirmPointerDown"
+          @pointercancel="resetConfirmPointerGuard"
+          @blur="resetConfirmPointerGuard"
+          @keydown="handleConfirmKeydown"
+          @click="handleConfirmClick"
+        >
           {{ request.confirmLabel || $t('common.operation.confirm') }}
         </Button>
-        <Button type="primary" @click="emit('finish', false)">
+        <Button
+          :type="isDanger ? 'secondary' : 'primary'"
+          :class="{ 'bew-confirm-dialog__cancel--danger': isDanger }"
+          data-confirm-dialog-action="cancel"
+          @click="emit('finish', false)"
+        >
           {{ $t('common.operation.cancel') }}
         </Button>
       </footer>
@@ -272,5 +351,22 @@ function handleTab(event: KeyboardEvent) {
   gap: var(--bew-space-2);
   justify-content: flex-end;
   padding: var(--bew-space-2) var(--bew-space-8) var(--bew-space-6);
+}
+
+.bew-confirm-dialog__footer--danger {
+  justify-content: space-between;
+}
+
+.bew-confirm-dialog__footer--danger .bew-confirm-dialog__confirm--danger {
+  --b-button-color-hover: var(--bew-error-color-80);
+
+  &:focus-visible {
+    outline-color: var(--bew-error-color-40);
+  }
+}
+
+.bew-confirm-dialog__footer--danger .bew-confirm-dialog__cancel--danger {
+  --b-button-border-width: 1px;
+  --b-button-border-color: var(--bew-border-color);
 }
 </style>

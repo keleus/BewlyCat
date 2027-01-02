@@ -10,9 +10,16 @@ export interface ConfirmDialogToggleField {
   disabledLabel?: string
 }
 
+export type ConfirmDialogVariant = 'default' | 'danger'
+export type ConfirmDialogInitialFocus = 'panel' | 'cancel'
+
 export interface ConfirmDialogOptions {
   title?: string
   confirmLabel?: string
+  confirmVariant?: ConfirmDialogVariant
+  initialFocus?: ConfirmDialogInitialFocus
+  confirmOnEnter?: boolean
+  confirmGuardMs?: number
   toggleFields?: ConfirmDialogToggleField[]
   signal?: AbortSignal
 }
@@ -26,6 +33,10 @@ export interface ConfirmDialogRequest {
   message: string
   title?: string
   confirmLabel?: string
+  confirmVariant?: ConfirmDialogVariant
+  initialFocus?: ConfirmDialogInitialFocus
+  confirmOnEnter?: boolean
+  confirmGuardMs?: number
   toggleFields?: ConfirmDialogToggleField[]
   resolve: (confirmed: boolean) => void
   settled: boolean
@@ -81,6 +92,10 @@ export function useConfirmDialogHost() {
         message,
         title: options.title,
         confirmLabel: options.confirmLabel,
+        confirmVariant: options.confirmVariant,
+        initialFocus: options.initialFocus,
+        confirmOnEnter: options.confirmOnEnter,
+        confirmGuardMs: options.confirmGuardMs,
         toggleFields: options.toggleFields,
         resolve(confirmed) {
           signal?.removeEventListener('abort', cancel)

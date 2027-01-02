@@ -2012,6 +2012,12 @@ history:
   clear_all_watch_history_confirm: |-
     要清除所有观看历史吗？
     该操作无法撤销，你确定要清除所有观看历史吗？
+  clear_all_watch_history_continue: 继续
+  clear_all_watch_history_final_title: 确认清空观看历史
+  clear_all_watch_history_final_confirm: |-
+    即将清空全部观看历史，且无法恢复。
+    请再次确认是否清空全部观看历史。
+  clear_all_watch_history_confirm_action: 清空观看历史
   pause_watch_history: 暂停记录观看历史
   pause_watch_history_confirm: |-
     要暂停记录观看历史吗？

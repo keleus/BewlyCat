@@ -43,6 +43,7 @@ let activeKeyword = ''
 let requestVersion = 0
 let hasFilledViewport = false
 let disposed = false
+let isClearingAllWatchHistory = false
 const historyStatus = ref<boolean>()
 const { handlePageRefresh, handleReachBottom, haveScrollbar } = useBewlyApp()
 
@@ -370,20 +371,58 @@ function getHistoryPauseStatus() {
   })
 }
 
+const CLEAR_ALL_WATCH_HISTORY_CONFIRM_GUARD_MS = 500
+
 async function handleClearAllWatchHistory() {
+  if (isClearingAllWatchHistory) return
   const version = requestVersion
-  if (!(await confirmAccountAction(t('history.clear_all_watch_history_confirm')))) return
-  if (version !== requestVersion || !isCurrentAccount()) return
-  const res = await api.history.clearAllHistory({ csrf: getCSRF() })
-  if (res.code !== 0 || version !== requestVersion || !isCurrentAccount()) return
-  requestVersion++
-  hasFilledViewport = false
-  isLoading.value = false
-  noMoreContent.value = true
-  loadFailed.value = false
-  cursor = createHistoryCursor()
-  searchPages = createHistorySearchPagination()
-  historyList.value = []
+  const csrf = getCSRF()
+  if (!csrf || !isCurrentAccount()) return
+
+  isClearingAllWatchHistory = true
+  try {
+    const firstConfirmed = await confirmAccountAction(
+      t('history.clear_all_watch_history_confirm'),
+      {
+        title: t('history.clear_all_watch_history'),
+        confirmLabel: t('history.clear_all_watch_history_continue'),
+        initialFocus: 'cancel',
+        confirmOnEnter: false,
+      },
+    )
+    if (!firstConfirmed || version !== requestVersion || !isCurrentAccount() || getCSRF() !== csrf)
+      return
+
+    const finalConfirmed = await confirmAccountAction(
+      t('history.clear_all_watch_history_final_confirm'),
+      {
+        title: t('history.clear_all_watch_history_final_title'),
+        confirmLabel: t('history.clear_all_watch_history_confirm_action'),
+        confirmVariant: 'danger',
+        initialFocus: 'cancel',
+        confirmOnEnter: false,
+        confirmGuardMs: CLEAR_ALL_WATCH_HISTORY_CONFIRM_GUARD_MS,
+      },
+    )
+    if (!finalConfirmed || version !== requestVersion || !isCurrentAccount() || getCSRF() !== csrf)
+      return
+
+    const res = await api.history.clearAllHistory({ csrf })
+    if (res.code !== 0 || version !== requestVersion || !isCurrentAccount() || getCSRF() !== csrf)
+      return
+    requestVersion++
+    hasFilledViewport = false
+    isLoading.value = false
+    noMoreContent.value = true
+    loadFailed.value = false
+    cursor = createHistoryCursor()
+    searchPages = createHistorySearchPagination()
+    historyList.value = []
+  } catch (error) {
+    if (version === requestVersion && isCurrentAccount()) console.error('清空历史记录失败:', error)
+  } finally {
+    isClearingAllWatchHistory = false
+  }
 }
 
 async function setHistoryPauseStatus(isPause: boolean) {
